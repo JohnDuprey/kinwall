@@ -1,6 +1,29 @@
 # Translations
 
-Kinwall is available in English and German (Deutsch). German covers every screen of the web app and
+Kinwall offers English, German (Deutsch), French (Français), and Spanish (Español).
+French and Spanish cover most of the web app and the server's text. Anything not translated yet
+shows in English until it is. Proper names such as color-scheme names stay unchanged so they are
+recognizable across languages. Saved or user-entered content and activity (plugin) content stay
+as they were written.
+
+The French and Spanish translations are by [wildiego](https://github.com/wildiego), with the French
+reviewed by [vvatelot](https://github.com/vvatelot). Thank you!
+
+Use this terminology consistently:
+
+| English | French | Spanish |
+|---|---|---|
+| Nooks | Espaces | Espacios |
+| Free time | Temps libre | Tiempo libre |
+| Basic / Basics (reusable recipe components) | Préparation de base / Préparations de base | Preparación base / Preparaciones base |
+| Temp check (sleep and feelings) | Point bien-être | Cómo te sientes |
+| sore (feeling) | Douleurs | Dolor corporal |
+
+Recipe-text import examples retain the parser headings `Ingredients` and `Directions`
+until the recipe parser supports French and Spanish headings.
+Run the translation checks below for the current coverage of each language.
+
+German covers every screen of the web app and
 the text the server writes for people: push notifications, the newscast, insights, the battery,
 error messages and more (see [What's translated](#whats-translated)). The phone apps' own screens
 follow the phone's language and are still English.
