@@ -22,12 +22,10 @@
 .school-download { flex: none; }
 .school-setup-kids, .school-subjects { display: grid; gap: 12px; margin-bottom: 16px; }
 .school-setup-kid { background: var(--bg-alt); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.school-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.school-check input { width: 22px; height: 22px; flex: none; }
-.school-subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } /* on a phone, the hours and More go under the name */
+.school-subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } /* on a phone, the hours and actions go under the name */
 .school-subject > input[type="text"]:not(.school-subject-emoji) { flex: 1 1 9em; min-width: 0; }
 .school-subject > span { flex: 1; }
-.school-subject .btn, .school-subject .settings-select { flex: none; width: auto; }
+.school-subject .btn, .school-subject .choice-actions { flex: none; width: auto; }
 .school-subject input[type="color"] { width: 44px; height: 44px; padding: 2px; border: 1px solid var(--control-edge); border-radius: 10px; background: var(--card); flex: none; }
 .school-subject-emoji { width: 3.2em; flex: none; text-align: center; }
 .school-subject-add { display: flex; gap: 8px; margin-bottom: 16px; }
@@ -129,9 +127,9 @@ button.school-plan-day { background: none; border: none; font: inherit; font-wei
 .school-plan-list-kid { display: grid; gap: 6px; background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 10px 12px; margin-bottom: 8px; }
 /* The family's day rules (School.tsx DayRules): words as removable tags, and a row to add one. */
 .school-rule { gap: 6px; }
-.school-rule-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 16px; }
-.school-rule-add .btn { flex: none; }
-@media (max-width: 560px) { .school-rule-add { grid-template-columns: minmax(0, 1fr) auto; } .school-rule-add input { grid-column: 1 / -1; } }
+.school-rule-add { display: grid; gap: 4px; margin-bottom: 16px; }
+.school-rules-hint { margin-bottom: 12px; }
+.school-rule-add .field > .btn { width: 100%; }
 /* A kid's settings in Set up fold away (School.tsx SetupSheet): the header is the toggle, with a one-line summary. */
 .school-kid-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -4px -6px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; }
 .school-kid-name { flex: 1; min-width: 0; display: grid; }

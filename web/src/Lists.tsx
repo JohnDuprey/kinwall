@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Choose } from './PickField.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import { applyListOps, type Op } from './outbox.ts'
@@ -13,10 +14,10 @@ import { AnyEmojiField } from './AnyEmojiField.tsx'
 import { MemberPicker } from './MemberPicker.tsx'
 import { isSingleEmoji } from './emoji.ts'
 import { colorName } from './color.ts'
-import { useIsPhone } from './useIsPhone.ts'
+import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { BasketIcon, CalendarIcon, CartIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, FilterIcon, InfoIcon, JarIcon, NoteIcon, PlusIcon, RepeatIcon, TrashIcon } from './icons.tsx'
 import { KEPT_STARTERS, expiryLabel, soonestGroupFirst } from './pantry.ts'
-import { announce, filterSortLabel, pressable, Segmented } from './a11y.tsx'
+import { Switch, announce, filterSortLabel, pressable, Segmented } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { CustomColorSwatch } from './ColorSwatch.tsx'
 import { PRIORITY_LABEL, PRIORITY_MARK, PriorityBadge } from './PriorityBadge.tsx'
@@ -203,35 +204,23 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
         {type === 'pantry' && <p className="field-hint">{t('Food you have at home. Give things a use-by date to see what to use first, and Meals suggests recipes that use it up.')}</p>}
       </div>
       <div className="field">
-        <div className="steps-head">
-          <label id="list-keep-checked">{t('Keep checked items in place')}</label>
-          <button className={`switch ${keepChecked ? 'on' : ''}`} role="switch" aria-checked={keepChecked} aria-labelledby="list-keep-checked" aria-describedby="list-keep-checked-hint"
-            onClick={() => setKeep(!keepChecked)}><span className="knob" /></button>
-        </div>
-        <p className="field-hint" id="list-keep-checked-hint">{keepChecked
+        <Switch checked={keepChecked} onChange={() => setKeep(!keepChecked)} label={t('Keep checked items in place')} id="list-keep-checked" hint={keepChecked
           ? t('Checked items stay where they are, crossed off, until you tap {button}.', { button: tm(CHECKOUT_LABEL[type === 'pantry' ? 'pantry' : kind]) })
-          : t('Checked items move to a Done section at the bottom.')}</p>
+          : t('Checked items move to a Done section at the bottom.')} />
+
       </div>
       {type === 'pantry' && (
         <div className="field">
-          <div className="steps-head">
-            <label id="list-restock">{t('Add used-up food to the grocery list')}</label>
-            <button className={`switch ${restock ? 'on' : ''}`} role="switch" aria-checked={restock} aria-labelledby="list-restock" aria-describedby="list-restock-hint"
-              onClick={() => setRestock(!restock)}><span className="knob" /></button>
-          </div>
-          <p className="field-hint" id="list-restock-hint">{t('Checking something off adds it to your default Groceries list, unless it’s already there. Untick it by mistake and it comes back off.')}</p>
+          <Switch checked={restock} onChange={() => setRestock(!restock)} label={t('Add used-up food to the grocery list')} id="list-restock" hint={t('Checking something off adds it to your default Groceries list, unless it’s already there. Untick it by mistake and it comes back off.')} />
+
         </div>
       )}
       {defaultable && (
         <div className="field">
-          <div className="steps-head">
-            <label id="list-default">{t('Default {type} list', { type: tm(TYPE_LABEL[type]) })}</label>
-            <button className={`switch ${isDefault ? 'on' : ''}`} role="switch" aria-checked={isDefault} aria-labelledby="list-default" aria-describedby="list-default-hint"
-              onClick={() => setDefault(!isDefault)}><span className="knob" /></button>
-          </div>
-          <p className="field-hint" id="list-default-hint">{type === 'groceries'
+          <Switch checked={isDefault} onChange={() => setDefault(!isDefault)} label={t('Default {type} list', { type: tm(TYPE_LABEL[type]) })} id="list-default" hint={type === 'groceries'
             ? t("Scanned food, meal ingredients, and the app's widgets, Siri and tiles use this list. Turning it on here turns it off on your other Groceries lists.")
-            : t('Scanned household and beauty items go to this list. Turning it on here turns it off on your other Shopping lists.')}</p>
+            : t('Scanned household and beauty items go to this list. Turning it on here turns it off on your other Shopping lists.')} />
+
         </div>
       )}
       <div className="field">
@@ -262,8 +251,7 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
 
 const NEW_VALUE = '\u0000new'
 
-/** A real dropdown of the household's values (a native select: the iPhone wheel, a big list on a
- * wall screen), plus "None" and "New …", which reveals a text field for a value not seen before. */
+/** A sheet of the household's values, plus "None" and "New …", which reveals a text field for a value not seen before. */
 function ValuePicker({ id, label, value, options, onChange, newLabel, placeholder, noneLabel, className }: {
   id: string; label: string; value: string; options: string[]; onChange: (v: string) => void; newLabel: string; placeholder: string; noneLabel?: string; className?: string
 }) {
@@ -272,12 +260,12 @@ function ValuePicker({ id, label, value, options, onChange, newLabel, placeholde
   return (
     <div className={className ? `field ${className}` : 'field'}>
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={typing ? NEW_VALUE : value}
-        onChange={e => { const v = e.target.value; setAdding(v === NEW_VALUE); onChange(v === NEW_VALUE ? '' : v) }}>
-        <option value="">{noneLabel ?? t('None')}</option>
-        {options.map(o => <option key={o} value={o}>{o}</option>)}
-        <option value={NEW_VALUE}>{newLabel}</option>
-      </select>
+      <Choose hideLabel label={label} id={id} value={typing ? NEW_VALUE : value} onChange={next => { const v = next; setAdding(v === NEW_VALUE); onChange(v === NEW_VALUE ? '' : v) }} sheet
+        options={[
+          { value: '', label: noneLabel ?? t('None') },
+          ...options.map(o => ({ value: o, label: o })),
+          { value: NEW_VALUE, label: newLabel },
+        ]} />
       {typing && (
         <input type="text" className="value-picker-new" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
           aria-label={t('{label} name', { label })} autoFocus={adding} maxLength={60} autoComplete="off" />
@@ -325,10 +313,7 @@ function ItemPlaceFields({ shopping, quantity, onQuantity, store, onStore, aisle
 function SaleField({ id, on, onChange }: { id: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <div className="field">
-      <div className="steps-head">
-        <label id={id}>{t('On sale')}</label>
-        <button type="button" className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-labelledby={id} onClick={() => onChange(!on)}><span className="knob" /></button>
-      </div>
+      <Switch checked={on} onChange={() => onChange(!on)} label={t('On sale')} id={id} />
     </div>
   )
 }
@@ -617,11 +602,7 @@ function StepsEditor({ listId, item, onChange }: { listId: string; item: ListIte
       <div className="steps-head">
         <label id={`steps-${item.id}`}>{steps.length > 0 ? t('Steps · {done} of {total}', { done: item.stepsDone, total: item.stepsTotal }) : t('Steps')}</label>
         {steps.length > 1 && (
-          <div className="steps-mode">
-            <span id={`steps-one-${item.id}`}>{t('One at a time')}</span>
-            <button className={`switch ${oneAtATime ? 'on' : ''}`} role="switch" aria-checked={oneAtATime} aria-labelledby={`steps-one-${item.id}`}
-              onClick={() => setOneAtATime(v => !v)}><span className="knob" /></button>
-          </div>
+          <div className="steps-mode"><Switch checked={oneAtATime} onChange={() => setOneAtATime(v => !v)} label={t('One at a time')} id={`steps-one-${item.id}`} /></div>
         )}
       </div>
       {oneAtATime && steps.length > 1 ? (
@@ -713,9 +694,8 @@ function ScanSheet({ code, found, canSave, lists, target: suggested, checkOff, s
       {lists.length > 1 && (
         <div className="field">
           <label htmlFor="scan-list">{t('Add to')}</label>
-          <select id="scan-list" className="settings-select" value={target} onChange={e => setTarget(e.target.value)}>
-            {lists.map(l => <option key={l.id} value={l.id}>{l.emoji ? `${l.emoji} ` : ''}{l.name}</option>)}
-          </select>
+          <Choose hideLabel label={t('Add to')} id="scan-list" value={target} onChange={setTarget} sheet
+            options={lists.map(l => ({ value: l.id, label: `${l.emoji ? `${l.emoji} ` : ''}${l.name}` }))} />
         </div>
       )}
       {here && <>
@@ -723,13 +703,7 @@ function ScanSheet({ code, found, canSave, lists, target: suggested, checkOff, s
         <ValuePicker id="scan-dept" label={t('Department')} value={dept} options={here.departments} newLabel={t('New department…')} placeholder={t('e.g. Dairy, Pantry')} onChange={setCategory} noneLabel={t('Not sure')} />
       </>}
       {canSave && (
-        <div className="scan-save">
-          <div>
-            <div id="scan-save-label" className="settings-row-label">{t('Also save to catalog')}</div>
-            <div className="settings-row-sub">{name ? t('Next time, scanning it adds “{name}” right away.', { name }) : t('Next time, scanning it adds it right away.')}</div>
-          </div>
-          <button className={`switch ${save ? 'on' : ''}`} role="switch" aria-checked={save} aria-labelledby="scan-save-label" onClick={() => setSave(v => !v)}><span className="knob" /></button>
-        </div>
+        <div className="scan-save"><Switch checked={save} onChange={() => setSave(v => !v)} label={t('Also save to catalog')} id="scan-save-label" hint={name ? t('Next time, scanning it adds “{name}” right away.', { name }) : t('Next time, scanning it adds it right away.')} /></div>
       )}
     </Sheet>
   )
@@ -809,35 +783,35 @@ function ListViewSheet({ list, stores, store, onStore, onGroupBy, onSortBy, onRe
       {shopping && (
         <div className="field">
           <label htmlFor={`list-group-${list.id}`}>{t('Group by')}</label>
-          <select id={`list-group-${list.id}`} value={list.groupBy} onChange={e => onGroupBy(e.target.value as ListGroupBy)}>
-            {(['store', 'aisle', 'none'] as ListGroupBy[]).map(g => <option key={g} value={g}>{tm(GROUP_LABEL[g])}</option>) /* no category: a department fills in the aisle */}
-          </select>
+          <Choose hideLabel label={t('Group by')} id={`list-group-${list.id}`} value={list.groupBy} onChange={next => onGroupBy(next as ListGroupBy)}
+            options={(['store', 'aisle', 'none'] as ListGroupBy[]).map(g => ({ value: g, label: tm(GROUP_LABEL[g]) }))} />
           {onReorder && <button className="link-btn" onClick={onReorder}>{list.groupBy === 'store' ? t('Reorder stores') : t('Reorder categories')}</button>}
         </div>
       )}
       {pantry && (
         <div className="field">
           <label htmlFor={`list-group-${list.id}`}>{t('Group by')}</label>
-          <select id={`list-group-${list.id}`} value={list.groupBy === 'category' ? 'category' : 'none'} onChange={e => onGroupBy(e.target.value as ListGroupBy)}>
-            <option value="category">{t('Where it’s kept')}</option>
-            <option value="none">{tm(GROUP_LABEL.none)}</option>
-          </select>
+          <Choose hideLabel label={t('Group by')} id={`list-group-${list.id}`} value={list.groupBy === 'category' ? 'category' : 'none'} onChange={next => onGroupBy(next as ListGroupBy)}
+            options={[
+              { value: 'category', label: t('Where it’s kept') },
+              { value: 'none', label: tm(GROUP_LABEL.none) },
+            ]} />
         </div>
       )}
       <div className="field">
         <label htmlFor={`list-sort-${list.id}`}>{t('Sort')}</label>
-        <select id={`list-sort-${list.id}`} value={list.sortBy} onChange={e => onSortBy(e.target.value as ListSortBy)}>
-          {(Object.keys(SORT_LABEL) as ListSortBy[]).filter(k => (k !== 'aisle' || shopping || list.sortBy === 'aisle') && (k !== 'due' || !shopping || list.sortBy === 'due') && (k !== 'priority' || !pantry || list.sortBy === 'priority')) /* shopping items have no due dates, pantry items no priority */.map(k => <option key={k} value={k}>{sortLabel(k)}</option>)}
-        </select>
+        <Choose hideLabel label={t('Sort')} id={`list-sort-${list.id}`} value={list.sortBy} onChange={next => onSortBy(next as ListSortBy)} sheet
+          options={(Object.keys(SORT_LABEL) as ListSortBy[]).filter(k => (k !== 'aisle' || shopping || list.sortBy === 'aisle') && (k !== 'due' || !shopping || list.sortBy === 'due') && (k !== 'priority' || !pantry || list.sortBy === 'priority')) /* shopping items have no due dates, pantry items no priority */.map(k => ({ value: k, label: sortLabel(k) }))} />
         <p className="field-hint">{pantry && list.sortBy === 'due' ? t('What to use first at the top, no date last') : tm(SORT_HINT[list.sortBy])}{list.sortBy !== 'manual' && t('. Switch to Manual to drag items into your own order.')}</p>
       </div>
       {shopping && stores.length > 0 && (
         <div className="field">
           <label htmlFor={`list-store-${list.id}`}>{t('Show store')}</label>
-          <select id={`list-store-${list.id}`} value={store ?? ''} onChange={e => onStore(e.target.value || null)}>
-            <option value="">{t('All stores')}</option>
-            {stores.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <Choose hideLabel label={t('Show store')} id={`list-store-${list.id}`} value={store ?? ''} onChange={next => onStore(next || null)} sheet
+            options={[
+              { value: '', label: t('All stores') },
+              ...stores.map(s => ({ value: s, label: s })),
+            ]} />
         </div>
       )}
     </Sheet>
@@ -1257,9 +1231,8 @@ function ManageValuesSheet({ catalog, suggestions, aisleOrder, onClose, onChange
       {aisleStores.length > 1 && (
         <div className="field">
           <label htmlFor="manage-aisle-store">{t('Store')}</label>
-          <select id="manage-aisle-store" value={store ?? ''} onChange={e => { setStore(e.target.value || null); setEditing(null) }}>
-            {aisleStores.map(st => <option key={st ?? ''} value={st ?? ''}>{st ?? t('No store')}</option>)}
-          </select>
+          <Choose hideLabel label={t('Store')} id="manage-aisle-store" value={store ?? ''} onChange={next => { setStore(next || null); setEditing(null) }} sheet
+            options={aisleStores.map(st => ({ value: st ?? '', label: st ?? t('No store') }))} />
         </div>
       )}
       <p className="field-hint">{store ? t('Put the aisles in the order you walk {store} (drag them, or use ↑ and ↓). Aisle sort follows it.', { store }) : t('Put the aisles in the order you walk the store (drag them, or use ↑ and ↓). Aisle sort follows it.')}</p>
@@ -1281,8 +1254,8 @@ function ListCatalogSheet({ catalog, listId, listName, onList, suggestions, aisl
   catalog: ListCatalog; listId: string; listName: string; onList: Set<string>; suggestions: ListDetail['suggestions']; aisleOrder: AisleOrder
   onClose: () => void; onChanged: () => void // onChanged: this list (and its pickers) may have changed
 }) {
-  const { toast, parentDevice, focusLocked, meMemberId } = useApp()
-  const kid = !parentDevice && focusLocked && !!meMemberId // a kid's own device: browse and add, but the catalog is changed from a grown-up's device or a wall screen
+  const { toast, parentDevice, meMemberId } = useApp()
+  const kid = !parentDevice && !!meMemberId // a kid's own device: browse and add, but the catalog is changed from a grown-up's device or a wall screen
   const [items, setItems] = useState<RememberedItem[] | null>(null)
   const [query, setQuery] = useState('')
   const [store, setStore] = useState<string | null>(null)
@@ -1384,16 +1357,14 @@ function ListCatalogSheet({ catalog, listId, listName, onList, suggestions, aisl
           <div className="catalog-view">
             <div className="field">
               <label htmlFor="catalog-sort">{t('Sort')}</label>
-              <select id="catalog-sort" className="settings-select" value={sort} onChange={e => changeView({ sort: e.target.value as CatalogSort })}>
-                {(Object.keys(CATALOG_SORT_LABELS) as CatalogSort[]).filter(k => k !== 'aisle' || atStore).map(k =>
-                  <option key={k} value={k}>{k === 'aisle' ? t('Aisle at {store}', { store: atStore ?? '' }) : tm(CATALOG_SORT_LABELS[k])}</option>)}
-              </select>
+              <Choose hideLabel label={t('Sort')} id="catalog-sort" value={sort} onChange={next => changeView({ sort: next as CatalogSort })} sheet
+                options={(Object.keys(CATALOG_SORT_LABELS) as CatalogSort[]).filter(k => k !== 'aisle' || atStore).map(k =>
+                  ({ value: k, label: k === 'aisle' ? t('Aisle at {store}', { store: atStore ?? '' }) : tm(CATALOG_SORT_LABELS[k]) }))} />
             </div>
             <div className="field">
               <label htmlFor="catalog-group">{t('Group by')}</label>
-              <select id="catalog-group" className="settings-select" value={view.group} onChange={e => changeView({ group: e.target.value as CatalogGroup })}>
-                {(Object.keys(CATALOG_GROUP_LABELS) as CatalogGroup[]).map(k => <option key={k} value={k}>{tm(CATALOG_GROUP_LABELS[k])}</option>)}
-              </select>
+              <Choose hideLabel label={t('Group by')} id="catalog-group" value={view.group} onChange={next => changeView({ group: next as CatalogGroup })} sheet
+                options={(Object.keys(CATALOG_GROUP_LABELS) as CatalogGroup[]).map(k => ({ value: k, label: tm(CATALOG_GROUP_LABELS[k]) }))} />
             </div>
           </div>
           {parentDevice && <button className="link-btn" onClick={() => { setFiltering(false); setEditing('tags') }}>{t('Edit categories')}</button>} {/* renaming or removing one everywhere is parents only */}
@@ -1629,12 +1600,12 @@ function ItemAddField({ id, value, onChange, onAdd, onPick, suggestions, onList,
   )
 }
 
-/** Add item (shopping lists): the name with its suggestions, then where it goes and the rest. A
+/** Add item: the name with its suggestions, then where it goes and the rest. A
  * place left alone is filled in by the server from what the catalog remembers for the name (shown
  * here as a preview); on a trip the item is planned for the trip's store. Enter in the name is Add
  * another, so several items still go in quickly. Adds are queued, so they work offline too. */
-function ItemAddSheet({ listId, listName, members, suggestions, aisleOrder, onList, trip, onAdded, onClose }: {
-  listId: string; listName: string; members: Member[]; suggestions: ListDetail['suggestions']; aisleOrder: AisleOrder
+function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder, onList, trip, onAdded, onClose }: {
+  listId: string; listName: string; kind: ItemKind; members: Member[]; suggestions: ListDetail['suggestions']; aisleOrder: AisleOrder
   onList: Set<string>; trip: string | null; onAdded: (op: Op | null) => void; onClose: () => void
 }) {
   const { toast } = useApp()
@@ -1645,6 +1616,11 @@ function ItemAddSheet({ listId, listName, members, suggestions, aisleOrder, onLi
   const [forIds, setForIds] = useState<string[]>([])
   const [onSale, setOnSale] = useState(false)
   const [notes, setNotes] = useState('')
+  const [memberId, setMemberId] = useState<string | null>(null)
+  const [dueDate, setDueDate] = useState('')
+  const [category, setCategory] = useState('')
+  const shopping = kind === 'shopping'
+  const pantry = kind === 'pantry'
   const known = suggestions.items?.find(s => s.key === itemKey(title))
   const store = place?.store ?? trip ?? known?.place?.store ?? ''
   const aisle = place?.aisle ?? (known?.place?.store === store.trim() ? known.place.aisle ?? '' : '')
@@ -1654,34 +1630,49 @@ function ItemAddSheet({ listId, listName, members, suggestions, aisleOrder, onLi
     if (!clean) return
     const body: ListItemInput = {
       id: crypto.randomUUID(), title: clean, quantity: quantity.trim() || null, notes: notes.trim() || null,
-      ...(place ? { store: place.store.trim() || null } : trip ? { store: trip } : {}),
-      ...(place?.aisle != null ? { aisle: place.aisle.trim() || null } : {}),
-      ...(forIds.length ? { forMemberIds: forIds } : {}), ...(onSale ? { onSale } : {}),
+      ...(shopping && place ? { store: place.store.trim() || null } : shopping && trip ? { store: trip } : {}),
+      ...(shopping && place?.aisle != null ? { aisle: place.aisle.trim() || null } : {}),
+      ...(shopping && forIds.length ? { forMemberIds: forIds } : {}), ...(shopping && onSale ? { onSale } : {}),
+      ...(!shopping && !pantry ? { memberId } : {}),
+      ...(kind === 'todo' || pantry ? { dueDate: dueDate || null } : {}),
+      ...(pantry ? { category: category.trim() || null } : {}),
     }
     try { onAdded(await api.queueAddListItem(listId, body)) }
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not add item'), true); return }
     announce(t('Added {item} to {list}', { item: clean, list: listName }))
     if (!another) return onClose()
     setTitle(''); setQuantity(''); setForIds([]); setOnSale(false); setNotes('')
+    setMemberId(null); setDueDate(''); setCategory('')
     setPlace(p => p && { store: p.store, aisle: null }) // a store picked stays for the next one
     nameRef.current?.focus()
   }
 
   return (
-    <Sheet title={t('Add item')} onClose={onClose} dirty={!!(title.trim() || quantity.trim() || notes.trim())} actions={<>
+    <Sheet title={t('Add item')} onClose={onClose} dirty={!!(title.trim() || quantity.trim() || notes.trim() || memberId || dueDate || category.trim())} actions={<>
       <button className="btn btn-secondary" onClick={() => add(title, true)} disabled={!title.trim()}>{t('Add another')}</button>
       <button className="btn btn-primary" onClick={() => add(title, false)} disabled={!title.trim()}>{t('Add')}</button>
     </>}>
       <div className="field">
         <label htmlFor={`add-name-${listId}`}>{t('Name')}</label>
         <ItemAddField id={`add-name-${listId}`} value={title} onChange={setTitle} onAdd={x => add(x, true)} onPick={setTitle} suggestions={suggestions.items} onList={onList}
-          inputRef={nameRef} buyAgain autoFocus label={t('Name')} placeholder={t('e.g. Milk')} />
+          inputRef={nameRef} buyAgain={shopping || pantry} autoFocus label={t('Name')} placeholder={shopping || pantry ? t('e.g. Milk') : t('Add something…')} />
       </div>
-      <ItemPlaceFields shopping quantity={quantity} onQuantity={setQuantity} store={store} aisle={aisle} aisleStore={store.trim() || null}
+      <ItemPlaceFields shopping={shopping} quantity={quantity} onQuantity={setQuantity} store={store} aisle={aisle} aisleStore={store.trim() || null}
         category={known?.category ?? ''} suggestions={suggestions} aisleOrder={aisleOrder}
         onStore={v => setPlace({ store: v, aisle: null })} onAisle={v => setPlace({ store, aisle: v })} />
-      <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={t('Everyone')} />
-      <SaleField id={`add-sale-${listId}`} on={onSale} onChange={setOnSale} />
+      {shopping && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={t('Everyone')} />}
+      {shopping && <SaleField id={`add-sale-${listId}`} on={onSale} onChange={setOnSale} />}
+      {!shopping && !pantry && <div className="field">
+        <Choose label={t('Assign to')} value={memberId ?? ''} onChange={v => setMemberId(v || null)}
+          options={[{ value: '', label: t('Nobody') }, ...members.map(m => ({ value: m.id, label: m.name }))]} />
+      </div>}
+      {(kind === 'todo' || pantry) && <div className="field">
+        <label htmlFor={`add-due-${listId}`}>{pantry ? t('Use by') : t('Due date')}</label>
+        <input id={`add-due-${listId}`} type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+      </div>}
+      {pantry && <ValuePicker id="add-kept" label={t('Where it’s kept')} value={category}
+        options={[...KEPT_STARTERS.map(k => tm(k)), ...suggestions.categories]} newLabel={t('Somewhere else…')}
+        placeholder={t('e.g. Garage freezer')} onChange={setCategory} noneLabel={t('Not set')} />}
       <div className="field">
         <label htmlFor={`add-notes-${listId}`}>{t('Notes')}</label>
         <textarea id={`add-notes-${listId}`} className="item-notes-input" value={notes} onChange={e => setNotes(e.target.value)} />
@@ -1695,8 +1686,8 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   lists: List[] // the family's lists on this screen: where an item can move
   shopMode: boolean // #/lists/<id>/shop: shopping mode, full screen
 }) {
-  const { members, toast, refreshTick, parentDevice, focusLocked, meMemberId } = useApp()
-  const kid = !parentDevice && focusLocked ? meMemberId : null // a kid's own device: only their items change (canChangeItem)
+  const { members, toast, refreshTick, parentDevice, meMemberId } = useApp()
+  const kid = !parentDevice ? meMemberId : null // a kid's own device: only their items change (canChangeItem)
   const [detail, setDetail] = useState<ListDetail | null>(null)
   const [error, setError] = useState(false)
   const [editItem, setEditItem] = useState<ListItem | null>(null)
@@ -1767,7 +1758,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   useBackClose(exitShop, shopMode) // the app's Back button: like Escape
   const freshLink = useRef(false) // shopping mode opened by a link (Siri), not come back to with Back or Forward
   const [picking, setPicking] = useState(false) // the store step
-  const [adding, setAdding] = useState(false) // the Add item sheet (shopping lists)
+  const [adding, setAdding] = useState(false) // the Add item sheet
   const [leftovers, setLeftovers] = useState<ListItem[] | null>(null) // Checkout's "Didn't find these?" step
   const shopScroll = useRef(0) // where the aisles were, for going back to the trip
   const shopList = useRef<HTMLDivElement>(null)
@@ -1902,7 +1893,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   // barcode to the catalog is a choice made there. While shopping, a scan checks the product off
   // (scanMatch finds it on the trip, both lists on a combined one), or adds it already checked off.
   const scan = async () => {
-    const code = await scanBarcode(wallCamera({ parentDevice, focusLocked, meMemberId }))
+    const code = await scanBarcode(wallCamera({ parentDevice, meMemberId }))
     if (!code) return
     let found = null
     try { found = await api.lookupBarcode(listId, code) }
@@ -2055,7 +2046,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const storeLabel = activeTrip === ANY_STORE ? t('Any store') : activeTrip
   const tripAisles = tripAt ? storeAisles(suggestions, tripAt, aisleOrder) : []
   const addSheet = adding && (
-    <ItemAddSheet listId={listId} listName={list.name} members={members} suggestions={suggestions} aisleOrder={aisleOrder} trip={tripAt}
+    <ItemAddSheet listId={listId} listName={list.name} kind={itemKind(list)} members={members} suggestions={suggestions} aisleOrder={aisleOrder} trip={tripAt}
       onList={activeTrip ? new Set(items.map(i => itemKey(i.title))) : onList /* on a trip, ticked ones are in the cart: not offered again */}
       onAdded={showQueued} onClose={() => setAdding(false)} />
   )
@@ -2205,7 +2196,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   )
 
   return (
-    <div className="list-detail">
+    <div className={`list-detail ${isPhone ? 'list-detail-phone' : ''}`}>
       <div className="list-detail-header">
         {isPhone && <button className="icon-btn" onClick={onBack} aria-label={t('Back to lists')}><ChevronLeft width={20} height={20} /></button>}
         <div className="list-detail-emoji" aria-hidden="true">{list.emoji || '📝'}</div>
@@ -2219,7 +2210,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       </div>
       {taskLink && <TaskSyncAlert link={taskLink} />}
 
-      {list.kind !== 'shopping' && (
+      {list.kind !== 'shopping' && !isPhone && (
         <div className="list-add-bar">
           <ItemAddField id={`list-add-${listId}`} value={draft} onChange={setDraft} onAdd={addItem} suggestions={suggestions.items} onList={onList} inputRef={inputRef}
             label={t('Add to {list}', { list: list.name })} placeholder={t('Add something…')} />
@@ -2232,7 +2223,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       {/* Shopping lists: Add (the Add item sheet), scan, Shop (or the trip and End), and View once there's something to view. */}
       {list.kind === 'shopping' && (
         <div className="list-actions">
-          <button className={`btn ${activeTrip ? 'btn-secondary' : 'btn-primary'} list-add-btn`} onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add an item')}><PlusIcon width={18} height={18} />{t('Add')}</button>
+          {!isPhone && <button className={`btn ${activeTrip ? 'btn-secondary' : 'btn-primary'} list-add-btn`} onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add an item')}><PlusIcon width={18} height={18} />{t('Add')}</button>}
           {scanBtn}
           {activeTrip ? <>
             <button className="btn btn-primary list-shop-btn on-trip" onClick={enterShop} aria-label={t('Shopping at {store}, {n} left. Resume shopping', { store: storeLabel ?? '', n: tripLeft })}>
@@ -2248,12 +2239,15 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
           {!activeTrip && items.length > 0 && viewButton}
         </div>
       )}
-      {/* To-do and reusable lists: Get stuff done, the list full screen (shopping lists have Shop; a pantry's food isn't jobs to do). */}
-      {list.kind !== 'shopping' && itemKind(list) !== 'pantry' && items.length > 0 && (
+      {/* To-do and reusable lists: Get stuff done, the list full screen (shopping lists have Shop; a pantry's food isn't jobs to do).
+          A phone has no add bar, so scan and View share its row. */}
+      {list.kind !== 'shopping' && (isPhone ? scanBtn || items.length > 0 : itemKind(list) !== 'pantry' && items.length > 0) && (
         <div className="list-actions">
-          <button className="btn btn-secondary list-do-btn" onClick={() => setGsd(listId)} aria-haspopup="dialog"><CheckIcon width={18} height={18} />{t('Get stuff done')}</button>
+          {itemKind(list) !== 'pantry' && items.length > 0 && <button className="btn btn-secondary list-do-btn" onClick={() => setGsd(listId)} aria-haspopup="dialog"><CheckIcon width={18} height={18} />{t('Get stuff done')}</button>}
+          {isPhone && <>{scanBtn}{items.length > 0 && viewButton}</>}
         </div>
       )}
+      {isPhone && <button className="fab" onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add item')}><PlusIcon /></button>}
       {doing && <GetStuffDone listId={listId} onClose={() => { setGsd(null); load() }} />}
       {!activeTrip && viewSummary && items.length > 0 && (
         <button className="filter-summary list-view-summary" onClick={() => setViewing(true)} aria-label={t('View: {summary}. Change view', { summary: viewSummary })}>{viewSummary}</button>
@@ -2261,7 +2255,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
 
       <div className="list-items scroll-y">
         {items.length === 0 ? (
-          <div className="empty-card"><span className="emoji">{list.kind === 'shopping' ? '🛒' : list.kind === 'reusable' ? '🧳' : itemKind(list) === 'pantry' ? '🥫' : '📝'}</span>{t('Nothing here yet — add your first item above.')}</div>
+          <div className="empty-card"><span className="emoji">{list.kind === 'shopping' ? '🛒' : list.kind === 'reusable' ? '🧳' : itemKind(list) === 'pantry' ? '🥫' : '📝'}</span>{isPhone ? t('Nothing here yet — add your first item with +.') : t('Nothing here yet — add your first item above.')}</div>
         ) : view ? (
           <>
             {view.aisles.map(g => (
@@ -2401,7 +2395,8 @@ function ArchivedLists({ lists, onChanged }: { lists: List[]; onChanged: () => v
 
 export default function Lists() {
   const { members, refreshTick, focusMemberId, focusShowsShared, toast, parentDevice } = useApp()
-  const isPhone = useIsPhone()
+  const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
+  const isPhone = narrow || landscape
   const [allLists, setLists] = useState<List[]>([])
   // A display pinned to one member shows that member's lists (and the family's, unless hidden).
   // Fetched with archived ones included; they only show in the collapsed "Archived" section.
@@ -2509,16 +2504,19 @@ export default function Lists() {
           <button type="button" className="btn btn-primary" onClick={() => setReordering(false)}>{t('Done')}</button>
         </div>
       )}
-      {sections.map(s => {
+      {sections.map((s, index) => {
         const open = reordering || !collapsed.includes(s.type)
         const ids = s.lists.map(l => l.id)
         return (
           <section key={s.type} className="lists-section" aria-label={tm(s.label)}>
-            <button className="lists-section-head" aria-expanded={open} onClick={() => toggleSection(s.type)} disabled={reordering}>
-              <ChevronRight width={18} height={18} aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : undefined }} />
-              <span className="lists-section-label">{tm(s.label)}</span>
-              <span className="lists-section-count">{s.lists.length}</span>
-            </button>
+            <div className="lists-section-header">
+              <button className="lists-section-head" aria-expanded={open} onClick={() => toggleSection(s.type)} disabled={reordering}>
+                <ChevronRight width={18} height={18} aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : undefined }} />
+                <span className="lists-section-label">{tm(s.label)}</span>
+                <span className="lists-section-count">{s.lists.length}</span>
+              </button>
+              {isPhone && index === 0 && parentDevice && !reordering && <button className="icon-btn" onClick={() => setReordering(true)} aria-label={t('Edit lists')}><EditIcon width={20} height={20} aria-hidden="true" /></button>}
+            </div>
             {open && (reordering
               ? <DragList items={s.lists.map(l => ({ ...l, title: l.name }))} onReorder={reorder}
                   renderRow={(l, handle) => <ReorderCard list={l} handle={handle} first={ids[0] === l.id} last={ids[ids.length - 1] === l.id} onMove={dir => nudge(ids, l, dir)} onEdit={() => setEditList(l)} />} />
@@ -2528,7 +2526,7 @@ export default function Lists() {
           </section>
         )
       })}
-      {!reordering && (
+      {!reordering && !isPhone && (
         <div className="lists-col-actions">
           <button className="btn btn-secondary list-new-btn" onClick={() => setEditList('new')}><PlusIcon width={18} height={18} /> {t('New list')}</button>
           {parentDevice && <button className="btn btn-secondary" onClick={() => setReordering(true)}><EditIcon width={18} height={18} aria-hidden="true" /> {t('Edit lists')}</button>}
@@ -2554,6 +2552,7 @@ export default function Lists() {
             : <div className="list-detail list-detail-empty"><div className="empty-card"><span className="emoji">👈</span>{t('Pick a list to open it.')}</div></div>}
         </div>
       )}
+      {isPhone && !selectedId && !reordering && <button className="fab" onClick={() => setEditList('new')} aria-label={t('New list')}><PlusIcon /></button>}
       {editList && <ListEditSheet list={editList} onClose={() => setEditList(null)} onSaved={created => { setEditList(null); load(); if (created) openList(created.id) }} onDeleted={() => { setEditList(null); load() }} />}
     </div>
   )

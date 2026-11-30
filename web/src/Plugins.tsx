@@ -19,7 +19,7 @@ import { api, ApiError } from './api.ts'
 import { ChevronLeft } from './icons.tsx'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
-import { announce, reducedMotion } from './a11y.tsx'
+import { Switch, announce, reducedMotion } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { Confetti } from './Chores.tsx'
 import { frameLive, frameLoaded, fromPluginFrame } from './pluginFrame.ts'
@@ -59,9 +59,9 @@ const MAX_HEARTBEAT_SECONDS = 45
 
 /** #/activities/plugin/<id>[?member=<id>]: asks who's playing (unless the link names them or the family is filtered to one person), then runs it. */
 export function PluginPlayer({ id }: { id: string }) {
-  const { members: everyone, selectedMemberId, settings, toast, reloadCore, parentDevice, focusLocked, meMemberId, refreshTick } = useApp()
+  const { members: everyone, selectedMemberId, settings, toast, reloadCore, parentDevice, meMemberId, refreshTick } = useApp()
   // A kid's own device plays only as the kid (the server refuses saving or timing anyone else).
-  const members = !parentDevice && focusLocked && meMemberId ? everyone.filter(m => m.id === meMemberId) : everyone
+  const members = !parentDevice && meMemberId ? everyone.filter(m => m.id === meMemberId) : everyone
   const [plugin, setPlugin] = useState<Plugin | null | undefined>(undefined)
   // undefined = still asking; null = nobody in particular. Derived, not initial state: the family
   // may still be loading on a fresh page load. A chore's link (?member=) or a filter (or pin) to
@@ -431,11 +431,7 @@ export function PluginsSheet({ onClose, onChanged }: { onClose: () => void; onCh
                 {[p.description, p.ages ? ages(p.ages) : '', p.categories.join(', '), reviewed(p) ? t('Reviewed') : p.source ? `github.com/${p.source}` : t('Uploaded')].filter(Boolean).join(' · ')}
               </div>
               <div className="plugin-row-actions">
-                <div className="toggle-row">
-                  <label id={`plugin-on-${p.id}`}>{tc('switch', 'On')}</label>
-                  <button className={`switch ${p.enabled ? 'on' : ''}`} role="switch" aria-checked={p.enabled} aria-labelledby={`plugin-on-${p.id}`} disabled={!!busy}
-                    onClick={() => run(p.id, () => api.setPluginEnabled(p.id, !p.enabled), p.enabled ? t('{name} turned off', { name: p.name }) : t('{name} turned on', { name: p.name }))}><span className="knob" /></button>
-                </div>
+                <Switch checked={p.enabled} onChange={() => run(p.id, () => api.setPluginEnabled(p.id, !p.enabled), p.enabled ? t('{name} turned off', { name: p.name }) : t('{name} turned on', { name: p.name }))} label={tc('switch', 'On')} id={`plugin-on-${p.id}`} disabled={!!busy} />
                 {(() => {
                   // A reviewed plugin updates only to the catalog's version; others to their latest release.
                   const e = reviewed(p)

@@ -5,6 +5,7 @@
 // from a book (data.bookId links them, so the book lists its readers).
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { Choose } from './PickField.tsx'
 import { Segmented } from './a11y.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -54,9 +55,9 @@ export default function Library({ bar, adding, onAdded, onStarted }: {
   onAdded: () => void // closes it
   onStarted: () => void // a reading entry was started: the shelves reload
 }) {
-  const { members, toast, parentDevice, focusLocked, meMemberId, refreshTick, settings, selectedMemberId } = useApp()
+  const { members, toast, parentDevice, meMemberId, refreshTick, settings, selectedMemberId } = useApp()
   const today = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
-  const kid = !parentDevice && focusLocked ? meMemberId : null
+  const kid = !parentDevice ? meMemberId : null
   // A kid's own device, or a wall with a kid picked in the header, opens on the Kids shelf.
   const kidView = !!kid || members.find(m => m.id === selectedMemberId)?.grownUp === false
   // A pick lasts while it's the same kind of view (picking a kid in the header starts them on Kids again).
@@ -120,7 +121,7 @@ export default function Library({ bar, adding, onAdded, onStarted }: {
     let last = ''
     try {
       for (;;) {
-        const code = await scanBarcode(wallCamera({ parentDevice, focusLocked, meMemberId }))
+        const code = await scanBarcode(wallCamera({ parentDevice, meMemberId }))
         if (!code) break
         if (code !== last) {
           last = code
@@ -354,19 +355,21 @@ function BookSheet({ book, members, canRemove, places, sources, today, onClose, 
       )}
       <div className="field">
         <label htmlFor="lib-whose">{t('Whose book')}</label>
-        <select id="lib-whose" value={whose} onChange={e => pickWhose(e.target.value)}>
-          <option value="ours">{t('Ours')}</option>
-          <option value="borrowed">{t('Borrowed')}</option>
-          <option value="wanted">{t("Wishlist (don't have it yet)")}</option>
-        </select>
+        <Choose hideLabel label={t('Whose book')} id="lib-whose" value={whose} onChange={next => pickWhose(next)}
+          options={[
+            { value: 'ours', label: t('Ours') },
+            { value: 'borrowed', label: t('Borrowed') },
+            { value: 'wanted', label: t("Wishlist (don't have it yet)") },
+          ]} />
         {book.wanted && !picking && <p className="field-hint">{t('Got it? Pick Ours.')}</p>}
       </div>
       <div className="field">
         <label htmlFor="lib-shelf">{t('Shelf')}</label>
-        <select id="lib-shelf" value={book.shelf ?? ''} disabled={!canRemove} onChange={e => { const v = (e.target.value || null) as BookShelf | null; save({ shelf: v }, t('Shelf: {shelf}', { shelf: v ? tm(SHELF_WORD[v]) : t('Auto') })) }}>
-          <option value="">{book.shelf ? t('Auto') : t('Auto ({shelf})', { shelf: tm(SHELF_WORD[book.effectiveShelf ?? 'grownups']) })}</option>
-          {(Object.keys(SHELF_WORD) as BookShelf[]).map(k => <option key={k} value={k}>{tm(SHELF_WORD[k])}</option>)}
-        </select>
+        <Choose hideLabel label={t('Shelf')} id="lib-shelf" value={book.shelf ?? ''} disabled={!canRemove} onChange={next => { const v = (next || null) as BookShelf | null; save({ shelf: v }, t('Shelf: {shelf}', { shelf: v ? tm(SHELF_WORD[v]) : t('Auto') })) }} sheet
+          options={[
+            { value: '', label: book.shelf ? t('Auto') : t('Auto ({shelf})', { shelf: tm(SHELF_WORD[book.effectiveShelf ?? 'grownups']) }) },
+            ...(Object.keys(SHELF_WORD) as BookShelf[]).map(k => ({ value: k, label: tm(SHELF_WORD[k]) })),
+          ]} />
         <p className="field-hint">{canRemove ? t("Who it's for. Auto goes by its genres, reading level, length and who reads it.") : t("Who it's for. A parent can change it.")}</p>
       </div>
       {picking === 'borrowed' && <BorrowFields sources={sources} today={today} onCancel={() => setPicking(null)}
@@ -442,11 +445,12 @@ function PlacePicker({ value, places, onChange }: { value: string; places: strin
           <button type="button" className="btn btn-secondary" disabled={!draft.trim()} onClick={() => { onChange(draft.trim()); setTyping(false) }}>{t('Save')}</button>
         </div>
       ) : (
-        <select id="lib-place" value={value} onChange={e => { if (e.target.value === '\u0000new') { setDraft(''); setTyping(true) } else onChange(e.target.value) }}>
-          <option value="">{t('Not set')}</option>
-          {options.map(p => <option key={p} value={p}>{p}</option>)}
-          <option value={'\u0000new'}>{t('New place…')}</option>
-        </select>
+        <Choose hideLabel label={t('Where it lives')} id="lib-place" value={value} onChange={next => { if (next === '\u0000new') { setDraft(''); setTyping(true) } else onChange(next) }} sheet
+          options={[
+            { value: '', label: t('Not set') },
+            ...options.map(p => ({ value: p, label: p })),
+            { value: '\u0000new', label: t('New place…') },
+          ]} />
       )}
     </div>
   )

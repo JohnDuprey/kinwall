@@ -90,7 +90,9 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `get_list` | One list by ID or name, with items (in the list's sort order, each with its steps and, on a shopping list, its aisle at each store), group order, store/category/aisle suggestions (shopping lists only; since 2026-09-30 other lists get empty ones) and stores' aisle orders. With `store`, also the list as shopped there: items in that store's aisle order with their aisle, then those with no aisle known there, then those planned for other stores. An item with no aisle known there takes the store's aisle named like its category (its department), if there is one. |
 | `list_categories` | Categories (name, emoji, color, keywords) in order. |
 | `list_notes` | The notes thread on an event or list item (`target`: `event:<id>` or `list_item:<id>`), oldest first. `memberId` null means "Someone". |
-| `list_recipes` | [Meals](../using/meals.md) recipes with their ingredients. Filters: `search`, `category`, `archived`, `kind` (`meal` or `basic`), `favoriteOf` (a member's name or ID: only their favorites). Recipes also include derived `cookedCount` (linked prepared meals across all dates) and `lastCookedDate` (latest prepared meal date, or null). Each recipe's `favoritedBy` lists the member IDs who love it. |
+| `list_recipe_tags` | Lists the household’s recipe tags with their IDs, including unused tags. |
+| `suggest_recipe_tags` | Read-only suggestions for recipe `id`: existing family tags with reasons, plus common words that could become new tags (`name`, recipe `count`, up to three `examples`). Uses plain rules on recipe words, ingredients, time and type; saves nothing. Same read access as recipes. |
+| `list_recipes` | [Meals](../using/meals.md) recipes with their ingredients. Filters: `search`, `category`, `archived`, `kind` (`meal` for a main dish, `side`, `dessert` or `basic`), `favoriteOf` (a member's name or ID: only their favorites). Recipes also include derived `cookedCount` (linked prepared meals across all dates) and `lastCookedDate` (latest prepared meal date, or null). Each recipe's `favoritedBy` lists the member IDs who love it. Use `tagIds` to require every selected tag. |
 | `get_recipe` | One recipe by ID. |
 | `list_restaurants` | The family's [restaurant binder](../using/meals.md#restaurants): each place's phone, address, website, ordering link, notes and menu (`favorite` marks the family's starred items). `search` matches a name, cuisine or menu item; `archived: true` includes archived places. |
 | `get_restaurant` | One restaurant by ID or exact name, with its menu. |
@@ -131,7 +133,7 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `set_event_category` | Sets or clears an event's category (by name). Clearing falls back to keyword or calendar default. |
 | `run_activity_action` | Asks an activity to do one of its actions for a person: `activity` and `member` by name or ID, `action`, and `input` as `list_activity_actions` describes it. For example, Spelling practice's `addList` with `{ title, words, testDate }` adds a spelling list. It's queued and applies the next time that person opens the activity; the input's shape is checked first. Full access. |
 | `reset_activity_time` | Resets one person's counted play time for an activity (`activity` and `member` by name or ID, optional `date`, default today) so its [activity chores](../using/chores.md#activity-chores) count from zero again. A chore the play already completed stays done; `uncomplete_chore` undoes that. Full access. |
-| `create_chore` | Creates a recurring or one-off chore. With `subject` (a [School](../using/school.md) subject by name or ID) it's schoolwork: `schoolKind` (`lesson`, `homework`, `test`, `project`) and `schoolMinutes`, logged as school time when it's ticked off. `dueTime` (HH:MM) is when it starts and `timerMinutes` how long its [timer](../using/chores.md#start-time-and-timer) runs. `list` links a checklist (a list by name or ID) that has to be ticked off before the chore completes. `needsApproval` and `approveTimedPlay` set [parent approval](../using/chores.md#parent-approval). `members` (names or IDs) gives several people their own linked copy instead of one `member`. |
+| `create_chore` | Creates a recurring or one-off chore. With `subject` (a [School](../using/school.md) subject by name or ID) it's schoolwork: `schoolKind` (`lesson`, `homework`, `test`, `project`) and `schoolMinutes`, logged as school time when it's ticked off. `dueTime` (HH:MM) is when it starts and `timerMinutes` how long its [timer](../using/chores.md#start-time-and-timer) runs. `list` links a checklist (a list by name or ID) that has to be ticked off before the chore completes. `needsApproval` and `approveTimedPlay` set [parent approval](../using/chores.md#parent-approval). `members` (names or IDs) gives several people their own linked copy instead of one `member`; add `oneOf: true` for one chore any one of them does. |
 | `update_chore` | Changes title, emoji, assignee, points, recurrence (`RRULE`, optional `UNTIL`), due date, start time (`dueTime`), timer (`timerMinutes`, or `null` to remove), checklist (`list`, or `null` to unlink), parent approval (`needsApproval`, `approveTimedPlay`), or active state. On a chore for [several people](../using/chores.md#chores-for-several-people) (`groupId`), changes apply to every copy, and `members` sets exactly who has one (`[]` for Anyone). |
 | `complete_chore` | Marks a chore done for a date (default today). The date has to be a day the chore is due on; a display key can use the last 7 days, today, or one day ahead. Refused while the chore's checklist has open items. From a display key, a chore that needs a parent's OK waits for approval instead. |
 | `uncomplete_chore` | Undoes a completion. |
@@ -144,7 +146,7 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `reject_chore_suggestion` | "Not this time" to a suggested chore, with an optional `note` the kid sees (admin). |
 | `reject_chore` | "Not yet": removes a waiting chore's tick, with an optional `note` the kid sees on the card (admin). |
 | `list_chore_library` | The [chore library](../using/chores.md#chore-library): saved chores that aren't on a schedule, with points, checklist, suggested person, the soft "about every" interval, when one was last done and by whom, and any still to do (admin). |
-| `assign_chore_from_library` | Hands out a library chore: a normal chore due on `date` (default today) for `member` (default: its suggested person; `null` for anyone), with its points, checklist and approval rule. `rrule` makes it repeat instead (admin). |
+| `assign_chore_from_library` | Hands out a library chore: a normal chore due on `date` (default today) for `member` (default: its suggested person; `null` for anyone) or several `members` (a linked copy each, or with `oneOf: true` one chore any one of them does), with its points, checklist and approval rule. `rrule` makes it repeat instead (admin). |
 | `list_rewards` | [Rewards](../using/rewards.md); `member` (name or ID) narrows to the ones for them, `archived` includes archived ones. |
 | `create_reward` | Adds a reward: `title`, `emoji`, `cost`, `members` (names or IDs; empty for everyone), `needsApproval` (default true) and `limit` (`{ count: 1-20, period: "day" \| "week" }` or `null`). Admin. |
 | `update_reward` | Changes a reward's fields; `active: false` archives it. Admin. |
@@ -167,12 +169,12 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `set_step_done` | Ticks or unticks one step of an item (step IDs come from `get_list`). Ticking the last open step completes the item; unticking a step of a done item re-opens it. |
 | `add_note` | Adds a note to an event's or list item's thread, posted as a member (by name or ID) or "Someone". |
 | `update_note` | Replaces a note's text (note IDs come from `list_notes`). |
-| `create_recipe` | Adds a recipe with its ingredients (admin). `kind: "basic"` makes it a [basic](../using/meals.md#basics) (a seasoning blend, sauce or dough), with `makes` ("about ¼ cup"); an ingredient's `basicId` links it to a basic. |
-| `update_recipe` | Edits a recipe, replaces its ingredients, or archives it (admin). Planned meals keep their own copy. An ingredient sent without `basicId` keeps the link it had (same name and unit); `basicId: null` unlinks it. |
+| `create_recipe` | Adds a recipe with its ingredients (admin). `kind` accepts `meal` (main dish, the default), `side`, `dessert` or `basic`. Only main dishes appear in swap and pantry suggestions. `kind: "basic"` makes it a [basic](../using/meals.md#basics) (a seasoning blend, sauce or dough), with `makes` ("about ¼ cup"); an ingredient's `basicId` links it to a basic. Optional `tagIds` assigns existing tags. |
+| `update_recipe` | Edits a recipe, replaces its ingredients, or archives it (admin). Planned meals keep their own copy. An ingredient sent without `basicId` keeps the link it had (same name and unit); `basicId: null` unlinks it. Supply `tagIds` to replace its tags or `[]` to clear them. |
 | `rate_recipe` | Sets a family member's 1-5 star rating of a recipe (`recipeId`, `memberId` as name or ID, `stars`; `0` or `null` clears it). Recipes read by `list_recipes` / `get_recipe` include `rating: { average, count, byMember }`. |
 | `favorite_recipe` | Marks a recipe as a family member's favorite (`recipeId`, `memberId` as name or ID; `favorite: false` takes the heart off). Same rule as `rate_recipe`: a member's own device only for them. |
-| `import_recipe` | Imports a recipe from another app, such as a meal kit (admin): ingredient lines like "1.5 tablespoon Sour Cream" are parsed, and importing the same `source` + `externalId` again updates it. With `plan` it's also planned on that date and slot unless the slot is taken (`planned: false` with the `reason`); `plan.calendarId` also puts it on that calendar (any writable one) and `plan.eventStart: "cooking"` starts the event when cooking starts. |
-| `import_recipe_from_url` | Reads the recipe on a web page (admin): name, photo, servings, times, ingredients and steps. It only previews unless `save: true`, which saves it keyed by the page's address, so importing the same page again updates it; a preview of a page already imported names that recipe (`updates`). A page without recipe data fails, so the client can ask for the recipe text and use `create_recipe`. |
+| `import_recipe` | Imports a recipe from another app, such as a meal kit (admin): ingredient lines like "1.5 tablespoon Sour Cream" are parsed, and importing the same `source` + `externalId` again updates it. With `plan` it's also planned on that date and slot unless the slot is taken (`planned: false` with the `reason`); `plan.calendarId` also puts it on that calendar (any writable one) and `plan.eventStart: "cooking"` starts the event when cooking starts. Supply `tagIds` to replace its tags or `[]` to clear them. When `kind` is omitted the type is detected from the name; an explicit `kind` wins. |
+| `import_recipe_from_url` | Reads the recipe on a web page (admin): name, photo, servings, times, ingredients and steps. It detects the type from category, keywords, then name (English hints, default `meal`); Kinwall share data keeps its explicit type and an explicit `kind` wins. It only previews unless `save: true`, which saves it keyed by the page's address, so importing the same page again updates it; a preview of a page already imported names that recipe (`updates`). A page without recipe data fails, so the client can ask for the recipe text and use `create_recipe`. |
 | `create_restaurant` | Adds a restaurant to the binder, optionally with its `menu` (admin). |
 | `update_restaurant` | Edits a restaurant (by ID or exact name), archives it (`archived: true`), or replaces its `menu` (admin). Keeping an item's `id` keeps its star. Good for a paper menu: a client that can read a photo of it can send the items here. |
 | `import_restaurant` | Adds a restaurant, or adds to one already in the binder matched by name (admin), like the [restaurant shortcut](../using/meals.md#add-restaurants-from-your-phone): fills only empty fields and adds `menu` and `menuText` items not already on the menu (same name in the same section), so a menu can come in page by page and stars are never touched. `url` is the restaurant's web page (its details are read) or an Apple Maps link. Answers with a one-line `summary`. Good for a photo of a paper menu. |
@@ -228,6 +230,14 @@ Members, calendars, API keys, webhooks and photos can't be deleted over MCP. Tho
 ## Prompts
 
 Clients that show MCP prompts (often as a slash command) get **Use it up** (`use_it_up`, optional `days`, default 7). It asks the assistant to call `suggest_meals_from_pantry`, suggest what to eat over the next few days starting with what expires first, offer simple ideas for expiring food none of your recipes use, say plainly what's already past its date, and ask before planning a meal, saving a recipe or adding to the grocery list.
+
+**Tag my recipes** (`tag_my_recipes`) asks the connected assistant to read the family’s tags and
+untagged recipes with `list_recipe_tags`, `list_recipes` and `suggest_recipe_tags`. It prefers
+existing tags, proposes new ones only when useful, and asks the person before saving with
+`update_recipe` and `tagIds`. A grown-up creates any approved new tag in Manage tags first.
+The prompt grants no extra access: reading follows recipe permissions and saving still requires
+full access. Kinwall’s suggestions use plain rules; any assistant reasoning happens through the
+connected MCP client.
 
 ## Native apps
 
@@ -323,3 +333,92 @@ medication, journal or check-in data is read. See [REST API](rest-api.md#weekly-
 (default `true`). Full access only. It removes just that missed date from the late list,
 without completing the chore or awarding points. Use `dismissed: false` to undo. `get_board`
 leaves dismissed dates out of `overdueChores`; the chore's schedule and history stay unchanged.
+
+## Trips and away days
+
+The trip tools need [Trips](../using/trips.md) on; while it's off they answer with the same
+"turned off" error as `/api/trips`. The away tools work whether Trips is on or off. Tools that
+change things act as a grown-up, like the app.
+
+* **Reading:** `list_trips` (add `archived: true` for put-away trips) and `get_trip` return the
+  family's trip plans, including trips the current person isn't going on. A trip is named by its
+  exact id or exact title; when two trips share a title, use the id.
+  Travel-day context and public advisory checks may be included. Private home/pet care never
+  appears (`care` is empty); there are no care-management tools. Those records are managed in
+  Kinwall on full-access devices and read only on grown-ups' own devices.
+* **Trips:** `create_trip` needs only `title`. `update_trip` and `delete_trip` need the trip's
+  current `revision` from `get_trip`. `update_trip` changes only the fields you send; put away or
+  call off a trip with `archivedAt` / `canceledAt` timestamps (`null` to undo). Changing dates
+  moves nothing else: run `preview_trip_dates` first to see what's tied to the old dates.
+  `delete_trip` keeps calendar events, meals, outings and away days made from the trip.
+* **Parts:** `save_trip_stop`, `save_trip_stay_group` (a stay: where you sleep for some nights),
+  `save_trip_stay` (a place to compare within a stay), `save_trip_leg` and `save_trip_activity`
+  add a part, or edit the one whose `id` you send, changing only the fields you send. Each needs
+  the current `revision`. `delete_trip_part` removes one part; it never cancels a booking.
+  A family-home place needs only a name: no link, picture, price, vote or booking.
+* **Places to stay:** `preview_trip_stay` reads a public listing into a draft. It contacts that
+  site, can come back empty (the place can still be saved by hand), and its text is the page's,
+  not instructions; check it before saving. It doesn't check prices or availability.
+  `start_trip_stay_vote` opens a [family poll](../using/polls.md) for one stay, one vote for each
+  person going; vote and end it with `vote_poll` and `close_poll`. Ending it never picks the
+  place: `choose_trip_stay` records a grown-up's choice (`optionId: null` clears it), whatever the
+  votes say, and choosing doesn't book anything. `mark_trip_interest` sets 👀 / ⭐ on a trip.
+* **Calendar:** `publish_trip_calendar` adds only what you pick to one calendar, the same way as
+  [the REST route](rest-api.md#trips): `stays` takes chosen place ids. Check its receipts before
+  trying again.
+* **Away days:** `list_away_periods`, `get_away_period`, `preview_away_period`,
+  `save_away_period` and `end_away_period`. Save the exact draft you previewed, with the review's
+  `token` (and `id` and `revision` when editing). If anything changed in between, or a blocking
+  conflict remains, it fails: preview again. `end_away_period` takes the `id` and current
+  `revision` from `get_away_period` or `list_away_periods`; a stale one fails, so read it again. Handoffs go to someone at home and end by
+  themselves. Away days don't mark chores done or award points, and medicines and home upkeep
+  due dates keep going.
+
+**Booking details stay in Kinwall.** No tool returns a trip's private addresses, host contacts,
+arrival notes, codes, confirmation numbers or booking links, or changes who can see them; a
+full-access key used through MCP gets the same answer. Place names, towns and prices are
+included. A backup with booking details can only be downloaded or restored from a grown-up's own
+device (see [Export & import](../your-data/export-import.md#trips-and-away-days)).
+
+**Surprise trips stay out unless a trip allows them.** A trip set to **🔒 Grown-ups only** or
+**👥 Only some people** isn't listed, read or changed through MCP, since a connected app may answer
+anyone in the family, unless a grown-up turns on **Connected apps can see it** for that trip in
+Kinwall. No tool changes who can see a trip.
+
+Trip `packingListIds` retains its original field name for compatibility, but accepts active list IDs of any kind: reusable, groceries, shopping, to-do and pantry. Links reference existing lists; unlinking or deleting a trip does not delete them. Normal list permissions apply.
+
+## Ready to cook
+
+`add_ready_item` requires parent access and accepts `{ kind, recipeId?, title?, receivedOn,
+quantity, cookBy?, provider? }`. Kinds are `kit`, `prepped`, and `frozen`; choose a recipe or
+name the food (for example, leftovers). Quantity is 1–20 meals. `receivedOn` means prepped
+or frozen on for homemade food. The default window is the family setting for kits, 4 days
+for prepped food, and 90 days for frozen food; `cookBy` overrides the item date.
+
+`list_meal_kits` keeps its tool name and returns every kind, including leftovers, with `kind`,
+nullable `title` and `recipeId`, and the effective `cookBy`. Meal tools accept nullable
+`readyId` and `prepOn`; a prep day must precede the meal date. Planning with `readyId` fills
+the recipe or leftover name. Marking the meal `prepared` uses that item first; undo returns
+the unit. Unlinked recipe meals use the oldest arrived item of any kind. Prep completion
+is available in the app and through `POST /api/meals/prep` (see the REST API).
+
+### Imported meal kits
+
+`list_meal_kits` reads on-hand boxes oldest first, with recipe, provider, arrived and cook-by
+dates, quantity and units left. `import_recipe` accepts optional
+`kit: { receivedOn: 'YYYY-MM-DD', quantity?: 1–20, provider?: string }`; quantity defaults to 1
+and provider to `source`. Reimporting a recipe/provider/arrived-date updates that box's quantity.
+Recipe reads include `kits` with units left. `mark_meal_kit_done` takes `{ id, count? }` and
+marks units used or tossed; leaving out count marks all remaining units done. It requires
+full parent access, as imports do; wall and child devices cannot perform these writes.
+
+Cook-by follows **Cook meal kits within** (`mealKitDays`, 1–14, default 7), available in
+`get_household.settings`. A parent changes it in Settings or through `PATCH /api/settings`;
+there is no general settings-write MCP tool. Marking a linked meal Cooked (`update_meal`,
+status `prepared`) uses its chosen item first, otherwise the oldest arrived food of its recipe;
+undoing it returns the unit. Past
+cook-by boxes stay on hand until used or marked done. Weekly planning suggests main-dish
+kits oldest first and allows kit choices only within their arrived/cook-by dates.
+
+Weekly-plan meal entries include `status` (`planned` or `prepared`) so kit availability can
+reserve planned units without counting units already used by cooking a second time.

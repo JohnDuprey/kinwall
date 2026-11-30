@@ -2,8 +2,9 @@
 // draws from, and the categories within each. A sheet of its own so the settings list stays short.
 // The same sheet edits a device's own cards (Settings → This display, DeviceTidbitRows below).
 import { useState } from 'react'
+import { Choose } from './PickField.tsx'
 import Sheet from './Sheet.tsx'
-import { announce } from './a11y.tsx'
+import { Switch, announce } from './a11y.tsx'
 import { setDeviceAppearance, useDeviceAppearance } from './useTheme.ts'
 import { useApp } from './AppContext.tsx'
 import { FACT_CATEGORY_LABELS, MAX_TIDBIT_CARDS, SOURCE_TITLES, TIP_CATEGORY_LABELS, tidbitCardTitle, tidbitSummary } from './tidbits.ts'
@@ -51,14 +52,7 @@ export default function TidbitsSheet({ value, onClose, onSave, title, intro, onR
       <p className="settings-row-sub">{intro ?? tm(FAMILY_INTRO)}</p>
       {SOURCES.map(s => (
         <div key={s.key} className="tidbit-source">
-          <div className="toggle-row">
-            <div>
-              <label id={`tidbit-${s.key}`}>{tm(SOURCE_TITLES[s.key])}</label>
-              <div className="settings-row-sub">{tm(s.sub)}</div>
-            </div>
-            <button className={`switch ${on(s.key) ? 'on' : ''}`} role="switch" aria-checked={on(s.key)} aria-labelledby={`tidbit-${s.key}`}
-              onClick={() => setT(x => ({ ...x, sources: toggle(x.sources, s.key) }))}><span className="knob" /></button>
-          </div>
+          <Switch checked={on(s.key)} onChange={() => setT(x => ({ ...x, sources: toggle(x.sources, s.key) }))} label={tm(SOURCE_TITLES[s.key])} id={`tidbit-${s.key}`} hint={tm(s.sub)} />
           {s.key === 'facts' && on('facts') && (
             <div className="chip-row" role="group" aria-label={t('Fact categories')}>
               {chip(cfg.factCategories.length === 0, t('✨ All'), () => setT(x => ({ ...x, factCategories: [] })))}
@@ -81,11 +75,11 @@ export default function TidbitsSheet({ value, onClose, onSave, title, intro, onR
             {cfg.onThisDay.includes('births') && (
               <div className="settings-row">
                 <label className="settings-row-label" htmlFor="births-after">{t('Birthdays of people born')}</label>
-                <select id="births-after" className="settings-select" value={cfg.birthsAfter ?? ''}
-                  onChange={e => { const v = e.target.value; setT(x => ({ ...x, birthsAfter: v === '' ? null : Number(v) })) }}>
-                  {[1800, 1900, 1950, 1970, 1990].map(y => <option key={y} value={y}>{t('Since {year}', { year: y })}</option>)}
-                  <option value="">{t('Any time')}</option>
-                </select>
+                <Choose hideLabel label={t('Birthdays of people born')} id="births-after" value={cfg.birthsAfter ?? ''} onChange={next => { const v = next; setT(x => ({ ...x, birthsAfter: v === '' ? null : v })) }}
+                  options={[
+                    ...[1800, 1900, 1950, 1970, 1990].map(y => ({ value: y, label: t('Since {year}', { year: y }) })),
+                    { value: '', label: t('Any time') },
+                  ]} />
               </div>
             )}
             {cfg.onThisDay.includes('events') && <p className="settings-row-sub">{t('History leaves out wars, disasters and crimes, but it’s the least kid-proof of the three.')}</p>}
@@ -135,14 +129,14 @@ export function DeviceTidbitRows() {
     <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
       <div className="device-pref-row">
         <span>{t('Board quotes & facts')}</span>
-        <select className="settings-select" aria-label={t('Board quotes and facts')} value={cards.length ? 'own' : ''}
-          onChange={e => {
-            if (e.target.value) { save([{ ...settings.tidbits }]); announce(t('This device picks its own quotes and facts')) }
+        <Choose hideLabel label={t('Board quotes and facts')} value={cards.length ? 'own' : ''} onChange={next => {
+            if (next) { save([{ ...settings.tidbits }]); announce(t('This device picks its own quotes and facts')) }
             else { save(undefined); announce(t("This device follows the family's quotes and facts")) }
-          }}>
-          <option value="">{t('Family’s choice')}</option>
-          <option value="own">{t('Own picks')}</option>
-        </select>
+          }}
+          options={[
+            { value: '', label: t('Family’s choice') },
+            { value: 'own', label: t('Own picks') },
+          ]} />
       </div>
       {!cards.length ? <div className="settings-row-sub">{t('This screen shows the family’s quote card ({summary}).', { summary: tidbitSummary(settings.tidbits) })}</div> : <>
         <div className="settings-row-sub">{t('Up to {n} cards, each taking turns through its own picks. A phone, or a tablet on its side, shows the first one.', { n: MAX_TIDBIT_CARDS })}</div>

@@ -99,6 +99,7 @@ export async function readSettings(db: KinwallDb) {
     nightLook: parseNightLook(map.get('nightLook')),
     boardPresets: parseBoardPresets(map.get('boardPresets')),
     features: parseFeatures(map.get('features')),
+    mealKitDays: Number(map.get('mealKitDays') ?? 7),
     mealTimes: parseMealTimes(map.get('mealTimes')),
     aiHealthAccess: map.get('aiHealthAccess') === 'true', // off until a parent turns it on, for every family
     // Medication reminders (routes/medications.ts): off until a parent turns it on, and part of the Health tracker.
@@ -161,8 +162,8 @@ function parseMealTimes(raw: string | undefined): z.infer<typeof MealTimesSchema
 }
 
 export type Features = z.infer<typeof FeaturesSchema>;
-export const DEFAULT_FEATURES: Features = { chores: true, lists: true, contacts: true, paint: true, photos: true, notes: true, messages: true, trackersReading: true, trackersMemories: true, trackersHealth: true, meals: true, newscast: true, announcements: true, inbox: true, polls: true, outings: true, upkeep: true, school: false, checkIns: true };
-// Saved over the defaults, so a switch added later starts at its default (on, except School) for families that saved before it existed.
+export const DEFAULT_FEATURES: Features = { chores: true, lists: true, contacts: true, paint: true, photos: true, notes: true, messages: true, trackersReading: true, trackersMemories: true, trackersHealth: true, meals: true, newscast: true, announcements: true, inbox: true, polls: true, outings: true, trips: false, upkeep: true, school: false, checkIns: true };
+// Saved over the defaults, so a switch added later starts at its default (on, except School and Trips) for families that saved before it existed.
 export function parseFeatures(raw: string | undefined): Features {
   try {
     const saved = JSON.parse(raw ?? '{}');

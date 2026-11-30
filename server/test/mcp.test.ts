@@ -53,6 +53,34 @@ test('mcp: 401 without a key, with WWW-Authenticate: Bearer', async () => {
   assert.match(res.headers.get('WWW-Authenticate') ?? '', /^Bearer resource_metadata="http[^"]+\/\.well-known\/oauth-protected-resource"$/);
 });
 
+test('mcp: recipe tag suggestions are read-only and work with recipe read access', async () => {
+  const { rest, mcp } = makeApp(makeEnv());
+  const tag = await (await rest('/api/recipe-tags', { method: 'POST', body: JSON.stringify({ name: 'Chicken' }) })).json() as any;
+  const recipe = await (await rest('/api/recipes', { method: 'POST', body: JSON.stringify({ name: 'Chicken bowl', ingredients: [{ name: 'Chicken', quantity: 1, unit: null, preparation: null, qualifier: null, category: null, sort: 0 }] }) })).json() as any;
+  const display = await (await rest('/api/keys', { method: 'POST', body: JSON.stringify({ name: 'Kitchen', scope: 'display' }) })).json() as any;
+  for (const key of [ADMIN_KEY, display.key]) {
+    const result = await (await mcp('tools/call', { name: 'suggest_recipe_tags', arguments: { id: recipe.id } }, key)).json() as any;
+    assert.notEqual(result.result.isError, true);
+    assert.deepEqual(result.result.structuredContent.suggestions.map((s: any) => s.tag.id), [tag.id]);
+    assert.equal(result.result.structuredContent.suggestions[0].reason, 'In the name, description or page details');
+  }
+  const unchanged = await (await rest(`/api/recipes/${recipe.id}`)).json() as any;
+  assert.deepEqual(unchanged.tags, []);
+  const missing = await (await mcp('tools/call', { name: 'suggest_recipe_tags', arguments: { id: crypto.randomUUID() } })).json() as any;
+  assert.equal(missing.result.isError, true);
+});
+
+test('mcp: tag my recipes prompt starts with family tags and asks before saving', async () => {
+  const { mcp } = makeApp(makeEnv());
+  const prompts = await (await mcp('prompts/list', {})).json() as any;
+  assert.ok(prompts.result.prompts.some((p: any) => p.name === 'tag_my_recipes'));
+  const prompt = await (await mcp('prompts/get', { name: 'tag_my_recipes' })).json() as any;
+  const text = prompt.result.messages[0].content.text;
+  for (const name of ['list_recipe_tags', 'list_recipes', 'suggest_recipe_tags', 'update_recipe', 'tagIds']) assert.ok(text.includes(name));
+  assert.match(text, /Ask.*before saving/);
+  assert.match(text, /existing tags first/);
+});
+
 test('mcp: GET (a standalone SSE stream) answers 405 instead of a stream that never closes', async () => {
   const env = makeEnv();
   const res = await createApp().request('/mcp', { headers: { Authorization: `Bearer ${ADMIN_KEY}`, Accept: 'text/event-stream' } }, env);
@@ -180,6 +208,11 @@ test('mcp: tools/list returns the tools', async () => {
     'list_outings',
     'list_pending_approvals',
     'list_polls',
+    'add_ready_item',
+    'list_meal_kits',
+    'mark_meal_kit_done',
+    'list_recipe_tags',
+    'suggest_recipe_tags',
     'list_recipes',
     'list_remembered_items',
     'list_restaurants',
@@ -246,7 +279,13 @@ test('mcp: tools/list returns the tools', async () => {
     'update_upkeep_job',
     'update_upkeep_thing',
     'vote_poll',
-  ]);
+  ].concat([
+    'list_trips', 'get_trip', 'create_trip', 'update_trip', 'delete_trip', 'mark_trip_interest',
+    'save_trip_stop', 'save_trip_stay_group', 'save_trip_stay', 'save_trip_leg', 'save_trip_activity',
+    'delete_trip_part', 'start_trip_stay_vote', 'choose_trip_stay', 'publish_trip_calendar',
+    'preview_trip_dates', 'preview_trip_stay', 'list_away_periods', 'get_away_period',
+    'preview_away_period', 'save_away_period', 'end_away_period',
+  ]).sort());
 });
 
 test('mcp: list_events and complete_chore round-trip against the sqlite adapter', async () => {
@@ -560,7 +599,7 @@ test('mcp: every tool declares permission hints, and the server advertises its i
   assert.equal(byName.create_list.readOnlyHint, false);
   assert.equal(byName.delete_event.destructiveHint, true);
   for (const t of tools.filter((x) => x.name.startsWith('delete_'))) assert.equal(t.annotations.destructiveHint, true, t.name);
-  for (const name of ['list_recipes', 'get_recipe', 'list_meals', 'get_meal_projection']) {
+  for (const name of ['suggest_recipe_tags', 'list_recipe_tags', 'list_recipes', 'get_recipe', 'list_meals', 'get_meal_projection']) {
     assert.equal(byName[name].readOnlyHint, true, name);
     assert.equal(byName[name].idempotentHint, true, name);
     assert.equal(byName[name].openWorldHint, false, name);
@@ -632,6 +671,8 @@ test('mcp: every tool declares an output schema, and real results pass it', asyn
   assert.equal((await call('list_chore_library')).library[0].title, 'Wash the car');
   const handed = (await call('assign_chore_from_library', { libraryId: ((await libItem.json()) as any).id, member: 'ava' })).chore;
   assert.deepEqual([handed.title, handed.dueDate, handed.points, handed.rrule], ['Wash the car', today, 10, null]);
+  const again = (await call('assign_chore_from_library', { libraryId: handed.libraryId, members: ['ava', avaId] })).chore;
+  assert.deepEqual([again.memberId, again.groupId], [avaId, null]); // the same person twice is one copy
   await call('uncomplete_chore', { choreId: chore.id, date: today });
   await call('get_leaderboard', { period: 'week' });
   await call('complete_chore', { choreId: chore.id, date: today });
@@ -845,6 +886,37 @@ test('mcp: meal planning recipes, weekly retrieval, assignment, and reviewed sho
   assert.equal((await call('list_meals', range)).meals[0].recipeSnapshot.name, 'Rice bowl');
   assert.equal((await call('update_recipe', { id: recipe.id, archived: false })).recipe.archived, false);
   assert.deepEqual(await (await rest('/api/events?from=2026-09-20&to=2026-09-29')).json(), []);
+});
+
+test('mcp: meal kit imports, reads and parent-only Done use the REST contract', async () => {
+  const { rest, mcp } = makeApp(makeEnv());
+  const call = async (name: string, args: Record<string, unknown> = {}, key = ADMIN_KEY) => {
+    const body = await (await mcp('tools/call', { name, arguments: args }, key)).json() as any;
+    assert.equal(body.error, undefined);
+    return body.result;
+  };
+  const input = { source: 'box-service', externalId: 'tacos', name: 'Tacos', ingredients: [], kit: { receivedOn: '2026-11-20', quantity: 2 } };
+  const imported = await call('import_recipe', input);
+  assert.notEqual(imported.isError, true);
+  await call('import_recipe', input);
+  const kits = (await call('list_meal_kits')).structuredContent.kits;
+  assert.equal(kits.length, 1);
+  assert.deepEqual([kits[0].provider, kits[0].cookBy, kits[0].left], ['box-service', '2026-11-27', 2]);
+  const recipe = (await call('get_recipe', { id: imported.structuredContent.recipeId })).structuredContent.recipe;
+  assert.equal(recipe.kits[0].id, kits[0].id);
+  const wall = await (await rest('/api/keys', { method: 'POST', body: JSON.stringify({ name: 'Wall', scope: 'display' }) })).json() as any;
+  assert.notEqual((await call('list_meal_kits', {}, wall.key)).isError, true);
+  assert.equal((await call('mark_meal_kit_done', { id: kits[0].id }, wall.key)).isError, true);
+  assert.notEqual((await call('mark_meal_kit_done', { id: kits[0].id, count: 1 })).isError, true);
+  assert.equal((await call('list_meal_kits')).structuredContent.kits[0].left, 1);
+  const leftover = { kind: 'prepped', title: 'Leftover lasagna', receivedOn: '2026-11-20', quantity: 2 };
+  assert.equal((await call('add_ready_item', leftover, wall.key)).isError, true);
+  const added = await call('add_ready_item', leftover);
+  assert.notEqual(added.isError, true);
+  assert.equal(added.structuredContent.kind, 'prepped');
+  assert.equal(added.structuredContent.cookBy, '2026-11-24');
+  const planned = await call('create_meal', { readyId: added.structuredContent.id, date: '2026-11-24', slot: 'dinner', prepOn: '2026-11-23' });
+  assert.equal(planned.structuredContent.meal.prepOn, '2026-11-23');
 });
 
 test('mcp: meal planning preserves route authorization and returns resolution/validation errors', async () => {

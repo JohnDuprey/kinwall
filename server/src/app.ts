@@ -1,3 +1,5 @@
+import {travelRoutes} from './routes/travel.ts';
+import {awayRoutes} from './routes/away.ts';
 import { weeklyPlanningRoutes } from './routes/weekly-planning.ts';
 import { runEventLiveActivities } from './event-live-activities.ts';
 import { eventFollowsRoutes } from './routes/event-follows.ts';
@@ -12,6 +14,7 @@ import { HTTPException } from 'hono/http-exception';
 import { requestLang, translateError } from './i18n.ts';
 import { EncryptionKeyMissingError } from './crypto.ts';
 import { GENERIC_ERROR } from './redact.ts';
+import { DISK_FULL } from './storage.ts';
 import { createRouter } from './router.ts';
 import { carryRequestKey, requireAuth } from './auth.ts';
 import { healthRoutes } from './routes/health.ts';
@@ -33,6 +36,7 @@ import { choresRoutes } from './routes/chores.ts';
 import { choreSuggestionsRoutes } from './routes/chore-suggestions.ts';
 import { choreLibraryRoutes } from './routes/chore-library.ts';
 import { mealsRoutes } from './routes/meals.ts';
+import { recipeTagRoutes } from './routes/recipe-tags.ts';
 import { restaurantRoutes } from './routes/restaurants.ts';
 import { recipeShareRoutes } from './routes/recipe-share.ts';
 import { leaderboardRoutes } from './routes/leaderboard.ts';
@@ -129,6 +133,7 @@ export function createApp() {
     if (err instanceof HTTPException && err.status < 500) return c.json({ error: err.message }, err.status);
     if (err instanceof SyntaxError && c.req.method !== 'GET' && c.req.method !== 'HEAD') return c.json({ error: "That request isn't valid JSON" }, 400);
     if (err instanceof EncryptionKeyMissingError) { console.error(err); return c.json({ error: err.message }, 500); } // setup guidance for the parent, no internals
+    if (/SQLITE_FULL|database or disk is full/i.test(String((err as Error)?.message))) { console.error(err); return c.json({ error: DISK_FULL }, 507); }
     const ref = crypto.randomUUID().replace(/-/g, '').slice(0, 8);
     console.error(`[${ref}] ${c.req.method} ${c.req.path}`, err);
     return c.json({ error: GENERIC_ERROR, ref }, 500);
@@ -218,6 +223,7 @@ export function createApp() {
   app.route('/', choreLibraryRoutes);
   app.route('/', recipeShareRoutes); // before mealsRoutes; /r/* is public (the token is the credential)
   app.route('/', mealsRoutes);
+  app.route('/', recipeTagRoutes);
   app.route('/', restaurantRoutes);
   app.route('/', leaderboardRoutes);
   app.route('/', listsRoutes);
@@ -247,6 +253,8 @@ export function createApp() {
   app.route('/', trackersRoutes);
   app.route('/', newscastRoutes);
   app.route('/', pollsRoutes);
+  app.route('/', travelRoutes);
+  app.route('/', awayRoutes);
   app.route('/', announcementsRoutes);
   app.route('/', inboxRoutes(app)); // sorting adds the task, event or note through their own routes
   app.route('/', outingsRoutes);

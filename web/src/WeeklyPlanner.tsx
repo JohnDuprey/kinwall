@@ -1,5 +1,9 @@
+import { kitIcon, kitLabel, kitWhen } from './meal-kits.ts'
 import RecipeSelector from './RecipeSelector.tsx'
+import { mainDish } from './recipe-search.ts'
+import { recipeTypeLabel } from './meal-date.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Choose } from './PickField.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError, MOCK } from './api.ts'
 import Sheet from './Sheet.tsx'
@@ -11,7 +15,7 @@ import { onMinute } from './minuteTick.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance } from './useTheme.ts'
 import { XIcon } from './icons.tsx'
 import { dateKey, zonedDayKey } from './date.ts'
-import { plannerDismissUntil, plannerInviteHidden, type PlannerDismissDuration, dinnerCount, dinnerNeedsApply, leavePlanning, planConflicts, planningDay, planningDays, type PlanningDinner, type PlanningDraft, type PlanningPrep, type WeeklyPlanning } from './weekly-planning.ts'
+import { planningKitChoices, planningLeftoverChoices, plannerDismissUntil, plannerInviteHidden, type PlannerDismissDuration, dinnerCount, dinnerNeedsApply, leavePlanning, planConflicts, planningDay, planningDays, type PlanningDinner, type PlanningDraft, type PlanningPrep, type WeeklyPlanning } from './weekly-planning.ts'
 
 const steps = [msg('The week ahead'), msg('A few decisions'), msg('Ready for the week')]
 const labelDate = (key: string) => formatDate(new Date(`${key}T12:00:00Z`), DAY, 'UTC')
@@ -60,9 +64,12 @@ export default function WeeklyPlanner({ home }: { home: boolean }) {
       <button type="button" className="btn btn-primary" onClick={hideHome}>{t('Hide planner')}</button>
     </>}>
       <p>{t('This only hides the Home prompt on this device. You can still open the planner from Calendar.')}</p>
-      <div className="field"><label htmlFor={dismissId}>{t('For how long?')}</label><select id={dismissId} value={duration} onChange={e => setDuration(e.target.value as PlannerDismissDuration)}>
-        <option value="today">{t('Today')}</option><option value="week">{t('This week')}</option><option value="always">{t('Until I show it again')}</option>
-      </select></div>
+      <div className="field"><label htmlFor={dismissId}>{t('For how long?')}</label><Choose hideLabel label={t('For how long?')} id={dismissId} value={duration} onChange={next => setDuration(next as PlannerDismissDuration)}
+        options={[
+          { value: 'today', label: t('Today') },
+          { value: 'week', label: t('This week') },
+          { value: 'always', label: t('Until I show it again') },
+        ]} /></div>
     </Sheet>}
     {open && (data ? <Planner initial={data} onClose={() => setOpen(false)} onSaved={setData} onShowHome={hidden ? showHome : undefined} /> : <Sheet title={t('Plan the week')} onClose={() => setOpen(false)}><p role="status">{error || t('Loading next week…')}</p>{error && <button className="btn btn-secondary" onClick={() => setRetry(n => n + 1)}>{t('Try again')}</button>}</Sheet>)}
   </>
@@ -152,6 +159,10 @@ function Planner({ initial, onClose, onSaved, onShowHome }: { initial: WeeklyPla
       {step === 1 && <>
         {source.features.meals && <><h3>{t('Dinners')}</h3><div className="weekly-decisions">{source.dates.map(date => {
           const meals = source.meals.filter(m => m.date === date && m.slot === 'dinner'), choice = draft.dinners.find(m => m.date === date)
+          const kits = planningKitChoices(source, draft, date)
+          const leftovers = planningLeftoverChoices(source, draft, date)
+          const selectedLeftover = choice?.kind === 'meal' ? leftovers.find(k => k.id === choice.readyId) : undefined
+          const selectedKit = choice?.kind === 'meal' ? kits.find(k => choice.readyId ? k.kit.id === choice.readyId : k.recipe.id === choice.recipeId) : undefined
           return <article className="weekly-card" key={date}><span className="weekly-eyebrow">{labelDate(date)}</span>{meals.length ? <>{meals.map(meal => <div key={meal.id}>
             <h3>{meal.title}</h3><p>{t('Already on your meal plan.')}</p>
             {choice?.kind === 'meal' && choice.replaceMealId === meal.id && isSwap(choice) ? <>
@@ -163,7 +174,21 @@ function Planner({ initial, onClose, onSaved, onShowHome }: { initial: WeeklyPla
               <button className="btn btn-secondary" onClick={() => void openMeals()}>{t('Open Meals')}</button>
             </>}
           </div>)}</> : appliedDinner(date) ? <p>{t('A meal was already added from this plan. Make further changes in Meals.')}</p> : <>
-            <label className="field">{t('Dinner')}<select className="settings-select" value={choice?.kind ?? 'later'} onChange={e => { if (e.target.value === 'meal') chooseDinner(date); else dinner(date, e.target.value === 'open' ? { date, kind: 'open' } : undefined) }}><option value="later">{t('Decide later')}</option><option value="open">{t('Leave dinner open on purpose')}</option><option value="meal">{t('Plan a meal')}</option></select></label>
+            <label className="field">{t('Dinner')}<Choose hideLabel label={t('Dinner')} value={selectedLeftover ? `ready:${selectedLeftover.id}` : selectedKit ? `kit:${selectedKit.kit.id}` : choice?.kind ?? 'later'} onChange={next => {
+              const leftover = leftovers.find(k => `ready:${k.id}` === next)
+              const kit = kits.find(k => `kit:${k.kit.id}` === next)
+              if (leftover) dinner(date, { date, kind: 'meal', title: leftover.recipeName, readyId: leftover.id })
+              else if (kit) dinner(date, { date, kind: 'meal', title: kit.recipe.name, readyId: kit.kit.id, recipeId: kit.recipe.id })
+              else if (next === 'meal') chooseDinner(date)
+              else dinner(date, next === 'open' ? { date, kind: 'open' } : undefined)
+            }}
+              options={[
+                { value: 'later', label: t('Decide later') },
+                { value: 'open', label: t('Leave dinner open on purpose') },
+                ...leftovers.map(kit => ({ value: `ready:${kit.id}`, label: kit.recipeName, detail: `${kitIcon(kit)} ${kitLabel(kit)} · ${kitWhen(kit)}` })),
+                ...kits.map(({ kit, recipe }) => ({ value: `kit:${kit.id}`, label: recipe.name, detail: `${kitIcon(kit)} ${kitLabel(kit)} · ${kitWhen(kit)}` })),
+                { value: 'meal', label: t('Plan a meal') },
+              ]} /></label>
             {choice?.kind === 'meal' && <><h3>{choice.title}</h3><button className="btn btn-secondary" onClick={() => chooseDinner(date)}>{t('Choose another meal')}</button></>}
           </>}</article>
         })}</div></>}
@@ -183,15 +208,15 @@ function Planner({ initial, onClose, onSaved, onShowHome }: { initial: WeeklyPla
         <p className="weekly-note">{t('Save draft keeps these choices for later. Add to the week adds meals and to-dos, swaps the dinners shown above and remembers dinners left open. Other meals stay as they are. No pickup requests or timed alerts are sent.')}</p>
       </>}
     </div>
-    {recipeDay && <MealPicker source={source} date={recipeDay} onClose={() => setRecipeDay(null)} onChoose={choice => { dinner(recipeDay, choice.kind === 'meal' && replaceMealId ? { ...choice, replaceMealId } : choice); setRecipeDay(null) }} />}
+    {recipeDay && <MealPicker source={source} kitChoices={planningKitChoices(source, draft, recipeDay, replaceMealId, false)} leftovers={planningLeftoverChoices(source, draft, recipeDay, replaceMealId)} swapping={!!replaceMealId} date={recipeDay} onClose={() => setRecipeDay(null)} onChoose={choice => { dinner(recipeDay, choice.kind === 'meal' && replaceMealId ? { ...choice, replaceMealId } : choice); setRecipeDay(null) }} />}
     {prepOpen && <PrepPicker source={source} onClose={() => setPrepOpen(false)} onAdd={prep => { change({ ...draft, prep: [...draft.prep, prep] }); setPrepOpen(false) }} />}
   </Sheet>
 }
 
-function MealPicker({ source, date, onClose, onChoose }: { source: WeeklyPlanning; date: string; onClose: () => void; onChoose: (choice: PlanningDinner) => void }) {
+function MealPicker({ source, kitChoices, leftovers, swapping, date, onClose, onChoose }: { source: WeeklyPlanning; kitChoices: ReturnType<typeof planningKitChoices>; leftovers: ReturnType<typeof planningLeftoverChoices>; swapping: boolean; date: string; onClose: () => void; onChoose: (choice: PlanningDinner) => void }) {
   const formId = useId()
   const [title, setTitle] = useState('')
-  const suggested = new Set(source.suggestions.filter(s => s.uses.some(i => !i.useBy || date <= i.useBy)).map(r => r.id))
+  const suggested = new Set(source.suggestions.filter(s => s.kit ? s.kit.receivedOn <= date && date <= s.kit.cookBy : s.uses.some(i => !i.useBy || date <= i.useBy)).map(r => r.id))
   return <Sheet title={t('Choose dinner for {date}', { date: labelDate(date) })} onClose={onClose} dirty={!!title.trim()}>
     <div className="weekly-meal-picker">
       <section className="weekly-picker-custom">
@@ -199,12 +224,14 @@ function MealPicker({ source, date, onClose, onChoose }: { source: WeeklyPlannin
         <button className="btn btn-primary" disabled={!title.trim()} onClick={() => onChoose({ date, kind:'meal', title:title.trim() })}>{t('Use this dinner')}</button>
       </section>
       <section className="weekly-picker-recipes">
-        <RecipeSelector recipes={source.recipes} autoFocus={false} searchLabel={t('Or choose a recipe')} suggestedIds={suggested}
-          onPick={recipe => onChoose({ date, kind: 'meal', title: recipe.name, recipeId: recipe.id })}
+        {leftovers.length > 0 && <><h3>{t('Ready to cook')}</h3>{leftovers.map(kit => <button className="btn btn-secondary weekly-recipe" key={kit.id} onClick={() => onChoose({ date, kind: 'meal', title: kit.recipeName, readyId: kit.id })}><strong>{kit.recipeName}</strong><span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit)}</span></button>)}</>}
+        <RecipeSelector recipes={(swapping ? source.recipes.filter(mainDish) : source.recipes).filter(r => !r.kits?.length || kitChoices.some(k => k.recipe.id === r.id))} autoFocus={false} searchLabel={t('Or choose a recipe')} suggestedIds={suggested}
+          onPick={recipe => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kitChoices.find(k => k.recipe.id === recipe.id)?.kit.id, recipeId: recipe.id })}
           renderRecipe={recipe => {
             const suggestion = source.suggestions.find(s => s.id === recipe.id)
+            const kit = kitChoices.find(k => k.recipe.id === recipe.id)?.kit
             const usable = suggestion?.uses.filter(i => !i.useBy || date <= i.useBy)
-            return <button className="btn btn-secondary weekly-recipe" key={recipe.id} onClick={() => onChoose({ date, kind: 'meal', title: recipe.name, recipeId: recipe.id })}><strong>{recipe.name}</strong>{recipe.totalMinutes != null && <span>{tn(recipe.totalMinutes, '{n} minute', '{n} minutes')}</span>}{usable?.map(item => <span key={`${item.title}:${item.useBy}`}>{t('Use {food} by {date}', { food: item.title, date: labelDate(item.useBy!) })}</span>)}</button>
+            return <button className="btn btn-secondary weekly-recipe" key={recipe.id} onClick={() => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kit?.id, recipeId: recipe.id })}><strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind)}</span>}</strong>{kit && <span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit)}</span>}{recipe.totalMinutes != null && <span>{tn(recipe.totalMinutes, '{n} minute', '{n} minutes')}</span>}{usable?.map(item => <span key={`${item.title}:${item.useBy}`}>{t('Use {food} by {date}', { food: item.title, date: labelDate(item.useBy!) })}</span>)}</button>
           }} />
       </section>
     </div>

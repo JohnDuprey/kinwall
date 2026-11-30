@@ -7,7 +7,7 @@ import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
-import { announce, Segmented } from './a11y.tsx'
+import { Switch, announce, Segmented } from './a11y.tsx'
 import BookLookup from './BookLookup.tsx'
 import Library, { AddBookSheet } from './Library.tsx'
 import { addDayKeys } from './library.ts'
@@ -21,7 +21,7 @@ import type { EventInstance, HealthData, HealthType, Member, MemoryData, Photo, 
 import { dayAmount, FINISHED_SHOWN, STATUS_EMOJI, STATUS_WORDS, hoursMinutes, shelfBooks, isAudiobook, left, recentDays, logReachesEnd, readingPercent, shelfLine, shelfTotals, splitMinutes, toMinutes } from './reading.ts'
 import { trackerKinds } from './types.ts'
 import { MedicineList } from './MedicationSettings.tsx'
-import PickField from './PickField.tsx'
+import PickField, { Choose } from './PickField.tsx'
 import { forPerson, HEALTH_PERSON_KEY, personIn, startPerson } from './trackerPerson.ts'
 import { Face, ChipFace } from './Face'
 import { hashPath, hashQuery } from './hashQuery.ts'
@@ -86,9 +86,9 @@ function TrackerViewPicker({ views, value, onChange, compact }: { views: typeof 
 }
 
 export default function Trackers({ sub }: { sub?: string }) {
-  const { settings, members, selectedMemberId, refreshTick, toast, parentDevice, focusLocked, meMemberId } = useApp()
+  const { settings, members, selectedMemberId, refreshTick, toast, parentDevice, meMemberId } = useApp()
   // A kid's own device changes only their entries and the family's (the server refuses the rest).
-  const kid = !parentDevice && focusLocked ? meMemberId : null
+  const kid = !parentDevice ? meMemberId : null
   const canEdit = (e: TrackerEntry) => !kid || !e.memberId || e.memberId === kid
   const tz = settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = todayKeyInTz(tz)
@@ -604,10 +604,11 @@ function EntrySheet({ kind, entry, date, admin, kid, photos, memberId, prefill, 
       {kind === 'reading' && <>
         <div className="field">
           <label htmlFor="trk-format">{t('Format')}</label>
-          <select id="trk-format" value={f.format} onChange={e => set({ format: e.target.value as ReadingFormat })}>
-            <option value="book">{t('📖 Book')}</option>
-            <option value="audiobook">{t('🎧 Audiobook')}</option>
-          </select>
+          <Choose hideLabel label={t('Format')} id="trk-format" value={f.format} onChange={next => set({ format: next as ReadingFormat })}
+            options={[
+              { value: 'book', label: t('📖 Book') },
+              { value: 'audiobook', label: t('🎧 Audiobook') },
+            ]} />
         </div>
         <BookLookup initial={f.title} onPick={b => set({
           title: b.title, author: b.author ?? f.author, coverUrl: b.coverUrl ?? f.coverUrl, coverThumb: b.coverUrl ? api.bookThumbUrl(b) : f.coverThumb,
@@ -701,9 +702,8 @@ function MeasureInput({ id, label, value, unit, units, onValue, onUnit }: { id: 
     <div className="trk-measure">
       <label htmlFor={id}>{label}</label>
       <input id={id} type="text" inputMode="decimal" value={value} onChange={e => onValue(e.target.value.replace(/[^\d.]/g, ''))} />
-      <select aria-label={t('{label} unit', { label })} value={unit} onChange={e => onUnit(e.target.value)}>
-        {units.map(u => <option key={u} value={u}>{u === 'F' || u === 'C' ? `°${u}` : u}</option>)}
-      </select>
+      <Choose hideLabel label={t('{label} unit', { label })} value={unit} onChange={next => onUnit(next)}
+        options={units.map(u => ({ value: u, label: u === 'F' || u === 'C' ? `°${u}` : u }))} />
     </div>
   )
 }
@@ -732,11 +732,7 @@ function PhotoField({ f, set, photos }: { f: Form; set: (patch: Partial<Form>) =
         <img src={src} alt={t("The memory's photo")} />
         <div className="trk-photo-side">
           {own
-            ? <div className="toggle-row">
-                <label id="trk-photo-family">{t('Also in family photos')}</label>
-                <button type="button" className={`switch ${f.photoFamily ? 'on' : ''}`} role="switch" aria-checked={f.photoFamily} aria-labelledby="trk-photo-family"
-                  onClick={() => set({ photoFamily: !f.photoFamily })}><span className="knob" /></button>
-              </div>
+            ? <Switch checked={f.photoFamily} onChange={() => set({ photoFamily: !f.photoFamily })} label={t('Also in family photos')} id="trk-photo-family" />
             : <span className="trk-sub">{t('From the family photos')}</span>}
           <button type="button" className="btn btn-secondary trk-small-btn" onClick={() => set({ photoId: null, pending: null, photoOwned: false })}>{t('Remove')}</button>
         </div>

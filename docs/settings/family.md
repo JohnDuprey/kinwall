@@ -16,6 +16,7 @@ Each member has:
 * **Language** (admin only): **🏠 Use the family's** (the default) or a language of their own. Kinwall uses it on their own devices and in the [activities](../using/activities.md) they play, even on the family's wall. They can change it on their own device too, under [Language](general.md#language). API: `language` `en` / `de` / `null`.
 * **Birthday** (optional): a date. Turn on **I don't know the year** to keep just the month and day. It shows 🎂 in everyone's [snapshot](../using/snapshot.md) that day, with the age they turn when the year is known. API: `birthday` as `YYYY-MM-DD`, or `--MM-DD` without a year, or `null`.
 * **Their chores need a parent's OK** (admin only, off by default, not shown for a grown-up): chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins. See [Parent approval](../using/chores.md#parent-approval). API: `needsApproval`.
+* **Their own devices show the whole family** (admin only; on by default for a grown-up, off for a kid, and marking someone a grown-up or a kid moves it to that default): their own paired tablet or phone app (an everyday-access device that belongs to them) shows everyone's events, chores and lists instead of only theirs, and **Show only** on that device is theirs to set. Off, it shows only their things. Either way it's still their device: chores ticked there count for them, notes are posted as them, and it does things only as them (their own chores, calendars and list items; no settings). Other people's private things, such as journals and check-ins, stay private, and notifications still follow only them. Parents' full-access phones always show everyone. It's also offered when pairing a device for them ([Paired devices](access.md#paired-devices)). API: `seesFamily`.
 
 * **Transition reminders** (admin only, off by default): see [below](#transition-reminders).
 * **Temp check** (admin only, off by default): daily questions at the end of their day. See [below](#temp-check).
@@ -101,9 +102,24 @@ Also on this tab, admin only:
 
 See [Chores](../using/chores.md) for how these play out day to day.
 
+## Away days
+
+**Open away days** goes to [Away days](../using/away.md) (`#/away`): whole days when someone isn't home, with or without a trip, when their chores pause or go to someone at home for a while. It's here, and in Chores, so it works whether or not [Trips](../using/trips.md) is on. Grown-ups' devices only.
+
 ## Meals
 
 When the Meals feature is on, this tab has the family's usual meal times: **Breakfast** 7:30 AM, **Lunch** 12:00 PM, **Dinner** 6:00 PM and **Snack** 3:00 PM unless you change them. A meal without its own time goes on the calendar at its usual time, and the meal sheet shows it under the **Time** field. Changing a usual time doesn't move events already on the calendar. API: `mealTimes` in `GET` / `PATCH /api/settings`, as `{ "breakfast": "07:30", "lunch": "12:00", "dinner": "18:00", "snack": "15:00" }` (send all four). See [Meals](../using/meals.md#the-calendar).
+
+### Meal kit cook-by dates
+
+Under **Meals**, a parent can change **Cook meal kits within** from 1 to 14 days (default 7).
+Every box's cook-by date is its arrived date plus this many days, including boxes already on
+hand, unless an item has its own date. This helps [plan meal kits](../using/meals.md#meal-kits)
+before their cook-by dates. Prepped food defaults to 4 days and frozen food to 90 days
+(about 3 months), independently of this setting. Change an individual item's date in
+**Meals → Ready to cook → Edit**, or when adding it; no extra family settings are needed.
+Wall screens and children's devices can read the API setting; only a parent can change it.
+The field is `mealKitDays` in `GET` / `PATCH /api/settings`; older settings without it use 7.
 
 ## Shopping
 

@@ -1,18 +1,13 @@
 # Translations
 
 Kinwall offers English, German (Deutsch), French (Français), and Spanish (Español).
-French and Spanish have entries for every extracted message in both the web app and server.
-This includes advanced settings, routine-device setup, account recovery, Google Photos,
-webhooks, errors and security activity, alongside the everyday family screens.
+French and Spanish cover most of the web app and the server's text. Anything not translated yet
+shows in English until it is. Proper names such as color-scheme names stay unchanged so they are
+recognizable across languages. Saved or user-entered content and activity (plugin) content stay
+as they were written.
 
-`web/test/translationCoverage.test.ts` checks extracted messages on the covered screens and
-requires at least 99.9% dictionary coverage for each language in both the web app and server.
-Coverage counts source keys with dictionary entries; it is not a percentage of screens or
-features and does not include hard-coded text outside the translation system. Proper names
-such as color-scheme names remain unchanged so they are recognizable across languages.
-Dictionary coverage does not guarantee that every screen is fully localized: saved or
-user-entered content, plugin content, hard-coded copy and some runtime-composed message
-parameters can still be English. New source messages fall back to English until translated.
+The French and Spanish translations are by [wildiego](https://github.com/wildiego), with the French
+reviewed by [vvatelot](https://github.com/vvatelot). Thank you!
 
 Use this terminology consistently:
 

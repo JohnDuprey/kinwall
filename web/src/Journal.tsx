@@ -7,6 +7,8 @@
 import { useBackClose } from './backStack.ts'
 import { leaveJournal } from './pageNavigation.ts'
 import { useEffect, useState } from 'react'
+import { Switch } from './a11y.tsx'
+import { Choose } from './PickField.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { todayKeyInTz } from './date.ts'
@@ -87,13 +89,7 @@ export default function Journal({ memberId }: { memberId?: string }) {
       </section>
       {error && <p className="snap-empty" role="alert">{error}</p>}
       {privacy?.canChange && (
-        <div className="board-card journal-privacy toggle-row">
-          <div>
-            <label id="journal-private-label">{t('Private journal')}</label>
-            <div className="settings-row-sub">{privacy.on ? t("Turn it off to share new entries with parent devices. What you wrote while it's private stays private.") : t('Parent devices can read new entries. Turn it on to keep them to yourself.')}</div>
-          </div>
-          <button className={`switch ${privacy.on ? 'on' : ''}`} role="switch" aria-checked={privacy.on} aria-labelledby="journal-private-label" onClick={() => setPrivate(!privacy.on)}><span className="knob" /></button>
-        </div>
+        <div className="board-card journal-privacy"><Switch checked={privacy.on} onChange={() => setPrivate(!privacy.on)} label={t('Private journal')} id="journal-private-label" hint={privacy.on ? t("Turn it off to share new entries with parent devices. What you wrote while it's private stays private.") : t('Parent devices can read new entries. Turn it on to keep them to yourself.')} /></div>
       )}
       {shown && claim && (
         <div className="board-card journal-privacy">
@@ -173,7 +169,7 @@ function EntrySheet({ member, entry, today, onClose, onSaved }: { member: Member
   return (
     <Sheet title={entry ? t('Edit entry') : t('New entry')} onClose={onClose}
       actions={<>
-        {entry && <select className="settings-select" aria-label={t('More')} value="" onChange={e => more(e.target.value)}><option value="">{t('More…')}</option><option value="delete">{t('Delete entry')}</option></select>}
+
         <button className="btn btn-primary" onClick={save} disabled={!text.trim()}>{t('Save')}</button>
       </>}>
       <div className="field">
@@ -183,15 +179,20 @@ function EntrySheet({ member, entry, today, onClose, onSaved }: { member: Member
       </div>
       <div className="field">
         <label htmlFor="journal-mood">{t('Mood')} <span className="settings-row-sub">{t('(optional)')}</span></label>
-        <select id="journal-mood" className="settings-select" value={mood} onChange={e => setMood(e.target.value)}>
-          <option value="">{t('None')}</option>
-          {[...new Set([...MOODS, ...(mood ? [mood] : [])])].map(m => <option key={m} value={m}>{m}</option>)}
-        </select>
+        <Choose hideLabel label={`${t('Mood')} ${t('(optional)')}`} id="journal-mood" value={mood} onChange={setMood}
+          options={[
+            { value: '', label: t('None') },
+            ...[...new Set([...MOODS, ...(mood ? [mood] : [])])].map(m => ({ value: m, label: m })),
+          ]} />
       </div>
       <div className="field">
         <label htmlFor="journal-date">{t('Day')}</label>
         <input id="journal-date" type="date" value={date} max={today} onChange={e => setDate(e.target.value || today)} />
       </div>
-    </Sheet>
+
+    {entry && <div className="sheet-danger-zone choice-actions">
+      <button type="button" className="link-btn link-danger" onClick={() => more('delete')}>{t('Delete entry')}</button>
+    </div>}
+  </Sheet>
   )
 }

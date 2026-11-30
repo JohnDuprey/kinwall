@@ -37,9 +37,13 @@ On a parent's device, open the poll and tap **End voting…**. The choice with t
 
 With Meals on, a poll whose voting has ended has **Plan it**. It opens the meal the poll was about with the winner filled in: the meal already planned in that slot if there is one, else a new meal on that day (today's dinner for a poll without a date). A recipe choice plans that recipe, a restaurant plans dining out there, and an idea becomes the meal's name. Save it and the poll links to that meal (**Open the meal** next time).
 
-To delete a poll and its votes: open it, then **More… → Delete poll**.
+To delete a poll and its votes: open it, then **Delete poll**.
 
 In the Kinwall app for iPhone, the Shortcuts app has a **Vote in a poll** action: pick the poll, your choice and who's voting. A phone that belongs to someone always votes for them; on a shared phone, it asks who's voting.
+
+## Votes on where to stay
+
+A [trip](trips.md)'s **🗳 Ask the family** starts a poll whose choices are that stay's places. Only the people going on the trip vote. It shows on the Board and in the bell like any poll, but ending it never picks a winner: a grown-up chooses on the trip's **Places to stay**. With Trips off, these polls leave the Board, the bell and the Polls list.
 
 ## Turning polls off
 

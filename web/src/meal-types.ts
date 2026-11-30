@@ -13,14 +13,20 @@ export interface IngredientInput {
   basicId?: string | null // the basic this line is made from (a recipe with kind 'basic')
 }
 export interface RecipeIngredient extends IngredientInput { id: string; normalizedName: string; scalable: boolean /* amount scales with servings */; basicName?: string | null }
-/** meal: the default; basic: a component used inside other recipes (seasoning blend, sauce, dough). */
-export type RecipeKind = 'meal' | 'basic'
+/** meal: a main dish (the default); side and dessert: plannable recipes; basic: a component used inside other recipes (seasoning blend, sauce, dough). */
+export type RecipeKind = 'meal' | 'side' | 'dessert' | 'basic'
 /** A structured recipe step; imageUrl is shown through api.recipeStepImageUrl, never loaded directly. */
 export interface StepTimer { name: string | null; minutes: number }
 /** A structured recipe step; imageUrl is shown through api.recipeStepImageUrl, never loaded directly.
  * title and timers are optional: steps saved before them (and plain-text steps) have neither. */
 export interface RecipeStep { text: string; bullets: string[]; imageUrl?: string | null; title?: string | null; timers?: StepTimer[] }
+export interface RecipeTag { id: string; name: string }
+export type ReadyKind = 'kit' | 'prepped' | 'frozen'
+export interface MealKit { id: string; kind?: ReadyKind; title?: string | null; provider: string; receivedOn: string; cookBy: string; quantity: number; left: number }
+export interface MealKitDetail extends MealKit { recipeId: string | null; recipeName: string; imageUrl: string | null }
+export interface ReadyInput { kind: ReadyKind; recipeId?: string; title?: string; receivedOn: string; quantity: number; cookBy?: string | null; provider?: string }
 export interface RecipeInput {
+  tagIds?: string[]
   name: string
   description: string | null
   instructions: string | null
@@ -39,7 +45,9 @@ export interface RecipeInput {
 export interface RecipeRating { average: number | null; count: number; byMember: Record<string, number> /* member id -> 1-5 stars */ }
 /** A recipe's public link (/r/{token}); parents' devices only. */
 export interface RecipeShare { url: string; createdAt: string }
-export interface Recipe extends Omit<RecipeInput, 'ingredients'> {
+export interface Recipe extends Omit<RecipeInput, 'ingredients' | 'tagIds'> {
+  kits?: MealKit[]
+  tags?: RecipeTag[]
   id: string
   ingredients: RecipeIngredient[]
   rating?: RecipeRating
@@ -52,22 +60,27 @@ export interface Recipe extends Omit<RecipeInput, 'ingredients'> {
 }
 /** What POST /api/recipes/import-url and /parse-text read, before anything is saved. */
 export interface RecipePreview {
+  recipeCategory?: string[]; keywords?: string[]; cuisine?: string[]
   name: string; description: string | null; imageUrl: string | null; sourceUrl: string | null
   servings: number | null; prepMinutes: number | null; totalMinutes: number | null
   // qualifier, preparation and category come only from a Kinwall share link; import those whole.
   ingredients: { text: string; name: string; quantity: number | null; unit: string | null; qualifier?: string | null; preparation?: string | null; category?: string | null; basic?: string | null }[]
   steps: RecipeStep[]
-  kind?: RecipeKind; makes?: string | null // from a Kinwall share link
+  kind?: RecipeKind; makes?: string | null // type detected from the page; makes from a Kinwall share link
 }
 // updates: the recipe already imported from this address, which saving replaces.
 export interface RecipePreviewResult { recipe: RecipePreview; warnings: string[]; updates?: { id: string; name: string } }
 /** POST /api/recipes/import: upserts by source + externalId (a web recipe is keyed by its address). */
 export interface RecipeImport {
+  kit?: { receivedOn: string; quantity?: number; provider?: string }
+  tagIds?: string[]
   source: string; externalId: string; name: string; description?: string | null; sourceUrl?: string | null; imageUrl?: string
   servings?: number; prepMinutes?: number | null; totalMinutes?: number | null; kind?: RecipeKind; makes?: string | null; ingredients: (string | RecipePreview['ingredients'][number])[]; steps?: RecipeStep[]
 }
 export interface RecipeSnapshot { name: string; defaultServings: number; prepMinutes?: number | null; totalMinutes?: number | null; ingredients: RecipeIngredient[] }
 export interface MealInput {
+  readyId?: string | null
+  prepOn?: string | null
   date: string
   slot: MealSlot
   title: string

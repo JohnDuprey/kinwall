@@ -1,12 +1,12 @@
 # Meals
 
-The **Meals** tab answers two questions: what are we eating this week, and what do we need to buy? It has a **Week planner**, a **Recipe library** and **Restaurants**, the family's binder of takeout menus. Admins plan and edit; everyone can look.
+The **Meals** tab answers two questions: what are we eating this week, and what do we need to buy? It has a **Week planner**, a **Recipe library** and **Restaurants**, the family's binder of takeout menus. Admins plan and edit; everyone can look. On a phone, the grocery-list icon beside **Meals** opens **Groceries**. The three meal tabs stay in the same place when you switch sections; as you scroll, the title moves away and the tabs and action row stay at the top.
 
 ## Planning the week
 
-The week planner shows the household week (it starts on Sunday or Monday, per [General](../settings/general.md)) with a row per day and a column for **Breakfast**, **Lunch**, **Dinner** and **Snack**. Use the arrows to page through weeks and **This week** to come back. On a phone it opens on **Day**: today as one card with its four slots, the arrows stepping a day at a time and **Today** to come back. Switch to **Week** for the whole week as a card per day, showing only the slots with something planned and one **Plan a meal** row for the day (it plans dinner when that's free, else the first open slot).
+The week planner shows the household week (it starts on Sunday or Monday, per [General](../settings/general.md)). On a wall display or a tablet in landscape it's a column per day, like the [calendar](calendar.md)'s week, with today's date circled; each meal is a row with its time, its meal (**Breakfast**, **Lunch**, **Dinner** or **Snack**, each with its own color) and its name, in the order you'll eat them, and dinner shows its recipe's photo. On a phone or a tablet in portrait it's a list, a card per day, each meal with who's cooking and a small photo, and it opens at today. Use the arrows to page through weeks and **This week** (**Today** on a phone) to come back. Servings, who's eating and notes are in the meal's sheet: tap a meal to open it.
 
-Tap **+** in a slot (or **Plan meal**) to add a meal. **Plan meal** starts on the day you're looking at (today in this week's view) in its first empty slot, and the sheet starts with **What's for dinner on Tuesday?** (or breakfast, lunch or snack, and the day): type to find a recipe by name or ingredient and tap it (Enter picks the first one). Not a recipe? Tap **Something else** to plan it by name (like "Leftover soup"; what you typed becomes its name) or **Eating out**. Then the rest of the meal:
+To add a meal, tap **+ Dinner** (or **+ Add** once dinner is planned) at the bottom of a day's column, or on a phone a day's **+ Breakfast**, **+ Lunch**, **+ Dinner** or **+ Snack**. You can also use the **+** beside **Today** on a phone, or **Plan meal** on larger screens. This starts on today (in this week's view, else the week's first day) in its first empty slot, dinner first, and the sheet starts with **What's for dinner on Tuesday?** (or breakfast, lunch or snack, and the day): type to find a recipe by name or ingredient and tap it (Enter picks the first one). Not a recipe? Tap **Something else** to plan it by name (like "Leftover soup"; what you typed becomes its name) or **Eating out**. Then the rest of the meal:
 
 * **What are we eating?**: **A recipe** (from the library), **Something else** (just a name) or **Eating out** (like "Pizza place"). Change it here if you picked the wrong one.
 * For eating out, **Restaurant** picks a place from the [binder](#restaurants) (its name becomes the meal's name) or **Somewhere else**, and **How** is **Eating there**, **Pickup** or **Delivery**. A night from the binder gets everyone's [orders](#ordering-together).
@@ -31,25 +31,73 @@ When the header is filtered to one person, the planner and the Board's **Today's
 
 ## Recipes
 
-The **Recipe library** lists the family's recipes. Search by name or ingredient, filter by ingredient category or [favorites](#favorites), or show archived ones. On a phone the search is on its own and the **Filter and sort** button (the funnel) next to it opens the rest in a sheet; the button shows how many are on, and **Clear filters** puts them back. Tablets and larger show them all in a row. A recipe has a name, description, default servings, how long it takes (total and prep minutes, both optional), instructions, preparation notes, a source link and its ingredients: name, quantity, unit, preparation ("diced"), a quantity note ("15 oz cans") and a category ("Produce").
+The **Recipe library** lists the family's recipes. Search by name or ingredient (as you type, the family's recipe names that match show below the box: names that start with what you typed come first; ↑/↓ and Enter or a tap fill one in), filter by ingredient category or [favorites](#favorites), or show archived ones. Use **Filters** (the funnel) to open Type, Show, Ingredient category, Favorites, Tags, Cooking history and Sort in a sheet on any screen. The badge counts choices that differ from the defaults; **Clear filters** resets those choices and keeps your search. The button sits beside the meal tabs on larger screens. On a phone, search, the filter button and **+** share one row below the tabs. Tap **+** to add a recipe; **Import from a link** is at the top of the new recipe sheet. Search stays visible beside the tabs when there is room and just below them otherwise. **Manage tags** is next to Tags in the sheet. Card descriptions show up to two lines; open a recipe to read the full description. A recipe has a name, description, default servings, how long it takes (total and prep minutes, both optional), instructions, preparation notes, a source link and its ingredients: name, quantity, unit, preparation ("diced"), a quantity note ("15 oz cans") and a category ("Produce").
 
-Tap a recipe to see it: its times, the ingredients (with **−** and **+** to see them for more or fewer servings), the numbered steps, preparation notes and its source link. Admins get **Edit** (the editor, where **More…** next to **Save** also archives or deletes it) and **Plan this meal**, which opens a new meal with the recipe chosen. A kid's device doesn't get **Plan this meal**: a grown-up plans the meals. **Open recipe** in a meal's sheet opens the same view. A wall display sees the view without **Edit**.
+Tap a recipe to see it: its times, the ingredients (with **−** and **+** to see them for more or fewer servings), the numbered steps, preparation notes and its source link. Admins get **Edit** (the editor, with archive and delete buttons at the bottom) and **Plan this meal**, which opens a new meal with the recipe chosen. A kid's device doesn't get **Plan this meal**: a grown-up plans the meals. **Open recipe** in a meal's sheet opens the same view. A wall display sees the view without **Edit**.
 
 A link to `#/meals?recipe=<recipe id>` opens that recipe's view, the same as tapping it in the library (Spotlight and Siri in the phone app use it). An id that doesn't exist just opens Meals.
 
 A recipe with a time shows it as **⏱ 35 min · 10 min prep** in its sheet and the meal's sheet, and as a quiet "35 min" on the recipe card, the planned meal in the week planner and the Board's **Today's meals** card. When the meal has a time, its sheet also says when to start ("Start by 5:25 PM").
 
+### Recipe tags
+
+The editor and link import preview show **Suggested** tags above the tag picker. Tap a chip to
+select it, then save the recipe. Suggestions use your existing tags, recipe words, ingredients
+from recipes you have tagged before, and simple facts such as the total time or recipe type.
+The hint below each chip explains the match. Suggestions never add tags on their own.
+
+In **Manage tags → Suggest tags**, review recipes without tags. Tap one chip or **Add all
+suggested** for a recipe. **Add all** asks you to confirm the number of tags before saving the
+whole review. Saving shows progress; **Retry failed recipes** tries the recipes that failed.
+Recipes with no suggestions are folded at the end.
+
+**Tags you might add** first looks for words in the names or known page details of at least two
+recipes and at least 10% of your library. Ingredient matches alone can suggest only a few main
+ingredients: chicken, beef, pork, turkey, fish, salmon, shrimp, tofu, beans, lentils, pasta, rice
+or eggs. Those need at least three recipes and at least 10% of the library; herbs, cheeses,
+vegetables and tortillas never qualify from ingredients alone. Name and page-detail matches
+come first. Their counts and examples use those matches; main-ingredient ideas count recipes
+where the word appears in the name, page details or ingredients, once per recipe. Words that only describe a dish (Organic, Creamy, Style, Crispy, Classic and the like) are never offered, and "No-Bake" doesn't count toward Bake.
+
+A word already in an existing tag name is covered: **Pasta night** prevents a separate **Pasta**
+idea. Each idea includes a count and example recipes. **Add tag** creates the tag and
+makes it available in suggestions immediately; it does not tag any recipes. These actions are
+available on parent devices, like the other tag controls. The rules use English word lists;
+food preference suggestions are simple ingredient matches, so check the recipe yourself.
+
+Give any recipe one or more tags, such as **Dinner**, **Quick & Easy** or **Freezer friendly**.
+Tap a recipe to see its tags. Tags describe the whole recipe. An ingredient category still
+describes an ingredient, such as **Produce**.
+
+When adding, editing or reviewing an imported recipe, a grown-up can open **Tags** and choose
+existing tags, or tap **New tag…** to make one and select it. The new tag is ready to reuse right
+away. Finish choosing tags, then save the recipe to keep its selection. Tap a selected tag in the picker
+to remove it from this recipe.
+
+In the **Recipe library**, open **Filters** and choose **Tags** on any screen. The library shows recipes with **all** the selected tags.
+Search, favorites, ingredient categories and the other filters still apply. Tap a tag's remove
+button under search to take off one filter, or **Clear tags** to take them all off.
+
+A grown-up can open **Manage tags** beside Tags in the library’s **Filters** sheet to add, rename or delete tags. Renaming a
+tag updates it everywhere it appears. Deleting a tag removes it from every recipe that uses it.
+The recipes stay in the library. Tags travel with your [family export](../your-data/export-import.md)
+and stay private when you [share a recipe](#sharing-a-recipe).
+
+### Types
+
+Set a recipe’s **Type** to **Main dish**, **Side**, **Dessert** or **Basic**. Existing recipes stay main dishes or basics. Only main dishes appear in swap suggestions and use-it-up suggestions. You can still plan sides and desserts by hand. Sides and desserts show a small type tag in the library and recipe picker. Shared recipes keep their type when another family imports them.
+
 ### Basics
 
-A **basic** is a recipe for something you make to use in other recipes: a seasoning blend, a sauce, a dough, a stock. In the recipe editor, set **Type** to **Basic** (it's **Meal** otherwise, and every recipe from before basics is a meal). A basic has **Makes** ("about ¼ cup", "2 crusts") instead of default servings, and its view shows "Makes about ¼ cup" with a small **Basic** tag, without the servings buttons: a basic is made as written.
+A **basic** is a recipe for something you make to use in other recipes: a seasoning blend, a sauce, a dough, a stock. In the recipe editor, set **Type** to **Basic** (**Main dish** is the default). A basic has **Makes** ("about ¼ cup", "2 crusts") instead of default servings, and its view shows "Makes about ¼ cup" with a small **Basic** tag, without the servings buttons: a basic is made as written.
 
-* The library's **Type** filter shows **All**, **Meals** or **Basics**, and a basic's card has a **Basic** tag.
-* Basics stay out of meal planning: the meal sheet's recipe picker lists meals only until you switch its **Show** to **Meals and basics** (a prep session, say). A basic already planned as a meal is left out of **Swap with…** the same way.
+* The library's **Type** filter shows **All**, **Main dishes**, **Sides**, **Desserts** or **Basics**, and a basic's card has a **Basic** tag.
+* Basics stay out of meal planning: the meal sheet's recipe picker lists main dishes, sides and desserts until you switch its **Show** to **Recipes and basics** (a prep session, say). Basics stay out of swap suggestions.
 * An ingredient can be **made from a basic**. In the editor, each ingredient has **Made from a basic** under **More** (shown once the family has a basic): tap it to pick one from a list, or **Not from a basic** to unlink it (a long list has a search box), and when an ingredient's name matches a basic Kinwall offers **Link to basic: Taco seasoning** right under the name. Names match in any case and spacing, and words like "blend", "mix" and "homemade" don't count ("Taco Seasoning Blend" matches "Taco seasoning"); when two basics match, nothing is offered.
 * In a recipe's view, a linked ingredient's name is a link: tap it to open the basic, and **Back to Tuesday Tacos** returns to the recipe.
 * In [cooking mode](#start-cooking), a linked ingredient in **This step's ingredients** has **Make it**, which opens the basic's own cooking mode on top. Closing it (**✕** or **Done**) comes back to the step you were on.
 * Deleting a basic, or changing it back to a meal, unlinks the lines made from it; their text stays. Planned meals keep their own copy as usual.
-* A basic added after the recipes that use it can catch up once: in its editor, **More… → Link to recipes that use it** links every other recipe's ingredient that names it and isn't linked yet (same matching as above), and says how many it linked. Kinwall doesn't do this on its own when a basic is created or renamed.
+* A basic added after the recipes that use it can catch up once: in its editor, **Link to recipes that use it** links every other recipe's ingredient that names it and isn't linked yet (same matching as above), and says how many it linked. Kinwall doesn't do this on its own when a basic is created or renamed.
 * [Adding to the grocery list](#adding-to-the-grocery-list) asks whether a basic is made already.
 
 ### Ratings
@@ -107,21 +155,35 @@ Like recipe cards, photos are fetched by the Kinwall server from the recipe's ow
 
 When you plan a recipe, the meal keeps its own copy of the ingredients. Editing, archiving or deleting the recipe later doesn't change meals already planned. To pick up the recipe's changes, tick **Refresh from the current recipe when saving** in the meal's sheet.
 
+### Full screen and printing
+
+Open a recipe and tap **Full screen** near the top for a reader with its photo, description,
+servings and times, ingredients, numbered steps with photos, and source link. It uses the servings
+you chose in the recipe sheet. Everyone who can open a recipe can use the reader; no share link is
+needed. Family ratings, planned meals, tags and preparation notes stay out of this view. Close it
+with **Close**, Escape or Back to return to the recipe sheet.
+
+**Print** near the top of the recipe sheet opens the reader and the print dialog. You can also print
+from inside the reader. Only the recipe prints, in black on white with its photos, without app
+buttons or navigation. In the iPhone, iPad and Android apps, Print shows once the app can print
+(its next version); the reader stays open behind the print sheet, so close it when you're done.
+
 ### Sharing a recipe
 
-To send a recipe to someone outside the family, open it and tap **Share recipe** (parents' devices only). The sheet explains who can see it; tap **Make a link** and Kinwall makes a link like `https://your-kinwall/r/…` (your Kinwall address) and shows it with **Copy link** and, on phones and tablets, **Share**. Tapping **Share recipe** again shows the same link. Nothing is shared until you tap **Make a link**.
+To send a recipe to someone outside the family, open it and tap **Share** near the top, under the title or photo (parents' devices only). The sheet explains who can see it; tap **Make a link** and Kinwall makes a link like `https://your-kinwall/r/…` (your Kinwall address) and shows it with **Copy link** and, on phones and tablets, **Share**. Once a link exists, the button says **Shared**; tapping it again shows the same link. Nothing is shared until you tap **Make a link**.
 
 The link opens a simple page that works in any browser, no Kinwall needed: the recipe's name, photo, description, servings (or, for a basic, how much it makes) and times, ingredients (amounts as in Kinwall, like "1½ cups"), numbered steps (with their photos) and its source link, with "Shared from Kinwall" at the bottom (linking to kinwall.family). It follows the viewer's light or dark setting, and printing it leaves out the save form. Recipe apps and websites that read recipe links can import it too (with the standard recipe data: ingredients as lines of text, and steps with their titles and photos). Under the recipe, **Save to my Kinwall** asks for the other family's Kinwall address (like `theirfamily.kinwall.family`, or their own server's), then opens their Kinwall's **Import from a link** with the recipe ready to save. The browser remembers that address for next time.
 
 The page shows the recipe and nothing else: never your family's name, who's in it, ratings, planned meals, meal notes or the recipe's preparation notes. Search engines are asked not to list it, and the link is long and random, so it can't be guessed.
 
-**More… → Stop sharing…** turns the link off for everyone who has it (a copy someone already saved stays theirs). Sharing again later makes a new link. Deleting the recipe also turns its link off. Links aren't part of your data export.
+**Stop sharing…** turns the link off for everyone who has it (a copy someone already saved stays theirs). Sharing again later makes a new link. Deleting the recipe also turns its link off. Links aren't part of your data export.
 
 ## Import from a link
 
-Most recipe websites describe their recipes in a standard, machine-readable form (schema.org Recipe data) alongside the page, and Kinwall can read it. In the **Recipe library**, an admin taps **Import from a link**, pastes the page's address and taps **Get recipe**. Kinwall shows what it found before saving anything:
+Most recipe websites describe their recipes in a standard, machine-readable form (schema.org Recipe data) alongside the page, and Kinwall can read it. In the **Recipe library**, an admin taps **Import from a link** (on a phone, tap **+** first), pastes the page's address and taps **Get recipe**. Kinwall shows what it found before saving anything:
 
 * The name and servings, which you can change here.
+* The detected **Type**: Main dish, Side, Dessert or Basic. You can change it before saving. Kinwall checks the page's category, then keywords, then recipe name for English hints; without a match it chooses Main dish. A Kinwall share link keeps the type the other family chose.
 * Its times and the website's name, the description, and **N ingredients** and **N steps**, which open to show them.
 * A note for anything missing ("No servings found", "No steps found"). A recipe without servings is saved for 4.
 * The photo isn't shown yet: it appears once the recipe is saved.
@@ -173,7 +235,7 @@ Recipes can come in from a website (above) or from another app instead of being 
 * Ingredient lines like "1.5 tablespoon Sour Cream", "½ cup Rice" or "2 unit Garlic Clove" are split into amount, unit and name. Anything Kinwall can't read stays in the name.
 * An ingredient whose name matches one of your [basics](#basics) links to it, with the same matching as the editor's **Link to basic** ("Taco Seasoning Blend" links to "Taco seasoning"; a name two basics share, or an archived basic, doesn't). Importing again keeps a link you made by hand.
 * Ingredient lines that repeat the unit abbreviated ("1 teaspoon (tsp) Cooking Oil") drop the abbreviation.
-* Ingredients that ship in the box get the quantity note **in the kit**, shown as an **In the kit** tag. They're on the recipe, but grocery lists leave them off unless you tick them (see below). What you supply yourself (oil, salt, butter) goes on the list like any other ingredient.
+* Ingredients that ship in the box get the quantity note **in the kit**. The recipe lists them under **In the kit**, then what you supply yourself under **From your pantry** (a grocery list still tags each one **In the kit**). They're on the recipe, but grocery lists leave them off unless you tick them (see below). What you supply yourself (oil, salt, butter) goes on the list like any other ingredient.
 * `imageUrl` is the recipe's photo (see [Recipe photos](#recipe-photos)); importing again without one keeps the photo it has.
 * Steps become the recipe's structured steps (see [Steps and cooking along](#steps-and-cooking-along)). A step can be text, where a step of several lines (the way a meal kit writes several short instructions in one step) becomes a step of bullets, or `{ text, bullets, imageUrl, title, timers }` with the step's own photo, a short heading and its timers (`[{ name, minutes }]`, `name` may be `null`). Importing again without `steps` keeps the ones it has; `"steps": []` clears them.
 * The recipe card link is the recipe's source link (a PDF card opens in the app), and `prepMinutes` / `totalMinutes` are its times.
@@ -192,7 +254,7 @@ Tap a restaurant to open it:
 * Avatars beside a favorite show who had it last time.
 * Notes ("Cash only", "Ask for the crust well done").
 
-Parents add a place with **New restaurant** and change it with **Edit**; **More…** archives (or restores) or deletes it. Wall screens and kids' devices can look but not change the binder.
+Parents add a place with **+** beside the search on a phone, or **New restaurant** on larger screens. They change it with **Edit**; buttons at the bottom of its sheet archive (or restore) or delete it. On a phone, the filter button beside the search opens **Show** (**Active**, **Archived** or **All**); **Clear filters** returns to active places, and **Show 3 restaurants** (with the matching count) returns to the list. The tabs and search stay in place as you scroll. Wall screens and kids' devices can look but not change the binder.
 
 ### Adding the menu
 
@@ -321,18 +383,18 @@ Some amounts don't scale, and Kinwall shows them as they are with **Check amount
 
 ## Use it up
 
-![Use it up above the week planner: six foods to use this week, one past its date, and three recipes that use them with Plan it](../screenshots/ipad-use-it-up.png)
+![Use it up below the week: compact food chips and Ideas open recipe suggestions with Plan it](../screenshots/ipad-use-it-up.png)
 
-When something on a [Pantry list](lists.md#pantry) has a use-by date in the next 7 days (or already past), the week planner shows **🥫 Use it up** above the week (on a phone's Day view it sits below the day's meals):
+When something on a [Pantry list](lists.md#pantry) has a use-by date in the next 7 days (or already past), the week planner shows **🥫 Use it up** below the week:
 
-* What to use this week, soonest first: "Spinach (expired)", "Chicken breast (tomorrow)", "Greek yogurt (Tue)". Past its date is marked **⚠** and counted ("1 past its date"), so you can check it before cooking.
-* Up to three of your recipes that use those things up, best first, each with what it uses ("Uses Spinach (today), Chicken breast (tomorrow)") and what you'd still need ("Needs Garlic", or "You have everything"). **Show more recipes** lists the rest.
+* A compact, single row shows what to use this week, soonest first. Chips that do not fit are counted in **+N**; tap it to see all the food. On phones, the row scrolls sideways. For example: "Spinach (today)", "Chicken breast (tomorrow)", "Greek yogurt (Tue)". Past dates appear as **today** in the strip; the Ideas sheet keeps the **⚠ expired** warning and count so you can check food before cooking.
+* **Ideas** shows a recipe count and opens a sheet with all the food and your recipes that use it up, best first, each with what it uses ("Uses Spinach (today), Chicken breast (tomorrow)") and what you'd still need ("Needs Garlic", or "You have everything").
 * Tap a recipe to open it. **Plan it** (grown-ups) opens a new dinner for today with that recipe, ready to change the day or slot.
-* Food none of your recipes use is listed at the bottom ("No recipe uses Strawberries yet."). Ask an AI assistant connected over [MCP](../integrations/mcp.md) for ideas: its **Use it up** prompt, or just "what should we make with what's expiring?"
+* Food none of your recipes use is listed at the bottom of the sheet, along with a hint to ask an AI assistant ("No recipe uses Strawberries yet."). Ask an AI assistant connected over [MCP](../integrations/mcp.md) for ideas: its **Use it up** prompt, or just "what should we make with what's expiring?"
 
 How recipes are picked:
 
-* Only meals count, not [basics](#basics) or archived recipes.
+* Only main dishes count; sides, desserts, [basics](#basics) and archived recipes stay out.
 * A recipe ranks higher the more expiring food it uses and the sooner that food expires: something to use today counts most, tomorrow half as much, and so on. Using other things you have helps a little, and each missing ingredient costs a little.
 * Names match when they're the same food, in any case or plural: "Chicken" matches "chicken thighs", "Tomatoes" matches "cherry tomatoes", "Spinach" matches "fresh baby spinach". A different food doesn't match: "Milk" isn't "coconut milk", "Garlic" isn't "garlic powder", "Potatoes" aren't "sweet potatoes", "Beans" aren't "green beans".
 * Each ingredient uses up one thing: with chicken breasts and chicken thighs in the fridge, "Chicken" counts the one that expires first.
@@ -346,9 +408,9 @@ The card hides when nothing expires this week, and while **Lists** is turned off
 **Groceries** (admins) adds up the ingredients of every recipe meal in a date range, the planner's week by default:
 
 1. Pick the range and a grocery list. Only [Groceries lists](lists.md#list-types) can take ingredients (not Shopping lists like the hardware store). If you have just one, it's already chosen; with several, Kinwall picks the one this device used last. The preview shows each ingredient's total, which meals it's for, and any item already on that list with the same name.
-2. Untick what you already have (salt, rice in the pantry). Meal-kit ingredients that ship in the box (**in the kit**) and ingredients that match something already on the list start unticked.
+2. Deselect what you already have (salt, rice in the pantry). Meal-kit ingredients that ship in the box (**in the kit**) and ingredients that match something already on the list start unselected.
 3. Tap **Add … items to list**. Optionally, each new item gets a note with the meals it's for.
-4. When some of the meals use a [basic](#basics) you make yourself, one sheet asks **Made already?** with a choice for each basic ("Taco seasoning: made already?"): **Made already** leaves it off the list, **Add its ingredients** (the default) adds what goes into it instead of the basic itself, as its recipe writes it (not scaled), once for the whole range even when several meals use it, each with a note saying which basic it's for. Unticking a basic in the preview skips the question for it. Once its ingredients are on the list, adding the range again doesn't ask or add them again.
+4. When some of the meals use a [basic](#basics) you make yourself, one sheet asks **Made already?** with a choice for each basic ("Taco seasoning: made already?"): **Made already** leaves it off the list, **Add its ingredients** (the default) adds what goes into it instead of the basic itself, as its recipe writes it (not scaled), once for the whole range even when several meals use it, each with a note saying which basic it's for. Deselecting a basic in the preview skips the question for it. Once its ingredients are on the list, adding the range again doesn't ask or add them again.
 
 New items land where your family keeps them: the store, aisle and department [remembered](lists.md#remembered-places) for that ingredient, or the recipe's category as the department when there's nothing remembered yet. A department that matches one of a store's aisles [puts the item in that aisle](lists.md#departments-fill-in-aisles) on a trip. On the list, each one says which meals it's for ("For Taco night"). Checking out a grocery run just clears the items; your meals don't change.
 
@@ -446,3 +508,55 @@ Recipes have `kind` (`meal`, the default, or `basic`) and `makes` (free text, or
 `servings` is what the ingredient amounts are for (the recipe's default servings). `prepMinutes` and `totalMinutes` are optional; leaving them out keeps what an earlier import set. `plan.eaterIds` (optional) is who's eating; without `plan.servings`, the meal's servings are how many. A step is text or `{ text?, bullets?, imageUrl? }` (see [Importing recipes](#importing-recipes)). An ingredient is a line of text, or `{ text, pantry?, category?, name?, quantity?, unit?, qualifier?, preparation? }` where `pantry: false` means it ships in the kit; `name`, `quantity`, `unit`, `qualifier` and `preparation`, when given, are used instead of what the line says (and `qualifier` instead of `pantry`). `plan.calendarId` (optional) also puts the planned meal on that calendar, as if you'd tapped **Add to calendar** and picked it, unless the meal already has an event; `plan.eventStart` is `meal` (default) or `cooking`. It answers `{ recipeId, created, planned, mealId?, reason?, calendarEventId?, calendarError? }`: `created` is false when an earlier import was updated; `planned` is true with the `mealId` when the meal is on the plan (newly, or from an earlier import), and false with a `reason` when the slot was taken. `calendarEventId` is the meal's event; `calendarError` says why it couldn't get one (the meal is still planned).
 
 The [MCP server](../integrations/mcp.md) has `list_recipes`, `get_recipe`, `list_meals`, `get_meal_projection`, `create_recipe`, `update_recipe`, `rate_recipe`, `import_recipe`, `create_meal`, `update_meal` and `apply_meal_projection`.
+
+In the grocery preview, tap ingredient rows to include or leave them out. **Add a note on each item saying which meals need it** is an on/off switch.
+
+## Ready to cook
+
+Keep meal kits, food you made ahead, frozen meals, and leftovers together in **Ready to cook**
+in Meals. Each item has a type, the day it arrived or was prepped, how many meals
+it covers, and a date to use it by. Prepped food starts with 4 days; frozen food starts with
+90 days (about 3 months). Meal kits use the family's window below. These are planning dates:
+you can change an individual item's date when adding or editing it.
+
+A grown-up can tap **+ Add**, pick a recipe, or type a name such as “Leftover lasagna.”
+Choose **Prepped**, **Frozen**, or **Meal kit**, the date, and the number of meals. From a
+recipe, **Prepped this** opens the same sheet with that recipe already chosen.
+**Prepped several** lets you choose several recipes, set each one's meals count, and save
+them with one date and type. **Edit** changes the type, count, name for leftovers, or use-by date.
+
+**Plan it** opens a meal linked to that particular item. A leftover becomes a named meal
+without needing a recipe. Marking it **Cooked** uses one meal from the item; undoing **Cooked**
+gives it back. When cooking a recipe without choosing an item, Kinwall uses the oldest food
+of that recipe that had arrived by the meal's date. A leftover without a recipe is only used
+by a meal planned from it. **Done** marks remaining food used or tossed. Food past its date
+stays visible until used or marked done; check the food itself before eating it.
+
+The Board counts every kind as **ready to cook**. Planned meals show 📦 **Meal kit**,
+🥡 **Prepped**, or ❄️ **Frozen**, and recipe and swap pickers put ready food first.
+**Plan the week** includes ready food directly in each night's Dinner choices, on dates from
+arrival or prep through its use-by date. The recipe library's **Ready to cook** filter shows
+recipes with food on hand.
+
+### Prep ahead
+
+In a planned meal's details, a grown-up can turn on **Prep ahead** and choose an earlier day
+(the day before is offered first). The planner shows **🔪 Prep** and that day. On the prep
+day, the Board and Meals show **Prep today**. Tap **Done prepping** for one meal or
+**Done prepping all** to group meals of the same recipe into one prepped item, with one unit
+per planned meal. Each meal is linked to its food. The eat-by date is the latest planned
+meal date, capped at four days after prepping; edit the item to change it.
+
+To undo prepping, open the item's **Edit** sheet and **Delete** it. The planned meals stay
+and return to **Prep today** on their prep day. Deleting food always asks first.
+
+### Meal kits
+
+An integration can record when a meal kit arrived as it imports a recipe, from any provider.
+Cook-by is the arrived date plus **Cook meal kits within** in **Settings → Family → Meals**:
+7 days by default, adjustable from 1 to 14. Changing it updates kits already on hand unless
+an item has its own date. You can also add a delivery by hand with the **Meal kit** type.
+
+Reimporting the same recipe, provider, and arrived date updates that kit’s quantity. Another
+delivery date records a separate kit. Ingredients marked **In the kit** stay off the grocery
+list as before. All ready food follows the **Meals** switch; pantry suggestions follow **Lists**.

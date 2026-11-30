@@ -2,6 +2,7 @@ import { EventFollow } from './EventFollow.tsx'
 import { AnnouncementsButton } from './FamilyAnnouncements.tsx'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, startOfDay, startOfMonth, startOfWeek } from 'date-fns'
+import { Choose } from './PickField.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError, MOCK, stripHtmlToText } from './api.ts'
 import type { CalendarEntry, Category, EventInstance, List, ListItem } from './types.ts'
@@ -15,7 +16,7 @@ import { hideLikeThis, NO_FILTER, type CalendarFilter } from './calendarFilter.t
 import { IDLE_RESET_EVENT } from './App.tsx'
 import { SHORT_LANDSCAPE, SHORT_TABLET, useIsPhone, useMediaQuery, useScreenK } from './useIsPhone.ts'
 import { castScale } from './cast.ts'
-import { announce, filterSortLabel, LoadError, pressable, Segmented, useRovingGrid } from './a11y.tsx'
+import { Switch, announce, filterSortLabel, LoadError, pressable, Segmented, useRovingGrid } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { effectiveDensity, useDeviceAppearance } from './useTheme.ts'
 import { NowNextCard, TransitionWarnings } from './NowNext.tsx'
@@ -31,12 +32,13 @@ import { eventDraft, outingExtras, type OutingExtras } from './eventDraft.ts'
 import { addMinutes, endAfterStartMove } from './eventEnd.ts'
 import { PollSheet, PollsButton } from './Polls.tsx'
 import { EventOuting, OutingsButton } from './Outings.tsx'
+import { EventTrip } from './tripLinks.tsx'
 import { EventHealthVisit } from './Trackers.tsx'
 import { PriorityBadge } from './PriorityBadge.tsx'
 import { isSingleEmoji } from './emoji.ts'
 import { calendarGoal } from './tempCheck.ts'
 import { leadBy, leadIcon, leadOf, leadText } from './leadTime.ts'
-import { dedupeEvents, eventPeople, gridTop, hourPx, isTimedOnDate, layoutDay, newEventDay, newEventStart, repeatChoice, repeatRule, wallHourPx, type RepeatChoice } from './dayLayout.ts'
+import { allDayBarTimes, allDayEventRange, dedupeEvents, eventTimeOnDate, eventPeople, gridTop, hourPx, isAllDayOnDate, isLongTimed, isTimedOnDate, layoutAllDayRow, layoutDay, type AllDayBar, newEventDay, newEventStart, repeatChoice, repeatRule, timedEventRange, wallHourPx, type RepeatChoice } from './dayLayout.ts'
 import NewscastView from './Newscast.tsx'
 import { CALENDAR_VIEWS, HOME_VIEWS, dayOrigin, isCalendarView, isHomeView, lastCalendarView, linkedCalendarView, monthDayLabel, rememberCalendarView, viewHint, viewLabel, type CalendarView, type ViewMode } from './calendarViews.ts'
 import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
@@ -57,19 +59,6 @@ function useHourPx() {
   const device = useDeviceAppearance()
   const screenK = useScreenK(!!device.cast)
   return hourPx(effectiveDensity(settings, device, parentPhone), useMediaQuery(SHORT_LANDSCAPE), useMediaQuery(SHORT_TABLET), device.cast ? castScale(window.innerHeight) : 0, screenK)
-}
-
-function isAllDayOnDate(ev: EventInstance, key: string) {
-  // all-day start/end are date strings, end exclusive
-  return ev.start <= key && key < ev.end
-}
-/** Show the portion on this day, while opening/editing the original event. */
-function eventTimeOnDate(ev: EventInstance, key: string, tz: string) {
-  const startDay = zonedDayKey(ev.start, tz), endDay = zonedDayKey(ev.end, tz)
-  if (startDay === endDay) return formatTime(ev.start, tz)
-  const start = startDay < key ? t('Midnight') : formatTime(ev.start, tz)
-  const end = endDay > key ? t('Midnight') : formatTime(ev.end, tz)
-  return `${start} – ${end}`
 }
 
 /** Current minute-of-day in `tz`, refreshed every minute (for the now-line + auto-scroll). */
@@ -119,7 +108,7 @@ const clearQuery = () => history.replaceState(history.state, '', hashPath(locati
  * Back and Show hidden. */
 export default function CalendarView({ place }: { place: 'home' | 'calendar' }) {
   const dialog = useDialog()
-  const { settings, members, categories, selectedMemberId, setSelectedMemberId, focusMemberId, focusShowsShared, focusLocked, meMemberId, parentDevice, toast, reloadCore, refreshTick } = useApp()
+  const { settings, members, categories, selectedMemberId, setSelectedMemberId, focusMemberId, focusShowsShared, meMemberId, parentDevice, toast, reloadCore, refreshTick } = useApp()
   const device = useDeviceAppearance()
   const isPhone = useIsPhone()
   // Where the Board puts one or two count tiles as chips (boardFit.ts tileChips); a phone's toolbar has no room.
@@ -164,7 +153,7 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
   // Which calendars this device may add to / change (the server decides: canEditEvents). A kid's
   // device (pinned to a member) gets only calendars that are for them; with none, adding gives way
   // to a hint. Other devices can still start a Kinwall-only calendar when there's no local one.
-  const kidDevice = focusLocked && !!meMemberId
+  const kidDevice = !parentDevice && !!meMemberId
   // Temp check: the goal of the one person this calendar is about (pinned, filtered, or their own device).
   const goalMember = focusMemberId ?? selectedMemberId ?? meMemberId
   const goalText = settings.features.checkIns ? calendarGoal(members, goalMember) : null
@@ -661,7 +650,7 @@ type ChipCategory = { id: string; name: string; color: string; emoji: string | n
 function eventLabel(ev: EventInstance, tz: string, members: ChipMember[], categories: ChipCategory[], day?: string): string {
   const who = new Intl.ListFormat(intlLocale()).format(members.filter(m => ev.memberIds.includes(m.id)).map(m => m.name))
   const category = ev.categoryId ? categories.find(c => c.id === ev.categoryId)?.name : undefined
-  const head = `${ev.allDay ? t('All day') : day ? eventTimeOnDate(ev, day, tz) : formatTime(ev.start, tz)} ${ev.title}`
+  const head = `${ev.allDay ? allDayEventRange(ev) : isLongTimed(ev, tz) ? timedEventRange(ev, tz) : day ? eventTimeOnDate(ev, day, tz) : formatTime(ev.start, tz)} ${ev.title}`
   return [ev.hidden ? t('Hidden: {event}', { event: head }) : head, ev.busy === false && t('free'), who, ev.location, category, ((l) => l && leadBy(l, formatTime(l.at, tz), true))(leadOf(ev)), ev.noteCount && tn(ev.noteCount, '{n} note', '{n} notes'), ev.meal && t('meal: {status}', { status: mealEventStatus(ev.meal).text.replace('✓ ', '') })].filter(Boolean).join(', ')
 }
 
@@ -733,12 +722,26 @@ const HiddenMark = () => <span className="ev-hidden-mark"><EyeOffIcon width={12}
 const FreeMark = () => <span className="ev-free-mark">{t('Free ·')}</span>
 const evClass = (ev: EventInstance) => (ev.hidden ? ' ev-hidden' : '') + (ev.busy === false ? ' ev-free' : '')
 
-function EventChip({ ev, tz, members, categories, small, onTap }: { ev: EventInstance; tz: string; members: ChipMember[]; categories: ChipCategory[]; small?: boolean; onTap: () => void }) {
-  const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, small ? 7 : 10)
+function AllDayEventBar({ bar, dayKeys, tz, members, categories, onTap }: { bar: AllDayBar; dayKeys: string[]; tz: string; members: ChipMember[]; categories: ChipCategory[]; onTap: () => void }) {
+  const { ev, from, to, lane, continuesBefore, continuesAfter } = bar
+  const times = allDayBarTimes(ev, dayKeys, tz)
+  const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 7)
   return (
-    <div className={(small ? 'allday-chip' : 'event-chip') + evClass(ev)} style={evFill(background, ink, solid)} {...pressable(onTap)} aria-label={eventLabel(ev, tz, members, categories)}>
-      <EventTitle title={ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} maxFaces={2} />
-    </div>
+    <button type="button" className={`allday-chip${evClass(ev)}${continuesBefore ? ' continues-before' : ''}${continuesAfter ? ' continues-after' : ''}`}
+      style={{ ...evFill(background, ink, solid), gridColumn: `${from + 2} / ${to + 3}`, gridRow: lane + 1 }}
+      onClick={onTap} aria-label={eventLabel(ev, tz, members, categories)}>
+      <span className="allday-bar-content" aria-hidden="true">
+        {continuesBefore && <span className="allday-continuation">‹</span>}
+        <span className="allday-bar-body">
+          <span className="event-title-row"><EventTitle title={ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} maxFaces={2} /></span>
+          {(times.from || times.until) && <span className="allday-bar-times">
+            {times.from && <span className={`allday-from${pill ? ' event-title-pill' : ''}`}>{times.from}</span>}
+            {times.until && <span className={`allday-until${pill ? ' event-title-pill' : ''}`}>{times.until}</span>}
+          </span>}
+        </span>
+        {continuesAfter && <span className="allday-continuation">›</span>}
+      </span>
+    </button>
   )
 }
 
@@ -770,7 +773,10 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
     const el = scrollRef.current
     if (!el) return
     const head = el.querySelector<HTMLElement>('.grid-head')
-    const ro = new ResizeObserver(() => setSpace(el.clientHeight - (head?.offsetHeight ?? 0) - 12))
+    const ro = new ResizeObserver(() => {
+      el.style.setProperty('--grid-height', `${el.clientHeight}px`)
+      setSpace(el.clientHeight - (head?.offsetHeight ?? 0) - 12)
+    })
     ro.observe(el)
     if (head) ro.observe(head)
     return () => ro.disconnect()
@@ -779,9 +785,29 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
   useGridAutoScroll(scrollRef, nowMinutes, isCurrentWeek, days[0].getTime(), HOUR_PX, space)
 
   const dayKeys = days.map(dateKey)
-  const allDayByDay = dayKeys.map(k => events.filter(e => e.allDay && isAllDayOnDate(e, k)))
-  const timedByDay = dayKeys.map(k => events.filter(e => !e.allDay && isTimedOnDate(e, k, tz)))
-  const maxAllDay = Math.max(0, ...allDayByDay.map(a => a.length))
+  const longTimed = events.filter(e => isLongTimed(e, tz))
+  const gridEvents = events.filter(e => !e.allDay && !isLongTimed(e, tz))
+  const timedByDay = dayKeys.map(k => gridEvents.filter(e => isTimedOnDate(e, k, tz)))
+  const { bars, lanes } = layoutAllDayRow(events, dayKeys, tz)
+  const [barOverflow, setBarOverflow] = useState(false)
+  const firstDayKey = dayKeys[0]
+  useLayoutEffect(() => {
+    const el = scrollRef.current?.querySelector<HTMLElement>('.allday-scroll')
+    if (!el) {
+      scrollRef.current?.style.setProperty('--allday-scrollbar', '0px')
+      setBarOverflow(false)
+      return
+    }
+    el.scrollTop = 0
+    const ro = new ResizeObserver(() => {
+      // Keep day headers and hourly columns aligned when this area's scrollbar takes space.
+      scrollRef.current?.style.setProperty('--allday-scrollbar', `${el.offsetWidth - el.clientWidth}px`)
+      setBarOverflow(el.scrollHeight > el.clientHeight + 1)
+    })
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [lanes, firstDayKey])
   // Day headers are the keyboard way into the grid: arrows move between days, Enter opens that day.
   const roving = useRovingGrid(days.length, dayKeys.indexOf(todayStr))
   const minMinutes = (24 / HOUR_PX) * 60 // same 24px floor as .timed-event's min-height
@@ -793,7 +819,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
         {days.length > 1 && <div className="week-header" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))` }} onKeyDown={roving.onKeyDown}>
           <div />
           {days.map((d, i) => {
-            const count = allDayByDay[i].length + timedByDay[i].length
+            const count = events.filter(e => e.allDay ? isAllDayOnDate(e, dayKeys[i]) : isTimedOnDate(e, dayKeys[i], tz)).length
             return (
               <button key={i} type="button" data-roving className={`week-header-cell ${dateKey(d) === todayStr ? 'today' : ''}`} tabIndex={roving.tabIndex(i)}
                 aria-current={dateKey(d) === todayStr ? 'date' : undefined}
@@ -804,16 +830,16 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
             )
           })}
         </div>}
-        {maxAllDay > 0 && (
-          <div className="allday-row" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))`, minHeight: maxAllDay * 26 + 6 }}>
-            <div />
-            {allDayByDay.map((list, i) => (
-              <div className="allday-cell" key={i}>
-                {list.map(ev => <EventChip key={ev.id} ev={ev} tz={tz} members={members} categories={categories} small onTap={() => onTap(ev)} />)}
-              </div>
-            ))}
+        {lanes > 0 && (
+          <div className="allday-scroll" role="region" aria-label={t('All-day and multi-day events')} tabIndex={0}>
+            <div className="allday-row" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${lanes}, minmax(44px, auto))` }}>
+              <div style={{ gridColumn: 1, gridRow: '1 / -1' }} />
+              {dayKeys.map((key, i) => <div className="allday-cell" key={key} style={{ gridColumn: i + 2, gridRow: '1 / -1' }} />)}
+              {bars.map(bar => <AllDayEventBar key={`${bar.ev.id}|${bar.ev.start}`} bar={bar} dayKeys={dayKeys} tz={tz} members={members} categories={categories} onTap={() => onTap(bar.ev)} />)}
+            </div>
           </div>
         )}
+        {barOverflow && <div className="allday-scroll-hint">{t('Scroll for more events')}</div>}
       </div>
       <div className="timegrid" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))`, height: 24 * HOUR_PX }}>
         <div className="time-gutter">
@@ -832,6 +858,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
               }}>
               {Array.from({ length: 24 }, (_, h) => <div className="hour-line" key={h} />)}
               {dateKey(d) === todayStr && <div className="now-line" style={{ top: (nowMinutes / 60) * HOUR_PX }}><span className="now-dot" /></div>}
+              {longTimed.map(ev => <LeaveMarker key={`${ev.id}|${ev.start}`} ev={ev} tz={tz} dayKey={dayKeys[i]} hourPx={HOUR_PX} left="2px" width="calc(100% - 4px)" color={eventVisual(ev, members, categories, 10).solid} />)}
               {laidOut.map(({ ev, s, e, left, width, covered }) => {
                 const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 10)
                 const time = `${eventTimeOnDate(ev, dayKeys[i], tz)}${ev.meal ? timedMealText(ev.meal, days.length === 1) : ''}`
@@ -943,7 +970,7 @@ function MonthView({ anchor, events, tz, weekStart, members, categories, onTap, 
                 return (
                   <div key={ev.id} className={`month-chip${evClass(ev)}`} style={evFill(background, ink, solid)} {...pressable(() => onTap(ev))} aria-label={eventLabel(ev, tz, members, categories, key)}>
                     {/* A phone's month cell is ~50px wide: time or avatars alone filled it, so show just the title. */}
-                    <EventTitle title={`${ev.allDay || isPhone ? '' : eventTimeOnDate(ev, key, tz) + ' '}${ev.title}`} avatars={isPhone ? [] : avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} />
+                    <EventTitle title={`${ev.allDay || isPhone || eventTimeOnDate(ev, key, tz) === t('All day') ? '' : eventTimeOnDate(ev, key, tz) + ' '}${ev.title}`} avatars={isPhone ? [] : avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} />
                   </div>
                 )
               })}
@@ -1139,6 +1166,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         )}
         {settings.features.meals !== false && <EventOrders eventId={event.id} />}
         {settings.features.outings !== false && <EventOuting eventId={event.id} />}
+        {!!settings.features.trips && <EventTrip eventId={event.id} />}
         {/* Health never on a wall or a kid's device: parents' and grown-ups' own devices only (the server refuses the rest). */}
         {parent && trackerKinds(settings).includes('health') && <EventHealthVisit event={event} />}
         {settings.features.lists && <EventTasks eventId={event.id} canAdd={canEdit} />}
@@ -1299,17 +1327,17 @@ function TravelFields({ minutes, remind, onChange }: { minutes: number | null; r
       <div className="field">
         <label>{t('Travel time')}</label>
         <div style={{ display: 'flex', gap: 8 }}>
-          <select value={custom ? 'custom' : minutes === null ? 'none' : String(minutes)} style={{ flex: 1, minWidth: 0 }}
-            onChange={e => {
-              const v = e.target.value
+          <Choose hideLabel label={t('Travel time')} value={custom ? 'custom' : minutes === null ? 'none' : minutes} style={{ flex: 1, minWidth: 0 }} onChange={next => {
+              const v = next
               if (v === 'custom') { setCustom(true); setDraft(minutes ? String(minutes) : ''); return }
               setCustom(false)
-              onChange(v === 'none' ? null : Number(v), v === 'none' ? false : remind)
-            }}>
-            <option value="none">{t('None')}</option>
-            {TRAVEL_PRESETS.map(m => <option key={m} value={m}>{t('{n} min', { n: m })}</option>)}
-            <option value="custom">{t('Custom…')}</option>
-          </select>
+              onChange(v === 'none' ? null : v, v === 'none' ? false : remind)
+            }} sheet
+            options={[
+              { value: 'none', label: t('None') },
+              ...TRAVEL_PRESETS.map(m => ({ value: m, label: t('{n} min', { n: m }) })),
+              { value: 'custom', label: t('Custom…') },
+            ]} />
           {custom && (
             <input type="number" inputMode="numeric" min={1} max={600} value={draft} placeholder={t('Minutes')} aria-label={t('Travel time in minutes')}
               style={{ width: '7em' }} autoFocus onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} />
@@ -1318,10 +1346,7 @@ function TravelFields({ minutes, remind, onChange }: { minutes: number | null; r
         <div className="settings-row-sub">{t('Only in Kinwall — not added to Google/Outlook.')}</div>
       </div>
       {minutes !== null && (
-        <div className="toggle-row">
-          <label id="travel-remind-label">{t('Remind me before I need to leave')}</label>
-          <button className={`switch ${remind ? 'on' : ''}`} role="switch" aria-checked={remind} aria-labelledby="travel-remind-label" onClick={() => onChange(minutes, !remind)}><span className="knob" /></button>
-        </div>
+        <Switch checked={remind} onChange={() => onChange(minutes, !remind)} label={t('Remind me before I need to leave')} id="travel-remind-label" />
       )}
     </>
   )
@@ -1478,10 +1503,7 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
           aria-invalid={noTitle || undefined} aria-describedby={noTitle ? 'event-title-error' : undefined} />
         {noTitle && <p className="field-error" id="event-title-error" role="alert">{t('Add a title.')}</p>}
       </div>
-      <div className="toggle-row">
-        <label id="event-allday-label">{t('All day')}</label>
-        <button className={`switch ${allDay ? 'on' : ''}`} role="switch" aria-checked={allDay} aria-labelledby="event-allday-label" onClick={() => setAllDay(v => !v)}><span className="knob" /></button>
-      </div>
+      <Switch checked={allDay} onChange={() => setAllDay(v => !v)} label={t('All day')} id="event-allday-label" />
       <div className={allDay ? 'row-2' : 'row-datetime'}>
         <div className="field">
           <label htmlFor="event-start-date">{t('Starts')}</label>
@@ -1509,11 +1531,11 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
       {endBeforeStart && <p className="field-error" id="event-end-error" role="alert">{t('The end has to be after the start.')}</p>}
       {!event && <div className="field">
         <label>{t('Calendar')}</label>
-        <select value={calendarId} onChange={e => setCalendarId(e.target.value)}>
-          {writable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          {/* No local calendar yet: offer one, created on save, for events that live only in Kinwall */}
-          {!event && offerNewLocal && <option value={NEW_LOCAL_CALENDAR}>{t('Kinwall only (not synced)')}</option>}
-        </select>
+        <Choose hideLabel label={t('Calendar')} value={calendarId} onChange={setCalendarId} sheet
+          options={[
+            ...writable.map(c => ({ value: c.id, label: c.name })),
+            ...(!event && offerNewLocal ? [{ value: NEW_LOCAL_CALENDAR, label: t('Kinwall only (not synced)') }] : []),
+          ]} />
       </div>}
       <div className="field">
         <label htmlFor="event-location">{t('Location (optional)')}</label>
@@ -1540,38 +1562,41 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
       {remindersEditable && (
         <div className="field">
           <label>{t('Reminder')}</label>
-          <select value={reminder} onChange={e => setReminder(e.target.value)}>
-            {initialReminder === 'keep' && <option value="keep">{reminderLabel(ownReminders)}</option>}
-            {/* Outlook has no "use the default" setting to write back */}
-            {calKind !== 'microsoft' && <option value="default">{calKind === 'google' ? t('Google calendar default') : t('Family default')}</option>}
-            {REMINDER_OPTIONS.map(o => <option key={o.value} value={o.value}>{tm(o.label)}</option>)}
-          </select>
+          <Choose hideLabel label={t('Reminder')} value={reminder} onChange={setReminder} sheet
+            options={[
+              ...(initialReminder === 'keep' ? [{ value: 'keep', label: reminderLabel(ownReminders) ?? t('None') }] : []),
+              ...(calKind !== 'microsoft' ? [{ value: 'default', label: calKind === 'google' ? t('Google calendar default') : t('Family default') }] : []),
+              ...REMINDER_OPTIONS.map(o => ({ value: o.value, label: tm(o.label) })),
+            ]} />
         </div>
       )}
       <div className="field">
         <label htmlFor="event-show-as">{t('Show as')}</label>
-        <select id="event-show-as" value={busy ? 'busy' : 'free'} onChange={e => setBusy(e.target.value === 'busy')}>
-          <option value="busy">{t('Busy')}</option>
-          <option value="free">{t("Free (doesn't block time)")}</option>
-        </select>
+        <Choose hideLabel label={t('Show as')} id="event-show-as" value={busy ? 'busy' : 'free'} onChange={next => setBusy(next === 'busy')}
+          options={[
+            { value: 'busy', label: t('Busy') },
+            { value: 'free', label: t("Free (doesn't block time)") },
+          ]} />
       </div>
       {!allDay && <TravelFields minutes={travel.minutes} remind={travel.remind} onChange={(minutes, remind) => setTravel({ minutes, remind })} />}
       <div className="field">
         <label>{t('Repeat')}</label>
-        <select value={rrule} onChange={e => setRrule(e.target.value as RepeatChoice)}>
-          <option value="">{t('Does not repeat')}</option>
-          <option value="daily">{t('Daily')}</option>
-          <option value="weekly">{t('Weekly')}</option>
-          <option value="monthly">{t('Monthly')}</option>
-          <option value="yearly">{t('Yearly')}</option>
-        </select>
+        <Choose hideLabel label={t('Repeat')} value={rrule} onChange={next => setRrule(next as RepeatChoice)}
+          options={[
+            { value: '', label: t('Does not repeat') },
+            { value: 'daily', label: t('Daily') },
+            { value: 'weekly', label: t('Weekly') },
+            { value: 'monthly', label: t('Monthly') },
+            { value: 'yearly', label: t('Yearly') },
+          ]} />
       </div>
       <div className="field">
         <label>{t('Category')}</label>
-        <select value={categoryId ?? ''} onChange={e => setCategoryId(e.target.value || null)}>
-          <option value="">{t('Automatic')}</option>
-          {categories.map(c => <option key={c.id} value={c.id}>{c.emoji ? `${c.emoji} ` : ''}{c.name}</option>)}
-        </select>
+        <Choose hideLabel label={t('Category')} value={categoryId ?? ''} onChange={next => setCategoryId(next || null)} sheet
+          options={[
+            { value: '', label: t('Automatic') },
+            ...categories.map(c => ({ value: c.id, label: `${c.emoji ? `${c.emoji} ` : ''}${c.name}` })),
+          ]} />
         {autoHint && <div className="settings-row-sub">{autoHint}</div>}
         {inSeries && categoryChanged && (
           <Segmented label={t('Apply the category to')} style={{ marginTop: 10 }} value={categoryScope} onChange={setCategoryScope}

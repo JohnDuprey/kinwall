@@ -1,9 +1,11 @@
 // In-memory meal fixtures for VITE_MOCK only; production always uses the meal API.
+import { kitBalances } from '../../server/src/kit-balances.ts'
 import { mock } from './mock.ts'
 import { dateKey } from './date.ts'
 import { ingredientAmount, mealWeek, MEAL_SLOTS } from './meal-date.ts'
+import { t } from './i18n.ts'
 import { matchBasic } from './recipe-search.ts'
-import { KIT_QUALIFIER, type BasicChoices, type Meal, type MealInput, type MenuItem, type OrderItem, type Recipe, type RecipeInput, type Restaurant, type RestaurantInput, type ShoppingProjection } from './meal-types.ts'
+import { KIT_QUALIFIER, type ReadyKind, type BasicChoices, type Meal, type MealInput, type MenuItem, type OrderItem, type Recipe, type RecipeInput, type RecipeTag, type Restaurant, type RestaurantInput, type ShoppingProjection } from './meal-types.ts'
 
 // Keep the same Sunday–Saturday menu on the current local week, including across DST changes.
 const dates = mealWeek(dateKey(new Date()), 0)
@@ -96,6 +98,13 @@ let recipes: Recipe[] = [
       ['Pita bread', 2, null, 'Bakery'], ['Cherry tomatoes', 1, 'cup', 'Produce', 'Quartered'],
     ]),
 ]
+recipes.find(r => r.id === 'demo-snack')!.kind = 'side'
+recipes.push({ ...seedRecipe('apple-crumble', 'Apple crumble', 'Warm apples with a crisp oat topping.',
+  'Slice the apples into a baking dish. Rub the butter into the oats, flour and brown sugar. Sprinkle over the apples and bake at 375°F for 35 minutes.',
+  'Let it cool for 10 minutes before serving.', [
+    ['Apples', 4, null, 'Produce'], ['Oats', 1, 'cup', 'Pantry'], ['Flour', 0.5, 'cup', 'Pantry'],
+    ['Brown sugar', 0.5, 'cup', 'Baking'], ['Butter', 4, 'tbsp', 'Dairy'],
+  ]), kind: 'dessert', totalMinutes: 45, prepMinutes: 10 })
 // Demo family ratings (m1 Alex, m2 Sam, m3 Maya, m4 Leo), as the server sends them.
 const rated = (byMember: Record<string, number>) => {
   const stars = Object.values(byMember)
@@ -127,6 +136,18 @@ const link = (recipeId: string, ingredient: string, basicId: string) => {
 }
 link('demo-tacos', 'Taco seasoning', 'demo-taco-seasoning')
 link('demo-pizza', 'Pizza dough', 'demo-pizza-dough')
+const dinnerTag = { id: '00000000-0000-4000-8000-000000000001', name: 'Dinner' }
+const quickTag = { id: '00000000-0000-4000-8000-000000000002', name: 'Quick' }
+const breakfastTag = { id: '00000000-0000-4000-8000-000000000003', name: 'Breakfast' }
+const vegetarianTag = { id: '00000000-0000-4000-8000-000000000004', name: 'Vegetarian' }
+let recipeTags: RecipeTag[] = [breakfastTag, dinnerTag, quickTag, vegetarianTag]
+const seedTags: Record<string, RecipeTag[]> = {
+  'demo-tacos': [dinnerTag, quickTag], 'demo-pizza': [dinnerTag], 'demo-oats': [breakfastTag],
+  'demo-pancakes': [breakfastTag, quickTag],
+}
+recipes = recipes.map(recipe => ({ ...recipe, tags: seedTags[recipe.id] ?? [] }))
+const recipeTagKey = (name: string) => name.toLowerCase().normalize('NFC')
+
 // New demo recipes start blank, not as a copy of a seeded one (its description, favorites and steps).
 const blankRecipe: Recipe = { ...seedRecipe('new', '', '', '', '', []), description: null, instructions: null, preparationNotes: null }
 // Each row is Sunday through Saturday; columns match breakfast, lunch, dinner, snack.
@@ -315,12 +336,43 @@ async function projection(from: string, to: string, listId: string | null, basic
 /** The demo menu for the Board and a member's day (the server's readMeals). */
 export const mockMeals = (from: string, to: string) => meals.filter(m => m.date >= from && m.date <= to)
 
+const arrived = dateKey(new Date(Date.now() - 2 * 86400000))
+let kitBoxes: { id: string; recipe_id: string | null; title: string | null; kind: ReadyKind; cook_by: string | null; provider: string; received_on: string; quantity: number; done: number }[] = [
+  { id: 'demo-box', recipe_id: 'demo-salmon', title: null, kind: 'kit', cook_by: null, provider: 'Meal kit', received_on: arrived, quantity: 1, done: 0 },
+  { id: 'demo-prepped', recipe_id: 'demo-tacos', title: null, kind: 'prepped', cook_by: null, provider: 'demo-prepped', received_on: arrived, quantity: 2, done: 0 },
+  { id: 'demo-leftovers', recipe_id: null, title: 'Leftover lasagna', kind: 'prepped', cook_by: null, provider: 'demo-leftovers', received_on: arrived, quantity: 2, done: 0 },
+]
+const tomorrowPrep = meals.find(m => m.status === 'planned' && m.recipeId && m.date === dateKey(new Date(Date.now() + 86400000)))
+if (tomorrowPrep) tomorrowPrep.prepOn = dateKey(new Date())
+export async function mockMealKits(includeUsed = false) {
+  const settings = await mock.getSettings()
+  return kitBalances(kitBoxes, meals.map(m => ({ date: m.date, status: m.status, meal_kind: m.mealKind, recipe_id: m.recipeId, ready_id: m.readyId })), settings.mealKitDays ?? 7).filter(k => includeUsed || k.left > 0).sort((a, b) => a.cookBy.localeCompare(b.cookBy) || a.received_on.localeCompare(b.received_on) || a.id.localeCompare(b.id)).map(k => {
+    const recipe = recipes.find(r => r.id === k.recipe_id)
+    return { id: k.id, recipeId: k.recipe_id, recipeName: recipe?.name ?? k.title ?? '', title: k.title, kind: k.kind, provider: k.provider, receivedOn: k.received_on, cookBy: k.cookBy, quantity: k.quantity, left: k.left, imageUrl: recipe?.imageUrl ?? null }
+  })
+}
 export async function mockMealRequest(path: string, options: RequestInit): Promise<unknown> {
   const url = new URL(path, 'https://demo.invalid/')
   const [, resource, rawId, action, sub] = url.pathname.slice(1).split('/')
   const id = rawId ? decodeURIComponent(rawId) : undefined
   const method = options.method ?? 'GET'
   const body = options.body ? JSON.parse(String(options.body)) : {}
+  if (resource === 'meal-kits') {
+    if (method === 'GET') return mockMealKits()
+    if (mock.demoKid()) throw new Error('A grown-up must do that.')
+    if (method === 'DELETE') { kitBoxes = kitBoxes.filter(k => k.id !== id); meals = meals.map(m => m.readyId === id ? { ...m, readyId: null } : m); return { ok: true } }
+    if (method === 'POST' && !id) {
+      const newId = crypto.randomUUID(); kitBoxes.push({ id: newId, recipe_id: body.recipeId ?? null, title: body.title ?? null, kind: body.kind, cook_by: body.cookBy ?? null, provider: body.provider ?? newId, received_on: body.receivedOn, quantity: body.quantity, done: 0 });
+      return (await mockMealKits(true)).find(k => k.id === newId)
+    }
+    if (method === 'PATCH') { kitBoxes = kitBoxes.map(k => k.id === id ? { ...k, kind: body.kind ?? k.kind, title: body.title ?? k.title, quantity: body.quantity ?? k.quantity, cook_by: body.cookBy === undefined ? k.cook_by : body.cookBy } : k); return { ok: true } }
+    const kit = (await mockMealKits()).find(k => k.id === id)
+    if (!kit || action !== 'done') throw new Error('Meal kit not found')
+    const count = body.count ?? kit.left
+    if (!Number.isInteger(count) || count < 1 || count > kit.left) throw new Error('Check the number of meal kits.')
+    kitBoxes = kitBoxes.map(k => k.id === id ? { ...k, done: k.done + count } : k)
+    return { ok: true }
+  }
   if (resource === 'restaurants') {
     if (id === 'details') throw new Error('The demo can’t read websites. Try it on your own Kinwall.')
     if (id === 'parse-menu') throw new Error('The demo can’t read pasted menus. Try it on your own Kinwall, or add items one at a time.')
@@ -334,14 +386,37 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       menu: input.menu ? input.menu.map((i, sort) => ({ ...i, id: i.id && old?.menu.some(o => o.id === i.id) ? i.id : crypto.randomUUID(), sort })) : old?.menu ?? [], createdAt: old?.createdAt ?? now, updatedAt: now }
     restaurants = [...restaurants.filter(r => r.id !== saved.id), saved]; return saved
   }
+  if (resource === 'recipe-tags') {
+    if (method === 'GET') return [...recipeTags].sort((a, b) => a.name.localeCompare(b.name))
+    if (id && !recipeTags.some(tag => tag.id === id)) throw new Error(t('Recipe tag not found.'))
+    if (method === 'DELETE') {
+      recipeTags = recipeTags.filter(tag => tag.id !== id)
+      recipes = recipes.map(recipe => ({ ...recipe, tags: recipe.tags?.filter(tag => tag.id !== id) }))
+      return { ok: true }
+    }
+    const name = String(body.name ?? '').trim().replace(/\s+/gu, ' ')
+    if (!name || name.length > 60 || /\p{Cc}/u.test(name)) throw new Error(t('Enter a tag name of up to 60 characters.'))
+    if (recipeTags.some(tag => tag.id !== id && recipeTagKey(tag.name) === recipeTagKey(name))) throw new Error(t('A recipe tag with that name already exists.'))
+    const saved = { id: id ?? crypto.randomUUID(), name }
+    recipeTags = [...recipeTags.filter(tag => tag.id !== id), saved]
+    if (id) recipes = recipes.map(recipe => ({ ...recipe, tags: recipe.tags?.map(tag => tag.id === id ? saved : tag) }))
+    return saved
+  }
   if (resource === 'recipes') {
     if (id === 'import-url' || id === 'parse-text' || id === 'import') throw new Error('The demo can’t read recipe pages. Try it on your own Kinwall.')
-    if (method === 'GET') return recipes.filter(r => url.searchParams.get('archived') === 'true' || !r.archived).map(r => {
-      const dates = meals.filter(m => m.recipeId === r.id && m.status === 'prepared').map(m => m.date).sort()
-      return { kind: 'meal' as const, makes: null, ...r, cookedCount: dates.length, lastCookedDate: dates.at(-1) ?? null }
-    })
     const old = recipes.find(r => r.id === id)
     if (id && !old) throw new Error('Recipe not found')
+    if (method === 'GET') {
+      const tagIds = url.searchParams.get('tagIds')?.split(',') ?? []
+      const list = old ? [old] : recipes.filter(r => (url.searchParams.get('archived') === 'true' || !r.archived)
+        && tagIds.every(tagId => r.tags?.some(tag => tag.id === tagId)))
+      const kits = await mockMealKits()
+      const result = list.map(r => {
+        const dates = meals.filter(m => m.recipeId === r.id && m.status === 'prepared').map(m => m.date).sort()
+        return { kind: 'meal' as const, makes: null, ...r, kits: kits.filter(k => k.recipeId === r.id), cookedCount: dates.length, lastCookedDate: dates.at(-1) ?? null }
+      })
+      return old ? result[0] : result
+    }
     if (action === 'share') {
       // The demo's links go nowhere: there's no server to show the page.
       const share = method === 'DELETE' ? null : old!.share ?? { url: `${location.origin}/r/demo-${old!.id}`, createdAt: new Date().toISOString() }
@@ -365,8 +440,10 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       recipes = recipes.map(r => r.id === saved.id ? saved : r); return saved
     }
     if (method === 'DELETE') { recipes = recipes.filter(r => r.id !== id).map(r => ({ ...r, ingredients: r.ingredients.map(i => i.basicId === id ? { ...i, basicId: null, basicName: null } : i) })); meals = meals.map(m => m.recipeId === id ? { ...m, recipeId: null } : m); return { ok: true } }
-    const input = body as Partial<RecipeInput>
-    const saved: Recipe = { ...blankRecipe, rating: rated({}), ...old, ...input, id: old?.id ?? crypto.randomUUID(), ingredients: input.ingredients?.map((i, sort) => ({ ...i, basicName: recipes.find(r => r.id === i.basicId && r.kind === 'basic')?.name ?? null, id: old?.ingredients.find(previous => normalize(previous.name) === normalize(i.name) && previous.unit === i.unit)?.id ?? crypto.randomUUID(), normalizedName: normalize(i.name), sort, scalable: isScalable(i) })) ?? old?.ingredients ?? [], createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
+    const { tagIds, ...input } = body as Partial<RecipeInput>
+    const selected = tagIds === undefined ? undefined : recipeTags.filter(tag => tagIds.includes(tag.id))
+    if (selected && selected.length !== new Set(tagIds).size) throw new Error(t('A selected recipe tag is no longer available.'))
+    const saved: Recipe = { ...blankRecipe, rating: rated({}), ...old, ...input, tags: selected ?? old?.tags ?? [], id: old?.id ?? crypto.randomUUID(), ingredients: input.ingredients?.map((i, sort) => ({ ...i, basicName: recipes.find(r => r.id === i.basicId && r.kind === 'basic')?.name ?? null, id: old?.ingredients.find(previous => normalize(previous.name) === normalize(i.name) && previous.unit === i.unit)?.id ?? crypto.randomUUID(), normalizedName: normalize(i.name), sort, scalable: isScalable(i) })) ?? old?.ingredients ?? [], createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
     recipes = [...recipes.filter(r => r.id !== saved.id), saved]; return saved
   }
   if (id === 'projection') {
@@ -384,6 +461,19 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       for (const source of sources) claims.set(`${listId}:${source.sourceRef}`, fingerprint(item.key, source.quantity, source.servings, source.date))
     }
     return { added: itemIds.length, itemIds, projection: await projection(from, to, listId) }
+  }
+  if (id === 'prep') {
+    if (method === 'GET') return meals.filter(m => m.prepOn === url.searchParams.get('date') && !m.readyId && m.status === 'planned')
+    if (mock.demoKid()) throw new Error('A grown-up must do that.')
+    const selected = meals.filter(m => body.mealIds.includes(m.id) && m.prepOn === body.date && !m.readyId && m.status === 'planned')
+    const groups = new Map<string, Meal[]>()
+    for (const meal of selected) groups.set(meal.recipeId ?? meal.id, [...groups.get(meal.recipeId ?? meal.id) ?? [], meal])
+    for (const group of groups.values()) {
+      const readyId = crypto.randomUUID(), latest = group.map(m => m.date).sort().at(-1)!, limit = dateKey(new Date(Date.parse(body.date) + 4 * 86400000))
+      kitBoxes.push({ id: readyId, recipe_id: group[0].recipeId, title: group[0].recipeId ? null : group[0].title, kind: 'prepped', cook_by: latest < limit ? latest : limit, received_on: body.date, quantity: group.length, done: 0, provider: readyId })
+      for (const meal of group) meal.readyId = readyId
+    }
+    return { ok: true }
   }
   const old = meals.find(m => m.id === id)
   if (method === 'GET') return meals.filter(m => m.date >= url.searchParams.get('from')! && m.date <= url.searchParams.get('to')!)
@@ -420,7 +510,7 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
   }
   if (method === 'DELETE') { meals = meals.filter(m => m.id !== id); return { ok: true } }
   const input = body as MealInput & { refreshRecipe?: boolean }
-  const saved: Meal = { ...meals[0], ...old, ...input, id: old?.id ?? crypto.randomUUID(), recipeSnapshot: old?.recipeSnapshot ?? null, calendarEventId: old?.calendarEventId ?? null, createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
+  const saved: Meal = { ...meals[0], ...old, ...input, id: old?.id ?? crypto.randomUUID(), readyId: input.readyId === undefined ? old?.readyId ?? null : input.readyId, prepOn: input.prepOn === undefined ? old?.prepOn ?? null : input.prepOn, recipeSnapshot: old?.recipeSnapshot ?? null, calendarEventId: old?.calendarEventId ?? null, createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
   if (saved.mealKind === 'recipe' && (!old || saved.recipeId !== old.recipeId || input.refreshRecipe || !saved.recipeSnapshot)) {
     const chosen = recipes.find(r => r.id === saved.recipeId && !r.archived)
     if (!chosen) throw new Error('Recipe not found or archived')

@@ -3,6 +3,7 @@
 // out (server/src/battery.ts) and refuses anyone but their own device and parents' devices; callers
 // only show it there, never on a shared wall, the Board or a profile.
 import { useEffect, useState } from 'react'
+import { Choose } from './PickField.tsx'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { dayLabel, drainedOf, levelWord, reasonLine, soon } from './battery.ts'
@@ -30,9 +31,8 @@ export default function BatteryCard({ member, full = false }: { member: Member; 
       {full && (
         <>
           <label htmlFor={`battery-day-${member.id}`} className="sr-only">{t('Day')}</label>
-          <select id={`battery-day-${member.id}`} className="settings-select" value={pick || shown.today} onChange={e => setPick(e.target.value)}>
-            {shown.days.map(d => <option key={d.date} value={d.date}>{d.forecast ? t('{day} (a guess)', { day: label(d.date) }) : label(d.date)}</option>)}
-          </select>
+          <Choose hideLabel label={t('Day')} id={`battery-day-${member.id}`} value={pick || shown.today} onChange={setPick} sheet
+            options={shown.days.map(d => ({ value: d.date, label: d.forecast ? t('{day} (a guess)', { day: label(d.date) }) : label(d.date) }))} />
         </>
       )}
       <p className="battery-now">

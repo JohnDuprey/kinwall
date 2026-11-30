@@ -15,6 +15,7 @@ import { eventInstances } from './routes/events.ts';
 import { todayInTz } from './routes/members.ts';
 import { hostTimezone } from './env.ts';
 import { isLang, words, type Lang } from './i18n.ts';
+import { loadAway,type AwayContext } from './away.ts';
 
 export type DayKind = 'school' | 'half' | 'off' | 'weekend' | 'summer';
 export type RuleKind = 'off' | 'half' | 'last';
@@ -42,7 +43,8 @@ export function parseSchoolSettings(raw: string | null | undefined, lang: Lang =
   } catch { return defaults; }
 }
 
-const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+// Numeric fractions use the family's existing "Half Day" rule, including saved/customized lists.
+const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/\b1\s*[/⁄]\s*2\b/g, 'half').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 /** Which rules an event title meets. */
 export function matchRules(title: string, rules: DayRule[]): Set<RuleKind> {
   const t = norm(title);
@@ -103,8 +105,9 @@ export function classifyDay(kid: KidDays, date: string, rules: DayRule[], tz: st
   if (mark) return { ...base, kind: mark, reason: null, marked: true };
   if (lastDay && date > lastDay) return { ...base, kind: 'summer', reason: null, marked: false };
   if (!kid.schoolDays.includes(new Date(`${date}T12:00:00Z`).getUTCDay())) return { ...base, kind: 'weekend', reason: null, marked: false };
-  if (f.off) return { ...base, kind: 'off', reason: f.off, marked: false };
+  // Early release is more specific than closure words, even across the kid's calendars.
   if (f.half) return { ...base, kind: 'half', reason: f.half, marked: false };
+  if (f.off) return { ...base, kind: 'off', reason: f.off, marked: false };
   return { ...base, kind: 'school', reason: null, marked: false };
 }
 
@@ -159,12 +162,14 @@ export async function loadSchoolDays(db: KinwallDb, from: string, to: string, me
 
 /** Whether a schoolwork row has no school on a day from `from` to `to` (a day off or summer for its
  * kid), so it's left out that day; schoolwork still due on days off, and ordinary chores, never are. */
-export async function schoolworkOff(db: KinwallDb, from: string, to: string, rows: { id: string; member_id: string | null; school_subject_id?: string | null; school_kind?: string | null; school_days_off?: number | null }[]): Promise<(row: { id: string }, date: string) => boolean> {
+export async function schoolworkOff(db: KinwallDb, from: string, to: string, rows: { id: string; member_id: string | null; eligible_member_ids?:string|null; school_subject_id?: string | null; school_kind?: string | null; school_days_off?: number | null }[], context?:AwayContext): Promise<(row: { id: string }, date: string) => boolean> {
+  const away=context??await loadAway(db,from,to), byId=new Map(rows.map(r=>[r.id,r]));
   const work = new Map(rows.filter(r => (r.school_subject_id || r.school_kind) && !r.school_days_off && r.member_id).map(r => [r.id, r.member_id as string]));
-  if (!work.size) return () => false;
+  if (!work.size) return (row,date) => {const r=byId.get(row.id);return !!r&&away.duty(r,date).excused;};
   const { kids, settings, tz } = await loadSchoolDays(db, from, to, [...new Set(work.values())]);
   const seen = new Map<string, DayKind>();
   return (row, date) => {
+    const r=byId.get(row.id);if(r&&away.duty(r,date).excused)return true;
     const member = work.get(row.id), kid = member && kids.get(member);
     if (!kid) return false;
     const key = `${member}:${date}`;

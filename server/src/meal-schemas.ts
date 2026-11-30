@@ -8,7 +8,7 @@ const text = z.string().trim().max(10000).nullable();
 const url = z.string().url().max(2000).refine((s) => /^https?:\/\//i.test(s), 'must be an HTTP or HTTPS URL').nullable();
 const servings = z.number().positive().max(10000);
 const minutes = z.number().int().min(0).max(10000).nullable();
-export const RecipeKindSchema = z.enum(['meal', 'basic']).describe('meal (the default), or basic: a component used inside other recipes, like a seasoning blend, sauce or dough.');
+export const RecipeKindSchema = z.enum(['meal', 'side', 'dessert', 'basic']).describe('meal: a main dish (the default), side, dessert, or basic: a component used inside other recipes, like a seasoning blend, sauce or dough. Only main dishes appear in swap and pantry suggestions.');
 const makes = z.string().trim().max(200).nullable().describe('How much it makes, e.g. "about ½ cup" (shown on basics).');
 const eaterIds = z.array(z.string().min(1)).max(100).describe("Who's eating (member ids). Without servings, servings becomes how many.");
 export const MealSlotSchema = z.enum(['breakfast', 'lunch', 'dinner', 'snack']);
@@ -44,15 +44,32 @@ export const RecipeStepSchema = z.object({
 }).openapi('RecipeStep');
 const steps = z.array(RecipeStepInputSchema).max(100).nullable()
   .describe('Structured steps; when set they replace instructions, which is kept as the same steps in numbered text. null clears them (instructions stays as sent).');
+export const RecipeTagIdSchema = z.string().uuid();
+export const RecipeTagIdsSchema = z.array(RecipeTagIdSchema).max(50)
+  .describe('Up to 50 household recipe tag IDs. When supplied on a save, replaces the recipe tags.');
+export const RecipeTagNameSchema = z.string().trim().overwrite(name => name.replace(/\s+/gu, ' ')).min(1).max(60)
+  .refine(name => !/\p{Cc}/u.test(name), 'must be a name without control characters');
+export const RecipeTagSchema = z.object({ id: RecipeTagIdSchema, name: RecipeTagNameSchema }).openapi('RecipeTag');
+export type RecipeTag = z.infer<typeof RecipeTagSchema>;
+
 export const RecipeInputSchema = z.object({
   name: z.string().trim().min(1).max(200), description: text.optional(), instructions: text.optional(),
   preparationNotes: text.optional(), sourceUrl: url.optional(), imageUrl: url.optional().describe('Photo link (served through GET /api/recipes/{id}/image).'), defaultServings: servings.optional(),
   steps: steps.optional(),
   prepMinutes: minutes.optional(), totalMinutes: minutes.optional(),
   archived: z.boolean().optional(), ingredients: z.array(IngredientInputSchema).max(300).optional(),
-  kind: RecipeKindSchema.optional(), makes: makes.optional(),
+  kind: RecipeKindSchema.optional(), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
 }).strict().openapi('RecipeInput');
+export const ReadyKindSchema = z.enum(['kit', 'prepped', 'frozen']);
+export const MealKitSchema = z.object({ id: z.string(), kind: ReadyKindSchema.default('kit'), title: z.string().nullable().default(null), provider: z.string(), receivedOn: MealDateSchema, cookBy: MealDateSchema, quantity: z.number().int(), left: z.number().int() });
+export const MealKitDetailSchema = MealKitSchema.extend({ recipeId: z.string().nullable(), recipeName: z.string(), imageUrl: z.string().nullable() });
+export const ReadyPatchSchema = z.object({ quantity: z.number().int().min(1).max(20).optional(), cookBy: MealDateSchema.nullable().optional(), title: z.string().trim().min(1).max(200).optional(), kind: ReadyKindSchema.optional() }).strict();
+export const ReadyInputSchema = ReadyPatchSchema.extend({ kind: ReadyKindSchema, recipeId: z.string().min(1).optional(), title: z.string().trim().min(1).max(200).optional(), receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20), provider: z.string().trim().min(1).max(50).optional() }).refine(v => v.recipeId || v.title, 'Choose a recipe or name the food');
+export const MealPrepSchema = z.object({ date: MealDateSchema, mealIds: z.array(z.string().min(1)).min(1).max(100) }).strict();
+export const MealKitDoneSchema = z.object({ count: z.number().int().min(1).max(20).optional() }).strict();
+export const MealKitImportSchema = z.object({ receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20).default(1), provider: z.string().trim().min(1).max(50).optional() }).strict();
 export const RecipeSchema = z.object({
+  kits: z.array(MealKitSchema).optional(),
   id: z.string(), name: z.string(), description: text, instructions: text, preparationNotes: text, sourceUrl: url,
   defaultServings: servings, archived: z.boolean(), ingredients: z.array(IngredientSchema),
   // Defaults so older exports still import.
@@ -68,6 +85,7 @@ export const RecipeSchema = z.object({
   }).optional(),
   cookedCount: z.number().int().nonnegative().optional().describe('Number of linked meals marked prepared, across all dates.'),
   lastCookedDate: z.string().nullable().optional().describe('Latest meal date marked prepared (null when never cooked); not the time it was marked.'),
+  tags: z.array(RecipeTagSchema).max(50).optional().describe('Household recipe tags. Optional in older exports.'),
   favoritedBy: z.array(z.string()).optional().describe('Member ids who marked it a favorite (a heart).'),
   share: z.object({ url: z.string(), createdAt: z.string() }).nullable().optional().describe('Admin keys only: the public link (POST /api/recipes/{id}/share), or null when not shared.'),
   createdAt: z.string(), updatedAt: z.string(),
@@ -83,10 +101,11 @@ export const KIT_QUALIFIER = 'in the kit';
 /** A meal's calendar event starts at the meal time, or when cooking starts (ending at the meal time). */
 export const MealEventStartSchema = z.enum(['meal', 'cooking']);
 export const RecipeImportSchema = z.object({
+  kit: MealKitImportSchema.optional(),
   source: z.string().trim().min(1).max(50).describe('Where the recipe comes from, e.g. hellofresh.'),
   externalId: z.string().trim().min(1).max(2000).describe("The source's own recipe id (for a web page, its address); importing it again updates the same recipe."),
   name: z.string().trim().min(1).max(200), description: text.optional(), sourceUrl: url.optional().describe('Recipe card link.'), imageUrl: url.optional(),
-  kind: RecipeKindSchema.optional(), makes: makes.optional(),
+  kind: RecipeKindSchema.optional().describe("Recipe type; when omitted, detected from the name. An explicit kind wins."), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
   servings: servings.optional().describe('Servings the ingredient amounts are for.'),
   prepMinutes: minutes.optional().describe('Hands-on prep time in minutes.'), totalMinutes: minutes.optional().describe('Total time in minutes, prep included.'),
   ingredients: z.array(z.union([
@@ -109,15 +128,17 @@ export const RecipeImportResultSchema = z.object({
   calendarEventId: z.string().optional(), calendarError: z.string().optional().describe('Why plan.calendarId got no event (the meal is still planned).'),
 }).openapi('RecipeImportResult');
 export const RecipePreviewSchema = z.object({
+  recipeCategory: z.array(z.string()).optional(), keywords: z.array(z.string()).optional(), cuisine: z.array(z.string()).optional(),
   name: z.string().describe('Empty when the page or text had no name.'), description: z.string().nullable(), imageUrl: z.string().nullable(), sourceUrl: z.string().nullable(),
   servings: z.number().nullable(), prepMinutes: z.number().nullable(), totalMinutes: z.number().nullable(),
-  kind: RecipeKindSchema.optional(), makes: z.string().nullable().optional().describe('kind and makes: from a Kinwall share link.'),
+  kind: RecipeKindSchema.optional(), makes: z.string().nullable().optional().describe('makes: from a Kinwall share link. kind: detected from category, keywords, then name, or kept from Kinwall share data.'),
   ingredients: z.array(z.object({ text: z.string().describe('The line as written; send these to POST /api/recipes/import to save.'), name: z.string(), quantity: z.number().nullable(), unit: z.string().nullable(),
     qualifier: z.string().nullable().optional(), preparation: z.string().nullable().optional(), category: z.string().nullable().optional(), basic: z.string().nullable().optional() })
     .describe('qualifier, preparation, category and basic are set when the page is a Kinwall share link; then send the whole ingredient to POST /api/recipes/import, not just its text.')),
   steps: z.array(z.object({ text: z.string(), bullets: z.array(z.string()), title: z.string().nullable().optional(), imageUrl: z.string().nullable().optional(), timers: z.array(StepTimerSchema).optional() })),
 }).openapi('RecipePreview');
 export const RecipeUrlImportSchema = z.object({
+  kind: RecipeKindSchema.optional().describe('Recipe type; leave it out to detect from category, keywords, then name. An explicit kind wins.'),
   url: z.string().trim().url().max(2000).describe('A recipe page (https). Read from its schema.org Recipe data.'),
   save: z.boolean().optional().describe('Also save it (source "web", keyed by the page address: importing it again updates the same recipe). Default: preview only.'),
 }).strict().openapi('RecipeUrlImport');
@@ -143,6 +164,7 @@ export const MealOrderInputSchema = z.object({
 }).strict().openapi('MealOrderInput');
 export const MealOrderSchema = z.object({ memberId: z.string(), items: z.array(OrderItemSchema), note: z.string().nullable(), updatedAt: z.string() }).openapi('MealOrder');
 export const MealInputSchema = z.object({
+  readyId: z.string().min(1).nullable().optional(), prepOn: MealDateSchema.nullable().optional(),
   date: MealDateSchema, slot: MealSlotSchema, title: z.string().trim().min(1).max(200).optional(),
   mealKind: z.enum(['recipe', 'freeform', 'dining_out']).optional(), recipeId: z.string().nullable().optional(),
   servings: servings.optional(), assigneeMemberId: z.string().nullable().optional().describe("Who's cooking."), eaterIds: eaterIds.optional(), notes: text.optional(),
@@ -153,6 +175,7 @@ export const MealInputSchema = z.object({
 }).strict().openapi('MealInput');
 export const MealPatchSchema = MealInputSchema.partial().extend({ refreshRecipe: z.boolean().optional() }).strict().openapi('MealPatch');
 export const MealSchema = z.object({
+  readyId: z.string().nullable().optional(), prepOn: MealDateSchema.nullable().optional(),
   id: z.string(), date: MealDateSchema, slot: MealSlotSchema, title: z.string(),
   mealKind: z.enum(['recipe', 'freeform', 'dining_out']), recipeId: z.string().nullable(), recipeSnapshot: RecipeSnapshotSchema.nullable(),
   servings, assigneeMemberId: z.string().nullable(), eaterIds: z.array(z.string()).default([]), notes: text, plannedTime: z.string().nullable(),

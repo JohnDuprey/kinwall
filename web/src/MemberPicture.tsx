@@ -4,6 +4,7 @@
 // (Profile.tsx); wall screens never show it. With Photos off, the album choices are hidden; taking or
 // uploading a photo still works, since the picture belongs to the person, not the album.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { Choose } from './PickField.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
@@ -70,9 +71,8 @@ export function PictureSheet({ member, onClose, withEmoji = false }: { member: M
       actions={mode === 'emoji' ? <button className="btn btn-primary" onClick={saveEmoji} disabled={busy || !isValidAvatar(avatar)}>{t('Save')}</button> : undefined}>
       <div className="field">
         <label htmlFor="picture-mode">{t('Picture')}</label>
-        <select id="picture-mode" className="settings-select" value={mode} onChange={e => setMode(e.target.value as Mode)}>
-          {modes.map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
-        </select>
+        <Choose hideLabel label={t('Picture')} id="picture-mode" value={mode} onChange={next => setMode(next as Mode)} sheet
+          options={modes.map(m => ({ value: m.key, label: m.label }))} />
       </div>
       {mode === 'emoji' && <AvatarPicker value={avatar} onChange={setAvatar} />}
       {(mode === 'photos' || mode === 'drawings') && <Album drawings={mode === 'drawings'} onPick={setSource} />}

@@ -3,6 +3,7 @@
 // until a parent says yes (maybe with other points or a changed schedule) or "Not this time", with a
 // note either way, and the answer stays there as a card until the kid puts it away.
 import { useEffect, useState } from 'react'
+import { Choose } from './PickField.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import type { ChoreSuggestion } from './types.ts'
@@ -11,7 +12,7 @@ import Sheet from './Sheet.tsx'
 import { AnyEmojiField } from './AnyEmojiField.tsx'
 import { isSingleEmoji } from './emoji.ts'
 import { MinusIcon, PlusIcon } from './icons.tsx'
-import { announce } from './a11y.tsx'
+import { Switch, announce } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { durationLabel } from './timers.ts'
 import { formatDate, t, tc, tm, tn } from './i18n.ts'
@@ -62,10 +63,11 @@ function RepeatFields({ days, setDays, time, setTime, timer, setTimer, idPrefix 
       </div>
       <div className="field">
         <label htmlFor={`${idPrefix}-timer`}>{t('How long? (optional)')}</label>
-        <select id={`${idPrefix}-timer`} value={timer ?? ''} onChange={e => setTimer(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">{t('No timer')}</option>
-          {[...new Set([...TIMERS, ...(timer ? [timer] : [])])].sort((a, b) => a - b).map(m => <option key={m} value={m}>{durationLabel(m)}</option>)}
-        </select>
+        <Choose hideLabel label={t('How long? (optional)')} id={`${idPrefix}-timer`} value={timer ?? ''} onChange={next => setTimer(next === '' ? null : next)}
+          options={[
+            { value: '', label: t('No timer') },
+            ...[...new Set([...TIMERS, ...(timer ? [timer] : [])])].sort((a, b) => a - b).map(m => ({ value: m, label: durationLabel(m) })),
+          ]} />
         <p className="field-hint">{t('For things like practicing: tap the chore to start a timer this long.')}</p>
       </div>
     </>
@@ -132,9 +134,9 @@ export function SuggestChoreSheet({ memberId, onClose, onSent }: { memberId: str
         <PointsStepper value={shown} max={pointsMax(familyPoints)} onChange={setPoints} label={t("Points you think it's worth")} />
       </div>
       <div className="field suggest-checks">
-        <label className="suggest-check"><input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} /> {t('Make it repeat')}</label>
+        <Switch checked={repeat} onChange={setRepeat} label={t('Make it repeat')} />
         {repeat && <RepeatFields idPrefix="suggest" days={days} setDays={setDays} time={time} setTime={setTime} timer={timer} setTimer={setTimer} />}
-        <label className="suggest-check"><input type="checkbox" checked={done} onChange={e => setDone(e.target.checked)} /> {t('I already did it today')}</label>
+        <Switch checked={done} onChange={setDone} label={t('I already did it today')} />
         {done && <p className="field-hint">{t('A grown-up checks it, then the points count.')}</p>}
       </div>
       {!done && !repeat && (
@@ -261,7 +263,7 @@ export function SuggestionAnswerSheet({ s, mode, onClose, onDone }: { s: ChoreSu
           {s.done && <p className="field-hint">{t('{kid} already did it today, so these points count now.', { kid })}</p>}
         </div>
         <div className="field suggest-checks">
-          <label className="suggest-check"><input type="checkbox" checked={repeat} onChange={e => setRepeat(e.target.checked)} /> {t('Make it repeat')}</label>
+          <Switch checked={repeat} onChange={setRepeat} label={t('Make it repeat')} />
           {repeat && customRule && <p className="field-hint">{t('Keeps its repeat ({days}).', { days: daysText(s.rrule) ?? '' })}</p>}
           {repeat && !customRule && <RepeatFields idPrefix="answer" days={days} setDays={setDays} time={time} setTime={setTime} timer={timer} setTimer={setTimer} />}
         </div>

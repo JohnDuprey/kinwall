@@ -1,23 +1,25 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { createRouter } from '../router.ts';
 import { actorOf, ownerBlock, resolveKey } from '../auth.ts';
 import { emit } from '../bus.ts';
 import { hostTimezone } from '../env.ts';
 import { zonedTimeToUtc } from '../recurrence.ts';
 import { ErrorSchema } from '../schemas.ts';
-import { IngredientInputSchema, MealEventStartSchema, MealOrderInputSchema, MealInputSchema, MealPatchSchema, MealRangeSchema, MealSchema, ProjectionApplySchema, ProjectionQuerySchema, ProjectionSchema, RecipeImportResultSchema, RecipeImportSchema, RecipeInputSchema, RecipeKindSchema, RecipePreviewResultSchema, RecipeFavoriteInputSchema, RecipeRatingInputSchema, RecipeSchema, RecipeTextParseSchema, RecipeUrlImportSchema, type Meal, type Recipe } from '../meal-schemas.ts';
-import { applyProjection, importIngredient, matchBasic, mealWrite, normalizeIngredient, normalizeSteps, readMeal, readMeals, readRecipes, shoppingProjection, stepsText } from '../meals.ts';
+import { MealDateSchema, MealPrepSchema, ReadyInputSchema, ReadyPatchSchema, MealKitDetailSchema, MealKitDoneSchema, IngredientInputSchema, MealEventStartSchema, MealOrderInputSchema, MealInputSchema, MealPatchSchema, MealRangeSchema, MealSchema, ProjectionApplySchema, ProjectionQuerySchema, ProjectionSchema, RecipeImportResultSchema, RecipeImportSchema, RecipeInputSchema, RecipeKindSchema, RecipeTagIdsSchema, RecipePreviewResultSchema, RecipeFavoriteInputSchema, RecipeRatingInputSchema, RecipeSchema, RecipeTextParseSchema, RecipeUrlImportSchema, type Meal, type Recipe } from '../meal-schemas.ts';
+import { applyProjection, recipeStorageKind, importIngredient, matchBasic, mealWrite, normalizeIngredient, normalizeSteps, readMeal, readMeals, readRecipes, shoppingProjection, stepsText } from '../meals.ts';
 import type { KinwallDb } from '../db.ts';
 import type { Env } from '../env.ts';
 import { createEvent, deleteEvent, updateEvent } from './events.ts';
 import { readFeatures, readSettings } from './settings.ts';
 import { pushToMembers, recordNotification } from '../notify.ts';
 import { fetchRecipeImage, fetchRecipePage, fetchRecipePdf } from '../outbound.ts';
-import { parseRecipeHtml, parseRecipeText, previewWarnings, type RecipePreview } from '../recipe-web.ts';
+import { detectRecipeKind, parseRecipeHtml, parseRecipeText, previewWarnings, type RecipePreview } from '../recipe-web.ts';
 import { withShares } from './recipe-share.ts';
+import { readMealKits, type KitRow } from '../meal-kits.ts';
 import { checkRate } from '../ratelimit.ts';
-import { familyLang, msg, perLang, requestLang, tm, words } from '../i18n.ts';
+import { familyLang, msg, perLang, requestLang, stored, tm, words } from '../i18n.ts';
 
 export const mealsRoutes = createRouter();
 const params = z.object({ id: z.string() });
@@ -30,28 +32,36 @@ const errors = {
 const ASK_ORDERS_PER_HOUR = 10;
 const providerError = { 502: { description: 'the calendar provider refused the event change', content: { 'application/json': { schema: ErrorSchema } } } };
 const ok = { description: 'ok', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } };
+const recipeTagQuery = z.string().max(50 * 37 - 1)
+  .refine(value => RecipeTagIdsSchema.safeParse(value.split(',')).success, 'must be a comma-separated list of up to 50 recipe tag IDs')
+  .describe('Comma-separated recipe tag IDs. Every selected tag must match.');
 const recipeResponse = { description: 'recipe', content: { 'application/json': { schema: RecipeSchema } } };
 const mealResponse = { description: 'meal', content: { 'application/json': { schema: MealSchema } } };
 const body = <T extends z.ZodType>(schema: T) => ({ content: { 'application/json': { schema } } });
 
-mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/recipes', tags: ['Meals'], summary: 'Search recipes (archived=true includes archived recipes; favoriteOf=<member id> only their favorites)', security: [{ Bearer: [] }], request: { query: z.object({ search: z.string().optional(), category: z.string().optional(), archived: z.enum(['true', 'false']).optional(), kind: RecipeKindSchema.optional(), favoriteOf: z.string().optional() }) }, responses: { 200: { description: 'recipes', content: { 'application/json': { schema: z.array(RecipeSchema) } } } } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/recipes', tags: ['Meals'], summary: 'Search recipes (archived=true includes archived recipes; favoriteOf=<member id> only their favorites)', security: [{ Bearer: [] }], request: { query: z.object({ search: z.string().optional(), category: z.string().optional(), archived: z.enum(['true', 'false']).optional(), kind: RecipeKindSchema.optional(), favoriteOf: z.string().optional(), tagIds: recipeTagQuery.optional() }) }, responses: { 200: { description: 'recipes', content: { 'application/json': { schema: z.array(RecipeSchema) } } }, 400: errors[400] } }), async (c) => {
   const query = c.req.valid('query');
-  return c.json(await withShares(c, await readRecipes(c.env.DB, { ...query, archived: query.archived === 'true' })), 200);
+  return c.json(await withShares(c, await readRecipes(c.env.DB, { ...query, archived: query.archived === 'true', tagIds: query.tagIds?.split(','), includeTags: true })), 200);
 });
 mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/recipes/{id}', tags: ['Meals'], summary: 'Get a recipe', security: [{ Bearer: [] }], request: { params }, responses: { 200: recipeResponse, ...errors } }), async (c) => {
-  const recipe = (await withShares(c, await readRecipes(c.env.DB, { id: c.req.valid('param').id, archived: true })))[0];
+  const recipe = (await withShares(c, await readRecipes(c.env.DB, { id: c.req.valid('param').id, archived: true, includeTags: true })))[0];
   return recipe ? c.json(recipe, 200) : c.json({ error: 'recipe not found' }, 404);
 });
 
-async function saveRecipe(db: KinwallDb, input: z.infer<typeof RecipeInputSchema>, old: Recipe | undefined, createdBy: string | null): Promise<Recipe> {
+type RecipeImportSource = Pick<z.infer<typeof RecipeImportSchema>, 'source' | 'externalId' | 'imageUrl'>;
+
+async function saveRecipe(db: KinwallDb, input: z.infer<typeof RecipeInputSchema>, old: Recipe | undefined, createdBy: string | null, imported?: RecipeImportSource): Promise<Recipe> {
   const id = old?.id ?? crypto.randomUUID();
   const now = new Date().toISOString();
   // Structured steps win: instructions follows them. Instructions sent alone replace the steps.
   const steps = input.steps !== undefined ? (input.steps?.length ? normalizeSteps(input.steps) : null) : input.instructions !== undefined ? null : old?.steps ?? null;
   const recipe = { description: null, instructions: null, preparationNotes: null, sourceUrl: null, imageUrl: null, defaultServings: 4, prepMinutes: null, totalMinutes: null, archived: false, kind: 'meal' as const, makes: null, ...old, ...input, steps: steps?.length ? steps : null, id, createdAt: old?.createdAt ?? now, updatedAt: now };
   if (recipe.steps) recipe.instructions = stepsText(recipe.steps);
-  const writes = [db.prepare(`INSERT INTO recipes (id,name,description,instructions,steps,preparation_notes,source_url,image_url,default_servings,prep_minutes,total_minutes,archived,kind,makes,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,instructions=excluded.instructions,steps=excluded.steps,preparation_notes=excluded.preparation_notes,source_url=excluded.source_url,image_url=excluded.image_url,default_servings=excluded.default_servings,prep_minutes=excluded.prep_minutes,total_minutes=excluded.total_minutes,archived=excluded.archived,kind=excluded.kind,makes=excluded.makes,updated_at=excluded.updated_at`)
-    .bind(id, recipe.name, recipe.description, recipe.instructions, recipe.steps ? JSON.stringify(recipe.steps) : null, recipe.preparationNotes, recipe.sourceUrl, recipe.imageUrl ?? null, recipe.defaultServings, recipe.prepMinutes ?? null, recipe.totalMinutes ?? null, recipe.archived ? 1 : 0, recipe.kind, recipe.makes || null, createdBy, recipe.createdAt, now)];
+  const storedKind = recipeStorageKind(recipe.kind);
+  const writes = [db.prepare(`INSERT INTO recipes (id,name,description,instructions,steps,preparation_notes,source_url,image_url,default_servings,prep_minutes,total_minutes,archived,kind,course,makes,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,instructions=excluded.instructions,steps=excluded.steps,preparation_notes=excluded.preparation_notes,source_url=excluded.source_url,image_url=excluded.image_url,default_servings=excluded.default_servings,prep_minutes=excluded.prep_minutes,total_minutes=excluded.total_minutes,archived=excluded.archived,kind=excluded.kind,course=excluded.course,makes=excluded.makes,updated_at=excluded.updated_at`)
+    .bind(id, recipe.name, recipe.description, recipe.instructions, recipe.steps ? JSON.stringify(recipe.steps) : null, recipe.preparationNotes, recipe.sourceUrl, recipe.imageUrl ?? null, recipe.defaultServings, recipe.prepMinutes ?? null, recipe.totalMinutes ?? null, recipe.archived ? 1 : 0, storedKind.kind, storedKind.course, recipe.makes || null, createdBy, recipe.createdAt, now)];
+  if (imported) writes.push(db.prepare('UPDATE recipes SET source = ?, external_id = ?, image_url = coalesce(?, image_url) WHERE id = ?')
+    .bind(imported.source, imported.externalId, imported.imageUrl ?? null, id));
   // No longer a basic: lines made from it keep their text, unlinked.
   if (recipe.kind !== 'basic') writes.push(db.prepare('UPDATE recipe_ingredients SET basic_id = NULL WHERE basic_id = ?').bind(id));
   if (input.ingredients !== undefined || !old) {
@@ -69,46 +79,83 @@ async function saveRecipe(db: KinwallDb, input: z.infer<typeof RecipeInputSchema
       SELECT value->>'id',?,value->>'name',value->>'normalized_name',value->>'quantity',value->>'unit',value->>'preparation',value->>'qualifier',value->>'category',value->>'sort',
         (SELECT b.id FROM recipes b WHERE b.id = value->>'basic_id' AND b.kind = 'basic' AND b.id != ?) FROM json_each(?)`).bind(id, id, JSON.stringify(ingredients)));
   }
-  await db.batch(writes);
-  return (await readRecipes(db, { id, archived: true }))[0];
+  if (input.tagIds !== undefined) {
+    writes.push(
+      db.prepare('DELETE FROM recipe_tag_links WHERE recipe_id = ?').bind(id),
+      db.prepare('INSERT INTO recipe_tag_links (recipe_id, tag_id) SELECT ?, value FROM json_each(?)')
+        .bind(id, JSON.stringify([...new Set(input.tagIds)])),
+    );
+  }
+  try {
+    await db.batch(writes);
+  } catch (error) {
+    // The FK check is in the write batch, so a missing or just-deleted tag rolls back the whole save.
+    if (input.tagIds?.length && error instanceof Error && /FOREIGN KEY constraint failed/i.test(error.message)) {
+      throw new HTTPException(400, { message: stored('error', 'A selected recipe tag is no longer available.') });
+    }
+    throw error;
+  }
+  return (await readRecipes(db, { id, archived: true, includeTags: true }))[0];
 }
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes', tags: ['Meals'], summary: 'Create a recipe (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeInputSchema) }, responses: { 201: recipeResponse, ...errors } }), async (c) => {
   const recipe = await saveRecipe(c.env.DB, c.req.valid('json'), undefined, (await resolveKey(c))?.id ?? null);
   emit(c, 'recipe.changed', { id: recipe.id }); return c.json(recipe, 201);
 });
 /** Save an imported recipe, updating the one with the same source + externalId. */
-async function upsertImport(c: Ctx, input: Omit<z.infer<typeof RecipeImportSchema>, 'plan'>): Promise<{ recipe: Recipe; created: boolean }> {
+/** detectedKind: Kinwall's guess at the type, used only for a new recipe so an import never undoes a
+ * type the family picked; an explicit kind always applies. */
+async function upsertImport(c: Ctx, input: Omit<z.infer<typeof RecipeImportSchema>, 'plan'> & { detectedKind?: Recipe['kind'] }): Promise<{ recipe: Recipe; created: boolean }> {
   const db = c.env.DB;
-  const found = await db.prepare('SELECT id FROM recipes WHERE source = ? AND external_id = ?').bind(input.source, input.externalId).first<{ id: string }>();
-  const old = found ? (await readRecipes(db, { id: found.id, archived: true }))[0] : undefined;
-  // A line links to the family's basic of the same name: the basic a share link names, else its own
-  // name ("Taco Seasoning Blend" is "Taco seasoning"). Otherwise it keeps the link it had.
+  const find = () => db.prepare('SELECT id FROM recipes WHERE source = ? AND external_id = ?').bind(input.source, input.externalId).first<{ id: string }>();
+  const found = await find();
   const basics = await readRecipes(db, { kind: 'basic' });
-  const ingredients = input.ingredients.map((line, sort) => {
-    const { basic, ...ingredient } = importIngredient(line);
-    const linked = (basic && matchBasic(basic, basics, old?.id)) || matchBasic(ingredient.name, basics, old?.id);
-    return { ...ingredient, sort, ...(linked && { basicId: linked.id }) };
-  });
-  const recipe = await saveRecipe(db, {
-    name: input.name, ingredients,
-    ...(input.kind !== undefined && { kind: input.kind }),
-    ...(input.makes !== undefined && { makes: input.makes }),
-    ...(input.description !== undefined && { description: input.description }),
-    ...(input.sourceUrl !== undefined && { sourceUrl: input.sourceUrl }),
-    ...(input.servings !== undefined && { defaultServings: input.servings }),
-    ...(input.prepMinutes !== undefined && { prepMinutes: input.prepMinutes }),
-    ...(input.totalMinutes !== undefined && { totalMinutes: input.totalMinutes }),
-    ...(input.steps !== undefined && { steps: input.steps.length ? normalizeSteps(input.steps) : null, instructions: null }),
-  }, old, old ? null : (await resolveKey(c))?.id ?? null);
-  // ponytail: two simultaneous first imports of one recipe race here; the unique index turns the loser into an error.
-  await db.prepare('UPDATE recipes SET source = ?, external_id = ?, image_url = coalesce(?, image_url) WHERE id = ?').bind(input.source, input.externalId, input.imageUrl ?? null, recipe.id).run();
-  emit(c, 'recipe.changed', { id: recipe.id });
-  return { recipe, created: !old };
+  const save = async (existingId?: string) => {
+    const old = existingId ? (await readRecipes(db, { id: existingId, archived: true }))[0] : undefined;
+    // A line links to the family's basic of the same name: the basic a share link names, else its own
+    // name ("Taco Seasoning Blend" is "Taco seasoning"). Otherwise it keeps the link it had.
+    const ingredients = input.ingredients.map((line, sort) => {
+      const { basic, ...ingredient } = importIngredient(line);
+      const linked = (basic && matchBasic(basic, basics, old?.id)) || matchBasic(ingredient.name, basics, old?.id);
+      return { ...ingredient, sort, ...(linked && { basicId: linked.id }) };
+    });
+    const recipe = await saveRecipe(db, {
+      name: input.name, ingredients, tagIds: input.tagIds,
+      ...(input.kind !== undefined ? { kind: input.kind } : !old && input.detectedKind ? { kind: input.detectedKind } : {}),
+      ...(input.makes !== undefined && { makes: input.makes }),
+      ...(input.description !== undefined && { description: input.description }),
+      ...(input.sourceUrl !== undefined && { sourceUrl: input.sourceUrl }),
+      ...(input.servings !== undefined && { defaultServings: input.servings }),
+      ...(input.prepMinutes !== undefined && { prepMinutes: input.prepMinutes }),
+      ...(input.totalMinutes !== undefined && { totalMinutes: input.totalMinutes }),
+      ...(input.steps !== undefined && { steps: input.steps.length ? normalizeSteps(input.steps) : null, instructions: null }),
+    }, old, old ? null : (await resolveKey(c))?.id ?? null, input);
+    return { recipe, created: !old };
+  };
+  let result;
+  try {
+    result = await save(found?.id);
+  } catch (error) {
+    // A simultaneous first import may have claimed this source. The batch has rolled back,
+    // so retry as an edit of the winner without leaving an extra recipe or tag links.
+    if (found || !(error instanceof Error) || !/UNIQUE constraint failed: recipes.source, recipes.external_id/i.test(error.message)) throw error;
+    const winner = await find();
+    if (!winner) throw error;
+    result = await save(winner.id);
+  }
+  if (input.kit) {
+    const now = new Date().toISOString();
+    await db.prepare('INSERT INTO meal_kits (id,recipe_id,provider,received_on,quantity,done,created_at,updated_at) VALUES (?,?,?,?,?,0,?,?) ON CONFLICT(recipe_id,provider,received_on) DO UPDATE SET quantity=excluded.quantity,updated_at=excluded.updated_at')
+      .bind(crypto.randomUUID(), result.recipe.id, input.kit.provider ?? input.source, input.kit.receivedOn, input.kit.quantity, now, now).run();
+    result.recipe = (await readRecipes(db, { id: result.recipe.id, archived: true, includeTags: true }))[0];
+  }
+  emit(c, 'recipe.changed', { id: result.recipe.id });
+  return result;
 }
-mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', tags: ['Meals'], summary: 'Import a recipe from another app (e.g. a meal kit), updating it when imported again, and optionally plan it and put it on a calendar (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeImportSchema) }, responses: { 200: { description: 'imported', content: { 'application/json': { schema: RecipeImportResultSchema } } }, ...errors } }), async (c) => {
+
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', tags: ['Meals'], summary: 'Import a recipe from another app (e.g. a meal kit), detecting its type from the name unless kind is given, updating it when imported again, and optionally plan it and put it on a calendar (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeImportSchema) }, responses: { 200: { description: 'imported', content: { 'application/json': { schema: RecipeImportResultSchema } } }, ...errors } }), async (c) => {
   const input = c.req.valid('json');
   const db = c.env.DB;
-  const { recipe, created } = await upsertImport(c, input);
+  const { recipe, created } = await upsertImport(c, { ...input, detectedKind: detectRecipeKind(undefined, undefined, input.name) });
   const result: z.infer<typeof RecipeImportResultSchema> = { recipeId: recipe.id, created, planned: false };
   if (!input.plan) return c.json(result, 200);
   const { date, slot } = input.plan;
@@ -133,10 +180,11 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', t
 });
 /** Saves a recipe read off a web page (source 'web', keyed by its address, so importing it again
  * updates it). Used by import-url with save and by POST /api/share. */
-export function saveWebRecipe(c: Ctx, recipe: RecipePreview & { name: string }) {
+/** kind: the type the person chose; otherwise the page's detected type, for a new recipe only. */
+export function saveWebRecipe(c: Ctx, recipe: RecipePreview & { name: string }, kind?: Recipe['kind']) {
   return upsertImport(c, {
     source: 'web', externalId: recipe.sourceUrl!, name: recipe.name, description: recipe.description, sourceUrl: recipe.sourceUrl, imageUrl: recipe.imageUrl ?? undefined,
-    ...(recipe.servings !== null && { servings: recipe.servings }), prepMinutes: recipe.prepMinutes, totalMinutes: recipe.totalMinutes, kind: recipe.kind, makes: recipe.makes,
+    ...(recipe.servings !== null && { servings: recipe.servings }), prepMinutes: recipe.prepMinutes, totalMinutes: recipe.totalMinutes, kind, detectedKind: recipe.kind, makes: recipe.makes,
     ingredients: recipe.ingredients.map((i) => (i.qualifier !== undefined ? i : i.text)), steps: recipe.steps,
   });
 }
@@ -144,20 +192,23 @@ const unprocessable = { 422: { description: 'no recipe found', content: { 'appli
 const previewResponse = { description: 'what was read (and, with save, the saved recipe)', content: { 'application/json': { schema: RecipePreviewResultSchema } } };
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import-url', tags: ['Meals'], summary: 'Read a recipe from a web page (its schema.org Recipe data) to preview, or with save: true also save it; importing the same page again updates it (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeUrlImportSchema) }, responses: { 200: previewResponse, ...errors, ...unprocessable, 502: { description: 'the page could not be fetched', content: { 'application/json': { schema: ErrorSchema } } } } }), async (c) => {
-  const { url, save } = c.req.valid('json');
+  const { url, save, kind } = c.req.valid('json');
   // https only (an http:// link is tried as https), unless a self-hoster allows private addresses.
   const page = await fetchRecipePage(c.env, c.env.ALLOW_PRIVATE_FEED_URLS === '1' ? url : url.replace(/^http:/i, 'https:'));
   if ('error' in page) return c.json({ error: `${upper(page.error)}.` }, page.status);
   const recipe = parseRecipeHtml(page.html, page.url);
   if (!recipe) return c.json({ error: 'This page has no recipe data Kinwall can read. Paste the recipe text instead.' }, 422);
+  if (kind !== undefined) recipe.kind = kind;
   const warnings = previewWarnings(recipe, await requestLang(c));
   if (!save) {
     // Saving replaces the recipe already imported from this address; say so, since a page can claim any address.
-    const updates = recipe.sourceUrl ? await c.env.DB.prepare("SELECT id, name FROM recipes WHERE source = 'web' AND external_id = ?").bind(recipe.sourceUrl).first<{ id: string; name: string }>() : null;
+    const updates = recipe.sourceUrl ? await c.env.DB.prepare("SELECT id, name, CASE WHEN kind = 'basic' THEN 'basic' ELSE coalesce(course, 'meal') END AS type FROM recipes WHERE source = 'web' AND external_id = ?").bind(recipe.sourceUrl).first<{ id: string; name: string; type: Recipe['kind'] }>() : null;
+    // Updating a recipe: show the type the family has, not the page's guess.
+    if (updates && kind === undefined) recipe.kind = updates.type;
     return c.json({ recipe, warnings, ...(updates && { updates: { id: updates.id, name: updates.name } }) }, 200);
   }
   if (!recipe.name) return c.json({ error: 'This recipe has no name. Preview it, name it, then save.' }, 422);
-  const saved = await saveWebRecipe(c, recipe);
+  const saved = await saveWebRecipe(c, recipe, kind);
   return c.json({ recipe, warnings, recipeId: saved.recipe.id, created: saved.created }, 200);
 });
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/parse-text', tags: ['Meals'], summary: 'Read a pasted recipe (Ingredients and Directions headings) into the same preview as import-url, without saving (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeTextParseSchema) }, responses: { 200: previewResponse, ...errors, ...unprocessable } }), async (c) => {
@@ -209,7 +260,7 @@ mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/rating
     ? c.env.DB.prepare('INSERT INTO recipe_ratings (recipe_id, member_id, stars) VALUES (?, ?, ?) ON CONFLICT(recipe_id, member_id) DO UPDATE SET stars = excluded.stars').bind(id, memberId, stars)
     : c.env.DB.prepare('DELETE FROM recipe_ratings WHERE recipe_id = ? AND member_id = ?').bind(id, memberId)).run();
   emit(c, 'recipe.changed', { id });
-  return c.json((await readRecipes(c.env.DB, { id, archived: true }))[0], 200);
+  return c.json((await readRecipes(c.env.DB, { id, archived: true, includeTags: true }))[0], 200);
 });
 // A favorite (heart) is a family action like rating, with the same rule: a member's own device only for them.
 mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/favorite', tags: ['Meals'], summary: "Mark or unmark a recipe as a family member's favorite", security: [{ Bearer: [] }], request: { params, body: body(RecipeFavoriteInputSchema) }, responses: { 200: recipeResponse, ...errors } }), async (c) => {
@@ -225,7 +276,7 @@ mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/favori
   if (!member.results.length) return c.json({ error: 'member not found' }, 404);
   await c.env.DB.prepare(favorite ? 'INSERT OR IGNORE INTO recipe_favorites (recipe_id, member_id) VALUES (?, ?)' : 'DELETE FROM recipe_favorites WHERE recipe_id = ? AND member_id = ?').bind(id, memberId).run();
   emit(c, 'recipe.changed', { id });
-  return c.json((await readRecipes(c.env.DB, { id, archived: true }))[0], 200);
+  return c.json((await readRecipes(c.env.DB, { id, archived: true, includeTags: true }))[0], 200);
 });
 
 mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/meals', tags: ['Meals'], summary: 'Meals in an inclusive date range', security: [{ Bearer: [] }], request: { query: MealRangeSchema }, responses: { 200: { description: 'meals', content: { 'application/json': { schema: z.array(MealSchema) } } }, ...errors } }), async (c) => {
@@ -253,6 +304,14 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/projection/a
 export async function buildMeal(db: KinwallDb, input: z.infer<typeof MealPatchSchema>, old?: Meal): Promise<Meal | string> {
   const now = new Date().toISOString();
   const meal: Meal = { id: crypto.randomUUID(), date: input.date!, slot: input.slot!, title: '', mealKind: input.recipeId ? 'recipe' : 'freeform', recipeId: null, recipeSnapshot: null, servings: 1, assigneeMemberId: null, eaterIds: [], notes: null, plannedTime: null, calendarEventId: null, calendarEventStart: null, status: 'planned', sourceUrl: null, restaurantId: null, orderType: null, orders: [], createdAt: now, ...old, ...input, updatedAt: now };
+  if (input.readyId) {
+    const ready = (await readMealKits(db)).find(k => k.id === input.readyId) ?? (old?.readyId === input.readyId ? await db.prepare('SELECT k.recipe_id AS recipeId, coalesce(r.name,k.title) AS recipeName FROM meal_kits k LEFT JOIN recipes r ON r.id = k.recipe_id WHERE k.id = ?').bind(input.readyId).first<{ recipeId: string | null; recipeName: string }>() : null);
+    if (!ready) return stored('error', 'This food has already been used or removed.');
+    if (input.recipeId !== undefined && input.recipeId !== ready.recipeId) return stored('error', 'Choose the recipe for this food.');
+    meal.recipeId = ready.recipeId; meal.mealKind = ready.recipeId ? 'recipe' : 'freeform';
+    if (input.title === undefined) meal.title = ready.recipeName;
+  } else if (old?.readyId && (input.recipeId !== undefined && input.recipeId !== old.recipeId || input.mealKind !== undefined && input.mealKind !== old.mealKind)) meal.readyId = null;
+  if (meal.prepOn && (meal.prepOn >= meal.date || meal.mealKind === 'dining_out')) return stored('error', 'Choose a prep day before the meal.');
   if (input.recipeId && input.mealKind === undefined) meal.mealKind = 'recipe';
   if (meal.assigneeMemberId && !await db.prepare('SELECT id FROM members WHERE id = ?').bind(meal.assigneeMemberId).first()) return 'assignee not found';
   if (input.eaterIds) {
@@ -262,7 +321,7 @@ export async function buildMeal(db: KinwallDb, input: z.infer<typeof MealPatchSc
   }
   if (meal.mealKind === 'recipe') {
     if (!meal.recipeId && !meal.recipeSnapshot) return 'recipe meals require a recipe';
-    if (!old || input.recipeId !== undefined && input.recipeId !== old.recipeId || input.refreshRecipe || !meal.recipeSnapshot) {
+    if (!old || meal.recipeId !== old.recipeId || input.refreshRecipe || !meal.recipeSnapshot) {
       if (!meal.recipeId) return 'recipe no longer exists';
       const recipe = (await readRecipes(db, { id: meal.recipeId }))[0];
       if (!recipe) return 'recipe not found or archived';
@@ -287,6 +346,33 @@ export async function buildMeal(db: KinwallDb, input: z.infer<typeof MealPatchSc
   if (!meal.title) return 'a meal title is required';
   return meal;
 }
+mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/meals/prep', tags: ['Meals'], summary: 'List planned meals to prep on a day', security: [{ Bearer: [] }], request: { query: z.object({ date: MealDateSchema }) }, responses: { 200: { description: 'meals to prep', content: { 'application/json': { schema: z.array(MealSchema) } } } } }), async c => {
+  const ids = await c.env.DB.prepare("SELECT id FROM meals WHERE prep_on = ? AND ready_id IS NULL AND status = 'planned' ORDER BY date,id").bind(c.req.valid('query').date).all<{ id: string }>();
+  return c.json((await Promise.all(ids.results.map(m => readMeal(c.env.DB, m.id)))).filter((m): m is Meal => !!m), 200);
+});
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/prep', tags: ['Meals'], summary: 'Finish prepping selected planned meals, creating linked prepped food (parent only, repeat safe)', security: [{ Bearer: [] }], request: { body: body(MealPrepSchema) }, responses: { 200: ok, ...errors } }), async c => {
+  const db = c.env.DB, { date, mealIds } = c.req.valid('json');
+  const selected = await Promise.all([...new Set(mealIds)].map(id => readMeal(db, id)));
+  if (selected.some(m => !m || m.prepOn !== date || m.status !== 'planned' || m.mealKind === 'dining_out')) return c.json({ error: stored('error', 'Choose planned meals for this prep day.') }, 400);
+  const groups = new Map<string, Meal[]>();
+  for (const m of selected) if (m && !m.readyId) {
+    const key = m.recipeId ?? m.id;
+    groups.set(key, [...groups.get(key) ?? [], m]);
+  }
+  const now = new Date().toISOString(), limit = new Date(Date.parse(date) + 4 * 86400000).toISOString().slice(0, 10);
+  const writes = [];
+  for (const group of [...groups.values()].flatMap(meals => Array.from({ length: Math.ceil(meals.length / 20) }, (_, i) => meals.slice(i * 20, (i + 1) * 20)))) {
+    // A deterministic id and conditional insert/link keep retries and simultaneous taps safe.
+    const id = `prep:${group.map(m => m.id).sort().join(':')}`;
+    const ids = JSON.stringify(group.map(m => m.id));
+    writes.push(db.prepare("INSERT OR IGNORE INTO meal_kits (id,recipe_id,kind,title,provider,received_on,quantity,cook_by,created_at,updated_at) SELECT ?,?,'prepped',? ,?,?,count(*),min(max(date),?),?,? FROM meals WHERE id IN (SELECT value FROM json_each(?)) AND ready_id IS NULL AND prep_on = ? AND status = 'planned' AND recipe_id IS ? HAVING count(*) > 0")
+      .bind(id, group[0].recipeId, group[0].recipeId ? null : group[0].title, id, date, limit, now, now, ids, date, group[0].recipeId));
+    writes.push(db.prepare("UPDATE meals SET ready_id = ?,updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND ready_id IS NULL AND prep_on = ? AND status = 'planned' AND recipe_id IS ? AND EXISTS (SELECT 1 FROM meal_kits WHERE id = ?)").bind(id, now, ids, date, group[0].recipeId, id));
+  }
+  if (writes.length) await db.batch(writes);
+  for (const meal of selected) if (meal) emit(c, 'meal.changed', { id: meal.id });
+  return c.json({ ok: true }, 200);
+});
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals', tags: ['Meals'], summary: 'Plan a meal and snapshot its recipe (admin)', security: [{ Bearer: [] }], request: { body: body(MealInputSchema) }, responses: { 201: mealResponse, ...errors } }), async (c) => {
   const meal = await buildMeal(c.env.DB, c.req.valid('json'));
   if (typeof meal === 'string') return c.json({ error: meal }, 400);
@@ -364,6 +450,7 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/{id}/swap', 
   const now = new Date().toISOString();
   const a2: Meal = { ...a, date: b.date, slot: b.slot, updatedAt: now };
   const b2: Meal = { ...b, date: a.date, slot: a.slot, updatedAt: now };
+  if ([a2, b2].some(m => m.prepOn && m.prepOn >= m.date)) return c.json({ error: stored('error', 'Choose a prep day before the meal.') }, 400);
   // Events first, like an edit; if the second calendar refuses, the first event goes back so all four agree.
   const failed = await syncMealEvent(c, a, a2) ?? await syncMealEvent(c, b, b2).then(async (err) => { if (err) await syncMealEvent(c, a2, a); return err; });
   if (failed) return c.json({ error: `Couldn't update a meal's calendar event: ${failed.error}` }, failed.status);
@@ -552,4 +639,48 @@ mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/recipes/{id}/steps/
   const result = await fetchRecipeImage(c.env, imageUrl);
   if ('error' in result) return c.json({ error: result.error }, result.status);
   return c.body(result.image, 200, { 'Content-Type': result.type, 'Cache-Control': 'private, max-age=604800', ...(result.etag && { ETag: result.etag }) });
+});
+
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meal-kits', tags: ['Meals'], summary: 'Add ready to cook food (parent only)', security: [{ Bearer: [] }], request: { body: body(ReadyInputSchema) }, responses: { 201: { description: 'ready item', content: { 'application/json': { schema: MealKitDetailSchema } } }, ...errors } }), async c => {
+  const input = c.req.valid('json'); const db = c.env.DB;
+  if (input.recipeId && !await db.prepare('SELECT id FROM recipes WHERE id = ?').bind(input.recipeId).first()) return c.json({ error: 'recipe not found' }, 400);
+  const id = crypto.randomUUID(), now = new Date().toISOString();
+  const result = await db.prepare('INSERT OR IGNORE INTO meal_kits (id,recipe_id,kind,title,provider,received_on,quantity,cook_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, input.recipeId ?? null, input.kind, input.title ?? null, input.provider ?? `manual:${id}`, input.receivedOn, input.quantity, input.cookBy ?? null, now, now).run();
+  if (!result.meta.changes) return c.json({ error: stored('error', 'This food is already recorded for that day.') }, 400);
+  emit(c, 'meal.changed', { id });
+  if (input.recipeId) emit(c, 'recipe.changed', { id: input.recipeId });
+  return c.json((await readMealKits(db, input.recipeId, true)).find(k => k.id === id)!, 201);
+});
+mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meal-kits/{id}', tags: ['Meals'], summary: 'Edit ready to cook food (parent only)', security: [{ Bearer: [] }], request: { params, body: body(ReadyPatchSchema) }, responses: { 200: ok, ...errors } }), async c => {
+  const db = c.env.DB, { id } = c.req.valid('param'), input = c.req.valid('json');
+  const old = await db.prepare('SELECT * FROM meal_kits WHERE id = ?').bind(id).first<KitRow>();
+  if (!old) return c.json({ error: stored('error', 'This food has already been used or removed.') }, 404);
+  if (input.quantity !== undefined && input.quantity < old.done) return c.json({ error: stored('error', 'Keep at least the number already used.') }, 400);
+  await db.prepare('UPDATE meal_kits SET quantity=?,cook_by=?,title=?,kind=?,updated_at=? WHERE id=?')
+    .bind(input.quantity ?? old.quantity, input.cookBy === undefined ? old.cook_by : input.cookBy, input.title ?? old.title, input.kind ?? old.kind, new Date().toISOString(), id).run();
+  emit(c, 'meal.changed', { id });
+  if (old.recipe_id) emit(c, 'recipe.changed', { id: old.recipe_id });
+  return c.json({ ok: true }, 200);
+});
+mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/meal-kits', tags: ['Meals'], summary: 'List ready to cook items of every kind, oldest first', security: [{ Bearer: [] }], responses: { 200: { description: 'ready to cook items', content: { 'application/json': { schema: z.array(MealKitDetailSchema) } } } } }), async c => c.json(await readMealKits(c.env.DB), 200));
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meal-kits/{id}/done', tags: ['Meals'], summary: 'Mark meal kits used or tossed (parent only)', security: [{ Bearer: [] }], request: { params, body: body(MealKitDoneSchema) }, responses: { 200: ok, ...errors } }), async c => {
+  const id = c.req.valid('param').id;
+  const version = await c.env.DB.prepare('SELECT version FROM weekly_plan_source WHERE id = 1').first<{ version: number }>();
+  const kit = (await readMealKits(c.env.DB)).find(k => k.id === id);
+  if (!kit) return c.json({ error: stored('error', 'This meal kit has already been used or removed.') }, 404);
+  const count = c.req.valid('json').count ?? kit.left;
+  if (count > kit.left) return c.json({ error: stored('error', 'Choose no more than the number of meal kits left.') }, 400);
+  const result = await c.env.DB.prepare('UPDATE meal_kits SET done = done + ?, updated_at = ? WHERE id = ? AND (SELECT version FROM weekly_plan_source WHERE id = 1) = ?').bind(count, new Date().toISOString(), id, version?.version).run();
+  if (!result.meta.changes) return c.json({ error: stored('error', 'Meal kits changed. Refresh and try again.') }, 400);
+  emit(c, 'recipe.changed', { id: kit.recipeId });
+  return c.json({ ok: true }, 200);
+});
+mealsRoutes.openapi(createRoute({ method: 'delete', path: '/api/meal-kits/{id}', tags: ['Meals'], summary: 'Remove a mistaken meal kit (parent only)', security: [{ Bearer: [] }], request: { params }, responses: { 200: ok, ...errors } }), async c => {
+  const kit = await c.env.DB.prepare('SELECT recipe_id FROM meal_kits WHERE id = ?').bind(c.req.valid('param').id).first<{ recipe_id: string | null }>();
+  if (!kit) return c.json({ error: stored('error', 'This meal kit has been removed.') }, 404);
+  await c.env.DB.prepare('DELETE FROM meal_kits WHERE id = ?').bind(c.req.valid('param').id).run();
+  if (kit.recipe_id) emit(c, 'recipe.changed', { id: kit.recipe_id });
+  emit(c, 'meal.changed', { id: c.req.valid('param').id });
+  return c.json({ ok: true }, 200);
 });

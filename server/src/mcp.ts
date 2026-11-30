@@ -2,6 +2,7 @@ import { PlanningApplySchema, PlanningSaveSchema, PlanningParamsSchema, Planning
 import { EventFollowChoiceSchema, EventFollowSchema } from './routes/event-follows.ts';
 import { AnnouncementInputSchema, AnnouncementPatchSchema, AnnouncementSchema, AnnouncementsSchema } from './announcements.ts';
 import { InboxItemSchema, InboxSchema } from './inbox.ts';
+import { suggestTags, suggestNewTags, type SuggestionRecipe } from './recipe-tag-suggestions.ts';
 // MCP (Model Context Protocol) endpoint: POST/DELETE /mcp, stateless Streamable HTTP (GET answers 405: no SSE stream).
 //
 // Library: @modelcontextprotocol/sdk's WebStandardStreamableHTTPServerTransport - it's built on
@@ -23,9 +24,10 @@ import { zonedTimeToUtc } from './recurrence.ts';
 import { effectivePublicUrl } from './providers/config.ts';
 import { ChoreGoalSchema, BoardSchema, ChoreDateCountSchema, BookResultSchema, CalendarSchema, LibraryBookSchema, CategorySchema, ContactCategoryInputSchema, ContactCategorySchema, ContactInputSchema, ContactPatchSchema, ContactSchema, ChoreDaySchema, ChoreSchema, EventInstanceSchema, LeaderboardEntrySchema, ListDetailSchema, ListItemSchema, ListSchema, PantryExpiringSchema, PantrySuggestionsSchema, MemberSchema, LanguageSchema, NoteSchema, RememberedItemSchema, StoreAislesSchema, TrackerEntrySchema, TRACKER_KINDS, NotificationSchema, PointsSchema, SettingsSchema, SnapshotSchema, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, TransitionRemindersSchema, MilestoneSchema, MilestoneInputSchema, RewardSchema, RewardInputSchema, RedemptionSchema, RewardLimitSchema, MemberStatsSchema, StatsPeriodSchema, PointAwardSchema, BONUS_MAX, BONUS_NOTE_MAX } from './schemas.ts';
 import type { Env } from './env.ts';
-import { RecipeSchema, RecipeInputSchema, RecipeKindSchema, RecipeImportSchema, RecipeImportResultSchema, RecipePreviewResultSchema, RecipeUrlImportSchema, MealSchema, MealInputSchema, MealPatchSchema, ProjectionSchema, ProjectionApplySchema, ProjectionQuerySchema, MealRangeSchema, RestaurantSchema, RestaurantInputSchema, MealOrderInputSchema } from './meal-schemas.ts';
+import { ReadyInputSchema, MealKitDetailSchema, MealKitDoneSchema, RecipeSchema, RecipeTagSchema, RecipeTagIdsSchema, RecipeInputSchema, RecipeKindSchema, RecipeImportSchema, RecipeImportResultSchema, RecipePreviewResultSchema, RecipeUrlImportSchema, MealSchema, MealInputSchema, MealPatchSchema, ProjectionSchema, ProjectionApplySchema, ProjectionQuerySchema, MealRangeSchema, RestaurantSchema, RestaurantInputSchema, MealOrderInputSchema } from './meal-schemas.ts';
 import { NewscastSchema } from './routes/newscast.ts';
 import { PollSchema } from './routes/polls.ts';
+import { registerTravelTools, TRAVEL_TOOL_OUTPUT, TRAVEL_TOOL_HINTS } from './travel-mcp.ts';
 import { OutingCategorySchema, OutingCalendarInputSchema, OutingIdeasSchema, OutingPatchSchema, OutingSchema } from './routes/outings.ts';
 import { ShareResultSchema } from './routes/share.ts';
 import { SchoolGradeSchema, SchoolLogSchema, SchoolSummarySchema, schoolYearOf } from './routes/school.ts';
@@ -255,7 +257,10 @@ function listKind(kind: 'groceries' | 'shopping' | 'todo' | 'reusable' | 'pantry
   return { kind };
 }
 const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
-  list_recipes: { recipes: z.array(RecipeSchema) }, get_recipe: { recipe: RecipeSchema }, create_recipe: { recipe: RecipeSchema }, update_recipe: { recipe: RecipeSchema }, rate_recipe: { recipe: RecipeSchema }, favorite_recipe: { recipe: RecipeSchema }, import_recipe: RecipeImportResultSchema.shape, import_recipe_from_url: RecipePreviewResultSchema.shape,
+  ...TRAVEL_TOOL_OUTPUT,
+  add_ready_item: MealKitDetailSchema.shape, list_meal_kits: { kits: z.array(MealKitDetailSchema) }, mark_meal_kit_done: { ok: z.boolean() },
+  suggest_recipe_tags: { suggestions: z.array(z.object({ tag: RecipeTagSchema, reason: z.string() })), newTagIdeas: z.array(z.object({ name: z.string(), count: z.number(), examples: z.array(z.string()) })) },
+  list_recipe_tags: { tags: z.array(RecipeTagSchema) }, list_recipes: { recipes: z.array(RecipeSchema) }, get_recipe: { recipe: RecipeSchema }, create_recipe: { recipe: RecipeSchema }, update_recipe: { recipe: RecipeSchema }, rate_recipe: { recipe: RecipeSchema }, favorite_recipe: { recipe: RecipeSchema }, import_recipe: RecipeImportResultSchema.shape, import_recipe_from_url: RecipePreviewResultSchema.shape,
   list_restaurants: { restaurants: z.array(RestaurantSchema) }, get_restaurant: { restaurant: RestaurantSchema }, create_restaurant: { restaurant: RestaurantSchema }, update_restaurant: { restaurant: RestaurantSchema }, import_restaurant: RestaurantImportResultSchema.shape, set_meal_order: { meal: MealSchema }, ask_for_orders: { ok: z.boolean(), sent: z.number() },
   list_meals: { meals: z.array(MealSchema) }, create_meal: { meal: MealSchema }, update_meal: { meal: MealSchema },
   get_expiring_food: PantryExpiringSchema.shape, suggest_meals_from_pantry: PantrySuggestionsSchema.shape,
@@ -368,9 +373,11 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
 };
 
 const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }> = {
+  ...TRAVEL_TOOL_HINTS,
   list_inbox: READ, add_to_inbox: WRITE,
   list_announcements: READ, create_announcement: WRITE, update_announcement: SET, delete_announcement: DELETE,
-  list_recipes: READ, get_recipe: READ, create_recipe: WRITE, update_recipe: SET, rate_recipe: SET, favorite_recipe: SET, import_recipe: SET, import_recipe_from_url: { ...SET, openWorldHint: true }, list_restaurants: READ, get_restaurant: READ, create_restaurant: WRITE, update_restaurant: SET, import_restaurant: { ...SET, openWorldHint: true }, set_meal_order: SET, ask_for_orders: { ...WRITE, openWorldHint: true }, list_meals: READ, create_meal: WRITE, update_meal: SET, get_meal_projection: READ, apply_meal_projection: SET,
+  add_ready_item: WRITE, list_meal_kits: READ, mark_meal_kit_done: WRITE,
+  suggest_recipe_tags: READ, list_recipe_tags: READ, list_recipes: READ, get_recipe: READ, create_recipe: WRITE, update_recipe: SET, rate_recipe: SET, favorite_recipe: SET, import_recipe: SET, import_recipe_from_url: { ...SET, openWorldHint: true }, list_restaurants: READ, get_restaurant: READ, create_restaurant: WRITE, update_restaurant: SET, import_restaurant: { ...SET, openWorldHint: true }, set_meal_order: SET, ask_for_orders: { ...WRITE, openWorldHint: true }, list_meals: READ, create_meal: WRITE, update_meal: SET, get_meal_projection: READ, apply_meal_projection: SET,
   get_chore_counts: READ,
   get_weekly_plan: READ, save_weekly_plan_draft: SET, apply_weekly_plan: SET,
   get_household: READ, list_events: READ, get_event: READ, get_event_follow: READ, set_event_follow: SET, list_chores: READ, get_leaderboard: READ, get_points: READ, award_points: WRITE, delete_point_award: DELETE, get_member_profile: READ, list_lists: READ, get_list: READ, search_books: { ...READ, openWorldHint: true }, list_library: READ, add_to_library: { ...WRITE, openWorldHint: true }, update_library_book: SET, refresh_library_book_details: { ...SET, openWorldHint: true }, list_categories: READ, get_event_items: READ, list_notifications: READ, list_newscast: READ, list_outings: READ, get_outing: READ, create_outing: WRITE, update_outing: SET, delete_outing: DELETE, mark_outing_interest: SET, add_outing_to_calendar: { ...WRITE, openWorldHint: true }, list_outing_categories: READ, suggest_outings: READ, import_outing: { ...SET, openWorldHint: true }, list_upkeep_jobs: READ, get_upkeep_job: READ, create_upkeep_job: WRITE, update_upkeep_job: SET, delete_upkeep_job: DELETE, log_upkeep_done: WRITE, list_upkeep_history: READ, list_upkeep_things: READ, create_upkeep_thing: WRITE, update_upkeep_thing: SET, log_school: WRITE, get_school_summary: READ, get_school_grades: READ, list_polls: READ, create_poll: { ...WRITE, openWorldHint: true }, vote_poll: SET, close_poll: SET, list_notes: READ, get_snapshot: READ, get_board: READ, list_tracker_entries: READ, get_medication_refill: READ, request_medication_refill: SET, set_medication_pharmacy: SET, set_medication_refill_contact: SET, add_tracker_entry: WRITE, update_tracker_entry: SET, list_color_schemes: READ, set_color_scheme: SET, save_color_scheme: WRITE,
@@ -404,6 +411,8 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     return server.registerTool(name, { ...config, inputSchema, outputSchema: TOOL_OUTPUT[name], annotations: { title: config.title, ...hints } } as typeof config, cb);
   };
 
+  registerTravelTools(tool, (method, path, body) => call(app, env, auth, method, path, body));
+
   tool('get_weekly_plan', {
     title: 'Review a family week', description: 'Full access required. Calendar events, meals, due to-dos, upkeep and recipe suggestions for a complete family week (default next week), with the saved shared draft. Hidden events and disabled features are omitted. Keep the sourceVersion and revision from this review; saving and applying send them back so nothing changes unnoticed. No medical tracker or medication data.', inputSchema: PlanningQuerySchema.shape,
   }, async ({ weekStart }) => {
@@ -423,9 +432,40 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     return res.status >= 400 ? errorResult(res.json, 'failed to apply the plan') : okResult('Reviewed choices added to the week.', res.json as Record<string, unknown>);
   });
 
-  tool('list_recipes', { title: 'Find recipes', description: "Search the recipe library; archived=true includes archived recipes. kind: basic lists only basics (seasoning blends, sauces, doughs used inside other recipes), meal only meals. favoriteOf: only that person's favorites (\"Sam's favorites\"); each recipe's favoritedBy lists who loves it.", inputSchema: { search: z.string().optional(), category: z.string().optional(), archived: z.boolean().optional(), kind: RecipeKindSchema.optional(), favoriteOf: z.string().optional().describe('Member name (case-insensitive) or id.') } }, async ({ search, category, archived, kind, favoriteOf }) => {
+  tool('add_ready_item', { title: 'Add ready to cook food', description: 'Full access: record a meal kit, prepped food or frozen food. Choose a recipe or name leftovers. Dates default to 4 days for prepped food, 90 days for frozen food and the family window for kits; cookBy overrides it.', inputSchema: ReadyInputSchema.shape }, async input => {
+    const result = await call(app, env, auth, 'POST', '/api/meal-kits', input);
+    return result.status >= 400 ? errorResult(result.json, 'failed to add ready food') : okResult('Ready to cook', result.json as Record<string, unknown>);
+  });
+  tool('list_meal_kits', { title: 'List ready to cook food', description: 'List all ready to cook food (kit, prepped and frozen), oldest first, including named leftovers. Items past their dates stay listed until eaten or marked done.', inputSchema: {} }, async () => {
+    const result = await call(app, env, auth, 'GET', '/api/meal-kits');
+    return result.status >= 400 ? errorResult(result.json, 'failed to list meal kits') : okResult('Meal kits', { kits: result.json });
+  });
+  tool('mark_meal_kit_done', { title: 'Mark meal kit done', description: 'Full access: mark meal kits used or tossed without cooking. Omit count to mark all remaining units done.', inputSchema: { id: z.string(), ...MealKitDoneSchema.shape } }, async ({ id, ...input }) => {
+    const result = await call(app, env, auth, 'POST', '/api/meal-kits/' + encodeURIComponent(id) + '/done', input);
+    return result.status >= 400 ? errorResult(result.json, 'failed to mark meal kit done') : okResult('Meal kit done', result.json as Record<string, unknown>);
+  });
+  tool('suggest_recipe_tags', { title: 'Suggest recipe tags', description: 'Suggest existing family tags for a recipe using words, ingredients and recipe facts. Also list common words that could make useful new tags. Nothing is saved.', inputSchema: { id: z.string() } }, async ({ id }) => {
+    const recipe = await call(app, env, auth, 'GET', `/api/recipes/${encodeURIComponent(id)}`);
+    if (recipe.status >= 400) return errorResult(recipe.json, 'recipe not found');
+    const library = await call(app, env, auth, 'GET', '/api/recipes?archived=true');
+    if (library.status >= 400) return errorResult(library.json, 'failed to read recipes');
+    const catalog = await call(app, env, auth, 'GET', '/api/recipe-tags');
+    if (catalog.status >= 400) return errorResult(catalog.json, 'failed to read recipe tags');
+    const tags = catalog.json as { id: string; name: string }[];
+    const recipes = library.json as SuggestionRecipe[];
+    return okResult('Recipe tag suggestions', {
+      suggestions: suggestTags(recipe.json as SuggestionRecipe, tags, recipes).map(s => ({ tag: tags.find(t => t.id === s.tagId)!, reason: s.reason })),
+      newTagIdeas: suggestNewTags(recipes, tags),
+    });
+  });
+  tool('list_recipe_tags', { title: 'List recipe tags', description: 'Find the household’s recipe tag IDs to filter or edit recipes.', inputSchema: {} }, async () => {
+    const result = await call(app, env, auth, 'GET', '/api/recipe-tags');
+    return result.status >= 400 ? errorResult(result.json, 'failed to list recipe tags') : okResult('Recipe tags', { tags: result.json });
+  });
+  tool('list_recipes', { title: 'Find recipes', description: "Search the recipe library; archived=true includes archived recipes. kind: basic lists only basics (seasoning blends, sauces, doughs used inside other recipes), meal lists only main dishes; side and dessert list those types. Only main dishes appear in swap and pantry suggestions. favoriteOf: only that person's favorites (\"Sam's favorites\"); each recipe's favoritedBy lists who loves it. tagIds matches every selected tag. Get IDs with list_recipe_tags.", inputSchema: { search: z.string().optional(), category: z.string().optional(), archived: z.boolean().optional(), kind: RecipeKindSchema.optional(), favoriteOf: z.string().optional().describe('Member name (case-insensitive) or id.'), tagIds: jsonList(RecipeTagIdsSchema.optional()) } }, async ({ search, category, archived, kind, favoriteOf, tagIds }) => {
     const query = new URLSearchParams();
     if (search) query.set('search', search); if (category) query.set('category', category); if (archived) query.set('archived', 'true'); if (kind) query.set('kind', kind);
+    if (tagIds?.length) query.set('tagIds', tagIds.join(','));
     if (favoriteOf) { try { query.set('favoriteOf', await resolveMember(app, env, auth, favoriteOf)); } catch (err) { return errorResult(null, err instanceof Error ? err.message : 'member lookup failed'); } }
     const result = await call(app, env, auth, 'GET', `/api/recipes?${query}`);
     return result.status >= 400 ? errorResult(result.json, 'failed to find recipes') : okResult('Recipes', { recipes: result.json });
@@ -434,11 +474,11 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     const result = await call(app, env, auth, 'GET', `/api/recipes/${encodeURIComponent(id)}`);
     return result.status >= 400 ? errorResult(result.json, 'recipe not found') : okResult('Recipe', { recipe: result.json });
   });
-  tool('create_recipe', { title: 'Create recipe', description: 'Full access: create a manual recipe. Its sourceUrl is only stored; to read a recipe off a web page use import_recipe_from_url.', inputSchema: { ...RecipeInputSchema.shape, ingredients: jsonList(RecipeInputSchema.shape.ingredients), steps: jsonList(RecipeInputSchema.shape.steps) } }, async (input) => {
+  tool('create_recipe', { title: 'Create recipe', description: 'Full access: create a manual recipe. Its sourceUrl is only stored; to read a recipe off a web page use import_recipe_from_url.', inputSchema: { ...RecipeInputSchema.shape, ingredients: jsonList(RecipeInputSchema.shape.ingredients), steps: jsonList(RecipeInputSchema.shape.steps), tagIds: jsonList(RecipeInputSchema.shape.tagIds) } }, async (input) => {
     const result = await call(app, env, auth, 'POST', '/api/recipes', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to create recipe') : okResult('Recipe created', { recipe: result.json });
   });
-  tool('import_recipe', { title: 'Import recipe', description: 'Full access: import a recipe from another app (e.g. a meal kit), keyed by source + externalId so importing again updates it. Ingredient lines like "1.5 tablespoon Sour Cream" are parsed; pantry: false marks one that ships in the kit (left off grocery lists by default). steps are text (several lines become bullets) or { text, bullets, imageUrl, title, timers: [{ name, minutes }] }; instructions keeps them as numbered text. plan also plans it on that date/slot unless the slot already has a meal (planned: false, with reason); a meal it planned before for that slot within the week is reused. plan.calendarId (a Kinwall calendar id, any writable one) also puts the planned meal on that calendar unless it already has an event; plan.eventStart "cooking" starts it when cooking starts. Only a calendar named here is written to.', inputSchema: { ...RecipeImportSchema.shape, ingredients: jsonList(RecipeImportSchema.shape.ingredients), steps: jsonList(RecipeImportSchema.shape.steps) } }, async (input) => {
+  tool('import_recipe', { title: 'Import recipe', description: 'Full access: import a recipe from another app (e.g. a meal kit), keyed by source + externalId so importing again updates it. Optional kit records an arrived box (receivedOn, quantity default 1, provider default source); reimporting the same recipe/provider/date updates quantity. cookBy follows the family mealKitDays setting (default 7). The recipe type is detected from its name when kind is omitted; an explicit kind wins. Ingredient lines like "1.5 tablespoon Sour Cream" are parsed; pantry: false marks one that ships in the kit (left off grocery lists by default). steps are text (several lines become bullets) or { text, bullets, imageUrl, title, timers: [{ name, minutes }] }; instructions keeps them as numbered text. plan also plans it on that date/slot unless the slot already has a meal (planned: false, with reason); a meal it planned before for that slot within the week is reused. plan.calendarId (a Kinwall calendar id, any writable one) also puts the planned meal on that calendar unless it already has an event; plan.eventStart "cooking" starts it when cooking starts. Only a calendar named here is written to.', inputSchema: { ...RecipeImportSchema.shape, ingredients: jsonList(RecipeImportSchema.shape.ingredients), steps: jsonList(RecipeImportSchema.shape.steps), tagIds: jsonList(RecipeImportSchema.shape.tagIds) } }, async (input) => {
     const result = await call(app, env, auth, 'POST', '/api/recipes/import', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to import recipe') : okResult((result.json as { planned?: boolean }).planned ? 'Recipe imported and planned' : 'Recipe imported', result.json as Record<string, unknown>);
   });
@@ -558,11 +598,11 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     },
   );
 
-  tool('import_recipe_from_url', { title: 'Import recipe from a link', description: 'Full access: read a recipe from a web page (its schema.org Recipe data: name, photo, servings, times, ingredients, steps). Without save it only previews; save: true also saves it, keyed by the page address so importing the same page again updates that recipe. A page without recipe data fails: then ask for the recipe text and use create_recipe.', inputSchema: RecipeUrlImportSchema.shape }, async (input) => {
+  tool('import_recipe_from_url', { title: 'Import recipe from a link', description: 'Full access: read a recipe from a web page (its schema.org Recipe data: name, photo, servings, times, ingredients, steps). The type is detected from category, keywords, then name (Kinwall share data keeps its type); an explicit kind wins. Without save it only previews; save: true also saves it, keyed by the page address so importing the same page again updates that recipe. A page without recipe data fails: then ask for the recipe text and use create_recipe.', inputSchema: RecipeUrlImportSchema.shape }, async (input) => {
     const result = await call(app, env, auth, 'POST', '/api/recipes/import-url', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to read the recipe page') : okResult(input.save ? 'Recipe imported' : 'Recipe preview (not saved)', result.json as Record<string, unknown>);
   });
-  tool('update_recipe', { title: 'Edit recipe', description: 'Full access: edit a recipe; archived=true archives it, false restores it. Supplying ingredients replaces the ingredient list. steps (structured, instructions follows them) or instructions alone (clears steps). Existing planned meals keep their snapshots.', inputSchema: { id: z.string(), ...RecipeInputSchema.partial().shape, ingredients: jsonList(RecipeInputSchema.shape.ingredients), steps: jsonList(RecipeInputSchema.shape.steps) } }, async ({ id, ...input }) => {
+  tool('update_recipe', { title: 'Edit recipe', description: 'Full access: edit a recipe; archived=true archives it, false restores it. Supplying ingredients replaces the ingredient list. Supplying tagIds replaces tags; an empty list clears them. steps (structured, instructions follows them) or instructions alone (clears steps). Existing planned meals keep their snapshots.', inputSchema: { id: z.string(), ...RecipeInputSchema.partial().shape, ingredients: jsonList(RecipeInputSchema.shape.ingredients), steps: jsonList(RecipeInputSchema.shape.steps), tagIds: jsonList(RecipeInputSchema.shape.tagIds) } }, async ({ id, ...input }) => {
     const result = await call(app, env, auth, 'PATCH', `/api/recipes/${encodeURIComponent(id)}`, input);
     return result.status >= 400 ? errorResult(result.json, 'failed to edit recipe') : okResult('Recipe updated', { recipe: result.json });
   });
@@ -910,6 +950,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         emoji: z.string().optional(),
         member: z.string().optional().describe('Assign to a member by name or id; omit for "anyone".'),
         members: z.array(z.string()).optional().describe('Assign to several members by name or id instead: each gets their own linked copy to tick off.'),
+        oneOf: z.boolean().optional().describe('With members: one shared chore that any one of them does (the first tick finishes it) instead of a copy each.'),
         points: z.number().optional(),
         category: z.string().nullable().optional().describe('Shared chore category, such as Kitchen or Garden; null clears it.'),
         ongoing: z.boolean().optional().describe('Optional Anyone responsibility, available repeatedly. Cannot have an assignee, repeat schedule, goal or activity.'),
@@ -965,6 +1006,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         emoji: z.string().optional(),
         member: z.string().nullable().optional().describe('Assign to a member by name or id; null for "anyone".'),
         members: z.array(z.string()).optional().describe('Assign to exactly these members by name or id, each with their own linked copy (copies are added or removed); [] for "anyone".'),
+        oneOf: z.boolean().optional().describe('With members: one shared chore any one of them does instead of a copy each.'),
         points: z.number().optional(),
         category: z.string().nullable().optional().describe('Shared chore category, such as Kitchen or Garden; null clears it.'),
         ongoing: z.boolean().optional().describe('Optional Anyone responsibility, available repeatedly. Cannot have an assignee, repeat schedule, goal or activity.'),
@@ -1081,24 +1123,28 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     {
       title: 'Assign a chore from the library',
       description:
-        "Full access: hand out a library chore (from list_chore_library). Makes a normal chore - title, emoji, points, checklist and parent-approval rule carried over - due on date, for member (or the item's suggested person). rrule makes it repeat from that date instead of a one-off.",
+        "Full access: hand out a library chore (from list_chore_library). Makes a normal chore - title, emoji, points, checklist and parent-approval rule carried over - due on date, for member (or the item's suggested person), or for several members (each gets their own linked copy). rrule makes it repeat from that date instead of a one-off.",
       inputSchema: {
         libraryId: z.string(),
         member: z.string().nullable().optional().describe('Who does it, by name or id; null for "anyone". Omit for the suggested person.'),
+        members: z.array(z.string()).optional().describe('Several people instead, by name or id: each gets their own linked copy to tick off.'),
+        oneOf: z.boolean().optional().describe('With members: one chore any one of them does instead of a copy each.'),
         date: z.string().optional().describe('YYYY-MM-DD, household timezone. Default: today.'),
         dueTime: z.string().optional(),
         rrule: z.string().optional().describe('Make it repeat, e.g. FREQ=WEEKLY;INTERVAL=4 or FREQ=MONTHLY. Omit for a one-off.'),
       },
     },
-    async ({ libraryId, member, date, ...input }) => {
+    async ({ libraryId, member, members, date, ...input }) => {
       let memberId: string | null | undefined;
+      let memberIds: string[] | undefined;
       try {
         if (member !== undefined) memberId = member === null ? null : await resolveMember(app, env, auth, member);
+        if (members) memberIds = await Promise.all(members.map((m) => resolveMember(app, env, auth, m)));
       } catch (err) {
         return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
       }
       const day = date ?? await todayInHousehold(env);
-      const res = await call(app, env, auth, 'POST', `/api/chore-library/${encodeURIComponent(libraryId)}/assign`, { ...input, date: day, ...(memberId !== undefined ? { memberId } : {}) });
+      const res = await call(app, env, auth, 'POST', `/api/chore-library/${encodeURIComponent(libraryId)}/assign`, { ...input, date: day, ...(memberId !== undefined ? { memberId } : {}), ...(memberIds ? { memberIds } : {}) });
       if (res.status >= 400) return errorResult(res.json, 'failed to assign the chore');
       const chore = res.json as { title: string };
       return okResult(`Assigned "${chore.title}" for ${day}.`, { chore: res.json as Record<string, unknown> });
@@ -2440,6 +2486,9 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
   );
 
   // A ready-made request for assistants that show prompts (a slash command in some clients).
+  server.registerPrompt('tag_my_recipes', {
+    title: 'Tag my recipes', description: 'Review the family’s recipes and propose useful tags before saving anything.',
+  }, () => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Help our family tag our recipes. Call list_recipe_tags and list_recipes, then find recipes without tags and call suggest_recipe_tags for each one. Prefer our existing tags first. Propose new tags only when clearly useful across several recipes, and explain why. Show the recipe names, proposed tags and reasons in a short review. Ask the person before saving any changes. After approval, use update_recipe with tagIds, preserving any tags already on each recipe. New tag ideas need to be created by a grown-up in Manage tags before using their IDs. Use only the access the connected tools allow; read access does not allow saving.' } }] }));
   server.registerPrompt(
     'use_it_up',
     {

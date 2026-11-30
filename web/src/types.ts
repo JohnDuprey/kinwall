@@ -72,6 +72,7 @@ export interface Settings {
   nightLook: NightLook // what wall screens show during night hours unless a screen picks its own (saverSources.ts)
   boardPresets: BoardPreset[] // Board layouts a parent saved for the family (boardLayout.ts)
   features: Features // Settings → Features: what the family uses; off = hidden on every screen
+  mealKitDays?: number
   mealTimes: Record<'breakfast' | 'lunch' | 'dinner' | 'snack', string> // HH:MM each meal usually is; a meal without its own time uses it on the calendar
   aiHealthAccess: boolean // false (default): MCP and connected apps can't see or change the Health tracker
   medications: boolean // Medication reminders (off by default; only on with the Health tracker); off hides them everywhere, data kept
@@ -113,6 +114,7 @@ export interface Features {
   outings: boolean // Outings: the tab, the Board's Outings button and its reminders (their routes answer 404 while off)
   upkeep: boolean // Home upkeep: the tab, its jobs in Due soon, its reminders, chores and supplies (on unless turned off; its routes answer 404 while off)
   school: boolean // School: the tab and its routes (off until a family turns it on; its routes answer 404 while off)
+  trips: boolean // Trips: the tab, its Board line and trip polls (off until a family turns it on; its routes answer 404 while off). Away days work either way.
   checkIns: boolean // Temp check, goal checks, the energy battery, journals and Insights; check-in points need it too
 }
 
@@ -252,6 +254,7 @@ export interface Member {
   balance: number // points left to spend on stickers (earned - spent); pointsToday/pointsWeek stay earned
   grownUp?: boolean // a parent or other adult: their chores never wait for an OK (needsApproval stays false)
   needsApproval?: boolean // their chores need a parent's OK by default (a chore's own setting wins)
+  seesFamily?: boolean // their own everyday devices show the whole family, not just them (default on for grown-ups)
   transitionReminders?: TransitionReminders // pushes to their own devices before their events (admin sets)
   rewardGoal?: { rewardId: string; title: string; emoji: string | null; cost: number } | null // the reward they're saving for
   tempCheck?: TempCheckSettings // their daily questions (a parent sets them)
@@ -479,6 +482,8 @@ export interface Chore {
   timerMinutes?: number | null // Start runs the app's timer this long (ChoreTimer.tsx)
   groupId?: string | null // a chore for several people: one linked copy each, edited and deleted together
   memberIds?: string[] // create/update only: the people who each get a copy; [] = Anyone
+  oneOf?: boolean // create/update only: with memberIds of 2+, one chore any one of them does
+  eligibleMemberIds?: string[] | null // "just one of them": an Anyone chore only these people can do
   // Schoolwork (School.tsx): ticking it off logs schoolMinutes of school time under its subject.
   schoolSubjectId?: string | null
   schoolKind?: SchoolKind | null
@@ -501,28 +506,32 @@ export interface LibraryChore {
   notes: string | null
   createdAt: string
   lastDone: { date: string; memberId: string | null } | null
-  lastMemberId: string | null // who the last chore made from it went to ("Again")
+  lastMemberId: string | null // who the last chore made from it went to
+  lastMemberIds: string[] // everyone it last went to ("Again"): several for a hand-out to several people, [] = Anyone
+  lastOneOf: boolean // the last hand-out was "just one of them"
   timesAssigned: number
-  open: { choreId: string; dueDate: string | null; memberId: string | null; repeats: boolean } | null
+  open: { choreId: string; dueDate: string | null; memberId: string | null; eligibleMemberIds?: string[] | null; repeats: boolean } | null
 }
 export type LibraryChoreInput = Partial<Pick<LibraryChore, 'title' | 'emoji' | 'points' | 'listId' | 'memberId' | 'everyN' | 'everyUnit' | 'needsApproval' | 'notes'>> & { fromChoreId?: string }
 
-export interface ChoreDateCount { date: string; memberId: string | null; total: number; remaining: number; pending: number }
+export interface ChoreDateCount { date: string; memberId: string | null; total: number; remaining: number; pending: number; dismissed?: number }
 
 export interface ChoreDay extends Chore {
   goalProgress?: import('./choreGoal.ts').GoalProgress | null
   completed: boolean // done and counted
   pending?: boolean // ticked on a wall screen or kid's device, waiting for a parent's OK (no points yet)
   rejection?: { note: string | null; at: string } | null // a parent's "Not yet", until it's ticked again
+  dismissed?: boolean // a missed day a parent marked not done: no points, not left; ticking it clears it
   completedAt: string | null
   completedBy: string | null
+  handoff?: { fromMemberId: string; until: string } | null // someone's away and handed this to the person it's listed under, until (inclusive) that day
   checklist: { listId: string; name: string; total: number; done: number } | null
   // The linked activity and the day's play; available false = removed or turned off (a plain chore then).
   activity: { pluginId: string; name: string | null; emoji: string | null; available: boolean; needSeconds: number; doneSeconds: number } | null
 }
 
 /** A chore ticked on a wall screen or kid's device, waiting for a parent's OK (GET /api/chores/pending). */
-export interface PendingApproval { choreId: string; title: string; emoji: string | null; date: string; memberId: string | null; completedAt: string; points: number }
+export interface PendingApproval { schoolKind?: SchoolKind | null; choreId: string; title: string; emoji: string | null; date: string; memberId: string | null; completedAt: string; points: number }
 
 /** A chore a kid suggested (GET /api/chore-suggestions): waiting for a parent, or answered until the kid puts the card away. */
 export interface ChoreSuggestion {
@@ -691,7 +700,8 @@ export interface GooglePhotos {
   account?: { name: string | null; email: string } // parent devices: the Google account it's connected to (missing on older connections)
 }
 
-export interface PhotoQuota { count: number; bytes: number; memoryPhotos: number; maxCount: number; maxBytes: number; maxPhotoBytes: number }
+// usedBytes adds upkeep files to the photos' bytes; it counts toward maxBytes (null: the server sets no limit)
+export interface PhotoQuota { count: number; bytes: number; usedBytes: number; memoryPhotos: number; maxBytes: number | null; maxPhotoBytes: number }
 
 export type StickerPatch = Partial<Pick<StickerPlacement, 'x' | 'y' | 'scale' | 'rotation' | 'z'>>
 
@@ -1129,6 +1139,7 @@ export interface OverdueChore { id: string; title: string; emoji: string | null;
 export interface TimedChore { id: string; title: string; emoji: string | null; memberId: string | null; dueTime: string | null; timerMinutes: number | null; done: boolean; pending: boolean; school?: boolean }
 
 export interface Board {
+  mealKitCount?: number
   today: string
   to: string
   generatedAt: string
@@ -1221,6 +1232,7 @@ export interface Poll {
   id: string; question: string; date: string | null; slot: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null
   status: 'open' | 'closed'; winnerOptionId: string | null; mealId: string | null
   createdBy: string | null; createdAt: string; closedAt: string | null; options: PollOption[]
+  tripId?: string | null; stayGroupId?: string | null // a trip's vote on where to stay: it never picks a winner, a grown-up chooses on the trip
 }
 export interface PollInput { question: string; date?: string | null; slot?: Poll['slot']; options: { label?: string; recipeId?: string; restaurantId?: string }[] }
 

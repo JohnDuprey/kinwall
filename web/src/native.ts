@@ -40,6 +40,7 @@ export function markNativeApp() {
   const p = appPlatform()
   if (p) {
     document.documentElement.dataset.native = p
+    if (appCanPrint()) document.documentElement.dataset.nativePrint = ''
     document.documentElement.dataset.statusBar = (appStatusBarHidden() ?? p === 'ios') ? 'hidden' : 'visible'
   }
 }
@@ -243,7 +244,7 @@ export const appQuickSettingsTiles = () => nativeFlag('quickSettingsTiles')
 export const appBarcodeScanner = () => nativeFlag('barcodeScanner')
 
 /** A wall screen (not a grown-up's device, not a kid's own): its front camera faces the room. */
-export const wallCamera = (a: { parentDevice: boolean; focusLocked: boolean; meMemberId: string | null }) => !a.parentDevice && !(a.focusLocked && a.meMemberId)
+export const wallCamera = (a: { parentDevice: boolean; meMemberId: string | null }) => !a.parentDevice && !a.meMemberId
 
 /** Opens the app's barcode scanner (the front camera when `front`, e.g. a wall tablet): the barcode's
  * digits (a book's ISBN), or null when closed. The app answers with a 'kinwall:barcode' event
@@ -347,4 +348,15 @@ export function appChoreNudgeAnyone(): boolean | null {
 export function setAppChoreNudgeAnyone(on: boolean) {
   const w = window as Window & { webkit?: { messageHandlers?: { kinwall?: { postMessage: (m: unknown) => void } } } }
   w.webkit?.messageHandlers?.kinwall?.postMessage({ type: 'choreNudgeAnyone', on })
+}
+
+/** An app that prints the page it shows (kinwallNative.print); WebViews ignore window.print(). */
+export function appCanPrint(): boolean {
+  return inNativeApp() && (window as Window & { kinwallNative?: { print?: unknown } }).kinwallNative?.print === true
+}
+
+/** Asks the app to print this page as it looks now (print styles applied). */
+export function printInApp(title: string) {
+  const w = window as Window & { webkit?: { messageHandlers?: { kinwall?: { postMessage: (m: unknown) => void } } } }
+  try { w.webkit?.messageHandlers?.kinwall?.postMessage({ type: 'print', title }) } catch { /* app unavailable */ }
 }

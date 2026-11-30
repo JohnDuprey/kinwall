@@ -4,6 +4,7 @@
 // waiting for a grown-up, and a way into the sticker shop. Several people can split one reward. Parents also decide on requests (the
 // same queue as Chores' "To approve") and add, edit and archive rewards here.
 import { useEffect, useState } from 'react'
+import { Choose } from './PickField.tsx'
 import { MilestonesPanel } from './Milestones.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -39,8 +40,8 @@ const SUGGESTIONS: Partial<Reward>[] = [
 /** The Rewards screen (#/rewards, #/rewards/<memberId>): whose rewards, then the panel. A device
  * that belongs to one member shows only theirs, whatever the link says. */
 export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
-  const { members, selectedMemberId, meMemberId, focusLocked, focusMemberId, parentDevice, reloadCore } = useApp()
-  const choices = focusLocked && focusMemberId ? members.filter(m => m.id === focusMemberId) : members
+  const { members, selectedMemberId, meMemberId, parentDevice, reloadCore } = useApp()
+  const choices = !parentDevice && meMemberId ? members.filter(m => m.id === meMemberId) : members
   // A parent almost always comes here for a kid: the one with a request waiting, else the first kid.
   const [asking, setAsking] = useState<string | null>(null)
   useEffect(() => { if (parentDevice) api.getRedemptions({ status: 'pending' }).then(rs => setAsking(rs[0]?.memberId ?? null)).catch(() => {}) }, [parentDevice])
@@ -522,12 +523,13 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
         </div>
       </div>
       <div className="field">
-        {/* The same select as a chore's (which also has Default, following the person). */}
+        {/* The same choice as a chore's (which also has Default, following the person). */}
         <label htmlFor="reward-approval">{t("Needs a parent's OK")}</label>
-        <select id="reward-approval" value={needsApproval ? 'yes' : 'no'} onChange={e => setNeedsApproval(e.target.value === 'yes')}>
-          <option value="yes">{t('Yes')}</option>
-          <option value="no">{t('No')}</option>
-        </select>
+        <Choose hideLabel label={t("Needs a parent's OK")} id="reward-approval" value={needsApproval ? 'yes' : 'no'} onChange={next => setNeedsApproval(next === 'yes')}
+          options={[
+            { value: 'yes', label: t('Yes') },
+            { value: 'no', label: t('No') },
+          ]} />
         <p className="field-hint">{t("With Yes, redeeming on a wall screen or kid's device waits for a parent to approve. The points are set aside meanwhile and come back if you say not this time.")}</p>
       </div>
       <div className="field">

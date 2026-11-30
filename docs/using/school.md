@@ -42,17 +42,19 @@ A parent taps **Add schoolwork** for a lesson, homework, a test or a project:
 * **Free time**: with [routine mode](routine-mode.md) on, schoolwork holds a kid's free time like any chore until it's ticked off: all of today's schoolwork when free time waits for every chore, or just the homework you pick as a required chore. Skipped schoolwork on a day with no school doesn't hold it.
 * **Still due on days off**: off to start, so it's skipped on a kid's days with no school (a holiday, a break, summer). Turn it on for homework over a break.
 
-Schoolwork is a chore with a subject. It's added, changed and ticked off here in School, not on the **Chores** tab. On the Board's **Today** card it has a line of its own under the events ("🎒 Schoolwork · 2 left today", with each kid and how many they have left) that opens School, and schoolwork with a start time or a timer gets a row among the day's events, like a chore. It never shows as a late chore on the Board. Time from a tick on a wall or a kid's own device waits for a grown-up when that kid's School settings say so. When the tick itself needs a parent's OK, its time is logged once a parent approves it.
+Schoolwork is a chore with a subject. It's added in School and can be ticked off in either **School** or **Chores**. On Chores, its category is **Schoolwork**, and a backpack badge names its kind (**Homework**, **Lesson**, **Test** or **Project**), including in **To approve**. Editing schoolwork from Chores opens the School editor, with its subject and school time. On the Board's **Today** card it has a line of its own under the events ("🎒 Schoolwork · 2 left today", with each kid and how many they have left) that opens School, and schoolwork with a start time or a timer gets a row among the day's events, like a chore. It never shows as a late chore on the Board. Time from a tick on a wall or a kid's own device waits for a grown-up when that kid's School settings say so. When the tick itself needs a parent's OK, its time is logged once a parent approves it.
 
 ## Days off and early release
 
 School reads each kid's school calendars for days off, half days and the last day of school. An event whose title holds words from the family's list makes the days it covers:
 
 * **No school**: "No School", "Holiday", "Recess", "Break" (Winter Break, not Breakfast), "Vacation", "In-Service", "Teacher Workday" and a few more.
-* **Early release**: "Early Release", "Early Dismissal", "Half Day", "Noon Dismissal".
+* **Early release**: "Early Release", "Early Dismissal", "Half Day" (also written "1/2 Day" or "½ Day"), "Noon Dismissal".
 * **Last day of school**: "Last Day of School", "Last Day for Students".
 
 Words match whole words in any case. Change the list in **Set up → Days off and early release**: tap words to remove them, or add your own ("Snow Day"). On a day with no school, schoolwork is skipped (unless it's [still due on days off](#schoolwork)) and so are bus and pickup reminders. A half day uses the early release times.
+
+An early release match wins over a no-school match on the same day, including matches from different school calendars. For example, "Holiday Recess Begins - 1/2 Day" and "1/2 Day - Professional Development In-Service" are half days. A parent's choice for that day still wins over the calendars.
 
 For a snow day, a make-up day or an early release the calendars don't have, a parent taps **Change today** on Today, or a day in **Week** (**Change day** on a phone), and picks **School day**, **Early release** or **No school** for each kid. **As the calendars say** goes back to the calendars.
 
@@ -63,7 +65,7 @@ On a school day or half day, School reminds before the bus comes and drops off, 
 * **Before the bus**: 10 minutes to start. Kids on the same bus at the same time get one reminder ("🚌 Bus at 7:35 AM: Time to get Maya and Leo to the bus stop."). It goes to the bell, grown-ups' phones and those kids' own devices.
 * **Before a drop-off or pickup**: 15 minutes to start ("School pickup at 3:05 PM: Pick up Maya from school."), to the grown-up doing it, on their own phone (every grown-up's when they haven't set one as theirs).
 
-Change either, or turn one off, in **Set up → Bus and pickup reminders**. Each device can turn them off under **School reminders** in [notifications](notifications.md). On an iPhone with the Kinwall app and the leave-by Live Activity on, the reminder also starts a countdown on the Lock Screen. Days off, weekends and summer have none, and a half day uses the early release times (with none set, there's no reminder home that day).
+Change either, or turn one off, in **Set up → Bus and pickup reminders**. Each device can turn them off under **School reminders** in [notifications](notifications.md). On an iPhone with the Kinwall app and the leave-by Live Activity on, the reminder also starts a countdown on the Lock Screen: 🚌 with the kids and "Bus at 8:30 AM", or 🚗 for a drop-off or pickup. Days off, weekends and summer have none, and a half day uses the early release times (with none set, there's no reminder home that day).
 
 ## Grades
 
@@ -112,3 +114,5 @@ Removing a kid from the family keeps their school records: logged time, grades a
 ## Assistants and other apps
 
 School has REST routes under `/api/school` ([REST API](../integrations/rest-api.md)), the webhook `school.changed` ([Webhooks](../integrations/webhooks.md)), the chore fields `schoolSubjectId`, `schoolKind`, `schoolMinutes` and `schoolDaysOff`, each kid's days from `GET /api/school/days` and a parent's mark for one with `PUT /api/school/days/{memberId}/{date}`, the day rules and reminder times in the setting `school`, `create_chore` with `subject` and `schoolKind` ("Maya has a spelling test Friday"), `GET`/`PUT /api/school/grades`, `GET /api/school/records` and `PUT /api/school/report-cards` (parents only), and the MCP tools `get_school_grades` ("what did Maya get in math?"), `log_school` ("log 45 minutes of science for Maya and Leo") and `get_school_summary` ("how much math did Leo do this month?") ([MCP](../integrations/mcp.md)). Subjects, kids, every entry, the grades, report cards and marked days are in the [export](../your-data/export-import.md).
+
+**Still due on days off** is a switch in schoolwork. In school settings, the switch for a grown-up checking logged time saves as soon as it changes.

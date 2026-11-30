@@ -1,4 +1,4 @@
-import { DeviceKindSelect, SendMessageForm } from './settingsControls.tsx'
+import { DeviceKindSelect, SeesFamilySwitch, SendMessageForm } from './settingsControls.tsx'
 import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import RoutineModeSettings from './RoutineModeSettings.tsx'
 import { AppContext, useApp } from './AppContext.tsx'
@@ -20,7 +20,7 @@ import { MemberPicker } from './MemberPicker.tsx'
 import CalendarFilterSheet, { HiddenEventsSheet } from './CalendarFilterSheet.tsx'
 import { filterSummary } from './calendarFilter.ts'
 import TimezoneField from './TimezoneField.tsx'
-import PickField, { PickSwatch } from './PickField.tsx'
+import PickField, { Choose, PickSwatch } from './PickField.tsx'
 import { AnyEmojiField, AvatarPicker } from './AnyEmojiField.tsx'
 import { isValidAvatar } from './emoji.ts'
 import { accentFill, colorName, inkFor } from './color.ts'
@@ -33,7 +33,7 @@ import { useNavMode, setNavPref, type NavPref } from './useNavMode.ts'
 import { familyNightFields, nightFieldsFor, ownsNight, toNightLook, type NightFields } from './saverSources.ts'
 import { DEFAULT_ACCENT, effectiveDensity, resolveColors, setDeviceAppearance, useDeviceAppearance, type DeviceAppearance, type LockedView, type SaverSource } from './useTheme.ts'
 import { screenScale, SCREEN_SCALES } from './screenScale.ts'
-import { deviceKindOf, deviceKindSaid, deviceKindValue, parseDeviceKind, wallDefaultsOn, widgetParent, type DeviceKind } from './wallScreen.ts'
+import { deviceKindHint, deviceKindOf, deviceKindSaid, deviceKindValue, parseDeviceKind, wallDefaultsOn, widgetParent, type DeviceKind } from './wallScreen.ts'
 import { PIN_RE } from './quietPin.ts'
 import { baseFromPalette, DEFAULT_SKIN_ID, findSkin, getSkin, OLD_BACKGROUNDS, paletteChecks, paletteOf, seasonalSkinId, skinName, tokensFor, type CustomScheme, type Palette } from './skins.ts'
 import { SAVER_PREVIEW_EVENT } from './Screensaver.tsx'
@@ -50,7 +50,7 @@ import { EVENING_TIMES } from './journal.ts'
 import { deviceTimeFormat, formatTime, resolveHour12 } from './timeFormat.ts'
 import { tzCity } from './timezone.ts'
 import { MedicationsToggle } from './MedicationSettings.tsx'
-import { announce, pressable, reducedMotion, Segmented } from './a11y.tsx'
+import { CheckRow, Switch, announce, pressable, reducedMotion, Segmented } from './a11y.tsx'
 import { FEATURE_ROWS } from './featureConfig.ts'
 import { Brand } from './Brand.tsx'
 import { filterSettings, linkTab, SEARCH_ALIASES, matchesAll, queryWords, readOpen, tabsShown, writeOpen } from './settingsSearch.ts'
@@ -63,7 +63,7 @@ import { appName } from './taskSync.ts'
 import { intlLocale, lang, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
 
 // Mirrors BusEventType in server/src/bus.ts.
-const BUS_EVENTS = ['announcement.changed', 'member.changed', 'calendar.changed', 'calendar.synced', 'events.changed', 'chore.changed', 'chore.completed', 'chore.uncompleted', 'chore.pending', 'chore.rejected', 'chore.suggestion.changed', 'checkin.completed', 'tempcheck.changed', 'list.changed', 'list.item.changed', 'category.changed', 'settings.changed', 'sticker.changed', 'reward.changed', 'reward.redeemed', 'reward.approved', 'reward.declined', 'reward.given', 'points.awarded', 'points.removed', 'recipe.changed', 'meal.changed', 'restaurant.changed', 'photo.changed', 'tracker.changed', 'newscast.posted', 'newscast.changed', 'poll.changed', 'outing.changed', 'upkeep.changed', 'upkeep.done', 'upkeep.due', 'contact.changed', 'contact.category.changed', 'plugin.action', 'display.paired', 'display.night_screen']
+const BUS_EVENTS = ['announcement.changed', 'member.changed', 'calendar.changed', 'calendar.synced', 'events.changed', 'chore.changed', 'chore.completed', 'chore.uncompleted', 'chore.pending', 'chore.rejected', 'chore.suggestion.changed', 'checkin.completed', 'tempcheck.changed', 'list.changed', 'list.item.changed', 'category.changed', 'settings.changed', 'sticker.changed', 'reward.changed', 'reward.redeemed', 'reward.approved', 'reward.declined', 'reward.given', 'points.awarded', 'points.removed', 'recipe.changed', 'recipe.tag.changed', 'meal.changed', 'restaurant.changed', 'photo.changed', 'tracker.changed', 'newscast.posted', 'newscast.changed', 'poll.changed', 'outing.changed', 'upkeep.changed', 'upkeep.done', 'upkeep.due', 'contact.changed', 'contact.category.changed', 'plugin.action', 'display.paired', 'display.night_screen']
 
 type SettingsTab = 'general' | 'family' | 'calendars' | 'access'
 const SETTINGS_TABS: { key: SettingsTab; label: string; admin?: boolean }[] = [
@@ -217,6 +217,11 @@ export default function SettingsView() {
               {/* Chore rules are family settings a display key can't save (auth.ts), like General's family group. */}
               {!isDisplay && settings.features.chores && <ChoreSettingsSection settings={settings} onSaved={reloadCore} toast={toast} />}
               {settings.features.chores && (!isDisplay || (me.deviceKind === 'kid' && appPlatform() === 'ios')) && <Section id="routine-mode" title={t('Routine mode')} keywords={[t('Allowed websites'), t('Free time'), 'Clever', 'Freckle', 'Safari']}><div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}><RoutineModeSettings /></div></Section>}
+              {/* Away days live on their own page, so they keep working with Trips off. */}
+              {!isDisplay && <Section id="away" title={t('Away days')} keywords={[t('Vacation'), t('Trips'), t('Handoff')]}>
+                <p className="settings-row-sub">{t('When someone’s away, pause their chores and streaks, or hand chores to someone at home for those days.')}</p>
+                <a className="btn btn-secondary" style={{ flex: "none", alignSelf: "flex-start" }} href="#/away"><span aria-hidden="true">✈️</span> {t('Open away days')}</a>
+              </Section>}
               {settings.features.meals && <MealSettingsSection settings={settings} onSaved={reloadCore} toast={toast} readOnly={isDisplay} />}
               {!isDisplay && settings.features.lists && <ShoppingSettingsSection settings={settings} onSaved={reloadCore} toast={toast} />}
               {/* Community calendars are a parent's to manage (routes/outing-feeds.ts refuses walls and kids' devices). */}
@@ -389,18 +394,16 @@ function GeneralSection({ settings, onSaved, toast, isDisplay }: { settings: Ret
           <label className="settings-row-label" htmlFor="family-language">{t('Language')}</label>
           <div className="settings-row-sub">{t('Walls and shared screens use it, and so does anyone who hasn\'t picked their own.')}</div>
         </div>
-        <select id="family-language" className="settings-select" value={pickLang({ family: settings.language })} onChange={e => save({ language: pickLang({ family: e.target.value }) })}>
-          {LANGUAGES.map(l => <option key={l.key} value={l.key} lang={l.key}>{l.label}</option>)}
-        </select>
+        <Choose hideLabel label={t('Language')} id="family-language" value={pickLang({ family: settings.language })} onChange={next => save({ language: pickLang({ family: next }) })} sheet
+          options={LANGUAGES.map(l => ({ value: l.key, label: l.label, lang: l.key }))} />
       </div>
       <div className="settings-row">
         <div>
           <label className="settings-row-label" htmlFor="family-currency">{t('Currency')}</label>
           <div className="settings-row-sub">{t('For prices on restaurant menus.')}</div>
         </div>
-        <select id="family-currency" className="settings-select" value={settings.currency ?? 'USD'} onChange={e => save({ currency: e.target.value })}>
-          {currencies().map(c => <option key={c.code} value={c.code}>{c.label}</option>)}
-        </select>
+        <Choose hideLabel label={t('Currency')} id="family-currency" value={settings.currency ?? 'USD'} onChange={next => save({ currency: next })} sheet
+          options={currencies().map(c => ({ value: c.code, label: c.label }))} />
       </div>
       <div className="settings-row">
         <div className="settings-row-label">{t('Timezone')}</div>
@@ -408,19 +411,19 @@ function GeneralSection({ settings, onSaved, toast, isDisplay }: { settings: Ret
       </div>
       <div className="settings-row">
         <div className="settings-row-label">{t('Week starts on')}</div>
-        <select className="settings-select" aria-label={t('Week starts on')} value={settings.weekStart} onChange={e => save({ weekStart: Number(e.target.value) as 0 | 1 })}>
-          <option value={0}>{t('Sunday')}</option>
-          <option value={1}>{t('Monday')}</option>
-        </select>
+        <Choose hideLabel label={t('Week starts on')} value={settings.weekStart} onChange={next => save({ weekStart: next as 0 | 1 })}
+          options={[
+            { value: 0, label: t('Sunday') },
+            { value: 1, label: t('Monday') },
+          ]} />
       </div>
       <div className="settings-row">
         <div>
           <div className="settings-row-label">{t('Time format')}</div>
           <div className="settings-row-sub">{t("Automatic follows each device's language and region. A device can pick its own.")}</div>
         </div>
-        <select className="settings-select" aria-label={t('Time format')} value={settings.timeFormat ?? 'auto'} onChange={e => save({ timeFormat: e.target.value as TimeFormat })}>
-          {TIME_FORMATS.map(o => <option key={o.key} value={o.key}>{tm(o.label)}</option>)}
-        </select>
+        <Choose hideLabel label={t('Time format')} value={settings.timeFormat ?? 'auto'} onChange={next => save({ timeFormat: next as TimeFormat })}
+          options={TIME_FORMATS.map(o => ({ value: o.key, label: tm(o.label) }))} />
       </div>
       {!isDisplay && (
         <div className="settings-row">
@@ -428,10 +431,8 @@ function GeneralSection({ settings, onSaved, toast, isDisplay }: { settings: Ret
             <div className="settings-row-label">{t('Default reminder')}</div>
             <div className="settings-row-sub">{t('Used for events with no reminder of their own.')}</div>
           </div>
-          <select className="settings-select" aria-label={t('Default reminder')} value={settings.defaultReminderMinutes[0] !== undefined ? String(settings.defaultReminderMinutes[0]) : 'none'}
-            onChange={e => save({ defaultReminderMinutes: e.target.value === 'none' ? [] : [Number(e.target.value)] })}>
-            {REMINDER_OPTIONS.map(o => <option key={o.value} value={o.value}>{tm(o.label)}</option>)}
-          </select>
+          <Choose hideLabel label={t('Default reminder')} value={settings.defaultReminderMinutes[0] !== undefined ? String(settings.defaultReminderMinutes[0]) : 'none'} onChange={next => save({ defaultReminderMinutes: next === 'none' ? [] : [Number(next)] })} sheet
+            options={REMINDER_OPTIONS.map(o => ({ value: o.value, label: tm(o.label) }))} />
         </div>
       )}
     </Section>
@@ -451,14 +452,7 @@ function FeaturesSection({ settings, onSaved, toast }: { settings: Settings; onS
       {FEATURE_ROWS.map((f, i) => (<Fragment key={f.key}>
         {FEATURE_ROWS[i - 1]?.section !== f.section && <h3 className="features-section">{f.section === 'Everyday' ? t('Everyday') : t('Nooks')}</h3>}
         {f.group && FEATURE_ROWS[i - 1]?.group !== f.group && <h4 className="features-group">{tm(f.group)}</h4>}
-        <div className={`toggle-row ${f.group ? 'features-grouped' : ''}`}>
-          <div>
-            <label id={`feature-${f.key}-label`}>{f.group && <span className="sr-only">{tm(f.group)}: </span>}{tm(f.label)}</label>
-            <div className="settings-row-sub" id={`feature-${f.key}-sub`}>{tm(f.sub)}</div>
-          </div>
-          <button className={`switch ${settings.features[f.key] ? 'on' : ''}`} role="switch" aria-checked={settings.features[f.key]}
-            aria-labelledby={`feature-${f.key}-label`} aria-describedby={`feature-${f.key}-sub`} onClick={() => set(f.key)}><span className="knob" /></button>
-        </div>
+        <div className={f.group ? 'features-grouped' : undefined}><Switch checked={settings.features[f.key]} onChange={() => set(f.key)} label={<>{f.group && <span className="sr-only">{tm(f.group)}: </span>}{tm(f.label)}</>} id={`feature-${f.key}-label`} hint={tm(f.sub)} /></div>
         {f.key === 'trackersHealth' && settings.features.trackersHealth && <MedicationsToggle />}
       </Fragment>))}
     </SummarySection>
@@ -583,10 +577,11 @@ function WeatherLocationRows({ settings, save, toast }: { settings: Settings; sa
       {settings.location && (
         <div className="settings-row">
           <div className="settings-row-label">{t('Temperature')}</div>
-          <select className="settings-select" aria-label={t('Temperature unit')} value={settings.temperatureUnit} onChange={e => save({ temperatureUnit: e.target.value as Settings['temperatureUnit'] })}>
-            <option value="fahrenheit">{t('°F Fahrenheit')}</option>
-            <option value="celsius">{t('°C Celsius')}</option>
-          </select>
+          <Choose hideLabel label={t('Temperature unit')} value={settings.temperatureUnit} onChange={next => save({ temperatureUnit: next as Settings['temperatureUnit'] })}
+            options={[
+              { value: 'fahrenheit', label: t('°F Fahrenheit') },
+              { value: 'celsius', label: t('°C Celsius') },
+            ]} />
         </div>
       )}
     </>
@@ -653,17 +648,17 @@ function AppearanceSection({ settings, onSaved, toast }: { settings: Settings; o
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
         <div className="device-pref-row">
           <span>{t('Mode')}</span>
-          <select className="settings-select" aria-label={t('Mode')} value={settings.themeMode} onChange={e => save({ themeMode: e.target.value as ThemeMode })}>
-            {THEME_MODES.map(o => <option key={o.key} value={o.key}>{tm(o.label)}</option>)}
-          </select>
+          <Choose hideLabel label={t('Mode')} value={settings.themeMode} onChange={next => save({ themeMode: next as ThemeMode })}
+            options={THEME_MODES.map(o => ({ value: o.key, label: tm(o.label) }))} />
         </div>
         {settings.themeMode === 'scheduled' && <>
           <div className="device-pref-row">
             <span>{t('Dark hours')}</span>
-            <select className="settings-select" aria-label={t('Dark hours')} value={settings.darkWithNight ? 'night' : ''} onChange={e => save({ darkWithNight: !!e.target.value })}>
-              <option value="night">{t('Same as night')}</option>
-              <option value="">{t('Their own times')}</option>
-            </select>
+            <Choose hideLabel label={t('Dark hours')} value={settings.darkWithNight ? 'night' : ''} onChange={next => save({ darkWithNight: !!next })}
+              options={[
+                { value: 'night', label: t('Same as night') },
+                { value: '', label: t('Their own times') },
+              ]} />
           </div>
           {settings.darkWithNight
             ? <div className="settings-row-sub">{settings.quietFrom && settings.quietTo ? t('Dark {from}–{to}, the night hours set under Night.', { from: formatTime(settings.darkFrom), to: formatTime(settings.darkTo) }) : t("Night hours are off, so it's dark {from}–{to}.", { from: formatTime(settings.darkFrom), to: formatTime(settings.darkTo) })}</div>
@@ -687,15 +682,13 @@ function AppearanceSection({ settings, onSaved, toast }: { settings: Settings; o
         <TypefaceRow options={fontOptions()} value={settings.typeface ?? 'default'} onPick={key => { if (key) { save({ typeface: key }); announce(t('{name} typeface', { name: fontName(key) ?? '' })) } }} />
         <div className="device-pref-row">
           <span>{t('Text size')}</span>
-          <select className="settings-select" aria-label={t('Text size')} value={settings.textScale} onChange={e => save({ textScale: e.target.value as TextScale })}>
-            {TEXT_SCALES.map(o => <option key={o.key} value={o.key}>{tm(TEXT_SCALE_NAMES[o.key])}</option>)}
-          </select>
+          <Choose hideLabel label={t('Text size')} value={settings.textScale} onChange={next => save({ textScale: next as TextScale })} sheet
+            options={TEXT_SCALES.map(o => ({ value: o.key, label: tm(TEXT_SCALE_NAMES[o.key]) }))} />
         </div>
         <div className="device-pref-row">
           <span>{t('Density')}</span>
-          <select className="settings-select" aria-label={t('Density')} value={settings.density} onChange={e => save({ density: e.target.value as Density })}>
-            {DENSITIES.map(o => <option key={o.key} value={o.key}>{tm(o.label)}</option>)}
-          </select>
+          <Choose hideLabel label={t('Density')} value={settings.density} onChange={next => save({ density: next as Density })}
+            options={DENSITIES.map(o => ({ value: o.key, label: tm(o.label) }))} />
         </div>
         <div className="settings-row-sub">{t("Comfortable is roomy, made to read across the room. Compact fits more on every screen: tighter spacing, smaller choice buttons and shorter forms. A parent's phone is compact unless it picks otherwise. Icon-first is set per device, under Appearance on this device.")}</div>
       </div>
@@ -723,14 +716,9 @@ function QuietPinRow({ settings, onSaved, toast }: { settings: Settings; onSaved
       <div className="settings-row-label">{settings.quietPin ? t('PIN to wake at night: on') : t('PIN to wake at night')}</div>
       <div style={{ display: 'flex', gap: 8 }}>
         <button className="btn btn-secondary" style={{ flex: 1 }} onClick={setPin}>{settings.quietPin ? t('Change PIN') : t('Set PIN')}</button>
-        {settings.quietPin && (
-          <select className="settings-select" style={{ width: 'auto' }} aria-label={t('More')} value="" onChange={e => more(e.target.value)}>
-            <option value="" disabled hidden>{t('More…')}</option>
-            <option value="remove">{t('Remove PIN')}</option>
-          </select>
-        )}
       </div>
       <div className="settings-row-sub">{t("A wall screen asks for it before waking during night hours, so little ones can't turn the wall on at night. Forgot it? Remove it here on any parent device.")}</div>
+      {settings.quietPin && <button type="button" className="link-btn link-danger" onClick={() => more('remove')}>{t('Remove PIN')}</button>}
     </div>
   )
 }
@@ -750,9 +738,15 @@ function MealSettingsSection({ settings, onSaved, toast, readOnly = false }: { s
       {(['breakfast', 'lunch', 'dinner', 'snack'] as const).map(slot => (
         <div className="settings-row" key={slot}>
           <div className="settings-row-label">{{ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), snack: t('Snack') }[slot]}</div>
-          <input type="time" className="settings-select" aria-label={{ breakfast: t('Usual breakfast time'), lunch: t('Usual lunch time'), dinner: t('Usual dinner time'), snack: t('Usual snack time') }[slot]} defaultValue={settings.mealTimes[slot]} disabled={readOnly} onBlur={e => void save(slot, e.target.value)} />
+          <input type="time" aria-label={{ breakfast: t('Usual breakfast time'), lunch: t('Usual lunch time'), dinner: t('Usual dinner time'), snack: t('Usual snack time') }[slot]} defaultValue={settings.mealTimes[slot]} disabled={readOnly} onBlur={e => void save(slot, e.target.value)} />
         </div>
       ))}
+      <div className="settings-row">
+        <div><div className="settings-row-label">{t('Cook meal kits within')}</div><p className="settings-row-sub">{t('Days from arrival to the cook-by date.')}</p></div>
+        <Choose label={t('Cook meal kits within')} hideLabel value={String(settings.mealKitDays ?? 7)} disabled={readOnly}
+          options={Array.from({ length: 14 }, (_, i) => ({ value: String(i + 1), label: tn(i + 1, '{n} day', '{n} days') }))}
+          onChange={value => { void api.updateSettings({ mealKitDays: Number(value) }).then(onSaved).catch(e => toast(e instanceof ApiError ? e.message : t('Could not save settings'), true)) }} />
+      </div>
     </Section>
   )
 }
@@ -779,10 +773,11 @@ function ShoppingSettingsSection({ settings, onSaved, toast }: { settings: Setti
               <div className="settings-row-label">{tm(r.label)}</div>
               <div className="settings-row-sub">{options.length ? tm(r.sub) : t('Pick a store on an item first.')}</div>
             </div>
-            <select className="settings-select" aria-label={tm(r.label)} value={value} disabled={!options.length} onChange={e => save({ [r.key]: e.target.value || null })}>
-              <option value="">{t('None')}</option>
-              {options.map(st => <option key={st} value={st}>{st}</option>)}
-            </select>
+            <Choose hideLabel label={tm(r.label)} value={value} disabled={!options.length} onChange={next => save({ [r.key]: next || null })} sheet
+              options={[
+                { value: '', label: t('None') },
+                ...options.map(st => ({ value: st, label: st })),
+              ]} />
           </div>
         )
       })}
@@ -791,9 +786,8 @@ function ShoppingSettingsSection({ settings, onSaved, toast }: { settings: Setti
           <div className="settings-row-label">{t('Clear ticked items after')}</div>
           <div className="settings-row-sub">{t('Ticked items leave grocery and shopping lists after this long. Kinwall still remembers their stores and aisles.')}</div>
         </div>
-        <select className="settings-select" aria-label={t('Clear ticked items after')} value={settings.clearCheckedAfterDays} onChange={e => save({ clearCheckedAfterDays: Number(e.target.value) })}>
-          {[...new Set([1, 2, 3, 7, 14, 30, settings.clearCheckedAfterDays])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{tn(n, '{n} day', '{n} days')}</option>)}
-        </select>
+        <Choose hideLabel label={t('Clear ticked items after')} value={settings.clearCheckedAfterDays} onChange={next => save({ clearCheckedAfterDays: next })}
+          options={[...new Set([1, 2, 3, 7, 14, 30, settings.clearCheckedAfterDays])].sort((a, b) => a - b).map(n => ({ value: n, label: tn(n, '{n} day', '{n} days') }))} />
       </div>
     </Section>
   )
@@ -810,63 +804,37 @@ function ChoreSettingsSection({ settings, onSaved, toast }: { settings: Settings
           <div className="settings-row-label">{t('Late completion credit')}</div>
           <div className="settings-row-sub">{t('Chores ticked off for a past day earn this share of their points.')}</div>
         </div>
-        <select className="settings-select" aria-label={t('Late completion credit')} value={settings.lateCompletionCredit} onChange={e => save({ lateCompletionCredit: Number(e.target.value) })}>
-          {[0, 25, 50, 75, 100].map(p => <option key={p} value={p}>{p}%</option>)}
-        </select>
+        <Choose hideLabel label={t('Late completion credit')} value={settings.lateCompletionCredit} onChange={next => save({ lateCompletionCredit: next })}
+          options={[0, 25, 50, 75, 100].map(p => ({ value: p, label: `${p}%` }))} />
       </div>
       <div className="settings-row">
         <div>
           <div className="settings-row-label">{t('Streak grace days')}</div>
           <div className="settings-row-sub">{t('A streak survives this many missed days in any week.')}</div>
         </div>
-        <select className="settings-select" aria-label={t('Streak grace days')} value={settings.streakGraceDays} onChange={e => save({ streakGraceDays: Number(e.target.value) })}>
-          {[0, 1, 2, 3].map(n => <option key={n} value={n}>{n === 0 ? t('None') : tn(n, '{n} day', '{n} days')}</option>)}
-        </select>
+        <Choose hideLabel label={t('Streak grace days')} value={settings.streakGraceDays} onChange={next => save({ streakGraceDays: next })}
+          options={[0, 1, 2, 3].map(n => ({ value: n, label: n === 0 ? t('None') : tn(n, '{n} day', '{n} days') }))} />
       </div>
       {settings.features.checkIns && <div className="settings-row">
         <div>
           <div className="settings-row-label">{t('Daily check-in points')}</div>
           <div className="settings-row-sub">{t('Reading your day to the end and tapping "I\'m all caught up" earns these, once a day.')}</div>
         </div>
-        <select className="settings-select" aria-label={t('Daily check-in points')} value={settings.checkInPoints} onChange={e => save({ checkInPoints: Number(e.target.value) })}>
-          {[0, 1, 2, 3, 5, 10].map(n => <option key={n} value={n}>{n === 0 ? t('Off') : tn(n, '{n} point', '{n} points')}</option>)}
-        </select>
+        <Choose hideLabel label={t('Daily check-in points')} value={settings.checkInPoints} onChange={next => save({ checkInPoints: next })}
+          options={[0, 1, 2, 3, 5, 10].map(n => ({ value: n, label: n === 0 ? t('Off') : tn(n, '{n} point', '{n} points') }))} />
       </div>}
-      <div className="toggle-row">
-        <label id="leaderboard-label">{t('Show leaderboard')}</label>
-        <button className={`switch ${settings.leaderboardEnabled ? 'on' : ''}`} role="switch" aria-checked={settings.leaderboardEnabled} aria-labelledby="leaderboard-label"
-          onClick={() => save({ leaderboardEnabled: !settings.leaderboardEnabled })}><span className="knob" /></button>
-      </div>
-      <div className="toggle-row">
-        <div>
-          <label id="kid-suggest-label">{t('Kids can suggest chores')}</label>
-          <div className="settings-row-sub" id="kid-suggest-sub">{t("Kids add their own chore ideas and say what they think they're worth. Nothing counts until you say yes.")}</div>
-        </div>
-        <button className={`switch ${settings.kidChoreSuggestions ? 'on' : ''}`} role="switch" aria-checked={settings.kidChoreSuggestions} aria-labelledby="kid-suggest-label" aria-describedby="kid-suggest-sub"
-          onClick={() => save({ kidChoreSuggestions: !settings.kidChoreSuggestions })}><span className="knob" /></button>
-      </div>
-      <div className="toggle-row">
-        <div>
-          <label id="rewards-label">{t('Rewards')}</label>
-          <div className="settings-row-sub" id="rewards-sub">{t('Kids spend points on rewards you set, with your OK.')}</div>
-        </div>
-        <button className={`switch ${settings.rewardsEnabled ? 'on' : ''}`} role="switch" aria-checked={settings.rewardsEnabled} aria-labelledby="rewards-label" aria-describedby="rewards-sub"
-          onClick={() => save({ rewardsEnabled: !settings.rewardsEnabled })}><span className="knob" /></button>
-      </div>
-      <div className="toggle-row">
-        <label id="sticker-shop-label">{t('Sticker shop')}</label>
-        <button className={`switch ${settings.stickersEnabled ? 'on' : ''}`} role="switch" aria-checked={settings.stickersEnabled} aria-labelledby="sticker-shop-label"
-          onClick={() => save({ stickersEnabled: !settings.stickersEnabled })}><span className="knob" /></button>
-      </div>
+      <Switch checked={settings.leaderboardEnabled} onChange={() => save({ leaderboardEnabled: !settings.leaderboardEnabled })} label={t('Show leaderboard')} id="leaderboard-label" />
+      <Switch checked={settings.kidChoreSuggestions} onChange={() => save({ kidChoreSuggestions: !settings.kidChoreSuggestions })} label={t('Kids can suggest chores')} id="kid-suggest-label" hint={t("Kids add their own chore ideas and say what they think they're worth. Nothing counts until you say yes.")} />
+      <Switch checked={settings.rewardsEnabled} onChange={() => save({ rewardsEnabled: !settings.rewardsEnabled })} label={t('Rewards')} id="rewards-label" hint={t('Kids spend points on rewards you set, with your OK.')} />
+      <Switch checked={settings.stickersEnabled} onChange={() => save({ stickersEnabled: !settings.stickersEnabled })} label={t('Sticker shop')} id="sticker-shop-label" />
       {settings.stickersEnabled && (
         <div className="settings-row">
           <div>
             <div className="settings-row-label">{t('Sticker prices')}</div>
             <div className="settings-row-sub">{t('Kids spend chore points on sticker packs in Activities → Sticker book.')}</div>
           </div>
-          <select className="settings-select" aria-label={t('Sticker prices')} value={settings.stickerPriceScale} onChange={e => save({ stickerPriceScale: Number(e.target.value) })}>
-            {[...new Set([0, 50, 100, 150, settings.stickerPriceScale])].sort((a, b) => a - b).map(p => <option key={p} value={p}>{p === 0 ? t('Free') : `${p}%`}</option>)}
-          </select>
+          <Choose hideLabel label={t('Sticker prices')} value={settings.stickerPriceScale} onChange={next => save({ stickerPriceScale: next })}
+          options={[...new Set([0, 50, 100, 150, settings.stickerPriceScale])].sort((a, b) => a - b).map(p => ({ value: p, label: p === 0 ? t('Free') : `${p}%` }))} />
         </div>
       )}
     </Section>
@@ -896,11 +864,7 @@ function urlBase64ToUint8Array(base64url: string): Uint8Array {
 const DEFAULT_PUSH_PREFS = { eventReminders: true, dailySummary: false, summaryTime: '07:30', morningCheckIn: false, morningCheckInTime: '07:30', choreNudge: false, choreNudgeAnyone: false, choreNudgeTime: '08:00', newChores: false, listUpdates: false, schoolReminders: true, outingReminders: true, upkeepReminders: true, medicationNames: false }
 
 function AnyoneChoreReminder({ on, change }: { on: boolean; change: (on: boolean) => void }) {
-  return <div className="toggle-row">
-    <div><label id="push-anyone-label">{t('Include Anyone chores')}</label>
-      <div className="settings-row-sub" id="push-anyone-sub">{t('Remind me about shared chores anyone can do.')}</div></div>
-    <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-labelledby="push-anyone-label" aria-describedby="push-anyone-sub" onClick={() => change(!on)}><span className="knob" /></button>
-  </div>
+  return <Switch checked={on} onChange={() => change(!on)} label={t('Include Anyone chores')} id="push-anyone-label" hint={t('Remind me about shared chores anyone can do.')} />
 }
 
 /** "This display" → Notifications: subscribe/unsubscribe this device, and its own reminder/
@@ -924,7 +888,7 @@ function NotificationsSection({ toast }: { toast: (m: string, persist?: boolean)
   }, [])
   const { members, settings, parentDevice, meMemberId } = useApp()
   // A kid's own device follows only them (the server holds to that), so there's nobody to pick.
-  const kid = !parentDevice && meMemberId ? members.find(m => m.id === meMemberId && !m.grownUp) : undefined
+  const kid = !parentDevice && meMemberId ? members.find(m => m.id === meMemberId) : undefined // (a grown-up's everyday device too)
   const [appNames, setAppNames] = useState(appMedicineNames) // in the app: this device's own choice (no push subscription)
   const [kidDoses, setKidDoses] = useState(appKidDoses)
   const [anyoneChores, setAnyoneChores] = useState(appChoreNudgeAnyone)
@@ -1019,20 +983,8 @@ function NotificationsSection({ toast }: { toast: (m: string, persist?: boolean)
   const liveLine = liveActivitiesLine(liveActivities, appPlatform() ?? 'ios')
   const nativeDetails = <>
         {liveLine && <p className="settings-row-sub">{liveLine}</p>}
-        {settings.medications && <div className="toggle-row">
-          <div>
-            <label id="app-med-names-label">{t('Show medicine names on this device')}</label>
-            <div className="settings-row-sub" id="app-med-names-sub">{t('Off: a due dose says “Leo’s medicine”. It shows on the lock screen.')}</div>
-          </div>
-          <button className={`switch ${appNames ? 'on' : ''}`} role="switch" aria-checked={appNames} aria-labelledby="app-med-names-label" aria-describedby="app-med-names-sub" onClick={() => { setAppMedicineNames(!appNames); setAppNames(!appNames) }}><span className="knob" /></button>
-        </div>}
-        {settings.medications && grownUpPhone && <div className="toggle-row">
-          <div>
-            <label id="app-kid-doses-label">{t("Show the kids' doses on this phone")}</label>
-            <div className="settings-row-sub" id="app-kid-doses-sub">{t("A kid's dose that's due shows on the lock screen too, like “Leo · 8:00 AM medicine”, with Taken and Snooze. Snooze is for this phone only.")}</div>
-          </div>
-          <button className={`switch ${kidDoses ? 'on' : ''}`} role="switch" aria-checked={kidDoses} aria-labelledby="app-kid-doses-label" aria-describedby="app-kid-doses-sub" onClick={() => { setAppKidDoses(!kidDoses); setKidDoses(!kidDoses) }}><span className="knob" /></button>
-        </div>}
+        {settings.medications && <Switch checked={appNames} onChange={() => { setAppMedicineNames(!appNames); setAppNames(!appNames) }} label={t('Show medicine names on this device')} id="app-med-names-label" hint={t('Off: a due dose says “Leo’s medicine”. It shows on the lock screen.')} />}
+        {settings.medications && grownUpPhone && <Switch checked={kidDoses} onChange={() => { setAppKidDoses(!kidDoses); setKidDoses(!kidDoses) }} label={t("Show the kids' doses on this phone")} id="app-kid-doses-label" hint={t("A kid's dose that's due shows on the lock screen too, like “Leo · 8:00 AM medicine”, with Taken and Snooze. Snooze is for this phone only.")} />}
         {settings.medications && appNotificationSettings() && <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
           <button className="btn btn-secondary" onClick={() => openAppNotificationSettings('medicine')}>{t('Let medicine reminders through Do Not Disturb')}</button>
           <div className="settings-row-sub">{t("Opens Android's settings for Kinwall's Medicine notifications. Turn on Override Do Not Disturb.")}</div>
@@ -1082,74 +1034,29 @@ function NotificationsSection({ toast }: { toast: (m: string, persist?: boolean)
         </div>
       ) : (
         <>
-          {!appNativePush() && <div className="toggle-row">
-            <label>{t('Event reminders')}</label>
-            <button className={`switch ${prefs.eventReminders ? 'on' : ''}`} role="switch" aria-checked={prefs.eventReminders} aria-label={t('Event reminders')} onClick={() => savePrefs({ eventReminders: !prefs.eventReminders })}><span className="knob" /></button>
-          </div>}
+          {!appNativePush() && <Switch checked={prefs.eventReminders} onChange={() => savePrefs({ eventReminders: !prefs.eventReminders })} label={t('Event reminders')} />}
           <div className="settings-row">
-            <div className="toggle-row" style={{ flex: 1 }}>
-              <label>{t('Daily summary')}</label>
-              <button className={`switch ${prefs.dailySummary ? 'on' : ''}`} role="switch" aria-checked={prefs.dailySummary} aria-label={t('Daily summary')} onClick={() => savePrefs({ dailySummary: !prefs.dailySummary })}><span className="knob" /></button>
-            </div>
+            <div style={{ flex: 1 }}><Switch checked={prefs.dailySummary} onChange={() => savePrefs({ dailySummary: !prefs.dailySummary })} label={t('Daily summary')} /></div>
             {prefs.dailySummary && <input type="time" aria-label={t('Daily summary time')} value={prefs.summaryTime} onChange={e => savePrefs({ summaryTime: e.target.value })} />}
           </div>
           {morningCheckInAvailable && <>
             <div className="settings-row">
-              <div className="toggle-row" style={{ flex: 1 }}>
-                <label id="push-morning-label">{t('Morning check-in reminder')}</label>
-                <button className={`switch ${prefs.morningCheckIn ? 'on' : ''}`} role="switch" aria-checked={!!prefs.morningCheckIn} aria-labelledby="push-morning-label" aria-describedby="push-morning-sub" onClick={() => savePrefs({ morningCheckIn: !prefs.morningCheckIn })}><span className="knob" /></button>
-              </div>
+              <div style={{ flex: 1 }}><Switch checked={!!prefs.morningCheckIn} onChange={() => savePrefs({ morningCheckIn: !prefs.morningCheckIn })} label={t('Morning check-in reminder')} id="push-morning-label" hint={t('On this device, in the family’s time zone. Skipped once you start today’s check-in. Waits for night hours to end, until noon.')} /></div>
               {prefs.morningCheckIn && <input type="time" max="11:59" aria-label={t('Morning check-in time')} value={prefs.morningCheckInTime ?? '07:30'} onChange={e => { if (e.target.value && e.target.value < '12:00') savePrefs({ morningCheckInTime: e.target.value }) }} />}
             </div>
-            <p className="settings-row-sub" id="push-morning-sub">{t('On this device, in the family’s time zone. Skipped once you start today’s check-in. Waits for night hours to end, until noon.')}</p>
+
           </>}
           {settings.features.chores && <div className="settings-row">
-            <div className="toggle-row" style={{ flex: 1 }}>
-              <label>{t('Chore reminder')}</label>
-              <button className={`switch ${prefs.choreNudge ? 'on' : ''}`} role="switch" aria-checked={prefs.choreNudge} aria-label={t('Chore reminder')} onClick={() => savePrefs({ choreNudge: !prefs.choreNudge })}><span className="knob" /></button>
-            </div>
+            <div style={{ flex: 1 }}><Switch checked={prefs.choreNudge} onChange={() => savePrefs({ choreNudge: !prefs.choreNudge })} label={t('Chore reminder')} /></div>
             {prefs.choreNudge && <input type="time" aria-label={t('Chore reminder time')} value={prefs.choreNudgeTime} onChange={e => savePrefs({ choreNudgeTime: e.target.value })} />}
           </div>}
           {settings.features.chores && prefs.choreNudge && <AnyoneChoreReminder on={prefs.choreNudgeAnyone === true} change={on => savePrefs({ choreNudgeAnyone: on })} />}
-          {settings.features.chores && <div className="toggle-row">
-            <div>
-              <label id="push-new-chores-label">{t('New chores')}</label>
-              <div className="settings-row-sub" id="push-new-chores-sub">{t('When a chore is added for the people you follow or Anyone. Skips chores you add yourself.')}</div>
-            </div>
-            <button className={`switch ${prefs.newChores ? 'on' : ''}`} role="switch" aria-checked={prefs.newChores === true} aria-labelledby="push-new-chores-label" aria-describedby="push-new-chores-sub" onClick={() => savePrefs({ newChores: !prefs.newChores })}><span className="knob" /></button>
-          </div>}
-          {settings.features.lists && <div className="toggle-row">
-            <label>{t('List updates')}</label>
-            <button className={`switch ${prefs.listUpdates ? 'on' : ''}`} role="switch" aria-checked={prefs.listUpdates} aria-label={t('List updates')} onClick={() => savePrefs({ listUpdates: !prefs.listUpdates })}><span className="knob" /></button>
-          </div>}
-          {settings.features.school && <div className="toggle-row">
-            <div>
-              <label id="push-school-label">{t('School reminders')}</label>
-              <div className="settings-row-sub" id="push-school-sub">{t('Before the bus and before a school drop-off or pickup, on school days.')}</div>
-            </div>
-            <button className={`switch ${prefs.schoolReminders !== false ? 'on' : ''}`} role="switch" aria-checked={prefs.schoolReminders !== false} aria-labelledby="push-school-label" aria-describedby="push-school-sub" onClick={() => savePrefs({ schoolReminders: prefs.schoolReminders === false })}><span className="knob" /></button>
-          </div>}
-          {settings.features.outings !== false && <div className="toggle-row">
-            <div>
-              <label id="push-outings-label">{t('Outing reminders')}</label>
-              <div className="settings-row-sub" id="push-outings-sub">{t('A week and a day before outings someone ⭐, ticket dates, and last chances.')}</div>
-            </div>
-            <button className={`switch ${prefs.outingReminders !== false ? 'on' : ''}`} role="switch" aria-checked={prefs.outingReminders !== false} aria-labelledby="push-outings-label" aria-describedby="push-outings-sub" onClick={() => savePrefs({ outingReminders: prefs.outingReminders === false })}><span className="knob" /></button>
-          </div>}
-          {settings.features.upkeep !== false && <div className="toggle-row">
-            <div>
-              <label id="push-upkeep-label">{t('Home upkeep')}</label>
-              <div className="settings-row-sub" id="push-upkeep-sub">{t('Jobs coming up, due today and late, and warranties about to end.')}</div>
-            </div>
-            <button className={`switch ${prefs.upkeepReminders !== false ? 'on' : ''}`} role="switch" aria-checked={prefs.upkeepReminders !== false} aria-labelledby="push-upkeep-label" aria-describedby="push-upkeep-sub" onClick={() => savePrefs({ upkeepReminders: prefs.upkeepReminders === false })}><span className="knob" /></button>
-          </div>}
-          {settings.medications && <div className="toggle-row">
-            <div>
-              <label id="push-med-names-label">{t('Show medicine names in notifications on this device')}</label>
-              <div className="settings-row-sub" id="push-med-names-sub">{t('Off: “Time for Leo’s medicine”. Notification text passes through Apple or Google and shows on the lock screen.')}</div>
-            </div>
-            <button className={`switch ${prefs.medicationNames ? 'on' : ''}`} role="switch" aria-checked={prefs.medicationNames} aria-labelledby="push-med-names-label" aria-describedby="push-med-names-sub" onClick={() => savePrefs({ medicationNames: !prefs.medicationNames })}><span className="knob" /></button>
-          </div>}
+          {settings.features.chores && <Switch checked={prefs.newChores === true} onChange={() => savePrefs({ newChores: !prefs.newChores })} label={t('New chores')} id="push-new-chores-label" hint={t('When a chore is added for the people you follow or Anyone. Skips chores you add yourself.')} />}
+          {settings.features.lists && <Switch checked={prefs.listUpdates} onChange={() => savePrefs({ listUpdates: !prefs.listUpdates })} label={t('List updates')} />}
+          {settings.features.school && <Switch checked={prefs.schoolReminders !== false} onChange={() => savePrefs({ schoolReminders: prefs.schoolReminders === false })} label={t('School reminders')} id="push-school-label" hint={t('Before the bus and before a school drop-off or pickup, on school days.')} />}
+          {settings.features.outings !== false && <Switch checked={prefs.outingReminders !== false} onChange={() => savePrefs({ outingReminders: prefs.outingReminders === false })} label={t('Outing reminders')} id="push-outings-label" hint={t('A week and a day before outings someone ⭐, ticket dates, and last chances.')} />}
+          {settings.features.upkeep !== false && <Switch checked={prefs.upkeepReminders !== false} onChange={() => savePrefs({ upkeepReminders: prefs.upkeepReminders === false })} label={t('Home upkeep')} id="push-upkeep-label" hint={t('Jobs coming up, due today and late, and warranties about to end.')} />}
+          {settings.medications && <Switch checked={prefs.medicationNames} onChange={() => savePrefs({ medicationNames: !prefs.medicationNames })} label={t('Show medicine names in notifications on this device')} id="push-med-names-label" hint={t('Off: “Time for Leo’s medicine”. Notification text passes through Apple or Google and shows on the lock screen.')} />}
           {kid
             ? <p className="settings-row-sub" style={{ margin: '10px 2px 0' }}>{t('For {name} and the whole family.', { name: kid.name })}</p>
             : <MemberPicker members={members} selected={sub.memberIds} onChange={saveMembers} label={t('Which family members?')} noneLabel={t('Everyone')} />}
@@ -1283,9 +1190,10 @@ function ColorControls({ scheme, householdScheme, onScheme, household, device, s
     <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
       <div className="device-pref-row">
         <span aria-hidden="true">{t('Color scheme')}</span>
-        <button type="button" className="settings-select scheme-row" aria-label={t('Color scheme')} aria-describedby={valueId} aria-haspopup="dialog" onClick={() => setPicking(true)}>
+        <button type="button" className="sheet-link scheme-row" aria-label={t('Color scheme')} aria-describedby={valueId} aria-haspopup="dialog" onClick={() => setPicking(true)}>
           <span className="scheme-swatch scheme-swatch-lg" aria-hidden="true" style={{ background: `linear-gradient(135deg, ${lightT.bg} 50%, ${darkT.bg} 50%)`, borderColor: lightT.accentStrong }} />
           <span id={valueId} className="scheme-row-name">{rowValue}</span>
+          <ChevronRight />
         </button>
       </div>
       {picking && (
@@ -1451,12 +1359,13 @@ function LanguageSection() {
             ? t("Saved in {name}'s profile, so it follows them to all their devices.", { name: me.name })
             : t('Saved on this device only. A device that belongs to someone uses their language.')}</div>
         </div>
-        <select id="language-select" className="settings-select" value={(me ? me.language : device.language) ?? ''} disabled={saving} onChange={e => pick(e.target.value)}>
-          <option value="">{fallback === family && !(me && device.language)
+        <Choose hideLabel label={t('Language')} id="language-select" value={(me ? me.language : device.language) ?? ''} disabled={saving} onChange={next => pick(next)} sheet
+          options={[
+            { value: '', label: fallback === family && !(me && device.language)
             ? t("🏠 Use the family's ({language})", { language: languageName(family) })
-            : t("Use this device's ({language})", { language: languageName(fallback) })}</option>
-          {LANGUAGES.map(l => <option key={l.key} value={l.key} lang={l.key}>{l.label}</option>)}
-        </select>
+            : t("Use this device's ({language})", { language: languageName(fallback) }) },
+            ...LANGUAGES.map(l => ({ value: l.key, label: l.label, lang: l.key })),
+          ]} />
       </div>
     </Section>
   )
@@ -1495,10 +1404,11 @@ function DeviceAppearanceRows() {
         return (
           <div key={r.key} className="device-pref-row">
             <span>{tm(r.label)}</span>
-            <select className="settings-select" aria-label={t('{setting} on this device', { setting: tm(r.label) })} value={device[r.key] ?? ''} onChange={e => set({ [r.key]: e.target.value || undefined })}>
-              <option value="">{t("🏠 Use the family's ({name})", { name: household })}</option>
-              {r.options.map(o => <option key={o.key} value={o.key}>{tm(o.label)}</option>)}
-            </select>
+            <Choose hideLabel label={t('{setting} on this device', { setting: tm(r.label) })} value={device[r.key] ?? ''} onChange={next => set({ [r.key]: next || undefined })} sheet
+              options={[
+                { value: '', label: t("🏠 Use the family's ({name})", { name: household }) },
+                ...r.options.map(o => ({ value: o.key, label: tm(o.label) })),
+              ]} />
           </div>
         )
       })}
@@ -1519,34 +1429,33 @@ function DeviceAppearanceRows() {
         return (
           <div key={r.key} className="device-pref-row">
             <span>{tm(r.label)}</span>
-            <select className="settings-select" aria-label={t('{setting} on this device', { setting: tm(r.label) })} value={device[r.key] ?? ''} onChange={e => set({ [r.key]: e.target.value || undefined })}>
-              <option value="">{phoneDensity ? t('Phone default (Compact)') : t("🏠 Use the family's ({name})", { name: household })}</option>
-              {r.options.map(o => <option key={o.key} value={o.key}>{tm(o.label)}</option>)}
-            </select>
+            <Choose hideLabel label={t('{setting} on this device', { setting: tm(r.label) })} value={device[r.key] ?? ''} onChange={next => set({ [r.key]: next || undefined })} sheet
+              options={[
+                { value: '', label: phoneDensity ? t('Phone default (Compact)') : t("🏠 Use the family's ({name})", { name: household }) },
+                ...r.options.map(o => ({ value: o.key, label: tm(o.label) })),
+              ]} />
           </div>
         )
       })}
       <TypefaceRow options={fontOptions()} value={device.font} family={settings.typeface ?? 'default'} onPick={key => { set({ font: key }); announce(key ? t('{name} typeface', { name: fontName(key) ?? '' }) : t("The family's typeface")) }} />
       <div className="device-pref-row">
         <span>{t('Time format')}</span>
-        <select className="settings-select" aria-label={t('Time format on this device')} value={device.timeFormat ?? ''} onChange={e => set({ timeFormat: deviceTimeFormat(e.target.value) })}>
-          <option value="">🏠 {t("Use the family's ({name})", { name: tm(TIME_FORMATS.find(o => o.key === (settings.timeFormat ?? 'auto'))?.label ?? '').split(' (')[0] })}</option>
-          {TIME_FORMATS.slice(1).map(o => <option key={o.key} value={o.key}>{tm(o.label)}</option>)}
-        </select>
+        <Choose hideLabel label={t('Time format on this device')} value={device.timeFormat ?? ''} onChange={next => set({ timeFormat: deviceTimeFormat(next) })} sheet
+          options={[
+            { value: '', label: `🏠 ${t("Use the family's ({name})", { name: tm(TIME_FORMATS.find(o => o.key === (settings.timeFormat ?? 'auto'))?.label ?? '').split(' (')[0] })}` },
+            ...TIME_FORMATS.slice(1).map(o => ({ value: o.key, label: tm(o.label) })),
+          ]} />
       </div>
       <div className="device-pref-row">
         <span>{t('Clock time zone')}</span>
-        <select className="settings-select" aria-label={t('Clock time zone on this device')} value={device.clockZone ?? ''} onChange={e => { set({ clockZone: e.target.value === 'device' ? 'device' : undefined }); announce(e.target.value ? t("The clock shows this device's time zone") : t("The clock shows the family's time zone")) }}>
-          <option value="">🏠 {t("The family's ({name})", { name: tzCity(settings.timezone ?? 'UTC') })}</option>
-          <option value="device">{t("This device's ({name})", { name: tzCity(Intl.DateTimeFormat().resolvedOptions().timeZone) })}</option>
-        </select>
+        <Choose hideLabel label={t('Clock time zone on this device')} value={device.clockZone ?? ''} onChange={next => { set({ clockZone: next === 'device' ? 'device' : undefined }); announce(next ? t("The clock shows this device's time zone") : t("The clock shows the family's time zone")) }}
+          options={[
+            { value: '', label: `🏠 ${t("The family's ({name})", { name: tzCity(settings.timezone ?? 'UTC') })}` },
+            { value: 'device', label: t("This device's ({name})", { name: tzCity(Intl.DateTimeFormat().resolvedOptions().timeZone) }) },
+          ]} />
       </div>
-      <div className="toggle-row">
-        <label id="lowstim-label">{t('Low-stimulation mode')}</label>
-        <button className={`switch ${device.lowStim ? 'on' : ''}`} role="switch" aria-checked={!!device.lowStim} aria-labelledby="lowstim-label" aria-describedby="lowstim-sub"
-          onClick={() => { set({ lowStim: !device.lowStim || undefined }); announce(device.lowStim ? t('Low-stimulation mode off') : t('Low-stimulation mode on')) }}><span className="knob" /></button>
-      </div>
-      <div className="settings-row-sub" id="lowstim-sub" style={{ marginTop: -8 }}>{t('Flat, calm colors, no motion and more room. Colors become a thin bar beside each event.')}</div>
+      <Switch checked={!!device.lowStim} onChange={() => { set({ lowStim: !device.lowStim || undefined }); announce(device.lowStim ? t('Low-stimulation mode off') : t('Low-stimulation mode on')) }} label={t('Low-stimulation mode')} id="lowstim-label" hint={t('Flat, calm colors, no motion and more room. Colors become a thin bar beside each event.')} />
+
     </div>
   )
 }
@@ -1568,24 +1477,25 @@ function DevicePinRows() {
     <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
       <div className="device-pref-row" id="pin-checklist">
         <span>{t('Pin a checklist')}</span>
-        <select className="settings-select" aria-label={t('Pin a checklist')} value={device.pinList ?? ''} onChange={e => {
-          const id = e.target.value
+        <Choose hideLabel label={t('Pin a checklist')} value={device.pinList ?? ''} onChange={next => {
+          const id = next
           set(id ? { pinList: id } : { pinList: undefined, pinFrom: undefined, pinTo: undefined })
           announce(id ? t('Pinned: {name}', { name: choices.find(l => l.id === id)?.name ?? '' }) : t('No checklist pinned'))
-        }}>
-          <option value="">{t('Off')}</option>
-          {device.pinList && !pinned && lists.length > 0 && <option value={device.pinList}>{t("A list that's gone")}</option>}
-          {choices.map(l => <option key={l.id} value={l.id}>{l.emoji ? `${l.emoji} ` : ''}{l.name}</option>)}
-        </select>
+        }} sheet
+          options={[
+            { value: '', label: t('Off') },
+            ...(device.pinList && !pinned && lists.length > 0 ? [{ value: device.pinList, label: t("A list that's gone") }] : []),
+            ...choices.map(l => ({ value: l.id, label: `${l.emoji ? `${l.emoji} ` : ''}${l.name}` })),
+          ]} />
       </div>
       {device.pinList && (
         <div className="device-pref-row">
           <span>{t('When')}</span>
-          <select className="settings-select" aria-label={t('When the checklist is pinned')} value={timed ? 'window' : ''}
-            onChange={e => set(e.target.value ? { pinFrom: '19:00', pinTo: '20:30' } : { pinFrom: undefined, pinTo: undefined })}>
-            <option value="">{t('All day')}</option>
-            <option value="window">{t('Between set times')}</option>
-          </select>
+          <Choose hideLabel label={t('When the checklist is pinned')} value={timed ? 'window' : ''} onChange={next => set(next ? { pinFrom: '19:00', pinTo: '20:30' } : { pinFrom: undefined, pinTo: undefined })}
+            options={[
+              { value: '', label: t('All day') },
+              { value: 'window', label: t('Between set times') },
+            ]} />
         </div>
       )}
       {timed && (
@@ -1618,43 +1528,36 @@ function ScreenFocusRows() {
         <div className="device-pref-row">
           <span>{t('Show only')}</span>
           {focusLocked ? <span className="settings-row-sub" style={{ margin: 0 }}>{focus ? `${focus.avatar} ${focus.name}` : t('Everyone')} · {t('Set by a parent')}</span> : (
-          <select className="settings-select" aria-label={t('Show only')} value={focus?.id ?? ''}
-            onChange={e => { set({ focusMemberId: e.target.value || undefined }); announce(e.target.value ? t('Showing only {name}', { name: members.find(m => m.id === e.target.value)?.name ?? '' }) : t('Showing everyone')) }}>
-            <option value="">{t('Everyone')}</option>
-            {members.map(m => <option key={m.id} value={m.id}>{m.avatar} {m.name}</option>)}
-          </select>
+          <Choose hideLabel label={t('Show only')} value={focus?.id ?? ''} onChange={next => { set({ focusMemberId: next || undefined }); announce(next ? t('Showing only {name}', { name: members.find(m => m.id === next)?.name ?? '' }) : t('Showing everyone')) }} sheet
+            options={[
+              { value: '', label: t('Everyone') },
+              ...members.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
+            ]} />
           )}
         </div>
         {focus && (
-          <div className="toggle-row">
-            <label id="focus-shared-label">{t('Also show things for everyone')}</label>
-            <button className={`switch ${!device.focusHideShared ? 'on' : ''}`} role="switch" aria-checked={!device.focusHideShared} aria-labelledby="focus-shared-label"
-              onClick={() => set({ focusHideShared: !device.focusHideShared || undefined })}><span className="knob" /></button>
-          </div>
+          <Switch checked={!device.focusHideShared} onChange={() => set({ focusHideShared: !device.focusHideShared || undefined })} label={t('Also show things for everyone')} id="focus-shared-label" />
         )}
         <div className="settings-row-sub">{focus ? (device.focusHideShared ? t("Only {name}'s events, chores and lists show here.", { name: focus.name }) : t("Only {name}'s events, chores and lists show here, plus ones with nobody assigned.", { name: focus.name })) : focusLocked ? t('This screen is shared by the whole family. A parent can change who it belongs to under Settings → Access.') : t('Pin this screen to one person — handy for a display in a bedroom.')}</div>
         <div className="device-pref-row">
           <span>{t('Lock view')}</span>
           {/* Home's views, then Calendar's. Locked to a calendar view, Calendar takes Home's place in the nav. */}
-          <select className="settings-select" aria-label={t('Lock view')} value={device.lockView ?? ''} onChange={e => set({ lockView: (e.target.value || undefined) as LockedView | undefined })}>
-            <option value="">{t('Off')}</option>
-            <optgroup label={t('Home')}>
-              <option value="board">{t('Board')}</option>
-              {settings.features.newscast !== false && <option value="newscast">{t('Newscast')}</option>}
-            </optgroup>
-            <optgroup label={t('Calendar')}>
-              {CALENDAR_VIEWS.map(v => <option key={v} value={v}>{viewLabel(v, isPhone)}</option>)}
-            </optgroup>
-          </select>
+          <Choose hideLabel label={t('Lock view')} value={device.lockView ?? ''} onChange={next => set({ lockView: (next || undefined) as LockedView | undefined })}
+            options={[
+              { value: '', label: t('Off') },
+              ...([{ value: 'board', label: t('Board'), detail: t('Home') }, ...(settings.features.newscast !== false ? [{ value: 'newscast', label: t('Newscast'), detail: t('Home') }] : [])]),
+              ...CALENDAR_VIEWS.map(v => ({ value: v, label: viewLabel(v, isPhone), detail: t('Calendar') })),
+            ]} />
         </div>
         <DeviceBoardLayoutRows />
         {!device.boardLayout && <div className="device-pref-row">
           <span>{t('Board chores & to-dos')}</span>
-          <select className="settings-select" aria-label={t('Board chores and to-dos')} value={device.boardLists ?? ''} onChange={e => set({ boardLists: (e.target.value || undefined) as DeviceAppearance['boardLists'] })}>
-            <option value="">{t('Auto')}</option>
-            <option value="counts">{t('Counts')}</option>
-            <option value="full">{t('Full lists')}</option>
-          </select>
+          <Choose hideLabel label={t('Board chores and to-dos')} value={device.boardLists ?? ''} onChange={next => set({ boardLists: (next || undefined) as DeviceAppearance['boardLists'] })}
+            options={[
+              { value: '', label: t('Auto') },
+              { value: 'counts', label: t('Counts') },
+              { value: 'full', label: t('Full lists') },
+            ]} />
         </div>}
       </div>
       <DeviceTidbitRows />
@@ -1674,26 +1577,16 @@ function WallBehaviorRows({ display }: { display: boolean }) {
     <>
       {!display && (
         <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-          <div className="toggle-row">
-            <label id="wall-screen-label">{t('Use as a wall screen')}</label>
-            <button className={`switch ${device.wallScreen ? 'on' : ''}`} role="switch" aria-checked={!!device.wallScreen} aria-labelledby="wall-screen-label" aria-describedby="wall-screen-sub"
-              onClick={() => { set({ wallScreen: !device.wallScreen || undefined }); announce(device.wallScreen ? t('Wall screen off') : t('Wall screen on')) }}><span className="knob" /></button>
-          </div>
-          <div className="settings-row-sub" id="wall-screen-sub">{t("Acts like a wall screen: stays awake, goes back to Home when idle, and rests on the Night screen at night. Your access doesn't change.")}</div>
+          <Switch checked={!!device.wallScreen} onChange={() => { set({ wallScreen: !device.wallScreen || undefined }); announce(device.wallScreen ? t('Wall screen off') : t('Wall screen on')) }} label={t('Use as a wall screen')} id="wall-screen-label" hint={t("Acts like a wall screen: stays awake, goes back to Home when idle, and rests on the Night screen at night. Your access doesn't change.")} />
+
         </div>
       )}
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-        <div className="toggle-row">
-          <label id="keep-awake-label">{t('Keep the screen on')}</label>
-          <button className={`switch ${keepOn ? 'on' : ''}`} role="switch" aria-checked={keepOn} aria-labelledby="keep-awake-label" onClick={() => set({ keepAwake: !keepOn })}><span className="knob" /></button>
-        </div>
+        <Switch checked={keepOn} onChange={() => set({ keepAwake: !keepOn })} label={t('Keep the screen on')} id="keep-awake-label" />
         <div className="settings-row-sub">{t("Stops this screen from dimming and locking while Kinwall is open. On by default for wall screens and kids' devices, off on parents' phones and computers. Shopping mode and an open recipe keep the screen on either way.")}</div>
       </div>
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-        <div className="toggle-row">
-          <label id="idle-reset-label">{t('Back to Home when idle')}</label>
-          <button className={`switch ${idleReset ? 'on' : ''}`} role="switch" aria-checked={idleReset} aria-labelledby="idle-reset-label" onClick={() => set({ idleReset: !idleReset })}><span className="knob" /></button>
-        </div>
+        <Switch checked={idleReset} onChange={() => set({ idleReset: !idleReset })} label={t('Back to Home when idle')} id="idle-reset-label" />
         <div className="settings-row-sub">{t("After 2 minutes without a tap, this screen closes what's open and shows today's calendar, but never while an activity is open. Handy on the wall; on by default there, off on parents' phones and computers.")}</div>
       </div>
     </>
@@ -1721,10 +1614,7 @@ function TimeCueRows() {
   return (
     <>
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-        <div className="toggle-row">
-          <label id="nownext-label">{t('Now / Next')}</label>
-          <button className={`switch ${nowNext ? 'on' : ''}`} role="switch" aria-checked={nowNext} aria-labelledby="nownext-label" onClick={() => set({ nowNext: !nowNext })}><span className="knob" /></button>
-        </div>
+        <Switch checked={nowNext} onChange={() => set({ nowNext: !nowNext })} label={t('Now / Next')} id="nownext-label" />
         <div className="settings-row-sub">{t("What's on now and what's next today, with a countdown, above the calendar.")}</div>
       </div>
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
@@ -1734,11 +1624,7 @@ function TimeCueRows() {
           onOff={() => set({ warnings: undefined, warningRepeat: undefined })}
           onChange={(minutes, repeat) => set({ warnings: minutes.length ? minutes : undefined, warningRepeat: repeat ?? undefined })} />
         {anyWarnings && (
-          <div className="toggle-row">
-            <label id="warning-sound-label">{t('Sound')}</label>
-            <button className={`switch ${device.warningSound ? 'on' : ''}`} role="switch" aria-checked={!!device.warningSound} aria-labelledby="warning-sound-label"
-              onClick={() => set({ warningSound: !device.warningSound || undefined })}><span className="knob" /></button>
-          </div>
+          <Switch checked={!!device.warningSound} onChange={() => set({ warningSound: !device.warningSound || undefined })} label={t('Sound')} id="warning-sound-label" />
         )}
         {anyWarnings && <div className="settings-row-sub">{t('A soft chime with each warning.')}</div>}
       </div>
@@ -1794,23 +1680,16 @@ function MinutesPicker({ idBase, label, presets, minutes, repeat, onChange: save
         </div>
       )}
       {full && <div className="settings-row-sub">{t("That's {n} times, the most there can be. Tap one to remove it.", { n: MAX_WARNING_TIMES })}</div>}
-      <div className="toggle-row">
-        <label id={`${idBase}-repeat-label`}>{t('Repeat as it gets close')}</label>
-        <button className={`switch ${repeat ? 'on' : ''}`} role="switch" aria-checked={!!repeat} aria-labelledby={`${idBase}-repeat-label`}
-          onClick={() => onChange(minutes, repeat ? null : repeatDefault)}><span className="knob" /></button>
-      </div>
+      <Switch checked={!!repeat} onChange={() => onChange(minutes, repeat ? null : repeatDefault)} label={t('Repeat as it gets close')} id={`${idBase}-repeat-label`} />
       {repeat && presets.some(m => covered(m, repeat)) && <div className="settings-row-sub">{t('Grayed-out times are already covered by the repeat.')}</div>}
       {repeat && (
         <div className="minutes-row">
           <span>{t('Every')}</span>
-          <select className="settings-select" aria-label={t('Repeat every')} value={repeat.every}
-            onChange={e => { const every = Number(e.target.value); onChange(minutes, { every, within: Math.max(every, repeat.within) }) }}>
-            {REPEAT_EVERY.filter(v => v >= minEvery).map(v => <option key={v} value={v}>{t('{n} min', { n: v })}</option>)}
-          </select>
+          <Choose hideLabel label={t('Repeat every')} value={repeat.every} onChange={next => { const every = next; onChange(minutes, { every, within: Math.max(every, repeat.within) }) }} sheet
+            options={REPEAT_EVERY.filter(v => v >= minEvery).map(v => ({ value: v, label: t('{n} min', { n: v }) }))} />
           <span>{t('during the last')}</span>
-          <select className="settings-select" aria-label={t('During the last')} value={repeat.within} onChange={e => onChange(minutes, { ...repeat, within: Number(e.target.value) })}>
-            {REPEAT_WITHIN.filter(v => v >= repeat.every).map(v => <option key={v} value={v}>{t('{n} min', { n: v })}</option>)}
-          </select>
+          <Choose hideLabel label={t('During the last')} value={repeat.within} onChange={next => onChange(minutes, { ...repeat, within: next })} sheet
+            options={REPEAT_WITHIN.filter(v => v >= repeat.every).map(v => ({ value: v, label: t('{n} min', { n: v }) }))} />
         </div>
       )}
     </>
@@ -1884,13 +1763,7 @@ function NightSection({ settings, onSaved, toast }: { settings: Settings; onSave
       </div>
       <h3 className="settings-subhead">{t('Wall screens')}</h3>
       {on && <div className="settings-row">
-        <div className="toggle-row" style={{ flex: 1 }}>
-          <div>
-            <label id="night-rest-label">{t('Rest at night')}</label>
-            <div className="settings-row-sub" id="night-rest-sub">{t('Wall screens show the Night screen during night hours. A tap wakes one for five minutes.')}</div>
-          </div>
-          <button className={`switch ${rest ? 'on' : ''}`} role="switch" aria-checked={rest} aria-labelledby="night-rest-label" aria-describedby="night-rest-sub" onClick={() => saveSettings({ nightRest: !rest })}><span className="knob" /></button>
-        </div>
+        <div style={{ flex: 1 }}><Switch checked={rest} onChange={() => saveSettings({ nightRest: !rest })} label={t('Rest at night')} id="night-rest-label" hint={t('Wall screens show the Night screen during night hours. A tap wakes one for five minutes.')} /></div>
       </div>}
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
         <NightRows value={look} onChange={saveLook} label={t('What they show')} />
@@ -1903,10 +1776,7 @@ function NightSection({ settings, onSaved, toast }: { settings: Settings; onSave
       {on && <>
         <h3 className="settings-subhead">{t('Notifications')}</h3>
         <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-          <div className="toggle-row">
-            <label id="night-hold-label">{t('Hold reminders at night')}</label>
-            <button className={`switch ${hold ? 'on' : ''}`} role="switch" aria-checked={hold} aria-labelledby="night-hold-label" onClick={() => saveSettings({ nightHoldReminders: !hold })}><span className="knob" /></button>
-          </div>
+          <Switch checked={hold} onChange={() => saveSettings({ nightHoldReminders: !hold })} label={t('Hold reminders at night')} id="night-hold-label" />
           <div className="settings-row-sub">{hold ? t('Wait until morning: transition reminders, time cues, Live Activities, low battery alerts and the morning check-in reminder.') : t('Come through at night too: transition reminders, time cues, Live Activities, low battery alerts and the morning check-in reminder.')}</div>
           <div className="settings-row-sub">{t('Always come through: event reminders, medicine reminders, the evening goal check, daily summaries and messages.')}</div>
         </div>
@@ -1938,14 +1808,14 @@ function NightScreenSection() {
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
         <div className="device-pref-row">
           <span>{t('Night screen')}</span>
-          <select className="settings-select" aria-label={t('Night screen')} value={own ? 'own' : ''}
-            onChange={e => {
-              if (e.target.value) { setDeviceAppearance({ ...device, ...clear, nightOwn: true, ...familyNightFields(settings.nightLook) }); announce(t('This screen picks its own Night screen')) }
+          <Choose hideLabel label={t('Night screen')} value={own ? 'own' : ''} onChange={next => {
+              if (next) { setDeviceAppearance({ ...device, ...clear, nightOwn: true, ...familyNightFields(settings.nightLook) }); announce(t('This screen picks its own Night screen')) }
               else { setDeviceAppearance({ ...device, ...clear }); announce(t("This screen follows the family's Night screen")) }
-            }}>
-            <option value="">{t('Family’s choice')}</option>
-            <option value="own">{t('This screen’s own')}</option>
-          </select>
+            }}
+            options={[
+              { value: '', label: t('Family’s choice') },
+              { value: 'own', label: t('This screen’s own') },
+            ]} />
         </div>
         {own
           ? <NightRows value={nightFieldsFor(device, settings.nightLook)} onChange={patch => setDeviceAppearance({ ...device, ...patch })} here />
@@ -1996,18 +1866,13 @@ function NightRows({ value, onChange, here = false, label = t('Show') }: { value
       <div className="settings-row-label" aria-hidden="true">{t('Brightness')}</div>
       <Segmented label={t('Brightness')} value={value.saverBright ?? 'low'} onChange={v => onChange({ saverBright: v === 'medium' ? 'medium' : undefined })}
         options={[{ key: 'low', label: t('Low') }, { key: 'medium', label: t('Medium') }]} />
-      <div className="toggle-row">
-        <label id={`saver-clock-label${here ? '-here' : ''}`}>{t('Show clock')}</label>
-        <button className={`switch ${value.saverClock !== false ? 'on' : ''}`} role="switch" aria-checked={value.saverClock !== false} aria-labelledby={`saver-clock-label${here ? '-here' : ''}`}
-          onClick={() => onChange({ saverClock: value.saverClock === false ? undefined : false })}><span className="knob" /></button>
-      </div>
+      <Switch checked={value.saverClock !== false} onChange={() => onChange({ saverClock: value.saverClock === false ? undefined : false })} label={t('Show clock')} id={`saver-clock-label${here ? '-here' : ''}`} />
     </>}
     {(sources.length === 0 || value.saverClock !== false) && <>
       <div className="device-pref-row">
         <span>{t('Clock position')}</span>
-        <select className="settings-select" aria-label={t('Clock position')} value={value.clockPos ?? ''} onChange={e => onChange({ clockPos: (e.target.value || undefined) as ClockPos | undefined })}>
-          {CLOCK_POSITIONS.map(p => <option key={p.key} value={p.key}>{tm(p.label)}</option>)}
-        </select>
+        <Choose hideLabel label={t('Clock position')} value={value.clockPos ?? ''} onChange={next => onChange({ clockPos: (next || undefined) as ClockPos | undefined })} sheet
+          options={CLOCK_POSITIONS.map(p => ({ value: p.key, label: tm(p.label) }))} />
       </div>
       <div className="settings-row-sub">{value.clockPos ? t('The clock stays put. Moves around protects the screen from burn-in.') : t('Every few minutes the clock fades to a new spot, so no pixels stay lit in one place.')}</div>
     </>}
@@ -2163,11 +2028,8 @@ function StatusBarRow() {
   }, [])
   if (hidden === null) return null
   return <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-    <div className="toggle-row">
-      <label id="status-bar-label">{t('Hide status bar')}</label>
-      <button className={`switch ${hidden ? 'on' : ''}`} role="switch" aria-checked={hidden} aria-labelledby="status-bar-label" aria-describedby="status-bar-sub" onClick={() => setAppStatusBarHidden(!hidden)}><span className="knob" /></button>
-    </div>
-    <div className="settings-row-sub" id="status-bar-sub">{t('Hides the time, battery and signal icons at the top of the app. Only on this device.')}</div>
+    <Switch checked={hidden} onChange={() => setAppStatusBarHidden(!hidden)} label={t('Hide status bar')} id="status-bar-label" hint={t('Hides the time, battery and signal icons at the top of the app. Only on this device.')} />
+
   </div>
 }
 
@@ -2179,11 +2041,11 @@ function ScreenScaleRow() {
     <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
       <div className="device-pref-row">
         <span>{t('Screen scale')}</span>
-        <select className="settings-select" aria-label={t('Screen scale')} value={device.screenScale ?? ''}
-          onChange={e => setDeviceAppearance({ ...device, screenScale: Number(e.target.value) || undefined })}>
-          <option value="">{t('Auto ({n}%)', { n: auto })}</option>
-          {SCREEN_SCALES.map(p => <option key={p} value={p}>{p}%</option>)}
-        </select>
+        <Choose hideLabel label={t('Screen scale')} value={device.screenScale ?? ''} onChange={next => setDeviceAppearance({ ...device, screenScale: next || undefined })} sheet
+          options={[
+            { value: '', label: t('Auto ({n}%)', { n: auto }) },
+            ...SCREEN_SCALES.map(p => ({ value: p, label: `${p}%` })),
+          ]} />
       </div>
       <div className="settings-row-sub">{t('Makes everything on this screen smaller or bigger. Auto draws a 10" tablet a little smaller so it gets the tablet layout; other screens stay at 100%.')}</div>
     </div>
@@ -2277,13 +2139,14 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
   const birthday = !bday ? null : noYear ? `--${bday.slice(5)}` : bday
   const [grownUp, setGrownUp] = useState(!!member?.grownUp)
   const [needsApproval, setNeedsApproval] = useState(!!member?.needsApproval)
+  const [seesFamily, setSeesFamily] = useState(member ? !!member.seesFamily : false)
   const [tempCheck, setTempCheck] = useState<TempCheckSettings>({ ...TEMP_CHECK_OFF, ...member?.tempCheck })
   const [language, setLanguage] = useState<Lang | null>(member?.language ?? null)
   const save = async () => {
     if (!name.trim() || !isValidAvatar(avatar)) return
     try {
       // Transition reminders are a parent's setting: only sent from a device that may manage members.
-      const extra = canDelete ? { transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, tempCheck, language } : {}
+      const extra = canDelete ? { transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
       if (member) await api.updateMember(member.id, { name: name.trim(), color, avatar, birthday, ...extra })
       else await api.createMember({ name: name.trim(), color, avatar, birthday, ...extra })
       onSaved()
@@ -2324,20 +2187,18 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       )}
       {canDelete && (
         <div className="field">
-          <div className="toggle-row">
-            <label id="member-grown-up">{t('Grown-up')}</label>
-            <button className={`switch ${grownUp ? 'on' : ''}`} role="switch" aria-checked={grownUp} aria-labelledby="member-grown-up" onClick={() => setGrownUp(v => !v)}><span className="knob" /></button>
-          </div>
+          <Switch checked={grownUp} onChange={() => { setGrownUp(!grownUp); setSeesFamily(!grownUp) }} label={t('Grown-up')} id="member-grown-up" />
           <p className="field-hint">{t('Parents and other adults: their chores never wait for an OK.')}</p>
         </div>
       )}
       {canDelete && (
         <div className="field">
           <label htmlFor="member-language">{t('Language')}</label>
-          <select id="member-language" className="settings-select" value={language ?? ''} onChange={e => setLanguage(LANGUAGES.find(l => l.key === e.target.value)?.key ?? null)}>
-            <option value="">{t("🏠 Use the family's ({language})", { language: languageName(pickLang({ family: settings.language })) })}</option>
-            {LANGUAGES.map(l => <option key={l.key} value={l.key} lang={l.key}>{l.label}</option>)}
-          </select>
+          <Choose hideLabel label={t('Language')} id="member-language" value={language ?? ''} onChange={next => setLanguage(LANGUAGES.find(l => l.key === next)?.key ?? null)} sheet
+            options={[
+              { value: '', label: t("🏠 Use the family's ({language})", { language: languageName(pickLang({ family: settings.language })) }) },
+              ...LANGUAGES.map(l => ({ value: l.key, label: l.label, lang: l.key })),
+            ]} />
           <p className="field-hint">{t('Kinwall uses this language on their own devices and in the activities they play. They can change it on their own device too.')}</p>
         </div>
       )}
@@ -2346,17 +2207,15 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
         <input id="member-birthday" type="date" value={bday} max={noYear ? undefined : new Date().toISOString().slice(0, 10)} onChange={e => setBday(e.target.value)} />
       </div>
       {bday && (
-        <div className="toggle-row">
-          <label id="member-birthday-noyear">{t("I don't know the year")}</label>
-          <button className={`switch ${noYear ? 'on' : ''}`} role="switch" aria-checked={noYear} aria-labelledby="member-birthday-noyear" onClick={() => setNoYear(v => !v)}><span className="knob" /></button>
-        </div>
+        <Switch checked={noYear} onChange={() => setNoYear(v => !v)} label={t("I don't know the year")} id="member-birthday-noyear" />
       )}
       {canDelete && !grownUp && <>
-      <div className="toggle-row">
-        <label id="member-needs-approval">{t("Their chores need a parent's OK")}</label>
-        <button className={`switch ${needsApproval ? 'on' : ''}`} role="switch" aria-checked={needsApproval} aria-labelledby="member-needs-approval" onClick={() => setNeedsApproval(v => !v)}><span className="knob" /></button>
-      </div>
+      <Switch checked={needsApproval} onChange={() => setNeedsApproval(v => !v)} label={t("Their chores need a parent's OK")} id="member-needs-approval" />
       <p className="field-hint">{t("Chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins.")}</p>
+      </>}
+      {canDelete && <>
+      <Switch checked={seesFamily} onChange={() => setSeesFamily(v => !v)} label={t('Their own devices show the whole family')} id="member-sees-family" />
+      <p className="field-hint">{t("Their paired phone or tablet shows everyone's events, chores and lists, not just theirs. It still does things only as them, and it can't change settings.")}</p>
       </>}
       {canDelete && <TransitionRemindersField name={name.trim() || t('this person')} value={transitions} onChange={setTransitions} />}
       {canDelete && checkIns && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
@@ -2379,15 +2238,9 @@ function NewscastMemberField({ member, toast }: { member: Member; toast: (m: str
   }
   return (
     <div className="field">
-      <div className="toggle-row">
-        <label id="member-news-featured">{t('Featured in Newscast')}</label>
-        <button className={`switch ${featured ? 'on' : ''}`} role="switch" aria-checked={featured} aria-labelledby="member-news-featured" onClick={() => set('newscastNotFeatured', featured)}><span className="knob" /></button>
-      </div>
+      <Switch checked={featured} onChange={() => set('newscastNotFeatured', featured)} label={t('Featured in Newscast')} id="member-news-featured" />
       <div className="settings-row-sub">{featured ? t("{name}'s chores, rewards, photos, books, memories and birthday show in Newscast.", { name: member.name }) : t("None of {name}'s chores, rewards, photos, books, memories or birthday show. Their own posts still do.", { name: member.name })}</div>
-      <div className="toggle-row">
-        <label id="member-news-posting">{t('Can post in Newscast')}</label>
-        <button className={`switch ${posting ? 'on' : ''}`} role="switch" aria-checked={posting} aria-labelledby="member-news-posting" onClick={() => set('newscastPostingPaused', posting)}><span className="knob" /></button>
-      </div>
+      <Switch checked={posting} onChange={() => set('newscastPostingPaused', posting)} label={t('Can post in Newscast')} id="member-news-posting" />
       <div className="settings-row-sub">{posting ? t('{name} can share announcements.', { name: member.name }) : t('Posting is paused for {name}. They still see Newscast and react; turn it back on any time.', { name: member.name })}</div>
     </div>
   )
@@ -2404,10 +2257,7 @@ function PrivateJournalField({ member, toast }: { member: Member; toast: (m: str
   }
   return (
     <div className="field">
-      <div className="toggle-row">
-        <label id="member-private-journal">{t('Let {name} keep a private journal', { name: member.name })}</label>
-        <button className={`switch ${allowed ? 'on' : ''}`} role="switch" aria-checked={allowed} aria-labelledby="member-private-journal" onClick={() => change(!allowed)}><span className="knob" /></button>
-      </div>
+      <Switch checked={allowed} onChange={() => change(!allowed)} label={t('Let {name} keep a private journal', { name: member.name })} id="member-private-journal" />
       <div className="settings-row-sub">{allowed
         ? member.privateJournal?.on
           ? t("{name} can turn it on from their own device. Then you see their mood, not what they write. It's on now.", { name: member.name })
@@ -2431,17 +2281,11 @@ function TempCheckField({ member, name, value, onChange, toast }: { member: Memb
     catch (e) { toast(e instanceof ApiError ? e.message : t("Couldn't remove that"), true) }
   }
   const row = (key: 'sleep' | 'feelings' | 'goal' | 'showGoal' | 'evening' | 'journal' | 'battery', label: string) => (
-    <div className="toggle-row" key={key}>
-      <label id={`member-tc-${key}`}>{label}</label>
-      <button className={`switch ${value[key] ? 'on' : ''}`} role="switch" aria-checked={!!value[key]} aria-labelledby={`member-tc-${key}`} onClick={() => set({ [key]: !value[key] })}><span className="knob" /></button>
-    </div>
+    <Switch checked={!!value[key]} onChange={() => set({ [key]: !value[key] })} label={label} id={`member-tc-${key}`} key={key} />
   )
   return (
     <div className="field">
-      <div className="toggle-row">
-        <label id="member-tc-label">{t('Temp check')}</label>
-        <button className={`switch ${value.on ? 'on' : ''}`} role="switch" aria-checked={value.on} aria-labelledby="member-tc-label" onClick={() => set({ on: !value.on })}><span className="knob" /></button>
-      </div>
+      <Switch checked={value.on} onChange={() => set({ on: !value.on })} label={t('Temp check')} id="member-tc-label" />
       <div className="settings-row-sub">{t("A few quick questions at the end of {name}'s day. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
       {value.on && <>
         {row('sleep', t('How did you sleep?'))}
@@ -2455,9 +2299,8 @@ function TempCheckField({ member, name, value, onChange, toast }: { member: Memb
               <div className="settings-row-label" id="member-tc-time">{t('Ask at')}</div>
               <div className="settings-row-sub">{t('"Did you finish your goal?" on {name}\'s devices and their day, until midnight.', { name })}</div>
             </div>
-            <select className="settings-select" aria-labelledby="member-tc-time" value={value.eveningTime} onChange={e => set({ eveningTime: e.target.value })}>
-              {EVENING_TIMES.map(tm => <option key={tm} value={tm}>{formatTime(tm)}</option>)}
-            </select>
+            <Choose hideLabel label={t('Ask at')} aria-labelledby="member-tc-time" value={value.eveningTime} onChange={next => set({ eveningTime: next })} sheet
+              options={EVENING_TIMES.map(tm => ({ value: tm, label: formatTime(tm) }))} />
           </div>
           {row('journal', t('Keep answers in the journal'))}
           <div className="settings-row-sub">{value.journal ? t("What helped, what got in the way and next time go in {name}'s journal.", { name }) : t('Only yes, partly or not today is kept, never the notes.')}</div>
@@ -2470,10 +2313,11 @@ function TempCheckField({ member, name, value, onChange, toast }: { member: Memb
               <div className="settings-row-label">{t("{name}'s own feelings", { name })}</div>
               <div className="settings-row-sub">{custom.join(', ')}</div>
             </div>
-            <select className="settings-select" aria-label={t("Remove one of {name}'s feelings", { name })} value="" onChange={e => e.target.value && remove(e.target.value)}>
-              <option value="">{t('Remove…')}</option>
-              {custom.map(f => <option key={f} value={f}>{f}</option>)}
-            </select>
+            <Choose hideLabel label={t("Remove one of {name}'s feelings", { name })} value={''} onChange={next => next && remove(next)} sheet
+              options={[
+                { value: '', label: t('Remove…') },
+                ...custom.map(f => ({ value: f, label: f })),
+              ]} />
           </div>
         )}
         {member && savedOn && (
@@ -2506,21 +2350,13 @@ function TransitionRemindersField({ name, value, onChange }: { name: string; val
   const set = (patch: Partial<TransitionReminders>) => onChange({ ...value, ...patch })
   return (
     <div className="field">
-      <div className="toggle-row">
-        <label id="member-transitions-label">{t('Transition reminders')}</label>
-        <button className={`switch ${value.on ? 'on' : ''}`} role="switch" aria-checked={value.on} aria-labelledby="member-transitions-label"
-          onClick={() => set(value.on ? { on: false } : { on: true, ...(value.minutes.length || value.repeat ? {} : { minutes: [30], repeat: { every: 5, within: 15 } }) })}><span className="knob" /></button>
-      </div>
+      <Switch checked={value.on} onChange={() => set(value.on ? { on: false } : { on: true, ...(value.minutes.length || value.repeat ? {} : { minutes: [30], repeat: { every: 5, within: 15 } }) })} label={t('Transition reminders')} id="member-transitions-label" />
       <div className="settings-row-sub">{value.on ? transitionLine(value) : t("Extra heads-ups before {name}'s events, sent to devices that belong to {name}. Helpful when switching activities is hard.", { name })}</div>
       {value.on && (
         <>
           <MinutesPicker idBase="member-transitions" label={t('Transition reminder times')} presets={[60, 30, 15, 10, 5]} minutes={value.minutes} repeat={value.repeat} minEvery={5} repeatDefault={{ every: 5, within: 15 }}
             onChange={(minutes, repeat) => set({ minutes, repeat })} />
-          <div className="toggle-row">
-            <label id="member-transitions-leave-label">{t('Count down to leaving')}</label>
-            <button className={`switch ${value.leaveBy ? 'on' : ''}`} role="switch" aria-checked={value.leaveBy} aria-labelledby="member-transitions-leave-label"
-              onClick={() => set({ leaveBy: !value.leaveBy })}><span className="knob" /></button>
-          </div>
+          <Switch checked={value.leaveBy} onChange={() => set({ leaveBy: !value.leaveBy })} label={t('Count down to leaving')} id="member-transitions-leave-label" />
           <div className="settings-row-sub">{t('When an event has travel time, reminders count to the time to leave ("Leave for Soccer in 5 minutes"). They go to phones and tablets set up as {name}\'s under Settings → Access, with notifications on. Held at night, unless the family turns that off under Night.', { name })}</div>
         </>
       )}
@@ -2696,9 +2532,8 @@ function EventLengthRow({ toast }: { toast: (m: string, persist?: boolean) => vo
         <div className="settings-row-label">{t('New events last')}</div>
         <div className="settings-row-sub">{t('Picking a start fills in the end this long after it.')}</div>
       </div>
-      <select className="settings-select" aria-label={t('New events last')} value={settings.defaultEventMinutes ?? 60} onChange={e => void save(Number(e.target.value))}>
-        {EVENT_LENGTHS.map(m => <option key={m} value={m}>{label(m)}</option>)}
-      </select>
+      <Choose hideLabel label={t('New events last')} value={settings.defaultEventMinutes ?? 60} onChange={next => void save(next)} sheet
+        options={EVENT_LENGTHS.map(m => ({ value: m, label: label(m) }))} />
     </div>
   )
 }
@@ -2844,10 +2679,11 @@ function EditCalendarSheet({ calendar, onClose, onSaved, onSync, onRemove, toast
       <MemberPicker members={members} selected={memberIds} onChange={setMemberIds} />
       <div className="field">
         <label>{t('Default category')}</label>
-        <select value={categoryId ?? ''} onChange={e => setCategoryId(e.target.value || null)}>
-          <option value="">{t('None')}</option>
-          {categories.map(c => <option key={c.id} value={c.id}>{c.emoji ? `${c.emoji} ` : ''}{c.name}</option>)}
-        </select>
+        <Choose hideLabel label={t('Default category')} value={categoryId ?? ''} onChange={next => setCategoryId(next || null)} sheet
+          options={[
+            { value: '', label: t('None') },
+            ...categories.map(c => ({ value: c.id, label: `${c.emoji ? `${c.emoji} ` : ''}${c.name}` })),
+          ]} />
         <div className="settings-row-sub">{t('Applied to events here with no keyword match or their own category.')}</div>
       </div>
       <div className="field">
@@ -2865,18 +2701,9 @@ function EditCalendarSheet({ calendar, onClose, onSaved, onSync, onRemove, toast
         </button>
       </div>
       {hiddenOpen && hidden && <HiddenEventsSheet calendar={calendar} hidden={hidden} onChanged={setHidden} onClose={() => setHiddenOpen(false)} />}
-      <div className="toggle-row">
-        <label id="calendar-enabled-label">{t('Enabled')}</label>
-        <button className={`switch ${enabled ? 'on' : ''}`} role="switch" aria-checked={enabled} aria-labelledby="calendar-enabled-label" onClick={() => setEnabled(v => !v)}><span className="knob" /></button>
-      </div>
+      <Switch checked={enabled} onChange={() => setEnabled(v => !v)} label={t('Enabled')} id="calendar-enabled-label" />
       {/* Read-only feeds (ICS links, read-only shared calendars): nobody edits their events, so no switch. */}
-      {!calendar.writable ? <p className="settings-row-sub">{calendar.kind === 'ics' ? t("Read-only: this calendar's events come from a feed link and can't be added to or changed in Kinwall. You can still hide events or filter it.") : t("Read-only: this calendar's events come from its account and can't be added to or changed in Kinwall. You can still hide events or filter it.")}</p> : <div className="toggle-row">
-        <div>
-          <label id="calendar-display-edit-label">{t("Wall screens and kids' devices can edit")}</label>
-          <div className="settings-row-sub" id="calendar-display-edit-sub">{t("Off: only parents' devices add, change or delete its events. A kid's device can only ever change calendars that are for them.")}</div>
-        </div>
-        <button className={`switch ${displayEdit ? 'on' : ''}`} role="switch" aria-checked={displayEdit} aria-labelledby="calendar-display-edit-label" aria-describedby="calendar-display-edit-sub" onClick={() => setDisplayEdit(v => !v)}><span className="knob" /></button>
-      </div>}
+      {!calendar.writable ? <p className="settings-row-sub">{calendar.kind === 'ics' ? t("Read-only: this calendar's events come from a feed link and can't be added to or changed in Kinwall. You can still hide events or filter it.") : t("Read-only: this calendar's events come from its account and can't be added to or changed in Kinwall. You can still hide events or filter it.")}</p> : <Switch checked={displayEdit} onChange={() => setDisplayEdit(v => !v)} label={t("Wall screens and kids' devices can edit")} id="calendar-display-edit-label" hint={t("Off: only parents' devices add, change or delete its events. A kid's device can only ever change calendars that are for them.")} />}
       <div className="cal-actions" style={{ marginTop: 4 }}>
         {calendar.kind !== 'local' && <button className="link-btn" onClick={onSync}>{t('Sync now')}</button>}
         <button className="link-btn" style={{ color: 'var(--danger)' }} onClick={onRemove}>{t('Remove')}</button>
@@ -2957,20 +2784,17 @@ export function CaldavHint() {
 
 const PROVIDER_LABEL: Record<string, string> = { google: 'Google', microsoft: 'Outlook', caldav: 'CalDAV' }
 
-/** One row of an account's calendar picker (Settings and the setup wizard): a 44px checkbox row
- * with the calendar's color, name and badges. `added` rows are shown checked and locked. */
+/** One row of an account's calendar picker (Settings and the setup wizard): a checkable row
+ * with the calendar's color, name and badges. `added` rows are shown selected and locked. */
 export function CalendarCheckRow({ name, color, checked, added, badge, readOnly, onChange }: {
   name: string; color: string; checked: boolean; added?: boolean; badge?: string; readOnly?: boolean; onChange: (v: boolean) => void
 }) {
   return (
-    <label className={`cal-check-row ${added ? 'disabled' : ''}`}>
-      <input type="checkbox" checked={checked || !!added} disabled={added} onChange={e => onChange(e.target.checked)} />
-      <span className="cal-dot" style={{ background: color }} aria-hidden="true" />
+    <CheckRow checked={checked || !!added} onChange={next => onChange(next)} label={<span className="cal-choice"><span className="cal-dot" style={{ background: color }} aria-hidden="true" />
       <span className="cal-name">{name}</span>
       {added && <span className="cal-kind-badge">{t('Added')}</span>}
       {!added && badge && <span className="cal-kind-badge">{badge}</span>}
-      {readOnly && <span className="cal-kind-badge">{t('read-only')}</span>}
-    </label>
+      {readOnly && <span className="cal-kind-badge">{t('read-only')}</span>}</span>} disabled={added} />
   )
 }
 
@@ -3342,20 +3166,13 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
               </div>
             </div>
             {/* Everyday access is a kid's or shared, never a grown-up's (it would open their journal). */}
-            {a.deviceApp && !a.current && <OwnerSelect value={a.owner ?? 'shared'} members={a.scope === 'display' ? members.filter(m => !m.grownUp || m.id === a.owner) : undefined} onChange={v => changeOwner(a.id, v)} label={t('Whose device {name} is', { name: a.clientName })} />}
+            {a.deviceApp && !a.current && <OwnerSelect value={a.owner ?? 'shared'} onChange={v => changeOwner(a.id, v)} label={t('Whose device {name} is', { name: a.clientName })} />}
             {!a.current && <button className="icon-btn" onClick={() => revoke(a.id, a.clientName)} aria-label={t('Disconnect {name}', { name: a.clientName })}><TrashIcon width={16} height={16} /></button>}
           </div>
           <WidgetKeys keys={widgetsUnder(keys, { grantId: a.id })} onChanged={load} toast={toast} />
         </Fragment>
       ))}
-      <div className="toggle-row">
-        <div>
-          <label id="ai-health-label">{t('Let connected apps see health entries')}</label>
-          <div className="settings-row-sub" id="ai-health-sub">{t("Off: connected apps can't read or change the Health tracker.")}</div>
-        </div>
-        <button className={`switch ${settings.aiHealthAccess ? 'on' : ''}`} role="switch" aria-checked={settings.aiHealthAccess} aria-labelledby="ai-health-label" aria-describedby="ai-health-sub"
-          onClick={() => setHealth(!settings.aiHealthAccess)}><span className="knob" /></button>
-      </div>
+      <Switch checked={settings.aiHealthAccess} onChange={() => setHealth(!settings.aiHealthAccess)} label={t('Let connected apps see health entries')} id="ai-health-label" hint={t("Off: connected apps can't read or change the Health tracker.")} />
     </Section>
   )
 }
@@ -3376,10 +3193,11 @@ function ThisDeviceOwnerSection({ me, toast }: { me: Me; toast: (m: string, pers
           <div className="settings-row-label" id="this-device-owner">{t('Whose device is this?')}</div>
           <div className="settings-row-sub">{t("It opens that person's private journal. Their own devices get a note when this changes, and it's in Access → Security activity.")}</div>
         </div>
-        <select className="settings-select" aria-labelledby="this-device-owner" value={meMemberId ?? 'shared'} onChange={e => change(e.target.value)}>
-          <option value="shared">{t('Shared (whole family)')}</option>
-          {grownUps.map(m => <option key={m.id} value={m.id}>{m.avatar} {m.name}</option>)}
-        </select>
+        <Choose hideLabel label={t('Whose device is this?')} aria-labelledby="this-device-owner" value={meMemberId ?? 'shared'} onChange={next => change(next)} sheet
+          options={[
+            { value: 'shared', label: t('Shared (whole family)') },
+            ...grownUps.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
+          ]} />
       </div>
     </Section>
   )
@@ -3480,17 +3298,19 @@ export function OwnerSelect({ value, onChange, members, id, label }: { value: st
   const ctx = useContext(AppContext)
   const list = members ?? ctx?.members ?? []
   return (
-    <select className="settings-select" id={id} aria-label={label} value={value} onChange={e => onChange(e.target.value)}>
-      <option value="shared">{t('Anyone (whole family)')}</option>
-      {list.map(m => <option key={m.id} value={m.id}>{m.avatar} {m.name}</option>)}
-    </select>
+    <Choose hideLabel label={label ?? t('Whose device is this?')} id={id} value={value} onChange={next => onChange(next)} sheet
+      options={[
+        { value: 'shared', label: t('Anyone (whole family)') },
+        ...list.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
+      ]} />
   )
 }
 
-// 'grownup': paired as a grown-up's before that was refused. It no longer opens their journal.
-const KIND_GROUPS: { kind: DeviceKind | null; title: string; sub?: string }[] = [
-  { kind: 'grownup', title: msg('Needs a fix'), sub: msg("Paired as a grown-up's device, which isn't allowed any more: it no longer opens their journal. Make it a wall screen or a kid's device, or remove it and sign in there with a passkey.") },
-  { kind: 'wall', title: msg('Wall screens') }, { kind: 'kid', title: msg("Kids' devices") }, { kind: null, title: msg('Not set yet') },
+// Shared screens, and devices that are one person's (a kid's or a grown-up's: the picker on each says whose).
+const KIND_GROUPS: { id: string; kinds: (DeviceKind | null)[]; title: string }[] = [
+  { id: 'shared', kinds: ['wall'], title: msg('Shared screens') },
+  { id: 'personal', kinds: ['kid', 'grownup'], title: msg('Personal devices') },
+  { id: 'none', kinds: [null], title: msg('Not set yet') },
 ]
 
 function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => void }) {
@@ -3511,6 +3331,7 @@ function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => v
   useEffect(load, [])
 
   const [what, setWhat] = useState('wall')
+  const pickedMember = members.find(m => m.id === parseDeviceKind(what).owner)
   const pair = async () => {
     if (code.length !== 6 || !name.trim()) return
     setBusy(true)
@@ -3548,12 +3369,11 @@ function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => v
 
   return (
     <Section id="paired-devices" title={t('Paired devices')} icon={<MonitorIcon width={16} height={16} />}>
-      <p className="settings-row-sub">{t("Paired with a code. They get the calendar, chores and lists, but not settings. A kid's device shows only their things. Grown-ups sign in on their own phone with a passkey instead.")}</p>
-      {keys.length === 0 && <p className="settings-row-sub">{t('None yet. Open Kinwall on the screen and choose "Set up a wall screen or kid\'s device" to get a code.')}</p>}
-      {KIND_GROUPS.map(g => ({ ...g, keys: keys.filter(k => deviceKindOf(k, members) === g.kind) })).filter(g => g.keys.length > 0).map(g => (
-        <div key={g.title} role="group" aria-labelledby={`device-kind-${g.kind ?? 'none'}`}>
-          <div className="settings-row-label device-kind-title" id={`device-kind-${g.kind ?? 'none'}`}>{g.kind === 'grownup' ? '⚠️ ' : ''}{tm(g.title)}</div>
-          {g.sub && <p className="settings-row-sub">{tm(g.sub)}</p>}
+      <p className="settings-row-sub">{t('Paired with a code. They get the calendar, chores and lists, but not settings. Anyone who manages Kinwall signs in with a passkey instead.')}</p>
+      {keys.length === 0 && <p className="settings-row-sub">{t('None yet. Open Kinwall on the device and choose "Set up with a code" to get a code.')}</p>}
+      {KIND_GROUPS.map(g => ({ ...g, keys: keys.filter(k => g.kinds.includes(deviceKindOf(k, members))) })).filter(g => g.keys.length > 0).map(g => (
+        <div key={g.id} role="group" aria-labelledby={`device-kind-${g.id}`}>
+          <div className="settings-row-label device-kind-title" id={`device-kind-${g.id}`}>{tm(g.title)}</div>
           {g.keys.map(k => (
             <Fragment key={k.id}>
               {renaming?.id === k.id ? (
@@ -3587,12 +3407,12 @@ function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => v
         <p className="settings-row-sub">{t("From the Kinwall app on a phone that isn't listed here, most made before Kinwall kept track of which phone. Remove any you don't recognize; the phone makes new ones when it signs in again.")}</p>
         <WidgetKeys keys={unplaced} onChanged={load} toast={toast} />
       </div>}
-      <button className="add-row-btn" onClick={() => setAdding(true)}><PlusIcon width={20} height={20} />{t("Add a wall screen or kid's device")}</button>
+      <button className="add-row-btn" onClick={() => setAdding(true)}><PlusIcon width={20} height={20} />{t('Add a device with a code')}</button>
 
       {adding && (
-        <Sheet title={t("Add a wall screen or kid's device")} onClose={() => setAdding(false)}
+        <Sheet title={t('Add a device with a code')} onClose={() => setAdding(false)}
           actions={<button className="btn btn-primary btn-block" onClick={pair} disabled={busy || code.length !== 6 || !name.trim()}>{busy ? t('Pairing…') : t('Add device')}</button>}>
-          <p className="settings-row-sub" style={{ marginBottom: 14 }}>{t('On that screen, open Kinwall, choose "Set up a wall screen or kid\'s device", then enter the 6-digit code it shows. Scanning its QR code with your phone works too.')}</p>
+          <p className="settings-row-sub" style={{ marginBottom: 14 }}>{t('On that device, open Kinwall, choose "Set up with a code", then enter the 6-digit code it shows. Scanning its QR code with your phone works too.')}</p>
           <div className="row-2">
             <div className="field">
               <label>{t('Code')}</label>
@@ -3610,9 +3430,10 @@ function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => v
             </div>
           </div>
           <div className="field">
-            <label htmlFor="pair-kind">{t('What is this device?')}</label>
+            <label htmlFor="pair-kind">{t('Who uses this device?')}</label>
             <DeviceKindSelect id="pair-kind" value={what} onChange={setWhat} />
-            <p className="settings-row-sub">{t("A wall screen is the whole family's. A kid's device shows only their events, chores and lists. Only a parent can change this later. Grown-ups sign in on their own phone with a passkey instead.")}</p>
+            <p className="settings-row-sub">{deviceKindHint(what, members)} {t('Only a parent can change this later.')}</p>
+            {pickedMember && <SeesFamilySwitch member={pickedMember} onSaved={() => reloadCore()} onError={m => toast(m, true)} />}
           </div>
         </Sheet>
       )}

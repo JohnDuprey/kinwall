@@ -3,6 +3,9 @@ import { PlanningExportSchema } from '../weekly-planning-schemas.ts';
 import { exportWeeklyPlans } from '../weekly-planning.ts';
 import { AnnouncementSchema, readAnnouncements } from '../announcements.ts';
 import { InboxItemSchema, readInbox } from '../inbox.ts';
+import { TripSchema } from '../travel-schemas.ts';
+import { AwayPeriodSchema } from '../away-schemas.ts';
+import { prepareTravelImport, travelExport, TravelBackupError, TripDetailsBackupSchema } from '../travel-data.ts';
 // "Your data": GET /api/export (everything the family entered, minus credentials), POST /api/import
 // (merges an export back in) and GET /api/host-events (see host-events.ts). All admin-only -
 // display keys are denied by default in auth.ts.
@@ -14,10 +17,11 @@ import { createRouter } from '../router.ts';
 import { emit, type BusEventType } from '../bus.ts';
 import type { KinwallDb, KinwallStatement } from '../db.ts';
 import type { Env } from '../env.ts';
-import { RecipeSchema, MealSchema, RestaurantSchema } from '../meal-schemas.ts';
+import { RecipeSchema, RecipeTagSchema, MealSchema, RestaurantSchema } from '../meal-schemas.ts';
 import { readRestaurants } from './restaurants.ts';
 import { parseFilter } from '../calendar-filter.ts';
-import { readRecipes, readMeals, normalizeIngredient } from '../meals.ts';
+import { readRecipes, readMeals, recipeStorageKind, normalizeIngredient } from '../meals.ts';
+import { readRecipeTags, recipeTagImportWrites } from '../recipe-tags.ts';
 import { CATALOGS, itemKey, looksLikeGroceries, type Catalog } from '../item-memory.ts';
 import { readSettings, settingsWrites } from './settings.ts';
 import { toApi as categoryToApi } from './categories.ts';
@@ -103,7 +107,7 @@ const ExportSchema = z
     version: z.number(),
     exportedAt: z.string(),
     settings: SettingsSchema,
-    members: z.array(MemberSchema.omit({ picture: true, pointsToday: true, pointsWeek: true, balance: true, rewardGoal: true, todayGoal: true, tempCheck: true, privateJournal: true }).extend({ tempCheck: TempCheckSettingsSchema.optional(), tempCheckFeelings: z.array(z.string()).default([]),  birthday: BirthdaySchema.nullable().default(null), grownUp: z.boolean().optional(), needsApproval: z.boolean().default(false), transitionReminders: TransitionRemindersSchema.optional(), rewardGoalId: z.string().nullable().default(null), language: LanguageSchema.nullable().default(null) })),
+    members: z.array(MemberSchema.omit({ picture: true, pointsToday: true, pointsWeek: true, balance: true, rewardGoal: true, todayGoal: true, tempCheck: true, privateJournal: true }).extend({ tempCheck: TempCheckSettingsSchema.optional(), tempCheckFeelings: z.array(z.string()).default([]),  birthday: BirthdaySchema.nullable().default(null), grownUp: z.boolean().optional(), needsApproval: z.boolean().default(false), seesFamily: z.boolean().optional(), transitionReminders: TransitionRemindersSchema.optional(), rewardGoalId: z.string().nullable().default(null), language: LanguageSchema.nullable().default(null) })),
     categories: z.array(CategorySchema),
     contactCategories: z.array(ContactCategorySchema),
     contacts: z.array(ContactSchema),
@@ -208,7 +212,9 @@ const ExportSchema = z
     rewardRedemptions: z.array(RedemptionSchema),
     rewardMilestones: z.array(MilestoneExportSchema),
     trackers: z.array(TrackerEntrySchema), // reading log, memories, health visits (0031)
+    mealKits: z.array(z.object({ id: z.string(), recipeId: z.string().nullable(), kind: z.enum(['kit', 'prepped', 'frozen']).default('kit'), cookBy: MealDateSchema.nullable().default(null), title: z.string().max(200).nullable().default(null), provider: z.string().trim().max(2000), receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20), done: z.number().int().nonnegative(), createdAt: z.string(), updatedAt: z.string() })).optional(),
     recipes: z.array(RecipeSchema),
+    recipeTags: z.array(RecipeTagSchema).optional(),
     meals: z.array(MealSchema),
     // The restaurant binder (0100), each with its menu.
     restaurants: z.array(RestaurantSchema),
@@ -221,6 +227,10 @@ const ExportSchema = z
     // Outings (0111): things to do and places to go, with who marked them, and their categories.
     outings: z.array(OutingSchema),
     outingCategories: z.array(OutingCategorySchema),
+    trips: z.array(TripSchema),
+    awayPeriods: z.array(AwayPeriodSchema),
+    // Only an explicitly requested backup from a parent's own device contains booking details.
+    tripDetails: z.array(TripDetailsBackupSchema).optional(),
     // Home upkeep (0126): areas, the things looked after, their jobs and every Done. Receipts and
     // other files are in the photo backup zip (upkeep/), not here.
     upkeepAreas: z.array(UpkeepAreaSchema),
@@ -264,7 +274,7 @@ const ExportSchema = z
   })
   .openapi('Export');
 
-type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; sort: number; grown_up: number; needs_approval: number; transitions: string | null; reward_goal: string | null; temp_check: string | null; temp_check_feelings: string | null; language: string | null };
+type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; sort: number; grown_up: number; needs_approval: number; sees_family: number; transitions: string | null; reward_goal: string | null; temp_check: string | null; temp_check_feelings: string | null; language: string | null };
 type CalendarRow = { id: string; kind: z.infer<typeof CalendarSchema>['kind']; remote_id: string | null; name: string; color: string | null; member_ids: string; category_id: string | null; enabled: number; display_edit: number; filter: string | null };
 type EventRow = {
   id: string; calendar_id: string; title: string; start: string; end: string; all_day: number; location: string | null;
@@ -289,16 +299,26 @@ dataRoutes.openapi(
     method: 'get',
     path: '/api/export',
     tags: ['System'],
-    summary: 'Download everything the family entered as JSON (no credentials, secrets or synced events; no health entries for a connected app without aiHealthAccess)',
+    summary: 'Download family data as JSON; booking details are omitted unless includeTripDetails=1 on a parent device (the resulting file contains private plaintext)',
     security: [{ Bearer: [] }],
-    responses: { 200: { description: 'ok', content: { 'application/json': { schema: ExportSchema } } } },
+    request: { query: z.object({ includeTripDetails: z.enum(['0', '1']).optional() }) },
+    responses: { 200: { description: 'ok', content: { 'application/json': { schema: ExportSchema } } }, 400: { description: 'Private trip backup could not be read completely', content: { 'application/json': { schema: ErrorSchema } } }, 403: { description: 'Protected backup needs a parent device', content: { 'application/json': { schema: ErrorSchema } } } },
   }),
   async (c) => {
     const db = c.env.DB;
+    const includeTripDetails = c.req.valid('query').includeTripDetails === '1';
+    if (includeTripDetails && await isConnectedApp(c)) return c.json({ error: 'Export booking details from a grown-up’s own device.' }, 403);
+    c.header('Cache-Control', 'private, no-store');
+    let travel: Awaited<ReturnType<typeof travelExport>>;
+    try { travel = await travelExport(c, includeTripDetails); }
+    catch (error) {
+      if(error instanceof TravelBackupError)return c.json({error:error.message},error.status);
+      throw error;
+    }
     const healthHidden = !!(await healthBlock(c));
     // Column lists are explicit (never SELECT *) so a secret column can't leak in by accident.
     const [members, categories, contactCategories, contacts, calendars, events, memberOverrides, categoryOverrides, travelOverrides, seriesMemberOverrides, seriesCategoryOverrides, chores, completions, lists, items, steps, groups, notes, pointEntries, stickerPacks, checkIns, tempChecks, journal, scrapbook, rewards, redemptions, trackers, passkeys, webhooks, hiddenEvents] = (await db.batch<unknown>([
-      db.prepare('SELECT id, name, color, avatar, birthday, sort, grown_up, needs_approval, transitions, reward_goal, temp_check, temp_check_feelings, language FROM members ORDER BY sort, created_at'),
+      db.prepare('SELECT id, name, color, avatar, birthday, sort, grown_up, needs_approval, sees_family, transitions, reward_goal, temp_check, temp_check_feelings, language FROM members ORDER BY sort, created_at'),
       db.prepare('SELECT id, name, emoji, color, keywords, sort, created_at FROM categories ORDER BY sort, created_at'),
       db.prepare('SELECT id, name, color, sort, created_at, updated_at FROM contact_categories ORDER BY sort, name COLLATE NOCASE, id'),
       db.prepare('SELECT id, kind, name, organization, title, given_name, family_name, nickname, relationship, favorite, emergency, phones, emails, addresses, websites, dates, notes, category_ids, tags, member_ids, service_hours, service_area, always_open, wall_visible, emergency_visible, phone_visible_on_wall, address_visible_on_wall, visibility, selected_member_ids, source_metadata, private_fields, created_at, updated_at FROM contacts ORDER BY name COLLATE NOCASE, id'),
@@ -312,7 +332,7 @@ dataRoutes.openapi(
       db.prepare('SELECT calendar_id, external_id, travel_minutes, remind_before_leave FROM event_travel_overrides ORDER BY calendar_id, external_id'),
       db.prepare('SELECT calendar_id, series_id, member_ids FROM event_series_member_overrides ORDER BY calendar_id, series_id'),
       db.prepare('SELECT calendar_id, series_id, category_id FROM event_series_category_overrides ORDER BY calendar_id, series_id'),
-      db.prepare('SELECT id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, archived, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off FROM chores ORDER BY sort, created_at'),
+      db.prepare('SELECT id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, archived, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids FROM chores ORDER BY sort, created_at'),
       db.prepare('SELECT id, chore_id, date, member_id, completed_at, points_awarded, status FROM chore_completions ORDER BY date'),
       db.prepare('SELECT id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, is_default, sort, archived, created_at, last_done_at, last_done_by, last_done_by_label FROM lists ORDER BY sort, created_at'),
       db.prepare(
@@ -350,8 +370,8 @@ dataRoutes.openapi(
         version: EXPORT_VERSION,
         exportedAt: date,
         settings: (({ googlePhotos: _, ...settings }) => settings)(await readSettings(db)), // a connection, not a setting
-        members: await Promise.all((members as MemberRow[]).map(async ({ id, name, color, avatar, birthday, sort, grown_up, needs_approval, transitions, reward_goal, temp_check, temp_check_feelings, language }) => ({
-          id, name, color, avatar, birthday, sort, language: LanguageSchema.safeParse(language).data ?? null, grownUp: !!grown_up, needsApproval: !!needs_approval, transitionReminders: parseTransitions(transitions), rewardGoalId: reward_goal,
+        members: await Promise.all((members as MemberRow[]).map(async ({ id, name, color, avatar, birthday, sort, grown_up, needs_approval, sees_family, transitions, reward_goal, temp_check, temp_check_feelings, language }) => ({
+          id, name, color, avatar, birthday, sort, language: LanguageSchema.safeParse(language).data ?? null, grownUp: !!grown_up, needsApproval: !!needs_approval, seesFamily: !!sees_family, transitionReminders: parseTransitions(transitions), rewardGoalId: reward_goal,
           tempCheck: parseTempCheck(temp_check), tempCheckFeelings: healthHidden ? [] : await readCustom(c.env, id, temp_check_feelings),
         }))),
         categories: (categories as CategoryRow[]).map(categoryToApi),
@@ -449,15 +469,18 @@ dataRoutes.openapi(
         rewardMilestones: await exportMilestones(db),
         // opened: the export is the family's own backup; a connected app without aiHealthAccess gets no health
         trackers: (await Promise.all((trackers as TrackerRow[]).filter((r) => r.kind !== 'health' || !healthHidden).map((r) => openRow(c.env, r)))).map(toTrackerApi),
-        recipes: await readRecipes(db, { archived: true }),
+        mealKits: (await db.prepare('SELECT * FROM meal_kits ORDER BY received_on, id').all<{ id: string; recipe_id: string | null; kind: 'kit' | 'prepped' | 'frozen'; cook_by: string | null; title: string | null; provider: string; received_on: string; quantity: number; done: number; created_at: string; updated_at: string }>()).results.map(k => ({ id: k.id, recipeId: k.recipe_id, kind: k.kind, cookBy: k.cook_by, title: k.title, provider: k.provider, receivedOn: k.received_on, quantity: k.quantity, done: k.done, createdAt: k.created_at, updatedAt: k.updated_at })),
+        recipes: await readRecipes(db, { archived: true, includeTags: true }),
+        recipeTags: await readRecipeTags(db),
         meals: await readMeals(db, '0000-01-01', '9999-12-31'),
         restaurants: await readRestaurants(db, { archived: true }),
         weeklyPlans: await exportWeeklyPlans(db),
         announcements: (await readAnnouncements(db, true)).announcements,
         inboxItems: (await readInbox(db, true)).items,
-        polls: await readPolls(db),
+        polls: await readPolls(db, { includeHidden: true }),
         outings: await readOutings(db),
         outingCategories: await readOutingCategories(db),
+        ...travel,
         upkeepAreas: await readAreas(db),
         upkeepThings: (await readThings(db)).map(({ files: _, ...t }) => t),
         upkeepJobs: (await readJobs(db, '0000-01-01', (iso) => iso.slice(0, 10), { rawArchive: true })).map(({ nextDue: _n, status: _s, lastDone: _l, calendarEventStart: _e, ...j }) => j),
@@ -526,6 +549,7 @@ const ImportSchema = ExportSchema.extend({
   rewardRedemptions: ExportSchema.shape.rewardRedemptions.default([]),
   rewardMilestones: ExportSchema.shape.rewardMilestones.default([]),
   trackers: ExportSchema.shape.trackers.default([]),
+  mealKits: ExportSchema.shape.mealKits.default([]),
   recipes: ExportSchema.shape.recipes.default([]),
   meals: ExportSchema.shape.meals.default([]),
   restaurants: ExportSchema.shape.restaurants.default([]),
@@ -535,6 +559,8 @@ const ImportSchema = ExportSchema.extend({
   polls: ExportSchema.shape.polls.default([]),
   outings: ExportSchema.shape.outings.default([]),
   outingCategories: ExportSchema.shape.outingCategories.default([]),
+  trips: ExportSchema.shape.trips.default([]),
+  awayPeriods: ExportSchema.shape.awayPeriods.default([]),
   upkeepAreas: ExportSchema.shape.upkeepAreas.default([]),
   upkeepThings: ExportSchema.shape.upkeepThings.default([]),
   upkeepJobs: ExportSchema.shape.upkeepJobs.default([]),
@@ -597,6 +623,8 @@ const ImportResultSchema = z
       inboxItems: z.number(),
       polls: z.number(),
       outings: z.number(),
+      trips: z.number(),
+      awayPeriods: z.number(),
       upkeep: z.number(),
       school: z.number(),
       mealShoppingSources: z.number(),
@@ -634,7 +662,7 @@ function upserts(db: KinwallDb, table: string, conflict: string, rows: Row[], op
   // "WHERE true" keeps SQLite from parsing ON CONFLICT as a join constraint (INSERT ... SELECT upsert quirk).
   const sql =
     `INSERT INTO ${table} (${cols.join(', ')}) SELECT ${cols.map((c) => opts.expr?.[c] ?? `j.value->>'${c}'`).join(', ')} FROM json_each(?) j WHERE true ` +
-    `ON CONFLICT(${conflict}) DO UPDATE SET ${set.join(', ')}${opts.where ? ` WHERE ${opts.where}` : ''}`;
+    `ON CONFLICT${conflict ? `(${conflict})` : ''} DO UPDATE SET ${set.join(', ')}${opts.where ? ` WHERE ${opts.where}` : ''}`;
   const stmts: KinwallStatement[] = [];
   let chunk: string[] = [];
   let size = 0;
@@ -703,12 +731,21 @@ dataRoutes.openapi(
     responses: {
       200: { description: 'ok', content: { 'application/json': { schema: ImportResultSchema } } },
       400: { description: 'invalid', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: 'Protected trip restore needs a parent device', content: { 'application/json': { schema: ErrorSchema } } },
       413: { description: 'too large', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
   async (c) => {
     const body = c.req.valid('json');
     const db = c.env.DB;
+    let travelWrites: KinwallStatement[];
+    try {
+      travelWrites = await prepareTravelImport(c, body, body);
+    } catch (error) {
+      if (error instanceof TravelBackupError) return c.json({ error: error.message }, error.status);
+      if (error instanceof z.ZodError) return c.json({ error: 'Trip backup contains invalid records.' }, 400);
+      throw error;
+    }
 
     // Settings go through PATCH /api/settings' schema + writer. Keys this version doesn't know are
     // dropped; a null timezone means "never set" in the export, which PATCH can't express.
@@ -835,7 +872,7 @@ dataRoutes.openapi(
     const sealedTrackers = await Promise.all(trackers.map((t) => sealRow(c.env, { id: t.id, kind: t.kind, member_id: t.memberId, former_member: t.formerMember, date: t.date, title: t.title, photo_id: t.photoId, photo_own: t.photoOwned ? 1 : 0, data: JSON.stringify(t.data), created_at: t.createdAt, updated_at: t.updatedAt })));
     const writes = [
       ...settingsWrites(db, settings.data),
-      ...upserts(db, 'members', 'id', body.members.map((m, i) => ({ id: m.id, name: m.name, color: m.color, avatar: m.avatar, birthday: m.birthday, sort: m.sort, grown_up: grownUp(m) ? 1 : 0, needs_approval: m.needsApproval && !grownUp(m) ? 1 : 0, transitions: m.transitionReminders ? JSON.stringify(m.transitionReminders) : null, reward_goal: m.rewardGoalId, temp_check: m.tempCheck ? JSON.stringify(m.tempCheck) : null, language: m.language, ...(healthHidden ? {} : { temp_check_feelings: memberFeelings.get(m.id) }), created_at: stamp(i) })), keepCreated),
+      ...upserts(db, 'members', 'id', body.members.map((m, i) => ({ id: m.id, name: m.name, color: m.color, avatar: m.avatar, birthday: m.birthday, sort: m.sort, grown_up: grownUp(m) ? 1 : 0, needs_approval: m.needsApproval && !grownUp(m) ? 1 : 0, sees_family: (m.seesFamily ?? grownUp(m)) ? 1 : 0, transitions: m.transitionReminders ? JSON.stringify(m.transitionReminders) : null, reward_goal: m.rewardGoalId, temp_check: m.tempCheck ? JSON.stringify(m.tempCheck) : null, language: m.language, ...(healthHidden ? {} : { temp_check_feelings: memberFeelings.get(m.id) }), created_at: stamp(i) })), keepCreated),
       ...(await Promise.all(flips.map((m) => grownUpChangeStmts(c, m.id, grownUp(m), m.name)))).flat(),
       ...upserts(
         db,
@@ -985,6 +1022,7 @@ dataRoutes.openapi(
           archived: ch.archived ? 1 : 0,
           library_id: ch.libraryId,
           group_id: ch.groupId,
+          eligible_member_ids: !ch.memberId && ch.eligibleMemberIds?.length ? JSON.stringify(ch.eligibleMemberIds) : null,
           category: ch.category,
           ongoing: ch.ongoing ? 1 : 0,
           source_id: ch.sourceId,
@@ -1130,7 +1168,9 @@ dataRoutes.openapi(
         // Photos travel in their own zip: a photo not on this instance is dropped, not an FK error.
         { keep: ['created_at', 'kind'], expr: { photo_id: "(SELECT id FROM photos WHERE id = j.value->>'photo_id')" } },
       ),
-      ...upserts(db, 'recipes', 'id', body.recipes.map((r) => ({ id: r.id, name: r.name, description: r.description, instructions: r.instructions, steps: r.steps ? JSON.stringify(r.steps) : null, preparation_notes: r.preparationNotes, source_url: r.sourceUrl, default_servings: r.defaultServings, prep_minutes: r.prepMinutes ?? null, total_minutes: r.totalMinutes ?? null, archived: r.archived ? 1 : 0, source: r.source ?? null, external_id: r.externalId ?? null, image_url: r.imageUrl ?? null, kind: r.kind, makes: r.makes, created_at: r.createdAt, updated_at: r.updatedAt })), keepCreated),
+      ...upserts(db, 'recipes', 'id', body.recipes.map((r) => ({ id: r.id, name: r.name, description: r.description, instructions: r.instructions, steps: r.steps ? JSON.stringify(r.steps) : null, preparation_notes: r.preparationNotes, source_url: r.sourceUrl, default_servings: r.defaultServings, prep_minutes: r.prepMinutes ?? null, total_minutes: r.totalMinutes ?? null, archived: r.archived ? 1 : 0, source: r.source ?? null, external_id: r.externalId ?? null, image_url: r.imageUrl ?? null, ...recipeStorageKind(r.kind), makes: r.makes, created_at: r.createdAt, updated_at: r.updatedAt })), keepCreated),
+      ...upserts(db, 'meal_kits', '', (body.mealKits ?? []).map(k => ({ id: k.id, recipe_id: k.recipeId, kind: k.kind, cook_by: k.cookBy, title: k.title, provider: k.provider, received_on: k.receivedOn, quantity: k.quantity, done: k.done, created_at: k.createdAt, updated_at: k.updatedAt })), keepCreated),
+      ...recipeTagImportWrites(db, body.recipeTags ?? [], body.recipes),
       // Replace each imported recipe's ingredient set, including intentionally empty sets.
       db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(body.recipes.map((r) => r.id))),
       ...upserts(db, 'recipe_ingredients', 'id', body.recipes.flatMap((r) => r.ingredients.map((i) => ({ id: i.id, recipe_id: r.id, name: i.name, normalized_name: normalizeIngredient(i.name), quantity: i.quantity, unit: i.unit, preparation: i.preparation, qualifier: i.qualifier, category: i.category, sort: i.sort, basic_id: i.basicId ?? null }))),
@@ -1144,7 +1184,7 @@ dataRoutes.openapi(
       // Each imported restaurant's menu is replaced by the file's, like a recipe's ingredients.
       db.prepare('DELETE FROM restaurant_menu_items WHERE restaurant_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(body.restaurants.map((r) => r.id))),
       ...upserts(db, 'restaurant_menu_items', 'id', body.restaurants.flatMap((r) => r.menu.map((i) => ({ id: i.id, restaurant_id: r.id, section: i.section, name: i.name, description: i.description, price_cents: i.priceCents, favorite: i.favorite ? 1 : 0, sort: i.sort })))),
-      ...upserts(db, 'meals', 'id', body.meals.map((m) => ({ id: m.id, date: m.date, slot: m.slot, title: m.title, meal_kind: m.mealKind, recipe_id: m.recipeId, recipe_snapshot: m.recipeSnapshot ? JSON.stringify(m.recipeSnapshot) : null, servings: m.servings, assignee_member_id: m.assigneeMemberId, eater_ids: JSON.stringify(m.eaterIds ?? []), notes: m.notes, planned_time: m.plannedTime, calendar_event_id: m.calendarEventId, calendar_event_start: m.calendarEventId ? m.calendarEventStart ?? null : null, status: m.status, source_url: m.sourceUrl, restaurant_id: m.restaurantId, order_type: m.orderType, created_at: m.createdAt, updated_at: m.updatedAt })), { ...keepCreated, expr: { recipe_id: "(SELECT id FROM recipes WHERE id = j.value->>'recipe_id')", restaurant_id: "(SELECT id FROM restaurants WHERE id = j.value->>'restaurant_id')", assignee_member_id: memberRef('assignee_member_id') } }),
+      ...upserts(db, 'meals', 'id', body.meals.map((m) => ({ id: m.id, date: m.date, slot: m.slot, title: m.title, ready_id: m.readyId ?? null, prep_on: m.prepOn ?? null, meal_kind: m.mealKind, recipe_id: m.recipeId, recipe_snapshot: m.recipeSnapshot ? JSON.stringify(m.recipeSnapshot) : null, servings: m.servings, assignee_member_id: m.assigneeMemberId, eater_ids: JSON.stringify(m.eaterIds ?? []), notes: m.notes, planned_time: m.plannedTime, calendar_event_id: m.calendarEventId, calendar_event_start: m.calendarEventId ? m.calendarEventStart ?? null : null, status: m.status, source_url: m.sourceUrl, restaurant_id: m.restaurantId, order_type: m.orderType, created_at: m.createdAt, updated_at: m.updatedAt })), { ...keepCreated, expr: { recipe_id: "(SELECT id FROM recipes WHERE id = j.value->>'recipe_id')", restaurant_id: "(SELECT id FROM restaurants WHERE id = j.value->>'restaurant_id')", assignee_member_id: memberRef('assignee_member_id') } }),
       // Each imported meal's orders are the file's; orders by a member not on this instance are dropped.
       db.prepare('DELETE FROM meal_orders WHERE meal_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(body.meals.map((m) => m.id))),
       db.prepare("INSERT INTO meal_orders (meal_id, member_id, items, note, updated_at) SELECT j.value->>'meal_id', j.value->>'member_id', j.value->>'items', j.value->>'note', j.value->>'updated_at' FROM json_each(?) j WHERE j.value->>'member_id' IN (SELECT id FROM members) ON CONFLICT(meal_id, member_id) DO NOTHING")
@@ -1194,6 +1234,7 @@ dataRoutes.openapi(
       // An item's categories in the file are added to the ones it has here, in the file's order after them.
       ...upserts(db, 'item_tags', 'catalog, name_key, tag', catalogs.rows(body.itemTags).map((t, n) => ({ catalog: t.catalog, name_key: t.nameKey, tag: t.tag, sort: 1000 + n }))),
     ];
+    writes.push(...travelWrites);
     if (writes.length) await db.batch(writes);
     for (const m of flips) await noteGrownUpChange(c, m.id, m.name, grownUp(m));
     // An entry already here as health keeps its kind (kind is kept on conflict), so sweep up anything the file brought in as another kind.
@@ -1217,6 +1258,7 @@ dataRoutes.openapi(
       ['tempcheck.changed', tempChecks.length],
       ['journal.changed', journalEntries.length],
       ['recipe.changed', body.recipes.length],
+      ['recipe.tag.changed', body.recipeTags?.length ?? 0],
       ['meal.changed', body.meals.length],
       ['restaurant.changed', body.restaurants.length],
       ['weekly-plan.changed', body.weeklyPlans.length],
@@ -1226,6 +1268,9 @@ dataRoutes.openapi(
       ['outing.changed', body.outings.length + body.outingCategories.length],
       ['upkeep.changed', body.upkeepAreas.length + body.upkeepThings.length + body.upkeepJobs.length + body.upkeepLog.length],
       ['school.changed', body.schoolSubjects.length + schoolKids.length + schoolLogs.length + schoolGrades.length + schoolReportCards.length + schoolDayMarks.length],
+      ['trip.changed', body.trips.length],
+      ['settings.changed', body.awayPeriods.length],
+      ['chore.changed', body.awayPeriods.length],
     ];
     for (const [type, n] of changed) if (n > 0) emit(c, type, { imported: n });
 
@@ -1271,6 +1316,8 @@ dataRoutes.openapi(
           inboxItems: body.inboxItems.length,
           polls: body.polls.length,
           outings: body.outings.length,
+          trips: body.trips.length,
+          awayPeriods: body.awayPeriods.length,
           upkeep: body.upkeepThings.length + body.upkeepJobs.length + body.upkeepLog.length,
           school: body.schoolSubjects.length + schoolKids.length + schoolLogs.length + schoolGrades.length + schoolReportCards.length + schoolDayMarks.length,
           mealShoppingSources: mealSources.length,

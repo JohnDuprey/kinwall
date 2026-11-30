@@ -1,9 +1,10 @@
 // Meal planning domain: recipes are definitions; a meal owns the snapshot it was planned with.
 import type { KinwallDb, KinwallStatement } from './db.ts';
 import type { Actor } from './auth.ts';
-import { KIT_QUALIFIER, type Ingredient, type Meal, type Recipe, type RecipeStep, type Projection } from './meal-schemas.ts';
+import { KIT_QUALIFIER, type Ingredient, type Meal, type Recipe, type RecipeTag, type RecipeStep, type Projection } from './meal-schemas.ts';
 import { fillPlace, itemKey, recall } from './item-memory.ts';
 import { words, type Lang } from './i18n.ts';
+import { readMealKits } from './meal-kits.ts';
 
 export function normalizeIngredient(value: string): string {
   return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -65,14 +66,18 @@ export function importIngredient(line: ImportIngredient) {
   const { text, pantry, category, ...own } = typeof line === 'string' ? { text: line } : line;
   return { ...parseIngredientLine(text), qualifier: pantry === false ? KIT_QUALIFIER : null, preparation: null as string | null, ...own, category: category ?? null };
 }
-export type RecipeRow = { id: string; name: string; description: string | null; instructions: string | null; preparation_notes: string | null; source_url: string | null; default_servings: number; archived: number; prep_minutes?: number | null; total_minutes?: number | null; source?: string | null; external_id?: string | null; image_url?: string | null; steps?: string | null; kind?: Recipe['kind']; makes?: string | null; created_at: string; updated_at: string };
+export type RecipeRow = { id: string; name: string; description: string | null; instructions: string | null; preparation_notes: string | null; source_url: string | null; default_servings: number; archived: number; prep_minutes?: number | null; total_minutes?: number | null; source?: string | null; external_id?: string | null; image_url?: string | null; steps?: string | null; kind?: 'meal' | 'basic'; course?: 'side' | 'dessert' | null; makes?: string | null; created_at: string; updated_at: string };
+/** Keep the original kind constraint and all recipe references; expose one API kind. */
+export function recipeStorageKind(kind: Recipe['kind']) {
+  return { kind: kind === 'basic' ? 'basic' : 'meal', course: kind === 'side' || kind === 'dessert' ? kind : null };
+}
 export type IngredientRow = { id: string; recipe_id: string; name: string; normalized_name: string; quantity: number | null; unit: string | null; preparation: string | null; qualifier: string | null; category: string | null; sort: number; basic_id?: string | null; basic_name?: string | null };
-export type MealRow = { id: string; date: string; slot: Meal['slot']; title: string; meal_kind: Meal['mealKind']; recipe_id: string | null; recipe_snapshot: string | null; servings: number; assignee_member_id: string | null; eater_ids?: string | null; notes: string | null; planned_time: string | null; calendar_event_id: string | null; calendar_event_start?: 'meal' | 'cooking' | null; status: Meal['status']; source_url: string | null; restaurant_id?: string | null; order_type?: Meal['orderType']; orders_json?: string | null; created_at: string; updated_at: string };
+export type MealRow = { ready_id?: string | null; prep_on?: string | null; id: string; date: string; slot: Meal['slot']; title: string; meal_kind: Meal['mealKind']; recipe_id: string | null; recipe_snapshot: string | null; servings: number; assignee_member_id: string | null; eater_ids?: string | null; notes: string | null; planned_time: string | null; calendar_event_id: string | null; calendar_event_start?: 'meal' | 'cooking' | null; status: Meal['status']; source_url: string | null; restaurant_id?: string | null; order_type?: Meal['orderType']; orders_json?: string | null; created_at: string; updated_at: string };
 export function ingredientApi(r: IngredientRow): Ingredient {
   return { id: r.id, name: r.name, normalizedName: r.normalized_name, quantity: r.quantity, unit: r.unit, preparation: r.preparation, qualifier: r.qualifier, category: r.category, sort: r.sort, scalable: isScalable(r), basicId: r.basic_id ?? null, basicName: r.basic_name ?? null };
 }
 export function recipeApi(r: RecipeRow, ingredients: Ingredient[]): Recipe {
-  return { id: r.id, name: r.name, description: r.description, instructions: r.instructions, preparationNotes: r.preparation_notes, sourceUrl: r.source_url, defaultServings: r.default_servings, prepMinutes: r.prep_minutes ?? null, totalMinutes: r.total_minutes ?? null, archived: !!r.archived, ingredients, source: r.source ?? null, externalId: r.external_id ?? null, imageUrl: r.image_url ?? null, kind: r.kind ?? 'meal', makes: r.makes ?? null, steps: r.steps ? (JSON.parse(r.steps) as RecipeStep[]).map((s) => ({ ...s, title: s.title ?? null, timers: s.timers ?? [] })) : null, createdAt: r.created_at, updatedAt: r.updated_at };
+  return { id: r.id, name: r.name, description: r.description, instructions: r.instructions, preparationNotes: r.preparation_notes, sourceUrl: r.source_url, defaultServings: r.default_servings, prepMinutes: r.prep_minutes ?? null, totalMinutes: r.total_minutes ?? null, archived: !!r.archived, ingredients, source: r.source ?? null, externalId: r.external_id ?? null, imageUrl: r.image_url ?? null, kind: r.kind === 'basic' ? 'basic' : r.course ?? 'meal', makes: r.makes ?? null, steps: r.steps ? (JSON.parse(r.steps) as RecipeStep[]).map((s) => ({ ...s, title: s.title ?? null, timers: s.timers ?? [] })) : null, createdAt: r.created_at, updatedAt: r.updated_at };
 }
 export function ratingApi(byMember: Record<string, number>): NonNullable<Recipe['rating']> {
   const stars = Object.values(byMember);
@@ -101,19 +106,38 @@ export function stepsText(steps: RecipeStep[]): string {
 // Snapshots saved before ingredients carried `scalable` get it on the way out.
 const snapshotApi = (s: NonNullable<Meal['recipeSnapshot']>) => ({ ...s, ingredients: s.ingredients.map((i) => ({ ...i, scalable: isScalable(i) })) });
 export function mealApi(r: MealRow): Meal {
-  return { id: r.id, date: r.date, slot: r.slot, title: r.title, mealKind: r.meal_kind, recipeId: r.recipe_id, recipeSnapshot: r.recipe_snapshot ? snapshotApi(JSON.parse(r.recipe_snapshot)) : null, servings: r.servings, assigneeMemberId: r.assignee_member_id, eaterIds: r.eater_ids ? JSON.parse(r.eater_ids) : [], notes: r.notes, plannedTime: r.planned_time, calendarEventId: r.calendar_event_id, calendarEventStart: r.calendar_event_start ?? null, status: r.status, sourceUrl: r.source_url, restaurantId: r.restaurant_id ?? null, orderType: r.order_type ?? null, orders: r.orders_json ? JSON.parse(r.orders_json) : [], createdAt: r.created_at, updatedAt: r.updated_at };
+  return { readyId: r.ready_id ?? null, prepOn: r.prep_on ?? null, id: r.id, date: r.date, slot: r.slot, title: r.title, mealKind: r.meal_kind, recipeId: r.recipe_id, recipeSnapshot: r.recipe_snapshot ? snapshotApi(JSON.parse(r.recipe_snapshot)) : null, servings: r.servings, assigneeMemberId: r.assignee_member_id, eaterIds: r.eater_ids ? JSON.parse(r.eater_ids) : [], notes: r.notes, plannedTime: r.planned_time, calendarEventId: r.calendar_event_id, calendarEventStart: r.calendar_event_start ?? null, status: r.status, sourceUrl: r.source_url, restaurantId: r.restaurant_id ?? null, orderType: r.order_type ?? null, orders: r.orders_json ? JSON.parse(r.orders_json) : [], createdAt: r.created_at, updatedAt: r.updated_at };
 }
-export async function readRecipes(db: KinwallDb, opts: { id?: string; search?: string; archived?: boolean; category?: string; kind?: Recipe['kind']; favoriteOf?: string } = {}): Promise<Recipe[]> {
-  // Direct equality lets SQLite seek one recipe and its related rows, rather than scanning
-  // the whole library for an optional (? IS NULL OR id = ?) filter.
-  const related = opts.id === undefined ? [] : [opts.id];
-  const [recipes, ingredients, ratings, favorites, cooking] = await db.batch<unknown>([
-    db.prepare(`SELECT * FROM recipes WHERE ${related.length ? 'id=?' : '1'} AND (? = 1 OR archived = 0) AND (? IS NULL OR kind = ?) AND (? IS NULL OR instr(lower(name || coalesce(description, '')), lower(?)) > 0) ORDER BY name, id`).bind(...related, opts.archived ? 1 : 0, opts.kind ?? null, opts.kind ?? null, opts.search ?? null, opts.search ?? null),
-    db.prepare(`SELECT i.*, b.name AS basic_name FROM recipe_ingredients i LEFT JOIN recipes b ON b.id = i.basic_id${related.length ? ' WHERE i.recipe_id = ?' : ''} ORDER BY i.sort, i.id`).bind(...related),
-    db.prepare(`SELECT recipe_id, member_id, stars FROM recipe_ratings${related.length ? ' WHERE recipe_id = ?' : ''}`).bind(...related),
-    db.prepare(`SELECT recipe_id, member_id FROM recipe_favorites${related.length ? ' WHERE recipe_id = ?' : ''} ORDER BY member_id`).bind(...related),
-    db.prepare(`SELECT recipe_id, count(*) AS cooked_count, max(date) AS last_cooked_date FROM meals WHERE status = 'prepared' AND recipe_id IS NOT NULL${related.length ? ' AND recipe_id = ?' : ''} GROUP BY recipe_id`).bind(...related),
+export async function readRecipes(db: KinwallDb, opts: { id?: string; search?: string; archived?: boolean; category?: string; kind?: Recipe['kind']; favoriteOf?: string; tagIds?: string[]; includeTags?: boolean } = {}): Promise<Recipe[]> {
+  // The reverse index finds recipes with all requested tags. The same candidate set bounds
+  // all related reads in the batch. Single-recipe reads still use direct equality.
+  const tagIds = [...new Set(opts.tagIds)];
+  const candidates = tagIds.length ? `WITH matching_recipes AS (
+    SELECT links.recipe_id FROM json_each(?) AS chosen
+    CROSS JOIN recipe_tag_links links ON links.tag_id = chosen.value
+    ${opts.id === undefined ? '' : 'WHERE links.recipe_id = ?'}
+    GROUP BY links.recipe_id HAVING count(*) = ?
+  ) ` : '';
+  const exact = opts.id === undefined ? [] : [opts.id];
+  const related = candidates ? [JSON.stringify(tagIds), ...exact, tagIds.length] : exact;
+  const match = (column: string) => candidates ? `${column} IN (SELECT recipe_id FROM matching_recipes)` : opts.id === undefined ? '1' : `${column} = ?`;
+  const includeTags = opts.includeTags || tagIds.length > 0;
+  const [recipes, ingredients, ratings, favorites, cooking, tags] = await db.batch<unknown>([
+    db.prepare(`${candidates}SELECT * FROM recipes WHERE ${match('id')} AND (? = 1 OR archived = 0) AND (? IS NULL OR CASE WHEN kind = 'basic' THEN 'basic' ELSE coalesce(course, 'meal') END = ?) AND (? IS NULL OR instr(lower(name || coalesce(description, '')), lower(?)) > 0) ORDER BY name, id`).bind(...related, opts.archived ? 1 : 0, opts.kind ?? null, opts.kind ?? null, opts.search ?? null, opts.search ?? null),
+    db.prepare(`${candidates}SELECT i.*, b.name AS basic_name FROM recipe_ingredients i LEFT JOIN recipes b ON b.id = i.basic_id WHERE ${match('i.recipe_id')} ORDER BY i.sort, i.id`).bind(...related),
+    db.prepare(`${candidates}SELECT recipe_id, member_id, stars FROM recipe_ratings WHERE ${match('recipe_id')}`).bind(...related),
+    db.prepare(`${candidates}SELECT recipe_id, member_id FROM recipe_favorites WHERE ${match('recipe_id')} ORDER BY member_id`).bind(...related),
+    db.prepare(`${candidates}SELECT recipe_id, count(*) AS cooked_count, max(date) AS last_cooked_date FROM meals WHERE status = 'prepared' AND recipe_id IS NOT NULL AND ${match('recipe_id')} GROUP BY recipe_id`).bind(...related),
+    ...(includeTags ? [db.prepare(`${candidates}SELECT links.recipe_id, t.id, t.name FROM recipe_tag_links links
+      JOIN recipe_tags t ON t.id = links.tag_id WHERE ${match('links.recipe_id')} ORDER BY t.name_key, t.id`).bind(...related)] : []),
   ]);
+  const kits = await readMealKits(db, opts.id ?? (recipes.results as RecipeRow[]).map(r => r.id));
+  const tagsByRecipe = new Map<string, RecipeTag[]>();
+  for (const { recipe_id, id, name } of (tags?.results ?? []) as (RecipeTag & { recipe_id: string })[]) {
+    const values = tagsByRecipe.get(recipe_id) ?? [];
+    values.push({ id, name });
+    tagsByRecipe.set(recipe_id, values);
+  }
   const cookedBy = new Map((cooking.results as { recipe_id: string; cooked_count: number; last_cooked_date: string }[]).map(r => [r.recipe_id, r]));
   const starsBy = new Map<string, Record<string, number>>();
   for (const r of ratings.results as { recipe_id: string; member_id: string; stars: number }[]) starsBy.set(r.recipe_id, { ...starsBy.get(r.recipe_id), [r.member_id]: r.stars });
@@ -124,7 +148,15 @@ export async function readRecipes(db: KinwallDb, opts: { id?: string; search?: s
     const values = byRecipe.get(row.recipe_id) ?? [];
     values.push(ingredientApi(row)); byRecipe.set(row.recipe_id, values);
   }
-  return (recipes.results as RecipeRow[]).map((r) => ({ ...recipeApi(r, byRecipe.get(r.id) ?? []), cookedCount: cookedBy.get(r.id)?.cooked_count ?? 0, lastCookedDate: cookedBy.get(r.id)?.last_cooked_date ?? null, rating: ratingApi(starsBy.get(r.id) ?? {}), favoritedBy: lovedBy.get(r.id) ?? [] }))
+  return (recipes.results as RecipeRow[]).map((r) => ({
+    ...recipeApi(r, byRecipe.get(r.id) ?? []),
+    kits: kits.filter(k => k.recipeId === r.id).map(({ id, kind, title, provider, receivedOn, cookBy, quantity, left }) => ({ id, kind, title, provider, receivedOn, cookBy, quantity, left })),
+    ...(includeTags && { tags: tagsByRecipe.get(r.id) ?? [] }),
+    cookedCount: cookedBy.get(r.id)?.cooked_count ?? 0,
+    lastCookedDate: cookedBy.get(r.id)?.last_cooked_date ?? null,
+    rating: ratingApi(starsBy.get(r.id) ?? {}),
+    favoritedBy: lovedBy.get(r.id) ?? [],
+  }))
     .filter((r) => (!opts.category || r.ingredients.some((i) => normalizeIngredient(i.category ?? '') === normalizeIngredient(opts.category!))) && (!opts.favoriteOf || r.favoritedBy.includes(opts.favoriteOf)));
 }
 // Each meal's orders ride along as JSON, so reading meals stays one query.
@@ -138,9 +170,9 @@ export async function readMeal(db: KinwallDb, id: string): Promise<Meal | null> 
   return row ? mealApi(row) : null;
 }
 export function mealWrite(db: KinwallDb, meal: Omit<Meal, 'eaterIds' | 'calendarEventStart' | 'restaurantId' | 'orderType' | 'orders'> & { eaterIds?: string[]; calendarEventStart?: Meal['calendarEventStart']; restaurantId?: string | null; orderType?: Meal['orderType'] }): KinwallStatement {
-  return db.prepare(`INSERT INTO meals (id,date,slot,title,meal_kind,recipe_id,recipe_snapshot,servings,assignee_member_id,eater_ids,notes,planned_time,calendar_event_id,calendar_event_start,status,source_url,restaurant_id,order_type,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date=excluded.date,slot=excluded.slot,title=excluded.title,meal_kind=excluded.meal_kind,recipe_id=excluded.recipe_id,recipe_snapshot=excluded.recipe_snapshot,servings=excluded.servings,assignee_member_id=excluded.assignee_member_id,eater_ids=excluded.eater_ids,notes=excluded.notes,planned_time=excluded.planned_time,calendar_event_id=excluded.calendar_event_id,calendar_event_start=excluded.calendar_event_start,status=excluded.status,source_url=excluded.source_url,restaurant_id=excluded.restaurant_id,order_type=excluded.order_type,updated_at=excluded.updated_at`)
-    .bind(meal.id, meal.date, meal.slot, meal.title, meal.mealKind, meal.recipeId, meal.recipeSnapshot ? JSON.stringify(meal.recipeSnapshot) : null, meal.servings, meal.assigneeMemberId, JSON.stringify(meal.eaterIds ?? []), meal.notes, meal.plannedTime, meal.calendarEventId, meal.calendarEventId ? meal.calendarEventStart ?? null : null, meal.status, meal.sourceUrl, meal.restaurantId ?? null, meal.orderType ?? null, meal.createdAt, meal.updatedAt);
+  return db.prepare(`INSERT INTO meals (id,date,slot,title,meal_kind,recipe_id,recipe_snapshot,servings,assignee_member_id,eater_ids,notes,planned_time,calendar_event_id,calendar_event_start,status,source_url,restaurant_id,order_type,created_at,updated_at,ready_id,prep_on)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET ready_id=excluded.ready_id,prep_on=excluded.prep_on,date=excluded.date,slot=excluded.slot,title=excluded.title,meal_kind=excluded.meal_kind,recipe_id=excluded.recipe_id,recipe_snapshot=excluded.recipe_snapshot,servings=excluded.servings,assignee_member_id=excluded.assignee_member_id,eater_ids=excluded.eater_ids,notes=excluded.notes,planned_time=excluded.planned_time,calendar_event_id=excluded.calendar_event_id,calendar_event_start=excluded.calendar_event_start,status=excluded.status,source_url=excluded.source_url,restaurant_id=excluded.restaurant_id,order_type=excluded.order_type,updated_at=excluded.updated_at`)
+    .bind(meal.id, meal.date, meal.slot, meal.title, meal.mealKind, meal.recipeId, meal.recipeSnapshot ? JSON.stringify(meal.recipeSnapshot) : null, meal.servings, meal.assigneeMemberId, JSON.stringify(meal.eaterIds ?? []), meal.notes, meal.plannedTime, meal.calendarEventId, meal.calendarEventId ? meal.calendarEventStart ?? null : null, meal.status, meal.sourceUrl, meal.restaurantId ?? null, meal.orderType ?? null, meal.createdAt, meal.updatedAt, meal.readyId ?? null, meal.prepOn ?? null);
 }
 export function sourceFingerprint(source: Projection['items'][number]['sources'][number], key: string): string {
   return JSON.stringify([key, source.quantity, source.servings, source.defaultServings, source.date]);

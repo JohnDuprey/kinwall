@@ -4,6 +4,7 @@
 // charts, to scale, in the member's color. Opens on their own device and parents' devices only; the
 // server refuses everyone else (403), and this page says so kindly.
 import { useEffect, useState, type ReactNode } from 'react'
+import { Choose } from './PickField.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { SLEEP } from './tempCheck.ts'
@@ -48,9 +49,8 @@ export default function Insights({ memberId }: { memberId?: string }) {
         {!error && (
           <div className="profile-actions">
             <label htmlFor="insights-range" className="sr-only">{t('Time range')}</label>
-            <select id="insights-range" className="settings-select" value={range} onChange={e => setRange(e.target.value as InsightRange)}>
-              {RANGES.map(r => <option key={r.key} value={r.key}>{tm(r.label)}</option>)}
-            </select>
+            <Choose hideLabel label={t('Time range')} id="insights-range" value={range} onChange={next => setRange(next as InsightRange)}
+              options={RANGES.map(r => ({ value: r.key, label: tm(r.label) }))} />
           </div>
         )}
       </section>

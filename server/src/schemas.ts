@@ -180,6 +180,7 @@ export const MemberSchema = z
     balance: z.number(), // points left to spend: everything earned from chores, minus sticker purchases (+/- other ledger entries)
     grownUp: z.boolean().openapi({ description: "A parent or other adult. Their chores never wait for a parent's OK (needsApproval is always false)." }),
     needsApproval: z.boolean().openapi({ description: "Their chores need a parent's OK by default (a chore's own setting wins). Always false for a grown-up." }),
+    seesFamily: z.boolean().openapi({ description: "Their own everyday devices (a paired device or everyday-access sign-in that belongs to them) show the whole family's calendar, chores and lists instead of only theirs. They still act only for themselves. Full-access devices always show everyone." }),
     transitionReminders: TransitionRemindersSchema,
     rewardGoal: z
       .object({ rewardId: z.string(), title: z.string(), emoji: z.string().nullable(), cost: z.number() })
@@ -203,6 +204,7 @@ export const MemberInputSchema = z
     sort: z.number().optional(),
     grownUp: z.boolean().optional().openapi({ description: 'Default false. true also turns needsApproval off.' }),
     needsApproval: z.boolean().optional().openapi({ description: 'Ignored for a grown-up (stays false).' }),
+    seesFamily: z.boolean().optional().openapi({ description: "Default true for a grown-up, false for a kid. Changing grownUp without it moves to the new side's default." }),
     transitionReminders: TransitionRemindersSchema.optional(),
     tempCheck: TempCheckSettingsSchema.optional(),
     language: LanguageSchema.nullable().optional().openapi({ description: "Default null (follow the device, then the family's language)." }),
@@ -312,6 +314,7 @@ export const FeaturesSchema = z
     inbox: z.boolean().default(true), // The quick-capture inbox (parents): /api/inbox and its routes answer 404 while off
     polls: z.boolean().default(true), // Family polls: /api/polls and its routes answer 404 while off, no poll notifications
     outings: z.boolean().default(true), // Outings: /api/outings and its routes answer 404 while off, no outing reminders
+    trips: z.boolean().default(false), // Trips starts off; standalone and already-active away days remain available independently
     upkeep: z.boolean().default(true), // Home upkeep: /api/upkeep and its routes answer 404 while off, no upkeep notes, chores or supplies
     school: z.boolean().default(false), // School: /api/school and its routes answer 404 while off. The one switch that starts off: most families don't need it
     checkIns: z.boolean().default(true), // Temp check, goal checks, the energy battery, journals, Insights: no check-in, goal or battery notifications and no check-in points while off
@@ -385,6 +388,7 @@ export const SettingsSchema = z
     features: FeaturesSchema,
     defaultGroceryStore: z.string().nullable().openapi({ description: 'The store Shop starts at on Groceries lists (no store step), listed first in their store pickers. null: none (Shop asks).' }),
     defaultShoppingStore: z.string().nullable().openapi({ description: 'The same for Shopping lists (hardware store, department store...).' }),
+    mealKitDays: z.number().int().min(1).max(14).default(7),
     mealTimes: MealTimesSchema, // when each meal slot usually is; a meal without its own time uses it for its calendar event
     aiHealthAccess: z.boolean(), // false (default): MCP and connected apps' OAuth tokens never see or change the Health tracker
     medications: z.boolean().openapi({ description: 'Medication reminders (off by default). Off: the medication routes answer 404; the data is kept.' }),
@@ -448,11 +452,12 @@ export const SettingsPatchSchema = z
       .max(MAX_BOARD_PRESETS)
       .refine((l) => new Set(l.map((x) => x.id)).size === l.length, 'preset ids must be unique')
       .optional(), // the whole list
-    // admin keys only (a display key gets 403). School has no default here: a client from before it
-    // leaves it out, and the saved switch stays (settings.ts settingsWrites merges over what's saved).
-    features: FeaturesSchema.extend({ school: z.boolean().optional() }).optional(),
+    // admin keys only (a display key gets 403). School and Trips have no default here: a client from
+    // before them leaves them out, and the saved switch stays (settings.ts settingsWrites merges over what's saved).
+    features: FeaturesSchema.extend({ school: z.boolean().optional(), trips: z.boolean().optional() }).optional(),
     defaultGroceryStore: z.string().trim().max(60).nullable().optional(), // null clears it
     defaultShoppingStore: z.string().trim().max(60).nullable().optional(),
+    mealKitDays: z.number().int().min(1).max(14).optional(),
     mealTimes: MealTimesSchema.optional(),
     aiHealthAccess: z.boolean().optional(), // the family's own devices only: a connected app gets 403
     medications: z.boolean().optional(), // likewise
@@ -637,6 +642,7 @@ export const ChoreSchema = z
     schoolKind: z.enum(['lesson', 'homework', 'test', 'project']).nullable().default(null).openapi({ description: 'Schoolwork: what kind; null for an ordinary chore.' }),
     schoolMinutes: z.number().int().nullable().default(null).openapi({ description: 'Schoolwork: minutes logged when it is ticked off (default the timer, else 30).' }),
     schoolDaysOff: z.boolean().default(false).openapi({ description: "Schoolwork: still due on the kid's days off and in summer (homework over a break). Otherwise it's left out on days with no school." }),
+    eligibleMemberIds: z.array(z.string()).nullable().default(null).openapi({ description: '"Just one of them": an Anyone chore (memberId null) only these people can do. The first of them to tick it finishes it for the day and gets the points. null = anyone.' }),
     groupId: z.string().nullable().default(null).openapi({ description: 'Set on a chore for several people: each has their own copy, and the copies share this id. Editing one changes them all (except memberId and sort); deleting one deletes them all.' }),
   })
   .openapi('Chore');
@@ -649,6 +655,7 @@ export const ChoreInputSchema = z
     emoji: EmojiSchema.nullable().optional(),
     memberId: z.string().nullable().optional(),
     memberIds: z.array(z.string()).max(100).optional().openapi({ description: 'Several people, each with their own copy to tick off (linked by groupId); [] for Anyone. Replaces memberId. On an update, the chore\'s whole group becomes exactly these people: copies are kept, added or deleted.' }),
+    oneOf: z.boolean().optional().openapi({ description: 'With memberIds of two or more: one shared chore that any one of them does (eligibleMemberIds) instead of a copy each.' }),
     points: z.number().optional(),
     repeatGoal: ChoreGoalSchema.nullable().optional(),
     rrule: z.string().nullable().optional(),
@@ -681,13 +688,15 @@ export const ActivityProgressSchema = z.object({
   doneSeconds: z.number(),
 });
 
-export const ChoreDateCountSchema = z.object({ date: z.string(), memberId: z.string().nullable(), total: z.number().int(), remaining: z.number().int(), pending: z.number().int() }).openapi('ChoreDateCount');
+export const ChoreDateCountSchema = z.object({ date: z.string(), memberId: z.string().nullable(), total: z.number().int(), remaining: z.number().int(), pending: z.number().int(), dismissed: z.number().int().openapi({ description: 'Missed and marked not done by a parent: part of total, not of remaining.' }) }).openapi('ChoreDateCount');
 
 export const ChoreDaySchema = ChoreSchema.extend({
+  handoff: z.object({fromMemberId:z.string(),until:z.string()}).nullable().optional().openapi({description:'Temporary dated duty; the underlying chore assignee stays unchanged.'}),
   goalProgress: ChoreGoalProgressSchema.nullable().optional(),
   completed: z.boolean().openapi({ description: "Done and counted (a completion waiting for a parent's OK is pending instead)." }),
   pending: z.boolean().openapi({ description: "Ticked from a wall screen or kid's device, waiting for a parent's OK: no points yet." }),
   rejection: z.object({ note: z.string().nullable(), at: z.string() }).nullable().openapi({ description: "A parent's \"Not yet\" for this day, until it's ticked again." }),
+  dismissed: z.boolean().openapi({ description: 'A parent marked this missed day not done (PUT /api/chores/{id}/dismissal): no points, and not counted as left. Ticking it off clears it.' }),
   completedAt: z.string().nullable(),
   completedBy: z.string().nullable(),
   checklist: z.object({ listId: z.string(), name: z.string(), total: z.number(), done: z.number() }).nullable().openapi({ description: 'Progress on the linked checklist, when the chore has one.' }),
@@ -1124,7 +1133,7 @@ export const MeSchema = z
     kind: z.enum(['api', 'session', 'oauth']),
     owner: z.string().nullable().optional().openapi({ description: "Whose device this is: 'shared', a member id, or null. On a full-access key it's only for personal defaults" }),
     deviceKind: z.enum(['wall', 'kid', 'grownup', 'widgets']).nullable().optional().openapi({ description: "What this device is, when an admin said so (see ApiKey.kind)" }),
-    locked: z.boolean().openapi({ description: "The owner locks this device's family filter (everyday-access keys with an owner: a member id pins it, 'shared' shows everyone). Never true for full access" }),
+    locked: z.boolean().openapi({ description: "The owner locks this device's family filter (everyday-access keys with an owner: a member id pins it, 'shared' shows everyone). False when a parent lets the owner see the whole family (their seesFamily). Never true for full access" }),
     version: z.string(),
     hostPortalUrl: z.string().optional(),
   })
@@ -1629,6 +1638,7 @@ export const SnapshotSchema = z
 
 export const BoardSchema = z
   .object({
+    mealKitCount: z.number().int().nonnegative().optional(),
     today: z.string(), // YYYY-MM-DD, household tz
     to: z.string(), // last day, inclusive
     generatedAt: z.string(),

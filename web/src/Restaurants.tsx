@@ -10,28 +10,21 @@ import { t, tm, tn } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
 import { ORDER_TYPE_LABEL, ordersInLabel } from './orders.ts'
 import { mapHref, menuOptions, menuSections, optionName, parsePrice, priceLabel, telHref } from './restaurants.ts'
-import { LoadError, reducedMotion } from './a11y.tsx'
+import { Switch, LoadError, reducedMotion } from './a11y.tsx'
 import type { MenuItem, MenuItemInput, Restaurant, RestaurantInput } from './meal-types.ts'
 
 /** The Restaurants tab in Meals: the binder, searchable, read-only for walls and kids. */
-export function RestaurantBinder({ restaurants, loaded, error, onRetry, onOpen }: {
-  restaurants: Restaurant[]; loaded: boolean; error: string; onRetry: () => void; onOpen: (r: Restaurant) => void
+export function RestaurantBinder({ restaurants, search, filter, controls, loaded, error, onRetry, onOpen }: {
+  restaurants: Restaurant[]; search: string; filter: string; controls: ReactNode; loaded: boolean; error: string; onRetry: () => void; onOpen: (r: Restaurant) => void
 }) {
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState('active')
   const q = search.trim().toLocaleLowerCase()
-  const shown = restaurants.filter(r => (filter === 'all' || r.archived === (filter === 'archived'))
-    && (!q || [r.name, r.cuisine ?? '', ...r.menu.map(i => i.name)].some(s => s.toLocaleLowerCase().includes(q))))
   return <section role="tabpanel" aria-labelledby="meals-tab-restaurants">
-    <div className="meals-toolbar">
-      <div className="field meals-search"><label htmlFor="restaurant-search">{t('Find a restaurant')}</label><input id="restaurant-search" type="search" placeholder={t('Pizza, lo mein…')} value={search} onChange={e => setSearch(e.target.value)} /></div>
-      <div className="field"><label htmlFor="restaurant-filter">{t('Show')}</label><select id="restaurant-filter" value={filter} onChange={e => setFilter(e.target.value)}><option value="active">{t('Active')}</option><option value="archived">{t('Archived')}</option><option value="all">{t('All')}</option></select></div>
-    </div>
+    {controls}
     {error && <LoadError what="restaurants" error={error} onRetry={onRetry} />}
     {!loaded && !error ? <p role="status">{t('Loading restaurants…')}</p> : <>
-      <p className="field-hint" role="status">{tn(shown.length, '{n} restaurant', '{n} restaurants')}</p>
-      {!shown.length && !error && <p className="state-card">{q || filter !== 'active' ? t('No restaurants match.') : t('Keep your takeout menus here: the places you order from, what everyone likes and how to call.')}</p>}
-      <div className="recipe-library">{shown.map(r => {
+      <p className="field-hint restaurant-count" role="status" aria-live="polite">{tn(restaurants.length, '{n} restaurant', '{n} restaurants')}</p>
+      {!restaurants.length && !error && <p className="state-card">{q || filter !== 'active' ? t('No restaurants match.') : t('Keep your takeout menus here: the places you order from, what everyone likes and how to call.')}</p>}
+      <div className="recipe-library">{restaurants.map(r => {
         const stars = r.menu.filter(i => i.favorite).length
         return <button key={r.id} className="recipe-card restaurant-card" onClick={() => onOpen(r)}>
           <strong>{r.name}</strong>
@@ -65,14 +58,7 @@ export function RestaurantSheet({ restaurant, admin, onClose, onEdit, onSaved, o
     void run(async () => { await api.deleteRestaurant(restaurant.id); return null }, t('Restaurant deleted'))
   }
   return <Sheet title={restaurant.name} onClose={onClose} actions={admin ? <>
-    <select className="settings-select actions-select" aria-label={t('Restaurant actions')} value="" disabled={busy} onChange={e => {
-      if (e.target.value === 'archive') void run(() => api.updateRestaurant(restaurant.id, { archived: !restaurant.archived }), restaurant.archived ? t('Restaurant restored') : t('Restaurant archived'))
-      if (e.target.value === 'delete') void remove()
-    }}>
-      <option value="" disabled hidden>{t('More…')}</option>
-      <option value="archive">{restaurant.archived ? t('Restore restaurant') : t('Archive restaurant')}</option>
-      <option value="delete">{t('Delete restaurant…')}</option>
-    </select>
+
     <button className="btn btn-primary" disabled={busy} onClick={onEdit}>{t('Edit')}</button>
   </> : undefined}>
     {(restaurant.cuisine || restaurant.archived) && <p className="field-hint">{[restaurant.cuisine, restaurant.archived && t('Archived')].filter(Boolean).join(' · ')}</p>}
@@ -98,6 +84,11 @@ export function RestaurantSheet({ restaurant, admin, onClose, onEdit, onSaved, o
     <MenuList menu={restaurant.menu} onStar={admin && !busy ? item => void star(item) : undefined} lastBy={lastBy} />
     {!restaurant.menu.length && <p className="state-card">{admin ? t('No menu yet. Edit to add items or paste the menu.') : t('No menu yet.')}</p>}
     {restaurant.notes && <section className="restaurant-section"><h3>{t('Notes')}</h3><p className="meal-prose">{restaurant.notes}</p></section>}
+
+    {admin && <div className="sheet-danger-zone choice-actions" role="group" aria-label={t('Restaurant actions')}>
+      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => { void run(() => api.updateRestaurant(restaurant.id, { archived: !restaurant.archived }), restaurant.archived ? t('Restaurant restored') : t('Restaurant archived')) }}>{restaurant.archived ? t('Restore restaurant') : t('Archive restaurant')}</button>
+      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => { void remove() }}>{t('Delete restaurant…')}</button>
+    </div>}
   </Sheet>
 }
 
@@ -228,7 +219,7 @@ export function RestaurantEditSheet({ restaurant, onClose, onSaved }: { restaura
             <div className="field"><label htmlFor={`${r.key}-price`}>{t('Price')}</label><input id={`${r.key}-price`} type="text" inputMode="decimal" maxLength={10} placeholder="12.99" value={r.price} onChange={e => row(r.key, { price: e.target.value })} /></div>
           </div>
           <div className="field"><label htmlFor={`${r.key}-description`}>{t('Description')}</label><input id={`${r.key}-description`} type="text" maxLength={1000} value={r.description} onChange={e => row(r.key, { description: e.target.value })} /></div>
-          <label className="meal-check"><input type="checkbox" checked={r.favorite} onChange={e => row(r.key, { favorite: e.target.checked })} /> ★ {t('Family favorite')}</label>
+          <Switch checked={r.favorite} onChange={next => row(r.key, { favorite: next })} label={<>★ {t('Family favorite')}</>} />
           <button type="button" className="link-btn" aria-label={r.name ? t('Remove item {n}, {name}', { n: index + 1, name: r.name }) : t('Remove item {n}', { n: index + 1 })} onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))}>{t('Remove item')}</button>
         </fieldset>)}
         <button type="button" className="btn btn-secondary" disabled={rows.length >= 500} onClick={() => setRows(rs => [...rs, { key: crypto.randomUUID(), section: lastSection, name: '', price: '', description: '', favorite: false }])}><PlusIcon /> {t('Add item')}</button>

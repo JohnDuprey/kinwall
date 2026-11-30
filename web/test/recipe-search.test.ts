@@ -6,6 +6,13 @@ import { basicKey, matchBasic, pickerRecipes, recipeMatches } from '../src/recip
 const recipe = (id: string, name: string, ingredients: string[] = [], archived = false, description: string | null = null) =>
   ({ id, name, description, archived, ingredients: ingredients.map(name => ({ name })) })
 
+test('recipe pickers put on-hand meal kits first, oldest arrived box first', () => {
+  const kit = (receivedOn: string) => [{ receivedOn, cookBy: '2026-11-27', left: 1 }]
+  const recipes = [recipe('plain', 'Apple pie'), { ...recipe('new', 'Chicken'), kits: kit('2026-11-20') }, { ...recipe('old', 'Tacos'), kits: kit('2026-11-18') }]
+  assert.deepEqual(pickerRecipes(recipes, '').map(r => r.id), ['old', 'new', 'plain'])
+  assert.deepEqual(pickerRecipes(recipes, 'chicken').map(r => r.id), ['new'])
+})
+
 test('recipeMatches: name, description or an ingredient, any case; blank matches all', () => {
   const tacos = recipe('1', 'Fish tacos', ['Cod', 'Lime'], false, 'Friday favorite')
   assert.ok(recipeMatches(tacos, 'TACO'))
@@ -34,6 +41,14 @@ test('pickerRecipes: basics stay out unless asked for, or already chosen', () =>
   assert.deepEqual(pickerRecipes(all, 'taco').map(r => r.id), ['1'])
   assert.deepEqual(pickerRecipes(all, 'taco', null, true).map(r => r.id), ['2', '1'])
   assert.deepEqual(pickerRecipes(all, '', '3').map(r => r.id), ['3', '1'])
+})
+
+test('pickerRecipes: sides and desserts can be planned by hand; only main dishes are swap suggestions', async () => {
+  const { mainDish } = await import('../src/recipe-search.ts')
+  const all = (['meal', 'side', 'dessert', 'basic'] as const).map((kind, i) => ({ ...recipe(`${i}`, kind), kind }))
+  assert.deepEqual(pickerRecipes(all, '').map(r => r.kind), ['dessert', 'meal', 'side'])
+  assert.deepEqual(all.filter(mainDish).map(r => r.kind), ['meal'])
+  assert.ok(mainDish(recipe('old', 'Old recipe')))
 })
 
 test('basicKey: any case, punctuation and spacing; filler words like blend and mix drop out', () => {
@@ -80,4 +95,30 @@ test('week planner suggestions lead by default but explicit sorting takes preced
   const suggestedIds = new Set(['a'])
   assert.deepEqual(pickerRecipes(all, '', null, false, { sort: 'suggested', suggestedIds }).map(r => r.id), ['a', 'b'])
   assert.deepEqual(pickerRecipes(all, '', null, false, { sort: 'newest', suggestedIds }).map(r => r.id), ['b', 'a'])
+})
+
+test('recipe browsing matches all selected tags and combines them with ingredient search and history', async () => {
+  const { browseRecipes, availableRecipeTagIds } = await import('../src/recipe-search.ts')
+  const dinner = { id: 'dinner', name: 'Dinner' }
+  const quick = { id: 'quick', name: 'Quick & Easy' }
+  const all = [
+    { ...recipe('tacos', 'Tuesday Tacos', ['Corn tortillas']), tags: [dinner, quick], cookedCount: 2 },
+    { ...recipe('pizza', 'Garden vegetable pizza', ['Mozzarella']), tags: [dinner] },
+    recipe('oats', 'Apple cinnamon oatmeal', ['Rolled oats']),
+  ]
+  assert.deepEqual(browseRecipes(all, { tagIds: [dinner.id] }).map(r => r.id), ['pizza', 'tacos'])
+  assert.deepEqual(browseRecipes(all, { tagIds: [dinner.id, quick.id], query: 'TORTILLAS', cooked: 'cooked' }).map(r => r.id), ['tacos'])
+  assert.deepEqual(browseRecipes(all, { tagIds: [dinner.id, quick.id], query: 'oats' }), [])
+  assert.deepEqual(browseRecipes(all, { tagIds: [] }).map(r => r.id), ['oats', 'pizza', 'tacos'])
+  assert.deepEqual(availableRecipeTagIds([dinner.id, quick.id], [{ ...quick, name: 'Weeknight meals' }]), [quick.id])
+})
+
+test('recipeSuggestions: names that start with the text, then a word that does, then any match', async () => {
+  const { recipeSuggestions } = await import('../src/recipe-search.ts')
+  const r = (name: string, archived = false) => ({ id: name, name, archived })
+  const recipes = [r('Chicken pot pie'), r('Lemon chicken'), r('Chickpea wraps'), r('Spinach pasta'), r('Old chili', true), r('Peach cobbler')]
+  assert.deepEqual(recipeSuggestions(recipes, 'chi').map(x => x.name), ['Chicken pot pie', 'Chickpea wraps', 'Lemon chicken'])
+  assert.deepEqual(recipeSuggestions(recipes, 'ach').map(x => x.name), ['Peach cobbler', 'Spinach pasta'])
+  assert.deepEqual(recipeSuggestions(recipes, '  '), [])
+  assert.equal(recipeSuggestions(recipes, 'c', 2).length, 2)
 })

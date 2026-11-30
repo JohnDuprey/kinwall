@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { Switch } from './a11y.tsx'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
@@ -9,20 +10,22 @@ import RecipePhoto from './RecipePhoto.tsx'
 import { todayKeyInTz } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import MealCalendarSheet from './MealCalendarSheet.tsx'
+import MealPlanFacts from './MealPlanFacts.tsx'
 import { MemberPicker } from './MemberPicker.tsx'
 import type { Member } from './types.ts'
 import { t, tm } from './i18n.ts'
-import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, isOrderNight, mealDayLabel, minutesLabel, recipeTime, servingsLabel, startBy, statusLabel, swapCandidates, swapWindow } from './meal-date.ts'
+import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, isOrderNight, mealDayLabel, minutesLabel, recipeTime, recipeTypeLabel, servingsLabel, startBy, statusLabel, swapCandidates, swapWindow } from './meal-date.ts'
 import RecipeSelector from './RecipeSelector.tsx'
+import { mainDish } from './recipe-search.ts'
 import type { Meal, MealInput, MealKind, MealSlot, MealStatus, OrderType, Recipe, Restaurant } from './meal-types.ts'
 import type { Me } from './types.ts'
-import PickField from './PickField.tsx'
+import PickField, { Choose } from './PickField.tsx'
 import { OrderSheet, OrderSummary, useMealRestaurant } from './Orders.tsx'
 import { ORDER_TYPE_LABEL } from './orders.ts'
 import { Face } from './Face'
 
 /** Where a new meal starts. recipe, restaurant or title (a poll's winner: Polls.tsx) also prefill an existing meal. */
-export type MealDraft = { date: string; slot: MealSlot; recipe?: Recipe; restaurant?: Restaurant; title?: string }
+export type MealDraft = { date: string; slot: MealSlot; recipe?: Recipe; restaurant?: Restaurant; title?: string; readyId?: string }
 
 /** Small overlapping avatars of who's eating (planner card, Board, meal sheet). */
 export function EaterAvatars({ ids, members, label }: { ids: string[]; members: Member[]; label?: string }) {
@@ -42,6 +45,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
   const dialog = useDialog()
   const formId = useId()
   const [draft, setDraft] = useState<MealInput>(() => ({
+    readyId: meal?.readyId ?? initial.readyId ?? null, prepOn: meal?.prepOn ?? null,
     date: meal?.date ?? initial.date, slot: meal?.slot ?? initial.slot, title: meal?.title ?? initial.recipe?.name ?? initial.restaurant?.name ?? '',
     mealKind: meal?.mealKind ?? (initial.recipe ? 'recipe' : initial.restaurant ? 'dining_out' : 'freeform'), recipeId: meal?.recipeId ?? initial.recipe?.id ?? null,
     restaurantId: meal?.restaurantId ?? initial.restaurant?.id ?? null, orderType: meal?.orderType ?? (initial.restaurant ? 'pickup' : null),
@@ -86,7 +90,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
   const savedRecipe = meal?.mealKind === 'recipe' && meal.recipeSnapshot && !recipes.some(r => r.id === meal.recipeId) ? { id: meal.recipeId, name: meal.recipeSnapshot.name } : null
   const recipeLabel = selectedRecipe?.name ?? (snapshot ? t('{name} (saved recipe)', { name: snapshot.name }) : t('Choose a recipe'))
   const pick = (recipe: Recipe | null) => {
-    setDraft(d => recipe ? { ...d, recipeId: recipe.id, title: recipe.name, servings: recipe.defaultServings } : { ...d, recipeId: meal!.recipeId, title: meal!.recipeSnapshot!.name, servings: meal!.servings })
+    setDraft(d => recipe ? { ...d, readyId: null, recipeId: recipe.id, title: recipe.name, servings: recipe.defaultServings } : { ...d, recipeId: meal!.recipeId, title: meal!.recipeSnapshot!.name, servings: meal!.servings })
     setRefreshRecipe(false); setPicking(false)
   }
   const update = <K extends keyof MealInput>(key: K, value: MealInput[K]) => setDraft(d => ({ ...d, [key]: value }))
@@ -125,10 +129,16 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
       onRecipe={recipe => { setDraft(d => ({ ...d, mealKind: 'recipe', recipeId: recipe.id, title: recipe.name, servings: recipe.defaultServings })); setChoosing(false) }}
       onOther={(kind, title) => { setDraft(d => ({ ...d, mealKind: kind, recipeId: null, title })); setChoosing(false) }} /> :
     <form id={formId} onSubmit={e => { e.preventDefault(); void save() }}>
+      {meal && <MealPlanFacts meal={meal} recipe={selectedRecipe} />}
       {/* An order night's orders have their own view (Orders.tsx OrderNightSheet); eating out somewhere else keeps them here, on top. */}
       {showOrders && <OrderSummary meal={linkedMeal} restaurant={restaurant} me={me} onChanged={ordersChanged} onOrder={() => setOrdering(true)} />}
       {admin ? <fieldset className="meal-fieldset" disabled={busy}>
-        <div className="field"><label htmlFor={`${formId}-kind`}>{t('What are we eating?')}</label><select id={`${formId}-kind`} value={draft.mealKind} onChange={e => update('mealKind', e.target.value as MealKind)}><option value="recipe">{t('A recipe')}</option><option value="freeform">{t('Something else')}</option><option value="dining_out">{t('Eating out')}</option></select></div>
+        <div className="field"><label htmlFor={`${formId}-kind`}>{t('What are we eating?')}</label><Choose hideLabel label={t('What are we eating?')} id={`${formId}-kind`} value={draft.mealKind} onChange={next => setDraft(d => ({ ...d, mealKind: next as MealKind, readyId: null, ...(next === 'dining_out' ? { prepOn: null } : {}) }))}
+          options={[
+            { value: 'recipe', label: t('A recipe') },
+            { value: 'freeform', label: t('Something else') },
+            { value: 'dining_out', label: t('Eating out') },
+          ]} /></div>
         {draft.mealKind === 'recipe' && <div className="field"><label htmlFor={`${formId}-recipe`}>{t('Recipe')}</label>
           <button id={`${formId}-recipe`} type="button" className="sheet-link" aria-haspopup="dialog" aria-label={t('Recipe: {name}', { name: recipeLabel })} onClick={() => setPicking(true)}>
             {selectedRecipe?.imageUrl && <RecipePhoto id={selectedRecipe.id} className="recipe-pick-thumb" />}
@@ -136,19 +146,25 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
           </button>
           {!recipes.some(r => !r.archived) && !snapshot && <p className="field-hint">{t('Create a recipe in the Recipe library first.')}</p>}
         </div>}
+        {admin && draft.status === 'planned' && draft.mealKind !== 'dining_out' && <div className="field"><Switch label={t('Prep ahead')} checked={!!draft.prepOn} onChange={checked => update('prepOn', checked ? new Date(Date.parse(draft.date) - 86400000).toISOString().slice(0, 10) : null)} />{draft.prepOn && <div className="field"><label htmlFor={`${formId}-prep`}>{t('Prep on')}</label><input id={`${formId}-prep`} type="date" required max={new Date(Date.parse(draft.date) - 86400000).toISOString().slice(0, 10)} value={draft.prepOn} onChange={e => update('prepOn', e.target.value || null)} /></div>}</div>}
         {draft.mealKind === 'dining_out' && <>
           <div className="field"><label htmlFor={`${formId}-restaurant`}>{t('Restaurant')}</label>
             <PickField id={`${formId}-restaurant`} label={t('Restaurant')} title={t('Choose a restaurant')} placeholder={t('Restaurant name')}
               options={[{ value: '', label: t('Somewhere else'), detail: t('Not in the binder') }, ...binder.filter(r => !r.archived || r.id === draft.restaurantId).map(r => ({ value: r.id, label: r.name, detail: r.cuisine ?? undefined }))]}
               value={[draft.restaurantId ?? '']} onChange={v => { const r = binder.find(x => x.id === v[0]); setDraft(d => ({ ...d, restaurantId: r?.id ?? null, title: r ? r.name : d.title, orderType: r ? d.orderType ?? 'pickup' : d.orderType })) }} /></div>
-          <div className="field"><label htmlFor={`${formId}-how`}>{t('How')}</label><select id={`${formId}-how`} value={draft.orderType ?? ''} onChange={e => update('orderType', (e.target.value || null) as OrderType | null)}><option value="">{t('Not set')}</option>{Object.entries(ORDER_TYPE_LABEL).map(([k, label]) => <option key={k} value={k}>{tm(label)}</option>)}</select></div>
+          <div className="field"><label htmlFor={`${formId}-how`}>{t('How')}</label><Choose hideLabel label={t('How')} id={`${formId}-how`} value={draft.orderType ?? ''} onChange={next => update('orderType', (next || null) as OrderType | null)} sheet
+            options={[
+              { value: '', label: t('Not set') },
+              ...Object.entries(ORDER_TYPE_LABEL).map(([k, label]) => ({ value: k, label: tm(label) })),
+            ]} /></div>
         </>}
         <div className="field"><label htmlFor={`${formId}-title`}>{draft.mealKind === 'dining_out' ? t('Place or meal name') : t('Meal name')}</label><input id={`${formId}-title`} type="text" required maxLength={200} placeholder={draft.mealKind === 'dining_out' ? t('Eating out, school cafeteria…') : t('What are we eating?')} value={draft.title} onChange={e => update('title', e.target.value)} /></div>
         {/* Swapping is the usual edit, so it sits right under what the meal is. */}
         {swapRange && <div className="sheet-links"><button className="sheet-link" type="button" aria-haspopup="dialog" onClick={() => setSwapping(true)}><CalendarIcon /><span>{t('Swap with…')}<small>{t('Trade days with another meal this week')}</small></span><ChevronRight /></button></div>}
         <div className="meal-form-row">
           <div className="field"><label htmlFor={`${formId}-date`}>{t('Date')}</label><input id={`${formId}-date`} type="date" required value={draft.date} onChange={e => update('date', e.target.value)} /></div>
-          <div className="field"><label htmlFor={`${formId}-slot`}>{t('Meal')}</label><select id={`${formId}-slot`} value={draft.slot} onChange={e => update('slot', e.target.value as MealSlot)}>{MEAL_SLOTS.map(slot => <option key={slot} value={slot}>{tm(SLOT_LABEL[slot])}</option>)}</select></div>
+          <div className="field"><label htmlFor={`${formId}-slot`}>{t('Meal')}</label><Choose hideLabel label={t('Meal')} id={`${formId}-slot`} value={draft.slot} onChange={next => update('slot', next as MealSlot)}
+            options={MEAL_SLOTS.map(slot => ({ value: slot, label: tm(SLOT_LABEL[slot]) }))} /></div>
         </div>
         <div className="meal-form-row">
           {/* Eating out: who's eating sets how many, and nobody cooks. */}
@@ -157,7 +173,11 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
             {/* A time field can't show a placeholder, so the usual time sits under it. */}
             <p className="field-hint" id={`${formId}-time-hint`}>{draft.plannedTime ? t('Clear it to use the usual time.') : t('Usual {meal} time: {time}', { meal: tm(SLOT_WORD[draft.slot]), time: formatTime(settings.mealTimes[draft.slot]) })}</p></div>
         </div>
-        {draft.mealKind !== 'dining_out' && <div className="field"><label htmlFor={`${formId}-assignee`}>{t('Cooking')}</label><select id={`${formId}-assignee`} value={draft.assigneeMemberId ?? ''} onChange={e => update('assigneeMemberId', e.target.value || null)}><option value="">{t('Nobody yet')}</option>{members.map(m => <option key={m.id} value={m.id}>{m.avatar} {m.name}</option>)}</select></div>}
+        {draft.mealKind !== 'dining_out' && <div className="field"><label htmlFor={`${formId}-assignee`}>{t('Cooking')}</label><Choose hideLabel label={t('Cooking')} id={`${formId}-assignee`} value={draft.assigneeMemberId ?? ''} onChange={next => update('assigneeMemberId', next || null)} sheet
+          options={[
+            { value: '', label: t('Nobody yet') },
+            ...members.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
+          ]} /></div>}
         <MemberPicker members={members} selected={draft.eaterIds} label={t('Who’s eating')} noneLabel={t('Everyone')} onChange={ids => setDraft(d => ({ ...d, eaterIds: ids, servings: ids.length || d.servings }))} />
         {draft.mealKind === 'dining_out' ? <p className="field-hint meal-eaters-hint">{t('Who’s eating is who gets asked for their order.')}</p>
           : members.length > 0 && draft.servings > 0 && <p className="field-hint meal-eaters-hint">{!draft.eaterIds.length ? (draft.servings === 1 ? t('{servings}: pick who’s eating', { servings: servingsLabel(1) }) : t('{servings}: pick {n} people', { servings: servingsLabel(draft.servings), n: draft.servings })) : draft.eaterIds.length === draft.servings ? t('{n} of {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) }) : t('{n} selected for {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) })}</p>}
@@ -170,12 +190,13 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
       {snapshot && (time || meal?.recipeSnapshot) && <section aria-label={t('Recipe')}>
         {time && <p className="recipe-time">⏱ {time}{start ? ` · ${t('Start by {time}', { time: formatTime(start) })}` : ''}</p>}
         {meal?.recipeSnapshot && <p className="field-hint">{t('The recipe is saved with this meal, so later recipe edits don’t change it.')}</p>}
-        {admin && meal?.recipeSnapshot && selectedRecipe && !selectedRecipe.archived && draft.recipeId === meal.recipeId && <label className="meal-check"><input type="checkbox" checked={refreshRecipe} disabled={busy} onChange={e => setRefreshRecipe(e.target.checked)} /> {t('Refresh from the current recipe when saving')}</label>}
+        {admin && meal?.recipeSnapshot && selectedRecipe && !selectedRecipe.archived && draft.recipeId === meal.recipeId && <Switch checked={refreshRecipe} onChange={setRefreshRecipe} label={t('Refresh from the current recipe when saving')} disabled={busy} />}
       </section>}
       {draft.mealKind !== 'recipe' && <p className="field-hint">{draft.mealKind === 'dining_out' ? t('Eating out doesn’t add anything to the grocery list.') : t('Only recipes add to the grocery list.')}</p>}
       {canUpdate ? <fieldset className="meal-fieldset meal-spaced" disabled={busy}>
         {/* On an order night the status locks everyone's orders: a grown-up's call (the server says so too). */}
-        {(admin || draft.mealKind !== 'dining_out') && !showOrders && <div className="field"><label htmlFor={`${formId}-status`}>{t('Status')}</label><select id={`${formId}-status`} value={draft.status} onChange={e => update('status', e.target.value as MealStatus)}>{(['planned', 'prepared'] as const).map(status => <option key={status} value={status}>{statusLabel({ status, mealKind: draft.mealKind })}</option>)}</select></div>}
+        {(admin || draft.mealKind !== 'dining_out') && !showOrders && <div className="field"><label htmlFor={`${formId}-status`}>{t('Status')}</label><Choose hideLabel label={t('Status')} id={`${formId}-status`} value={draft.status} onChange={next => update('status', next as MealStatus)}
+          options={(['planned', 'prepared'] as const).map(status => ({ value: status, label: statusLabel({ status, mealKind: draft.mealKind }) }))} /></div>}
         <div className="field"><label htmlFor={`${formId}-notes`}>{t('Notes')}</label><textarea id={`${formId}-notes`} maxLength={10000} value={draft.notes ?? ''} onChange={e => update('notes', e.target.value || null)} /></div>
       </fieldset> : <><p>{t('Status: {status}', { status: statusLabel(draft) })}</p>{draft.notes && <p className="meal-prose">{draft.notes}</p>}</>}
       {((snapshot && selectedRecipe) || meal?.sourceUrl || linkedMeal?.calendarEventId) && <div className="sheet-links">
@@ -211,7 +232,7 @@ function MealChooser({ recipes, slot, date, onRecipe, onOther }: {
     emptyMessage={recipes.some(r => !r.archived) ? t('No recipes match. Tap Something else to plan it by name.') : t('No recipes yet. Tap Something else to plan a meal by name.')}
     renderRecipe={r => <button key={r.id} type="button" className="sheet-link" onClick={() => onRecipe(r)}>
       {r.imageUrl ? <RecipePhoto id={r.id} className="recipe-pick-thumb" /> : <BookIcon />}
-      <span>{r.name}{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
+      <span><span>{r.name}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
     </button>} />
 }
 
@@ -225,11 +246,15 @@ export function RecipePicker({ recipes, currentId, saved, onPick, onClose }: {
   const hasBasics = recipes.some(r => r.kind === 'basic' && !r.archived)
   return <Sheet title={t('Choose a recipe')} onClose={onClose}>
     <RecipeSelector recipes={recipes} currentId={currentId} basics={basics} onPick={onPick}
-      extraControls={hasBasics && <div className="field"><label htmlFor={`${formId}-show`}>{t('Show')}</label><select id={`${formId}-show`} value={basics ? 'all' : 'meals'} onChange={e => setBasics(e.target.value === 'all')}><option value="meals">{t('Meals')}</option><option value="all">{t('Meals and basics')}</option></select></div>}
+      extraControls={hasBasics && <div className="field"><label htmlFor={`${formId}-show`}>{t('Show')}</label><Choose hideLabel label={t('Show')} id={`${formId}-show`} value={basics ? 'all' : 'meals'} onChange={next => setBasics(next === 'all')}
+        options={[
+          { value: 'meals', label: t('Recipes') },
+          { value: 'all', label: t('Recipes and basics') },
+        ]} /></div>}
       savedRow={saved && <button type="button" className="sheet-link" aria-current={currentId === saved.id || undefined} onClick={() => onPick(null)}><BookIcon /><span>{t('{name} (saved recipe)', { name: saved.name })}<small>{t('Kept with this meal')}</small></span></button>}
       renderRecipe={r => <button key={r.id} type="button" className="sheet-link" aria-current={r.id === currentId || undefined} onClick={() => onPick(r)}>
         {r.imageUrl ? <RecipePhoto id={r.id} className="recipe-pick-thumb" /> : <BookIcon />}
-        <span>{r.name}{r.archived ? ` ${t('(archived)')}` : ''}{r.kind === 'basic' && <span className="kit-tag">{t('Basic')}</span>}{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
+        <span><span>{r.name}{r.archived ? ` ${t('(archived)')}` : ''}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
       </button>} />
   </Sheet>
 }
@@ -240,17 +265,19 @@ function SwapPicker({ meal, range, recipes, onPick, onClose }: {
 }) {
   const [meals, setMeals] = useState<Meal[] | null>(null)
   const [error, setError] = useState('')
-  // Like the recipe picker: a basic planned as a meal (a prep session) shows only when asked for.
-  const [basics, setBasics] = useState(false)
-  const isBasic = (m: Meal) => recipes.find(r => r.id === m.recipeId)?.kind === 'basic'
-  const shown = meals?.filter(m => basics || !isBasic(m)) ?? null
+  const shown = meals?.filter(m => {
+    const recipe = recipes.find(r => r.id === m.recipeId)
+    return !recipe || mainDish(recipe)
+  }).sort((a, b) => {
+    const ka = recipes.find(r => r.id === a.recipeId)?.kits?.[0], kb = recipes.find(r => r.id === b.recipeId)?.kits?.[0]
+    return ka && kb ? ka.receivedOn.localeCompare(kb.receivedOn) : Number(!!kb) - Number(!!ka)
+  }) ?? null
   useEffect(() => {
     let canceled = false
     api.getMeals(range.from, range.to).then(all => { if (!canceled) setMeals(swapCandidates(all, meal.id)) }).catch(e => { if (!canceled) setError(e instanceof Error ? e.message : t('Could not load meals.')) })
     return () => { canceled = true }
   }, [meal.id, range.from, range.to])
   return <Sheet title={t('Swap “{title}” with…', { title: meal.title })} onClose={onClose}>
-    {meals?.some(isBasic) && <div className="field"><label htmlFor="swap-show">{t('Show')}</label><select id="swap-show" value={basics ? 'all' : 'meals'} onChange={e => setBasics(e.target.value === 'all')}><option value="meals">{t('Meals')}</option><option value="all">{t('Meals and basics')}</option></select></div>}
     {error ? <p className="field-error" role="alert">{error}</p> : !shown ? <p role="status">{t('Loading meals…')}</p> : !shown.length ? <p className="state-card">{t('No other meals planned for the rest of this week.')}</p> :
       <div className="sheet-links">{shown.map(m => {
         const recipe = recipes.find(r => r.id === m.recipeId)

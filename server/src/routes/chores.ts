@@ -1,3 +1,4 @@
+import {loadAway,effectiveChore,awayStatements,awayFromResults,AWAY_VERSION_SQL} from '../away.ts';
 import { schoolworkVisibleSql } from '../schoolwork.ts';
 import { schoolworkOff } from '../school-days.ts';
 import { readFeatures, parseFeatures } from './settings.ts';
@@ -16,7 +17,7 @@ import { goalProgressFor } from '../chore-goals.ts';
 import type { ChoreGoal } from '../chore-goal.ts';
 import { ChoreDateCountSchema, ChoreDaySchema, ChoreInputSchema, ChoreSchema, ErrorSchema } from '../schemas.ts';
 import { resetListItems } from './lists.ts';
-import { actorOf, changedBy, deviceOwner, ownDevice, ownerBlock, requestKey } from '../auth.ts';
+import { actorOf, changedBy, deviceOwner, ownDevice, ownerBlock, requestKey, viewOwner } from '../auth.ts';
 import { notifyChoreApproval, notifyChoreCreated } from '../notify.ts';
 import { MealDateSchema } from '../meal-schemas.ts';
 import { logFromChore, savePendingChore, unlogFromChore, type DoneInput } from '../upkeep.ts';
@@ -35,6 +36,7 @@ export type ChoreRow = {
   points: number;
   rrule: string | null;
   repeat_goal?: string | null;
+  eligible_member_ids?: string | null; // "just one of them": JSON member ids on an Anyone chore (migration 0155)
   due_date: string | null;
   due_time: string | null;
   active: number;
@@ -64,6 +66,7 @@ export function toApi(row: ChoreRow) {
     points: row.points,
     rrule: row.rrule,
     repeatGoal: readChoreGoal(row.repeat_goal),
+    eligibleMemberIds: eligibleOf(row),
     dueDate: row.due_date,
     dueTime: row.due_time,
     active: !!row.active,
@@ -102,7 +105,19 @@ async function checkList(c: { env: Env }, listId: string | null | undefined): Pr
   return row ? null : 'unknown list';
 }
 
-async function checkMembers(c: { env: Env }, memberIds: string[] | undefined): Promise<string | null> {
+/** "Just one of them": the people an Anyone chore is limited to, or null for anyone at all. */
+export function eligibleOf(row: Pick<ChoreRow, 'member_id' | 'eligible_member_ids'>): string[] | null {
+  if (row.member_id || !row.eligible_member_ids) return null;
+  try { const ids = JSON.parse(row.eligible_member_ids); return Array.isArray(ids) && ids.length ? ids : null; } catch { return null; }
+}
+
+/** Splits who a chore is for into a copy each (copies) or, with oneOf and two or more people, one
+ * Anyone chore limited to them (eligible, as stored JSON). */
+export function splitOwners(memberIds: string[] | undefined, oneOf: boolean | undefined): { copies: string[] | undefined; eligible: string | null } {
+  return oneOf && memberIds && memberIds.length > 1 ? { copies: [], eligible: JSON.stringify(memberIds) } : { copies: memberIds, eligible: null };
+}
+
+export async function checkMembers(c: { env: Env }, memberIds: string[] | undefined): Promise<string | null> {
   if (!memberIds?.length) return null;
   const row = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM members WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(memberIds)).first<{ n: number }>();
   return row?.n === memberIds.length ? null : 'unknown member';
@@ -118,9 +133,9 @@ async function checkLibrary(c: { env: Env }, libraryId: string | null | undefine
 function choreInsert(db: Env['DB'], row: ChoreRow) {
   return db
     .prepare(
-      'INSERT INTO chores (id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO chores (id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     )
-    .bind(row.id, row.title, row.emoji, row.member_id, row.points, row.rrule, row.due_date, row.due_time, row.active, row.sort, row.created_at, row.list_id ?? null, row.plugin_id ?? null, row.plugin_minutes ?? null, row.needs_approval ?? null, row.approve_timed_play ?? 0, row.library_id ?? null, row.timer_minutes ?? null, row.repeat_goal ?? null, row.group_id ?? null, row.category ?? null, row.ongoing ?? 0, row.source_id ?? null, row.school_subject_id ?? null, row.school_kind ?? null, row.school_minutes ?? null, row.school_days_off ?? 0);
+    .bind(row.id, row.title, row.emoji, row.member_id, row.points, row.rrule, row.due_date, row.due_time, row.active, row.sort, row.created_at, row.list_id ?? null, row.plugin_id ?? null, row.plugin_minutes ?? null, row.needs_approval ?? null, row.approve_timed_play ?? 0, row.library_id ?? null, row.timer_minutes ?? null, row.repeat_goal ?? null, row.group_id ?? null, row.category ?? null, row.ongoing ?? 0, row.source_id ?? null, row.school_subject_id ?? null, row.school_kind ?? null, row.school_minutes ?? null, row.school_days_off ?? 0, row.member_id ? null : row.eligible_member_ids ?? null);
 }
 
 async function checkSubject(c: { env: Env }, subjectId: string | null | undefined): Promise<string | null> {
@@ -229,7 +244,8 @@ choresRoutes.openapi(
     const memberIds = body.memberIds && [...new Set(body.memberIds)];
     const listError = (await checkList(c, body.listId)) ?? (await checkPlugin(c, body.pluginId)) ?? (await checkLibrary(c, body.libraryId)) ?? (await checkSubject(c, body.schoolSubjectId)) ?? (await checkMembers(c, memberIds ?? (body.memberId ? [body.memberId] : undefined)));
     if (listError) return c.json({ error: listError }, 400);
-    const owners: (string | null)[] = memberIds ? (memberIds.length ? memberIds : [null]) : [body.memberId ?? null];
+    const { copies, eligible } = splitOwners(memberIds, body.oneOf);
+    const owners: (string | null)[] = copies ? (copies.length ? copies : [null]) : [body.memberId ?? null];
     if (body.ongoing && (owners.some(m => m !== null) || body.repeatGoal || body.pluginId || body.rrule)) return c.json({ error: 'Ongoing chores must be for Anyone, without a repeat schedule, goal or activity.' }, 400);
     const groupId = owners.length > 1 ? crypto.randomUUID() : null;
     const row: ChoreRow = {
@@ -253,6 +269,7 @@ choresRoutes.openapi(
       library_id: body.libraryId ?? null,
       timer_minutes: body.timerMinutes ?? null,
       group_id: groupId,
+      eligible_member_ids: eligible,
       category: body.category ?? null,
       ongoing: body.ongoing ? 1 : 0,
       school_subject_id: body.schoolSubjectId ?? null,
@@ -262,7 +279,7 @@ choresRoutes.openapi(
     };
     const rows = owners.map((m, i) => ({ ...row, id: i ? crypto.randomUUID() : row.id, member_id: m }));
     for (const r of rows) await insertChore(c.env.DB, r);
-    await announceNewChore(c, row, owners);
+    await announceNewChore(c, row, eligibleOf(row) ?? owners);
     emit(c, 'chore.changed', { id: row.id });
     return c.json(toApi(rows[0]), 201);
   },
@@ -348,7 +365,11 @@ choresRoutes.openapi(
       school_days_off: body.schoolDaysOff !== undefined ? (body.schoolDaysOff ? 1 : 0) : existing.school_days_off ?? 0,
     };
     if (!updated.school_subject_id) { updated.school_kind = null; updated.school_minutes = null; updated.school_days_off = 0; } else updated.school_kind ??= 'lesson';
-    const owners = memberIds ?? [updated.member_id];
+    // Who it's for: memberIds (with oneOf) decides afresh; naming one person drops a "just one of them" limit.
+    const split = memberIds ? splitOwners(memberIds, body.oneOf) : null;
+    if (split) updated.eligible_member_ids = split.eligible;
+    else if (body.memberId) updated.eligible_member_ids = null;
+    const owners = split ? split.copies ?? [] : [updated.member_id];
     if (updated.ongoing && (owners.some(m => m !== null) || goal || updated.plugin_id || updated.rrule)) return c.json({ error: 'Ongoing chores must be for Anyone, without a repeat schedule, goal or activity.' }, 400);
     if (updated.ongoing && !existing.ongoing) {
       const { results } = await c.env.DB.prepare('SELECT date FROM chore_completions WHERE chore_id = ?').bind(id).all<{ date: string }>();
@@ -362,9 +383,9 @@ choresRoutes.openapi(
     }
     updated.plugin_minutes = updated.plugin_id ? body.pluginMinutes ?? existing.plugin_minutes ?? DEFAULT_ACTIVITY_MINUTES : null;
     await c.env.DB.prepare(
-      'UPDATE chores SET title=?, emoji=?, member_id=?, points=?, rrule=?, due_date=?, due_time=?, active=?, sort=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=?, ongoing=? WHERE id=?',
+      'UPDATE chores SET title=?, emoji=?, member_id=?, points=?, rrule=?, due_date=?, due_time=?, active=?, sort=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=?, ongoing=?, eligible_member_ids=? WHERE id=?',
     )
-      .bind(updated.title, updated.emoji, updated.member_id, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.sort, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, updated.ongoing ?? 0, id)
+      .bind(updated.title, updated.emoji, updated.member_id, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.sort, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, updated.ongoing ?? 0, updated.eligible_member_ids ?? null, id)
       .run();
     // The other copies of a chore for several people follow, keeping their own person and order.
     if (existing.group_id) {
@@ -378,8 +399,8 @@ choresRoutes.openapi(
     await c.env.DB.prepare('UPDATE chores SET school_subject_id = ?, school_kind = ?, school_minutes = ?, school_days_off = ? WHERE id = ? OR (group_id = ? AND archived = 0)')
       .bind(updated.school_subject_id ?? null, updated.school_kind ?? null, updated.school_minutes ?? null, updated.school_days_off ?? 0, id, existing.group_id ?? null).run();
     let result = updated;
-    if (memberIds) {
-      const { rows, added } = await regroup(c.env.DB, updated, memberIds);
+    if (split) {
+      const { rows, added } = await regroup(c.env.DB, updated, split.copies ?? []);
       if (added.length) await announceNewChore(c, added[0], added.map((r) => r.member_id));
       result = rows.find((r) => r.id === id) ?? rows[0];
     }
@@ -477,20 +498,22 @@ export function dueDates(row: ChoreRow, from: string, to: string, tz: string): S
 export const ChoreCountQuerySchema = z.object({ from: MealDateSchema, to: MealDateSchema }).refine(q => q.to >= q.from && Date.parse(q.to) - Date.parse(q.from) <= 30 * 86400000, 'choose an ordered range of at most 31 days');
 choresRoutes.openapi(createRoute({
   method: 'get', path: '/api/chores/counts', tags: ['Chores'], security: [{ Bearer: [] }],
-  summary: 'Chore counts by date and assignee (null for Anyone), for up to 31 inclusive dates. Pending approvals remain unfinished. Full flexible goals only count on dates with an actual tick. A child device sees its own and Anyone counts. Schoolwork is not counted. Chores off returns an empty list.',
+  summary: 'Chore counts by date and assignee (null for Anyone), for up to 31 inclusive dates. Pending approvals remain unfinished; a missed day a parent marked not done is not remaining. Full flexible goals only count on dates with an actual tick. A member-owned everyday device sees that member and Anyone counts, unless a parent lets their devices show the whole family (seesFamily). Schoolwork is included when School is on, skipping days off unless still due or already ticked. Chores off returns an empty list.',
   request: { query: ChoreCountQuerySchema },
   responses: { 200: { description: 'counts; dates and members with no chores are omitted', content: { 'application/json': { schema: z.array(ChoreDateCountSchema) } } }, 400: { description: 'invalid range', content: { 'application/json': { schema: ErrorSchema } } } },
 }), async c => {
   const { from, to } = c.req.valid('query'), db = c.env.DB;
-  const [settingsRes, choresRes] = await db.batch<unknown>([
+  const [settingsRes, choresRes,...awayRes] = await db.batch<unknown>([
     db.prepare("SELECT key, value FROM settings WHERE key IN ('timezone', 'features')"),
-    // The Chores tab's date strip: schoolwork lives in School, so it isn't counted here.
-    db.prepare(`SELECT * FROM chores WHERE school_subject_id IS NULL AND school_kind IS NULL AND active = 1 AND archived = 0 AND source_id IS NULL UNION ALL SELECT * FROM chores WHERE school_subject_id IS NULL AND school_kind IS NULL AND source_id IS NOT NULL AND id IN (SELECT chore_id FROM chore_completions WHERE date BETWEEN ? AND ?) ORDER BY sort, created_at`).bind(from, to),
+    // The date strip counts the same chores and schoolwork as the daily cards.
+    db.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1 AND archived = 0 AND source_id IS NULL UNION ALL SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND source_id IS NOT NULL AND id IN (SELECT chore_id FROM chore_completions WHERE date BETWEEN ? AND ?) ORDER BY sort, created_at`).bind(from, to),
+    ...awayStatements(db,from,to),
   ]);
   const settings = new Map((settingsRes.results as { key: string; value: string }[]).map(r => [r.key, r.value]));
   if (!parseFeatures(settings.get('features')).chores) return c.json([], 200);
-  const owner = await deviceOwner(c), tz = settings.get('timezone') ?? hostTimezone();
-  const rows = (choresRes.results as ChoreRow[]).filter(r => !owner || !r.member_id || r.member_id === owner);
+  const owner = await viewOwner(c), tz = settings.get('timezone') ?? hostTimezone();
+  const rows = choresRes.results as ChoreRow[];
+  const away=awayFromResults(awayRes);
   let completionFrom = from, completionTo = to;
   for (const row of rows) {
     const goal = readChoreGoal(row.repeat_goal);
@@ -500,23 +523,29 @@ choresRoutes.openapi(createRoute({
     if (last.to > completionTo) completionTo = last.to;
   }
   const completed = (await db.prepare('SELECT chore_id, date, status FROM chore_completions WHERE date BETWEEN ? AND ?').bind(completionFrom, completionTo).all<{ chore_id: string; date: string; status: string }>()).results;
+  const dismissed = new Set((await db.prepare('SELECT chore_id, date FROM chore_dismissals WHERE date BETWEEN ? AND ?').bind(from, to).all<{ chore_id: string; date: string }>()).results.map(d => `${d.chore_id}:${d.date}`));
   const completions = new Map<string, typeof completed>();
   for (const item of completed) { const list = completions.get(item.chore_id) ?? []; list.push(item); completions.set(item.chore_id, list); }
+  const off = await schoolworkOff(db, from, to, rows,away);
   const counts = new Map<string, z.infer<typeof ChoreDateCountSchema>>();
-  for (const row of rows) {
-    const done = completions.get(row.id) ?? [], goal = readChoreGoal(row.repeat_goal);
-    const dates = row.source_id ? done.filter(d => d.date >= from && d.date <= to).map(d => d.date) : dueDates(row, from, to, tz);
+  for (const source of rows) {
+    const done = completions.get(source.id) ?? [], goal = readChoreGoal(source.repeat_goal);
+    const dates = source.source_id ? done.filter(d => d.date >= from && d.date <= to).map(d => d.date) : dueDates(source, from, to, tz);
     for (const date of dates) {
+      const row=effectiveChore(source,date,away);
+      if(owner&&!away.forMember(source,date,owner)&&!done.some(d=>d.date===date&&source.member_id===owner))continue;
       const completion = done.find(d => d.date === date);
+      if (!completion && off(row, date)) continue;
       if (goal && row.due_date && !completion) {
         const period = goalPeriod(goal, row.due_date, date);
         const countFrom = row.due_date > period.from ? row.due_date : period.from;
         if (done.filter(d => d.date >= countFrom && d.date <= period.to).length >= goal.times) continue;
       }
       const id = `${date}:${row.member_id ?? ''}`;
-      const count = counts.get(id) ?? { date, memberId: row.member_id, total: 0, remaining: 0, pending: 0 };
+      const count = counts.get(id) ?? { date, memberId: row.member_id, total: 0, remaining: 0, pending: 0, dismissed: 0 };
       count.total++;
-      if (completion?.status !== 'approved') count.remaining++;
+      if (!completion && dismissed.has(`${row.id}:${date}`)) count.dismissed++; // a day marked not done isn't left
+      else if (completion?.status !== 'approved') count.remaining++;
       if (completion?.status === 'pending') count.pending++;
       counts.set(id, count);
     }
@@ -538,7 +567,7 @@ choresRoutes.openapi(
     const { date } = c.req.valid('query');
 
     // tz, chores and completions are all independent reads - one batch, one round trip.
-    const [tzRes, choresRes, completionsRes, checklistRes, pluginsRes, playRes, rejectionsRes] = await c.env.DB.batch<unknown>([
+    const [tzRes, choresRes, completionsRes, checklistRes, pluginsRes, playRes, rejectionsRes, dismissalsRes,...awayRes] = await c.env.DB.batch<unknown>([
       c.env.DB.prepare("SELECT value FROM settings WHERE key = 'timezone'"),
       c.env.DB.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1 AND source_id IS NULL UNION ALL SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND source_id IS NOT NULL AND id IN (SELECT chore_id FROM chore_completions WHERE date = ?) ORDER BY sort, created_at`).bind(date),
       c.env.DB.prepare('SELECT * FROM chore_completions WHERE date = ?').bind(date),
@@ -551,7 +580,10 @@ choresRoutes.openapi(
       c.env.DB.prepare('SELECT id, name, manifest, enabled FROM plugins'),
       c.env.DB.prepare('SELECT member_id, plugin_id, seconds FROM plugin_playtime WHERE date = ?').bind(date),
       c.env.DB.prepare('SELECT chore_id, note, rejected_at FROM chore_rejections WHERE date = ?').bind(date),
+      c.env.DB.prepare('SELECT chore_id FROM chore_dismissals WHERE date = ?').bind(date),
+      ...awayStatements(c.env.DB,date,date),
     ]);
+    const dismissed = new Set((dismissalsRes.results as { chore_id: string }[]).map((r) => r.chore_id));
     const rejections = new Map((rejectionsRes.results as { chore_id: string; note: string | null; rejected_at: string }[]).map((r) => [r.chore_id, r]));
     const plugins = new Map((pluginsRes.results as PluginInfo[]).map((p) => [p.id, p]));
     const play = playRes.results as PlayRow[];
@@ -563,8 +595,9 @@ choresRoutes.openapi(
     const byChore = new Map(completions.map((row) => [row.chore_id, row]));
     const scheduled = chores.filter(row => row.source_id ? byChore.has(row.id) : row.ongoing ? !row.archived && date >= (row.due_date ?? todayInTz(tz, new Date(row.created_at))) : dueOnDate(row, date, tz));
     // Schoolwork on a kid's day with no school is left out, unless it was already ticked off that day.
-    const noSchool = await schoolworkOff(c.env.DB, date, date, scheduled);
-    const due = scheduled.filter(row => byChore.has(row.id) || !noSchool(row, date));
+    const away=awayFromResults(awayRes);
+    const noSchool = await schoolworkOff(c.env.DB, date, date, scheduled,away);
+    const due = scheduled.filter(row => byChore.has(row.id) || !noSchool(row, date)).map(row=>effectiveChore(row,date,away));
     const goals = await goalProgressFor(c.env.DB, due, date);
 
     return c.json(
@@ -574,11 +607,13 @@ choresRoutes.openapi(
         const rejection = rejections.get(row.id);
         return {
           ...toApi(row),
+          handoff:row.handoff,
           goalProgress: goals.get(row.id) ?? null,
           // A completion waiting for a parent's OK isn't done yet (no points, not counted).
           completed: completion?.status === 'approved',
           pending: completion?.status === 'pending',
           rejection: rejection && !completion ? { note: rejection.note, at: rejection.rejected_at } : null,
+          dismissed: dismissed.has(row.id) && !completion,
           completedAt: completion?.completed_at ?? null,
           completedBy: completion?.member_id ?? null,
           checklist: cl ? { listId: cl.list_id, name: cl.name, total: Number(cl.total), done: Number(cl.done) } : null,
@@ -655,16 +690,36 @@ async function completeOngoing(c: Context<{ Bindings: Env }>, source: ChoreRow, 
 export async function completeChore(c: Context<{ Bindings: Env }>, id: string, date: string, memberId: string | undefined, timedPlay = false, upkeepInput?: DoneInput, operation: OngoingOperation = {}): Promise<CompletionResult> {
   // A member's own device credits them when no one is named (an Anyone chore, like the app does).
   memberId ??= (await deviceOwner(c)) ?? undefined;
-  const [choreRes, settingsRes] = await c.env.DB.batch<unknown>([
+  const [choreRes, settingsRes,...awayRes] = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(
       `SELECT c.*, (SELECT needs_approval FROM members WHERE id = COALESCE(?, c.member_id)) AS member_needs_approval, (SELECT member_id FROM chore_completions WHERE chore_id = c.id AND date = ?) AS done_by, (SELECT COUNT(*) FROM chore_completions WHERE chore_id = c.id AND date != ?) AS other_days, (SELECT enabled FROM plugins WHERE id = c.plugin_id) AS plugin_enabled, (SELECT id FROM upkeep_jobs WHERE handed_chore_id = c.id) AS upkeep_job FROM chores c WHERE ${schoolworkVisibleSql("c")} AND c.id = ? AND c.archived = 0`,
     ).bind(memberId ?? null, date, date, id),
     c.env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('timezone', 'lateCompletionCredit')"),
+    ...awayStatements(c.env.DB,date,date),
   ]);
   const chore = choreRes.results[0] as (ChoreRow & { approve_timed_play: number; member_needs_approval: number | null; done_by: string | null; other_days: number; plugin_enabled: number | null; upkeep_job: string | null }) | undefined;
   if (!chore) return 'not found';
+  const away=awayFromResults(awayRes),duty=away.duty(chore,date);
+  const originalMember=chore.member_id;
+  if(duty.excused&&!chore.done_by)return {notDue:stored('error','This chore is paused while away.')};
+  chore.member_id=duty.memberId;
+  if(!originalMember&&memberId&&!away.forMember({...chore,member_id:originalMember},date,memberId))return {notDue:stored('error','This chore is for someone at home that day.')};
+  // A later handoff never transfers an already-earned completion or rewrites an offline replay.
+  if(duty.handoff&&chore.done_by){
+    const historyBlock=await ownerBlock(c,memberId,chore.done_by);
+    if(historyBlock&&memberId!==duty.memberId)return {blocked:historyBlock};
+    return false;
+  }
+  if(duty.handoff){
+    const recipient=await c.env.DB.prepare('SELECT needs_approval FROM members WHERE id=?').bind(duty.memberId).first<{needs_approval:number}>();
+    chore.member_needs_approval=recipient?.needs_approval??null;
+  }
+  if(duty.handoff&&memberId&&memberId!==duty.memberId)return {blocked:stored('error','This chore has been handed to someone else for that day.')};
+  if(timedPlay&&(duty.excused||!away.forMember({...chore,member_id:originalMember},date,memberId??'')))return {notDue:stored('error','This chore is paused while away.')};
   const blocked = await ownerBlock(c, memberId, chore.member_id, chore.done_by);
   if (blocked) return { blocked };
+  const eligible = eligibleOf(chore);
+  if (eligible && memberId && !eligible.includes(memberId)) return { notDue: stored('error', 'This chore is for someone else.') };
   const settings = new Map((settingsRes.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
   const tz = settings.get('timezone') ?? hostTimezone();
   const today = todayInTz(tz);
@@ -703,12 +758,17 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   const period = goal && chore.due_date ? goalPeriod(goal, chore.due_date, date) : null;
   const capacity = period && goal ? ` WHERE EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ?) OR (SELECT COUNT(*) FROM chore_completions WHERE chore_id = ? AND date BETWEEN ? AND ?) < ?` : ' WHERE 1';
   const capacityArgs = period && goal ? [id, date, id, chore.due_date! > period.from ? chore.due_date! : period.from, period.to, goal.times] : [];
-  const [writtenRes] = await c.env.DB.batch<unknown>([
+  const awayVersion=(awayRes[3].results[0] as {version:string}).version;
+  let writeResults:{results:unknown[]}[];
+  try{writeResults = await c.env.DB.batch<unknown>([
+    c.env.DB.prepare(`SELECT json(CASE WHEN (${AWAY_VERSION_SQL}) = ? AND EXISTS(SELECT 1 FROM chores WHERE id=? AND member_id IS ?) THEN 'true' ELSE 'duty_changed' END)`).bind(awayVersion,id,originalMember),
     c.env.DB.prepare(
       `INSERT INTO chore_completions (id, chore_id, date, member_id, completed_at, points_awarded, status) SELECT ?,?,?,?,?,?,?${capacity} ON CONFLICT(chore_id, date) DO ${timedPlay || chore.source_id ? 'NOTHING' : `UPDATE SET status = CASE WHEN ${waits} THEN 'pending' ELSE status END, points_awarded = CASE WHEN ${waits} THEN 0 ELSE points_awarded END, member_id = excluded.member_id, completed_at = excluded.completed_at`} RETURNING status, points_awarded`,
     ).bind(crypto.randomUUID(), id, date, who, new Date().toISOString(), pointsAwarded, pending ? 'pending' : 'approved', ...capacityArgs),
     c.env.DB.prepare('DELETE FROM chore_rejections WHERE chore_id = ? AND date = ? AND EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ?)').bind(id, date, id, date), // ticked again: the "Not yet" note goes
-  ]);
+    c.env.DB.prepare('DELETE FROM chore_dismissals WHERE chore_id = ? AND date = ? AND EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ?)').bind(id, date, id, date), // ticked after all: no longer "not done"
+  ]);}catch(error){if(String(error).includes('malformed JSON'))return {notDue:stored('error','The chore duties changed. Refresh the plan before ticking it off.')};throw error;}
+  const writtenRes=writeResults[1];
   const written = writtenRes.results[0] as { status: string; points_awarded: number } | undefined;
   if (!written) return goal && !timedPlay ? { notDue: stored('error', 'This goal is full for this interval. Undo a completion to make room.') } : false;
   // A reusable checklist starts fresh for the next time the chore comes round - just this
@@ -806,7 +866,8 @@ choresRoutes.openapi(
       .bind(date, id)
       .first<{ title: string; member_id: string | null; done_by: string | null; school_visible: number }>();
     if (chore && !chore.school_visible) return c.json({ error: 'not found' }, 404);
-    const blocked = await ownerBlock(c, chore?.member_id, chore?.done_by);
+    // A completion belongs to whoever earned it, including a temporary handoff recipient.
+    const blocked = await ownerBlock(c, chore?.done_by ?? chore?.member_id);
     if (blocked) return c.json({ error: blocked }, 403);
     // Undoing follows the tick's window: a wall screen or kid's device can't wipe older days (and their points).
     if ((await requestKey(c))?.scope === 'display') {
@@ -828,6 +889,7 @@ choresRoutes.openapi(
 const PendingApprovalSchema = z
   .object({
     choreId: z.string(),
+    schoolKind: z.enum(['lesson', 'homework', 'test', 'project']).nullable().openapi({ description: 'Schoolwork kind, or null for an ordinary chore.' }),
     title: z.string(),
     emoji: z.string().nullable(),
     date: z.string(),
@@ -837,7 +899,7 @@ const PendingApprovalSchema = z
   })
   .openapi('PendingApproval');
 
-type PendingRow = { chore_id: string; title: string; emoji: string | null; date: string; member_id: string | null; completed_at: string; points: number };
+type PendingRow = { school_kind: 'lesson' | 'homework' | 'test' | 'project' | null; chore_id: string; title: string; emoji: string | null; date: string; member_id: string | null; completed_at: string; points: number };
 
 async function creditSettings(c: { env: Env }) {
   const { results } = await c.env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('timezone', 'lateCompletionCredit')").all<{ key: string; value: string }>();
@@ -851,7 +913,7 @@ function approvalPoints(row: PendingRow, s: { tz: string; credit: number }): num
 }
 
 export const PENDING_SQL =
-  `SELECT cc.chore_id, c.title, c.emoji, cc.date, cc.member_id, cc.completed_at, c.points FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE ${schoolworkVisibleSql('c')} AND cc.status = 'pending'`;
+  `SELECT cc.chore_id, c.school_kind, c.title, c.emoji, cc.date, cc.member_id, cc.completed_at, c.points FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE ${schoolworkVisibleSql('c')} AND cc.status = 'pending'`;
 
 choresRoutes.openapi(
   createRoute({
@@ -865,7 +927,7 @@ choresRoutes.openapi(
   async (c) => {
     const s = await creditSettings(c);
     const { results } = await c.env.DB.prepare(`${PENDING_SQL} ORDER BY cc.completed_at`).all<PendingRow>();
-    return c.json(results.map((r) => ({ choreId: r.chore_id, title: r.title, emoji: r.emoji, date: r.date, memberId: r.member_id, completedAt: r.completed_at, points: approvalPoints(r, s) })), 200);
+    return c.json(results.map((r) => ({ choreId: r.chore_id, schoolKind: r.school_kind, title: r.title, emoji: r.emoji, date: r.date, memberId: r.member_id, completedAt: r.completed_at, points: approvalPoints(r, s) })), 200);
   },
 );
 

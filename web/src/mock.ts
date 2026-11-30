@@ -169,14 +169,14 @@ const settings: Settings = {
     ...['Last Day of School', 'Last Day for Students'].map(words => ({ words, kind: 'last' as const })),
   ] },
   tidbits: { sources: ['quotes', 'facts', 'onthisday', 'trivia'], factCategories: [], tipCategories: [], onThisDay: ['holidays', 'births'], birthsAfter: 1900, triviaCategories: [27, 17, 22, 9], triviaDifficulties: ['easy'] },
-  features: { chores: true, lists: true, contacts: true, paint: true, photos: true, notes: true, messages: true, trackersReading: true, trackersMemories: true, trackersHealth: true, meals: true, newscast: true, announcements: true, inbox: true, polls: true, outings: true, upkeep: true, school: false, checkIns: true },
+  features: { chores: true, lists: true, contacts: true, paint: true, photos: true, notes: true, messages: true, trackersReading: true, trackersMemories: true, trackersHealth: true, meals: true, newscast: true, announcements: true, inbox: true, polls: true, outings: true, upkeep: true, school: false, checkIns: true, trips: true },
   newscastNotFeatured: [],
   newscastPostingPaused: [],
 }
 
 const members: Member[] = [
-  { id: 'm1', name: 'Alex', color: '#7AB8FF', avatar: '🦊', birthday: '1988-03-14', grownUp: true, sort: 0, pointsToday: 10, pointsWeek: 40, balance: 12 },
-  { id: 'm2', name: 'Sam', color: '#FF8FA3', avatar: '🐰', birthday: null, grownUp: true, sort: 1, pointsToday: 5, pointsWeek: 25, balance: 30 },
+  { id: 'm1', name: 'Alex', color: '#7AB8FF', avatar: '🦊', birthday: '1988-03-14', grownUp: true, seesFamily: true, sort: 0, pointsToday: 10, pointsWeek: 40, balance: 12 },
+  { id: 'm2', name: 'Sam', color: '#FF8FA3', avatar: '🐰', birthday: null, grownUp: true, seesFamily: true, sort: 1, pointsToday: 5, pointsWeek: 25, balance: 30 },
   { id: 'm3', name: 'Maya', color: '#7ED9A6', avatar: '🦄', picture: 'demo-drawings/maya-picture.webp', birthday: '2018-11-02', grownUp: false, sort: 2, pointsToday: 0, pointsWeek: 15, balance: 42, tempCheck: { on: true, sleep: true, feelings: true, goal: true, showGoal: true, evening: true, eveningTime: '21:00', journal: true, battery: true } },
   // Leo turns 6 tomorrow, so the snapshot's 🎂 always has something to show.
   { id: 'm4', name: 'Leo', color: '#F5A65B', avatar: '🦖', birthday: (t => `${t.getFullYear() - 6}${dateKey(t).slice(4)}`)(new Date(Date.now() + 86_400_000)), grownUp: false, sort: 3, pointsToday: 5, pointsWeek: 20, balance: 18 },
@@ -337,7 +337,7 @@ const googleStatus = (): GooglePhotos => {
 
 const coloringPages: FamilyColoringPage[] = [] // a parent adds one from a picture (Paint → Coloring pages → Add a page)
 
-const PHOTO_LIMITS = { maxCount: 200, maxBytes: 104_857_600, maxPhotoBytes: 614_400 }
+const PHOTO_LIMITS = { maxBytes: 2_147_483_648, maxPhotoBytes: 614_400 }
 
 const accounts: Account[] = [{ id: 'demo-google', kind: 'google', name: 'Demo Google', createdAt: new Date().toISOString() }]
 
@@ -387,6 +387,7 @@ function dateOnly(daysFromToday: number) {
 // (matches how a local event or a non-recurring synced event reports these fields for real).
 // e1/e7 demo a keyword auto-match (Sports/Birthdays); the rest have no category.
 const events: EventInstance[] = [
+  { id: 'e-stay', calendarId: 'c1', title: "🏠 At Sam's", start: at(-2, 18), end: at(2, 15), allDay: false, location: null, description: null, memberIds: ['m3', 'm4'], color: '#B39DFF', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: 20, leaveAt: null, remindBeforeLeave: true },
   { id: 'e1', calendarId: 'c1', title: 'Soccer Practice', start: at(0, 16), end: at(0, 17, 30), allDay: false, location: 'Park field', description: 'Bring shin guards and a water bottle.\nSnack: oranges (Alex)', memberIds: ['m2'], color: '#FF8FA3', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: 'cat2', categorySource: 'keyword', reminders: null, travelMinutes: 20, leaveAt: null, remindBeforeLeave: true },
   { id: 'e2', calendarId: 'c1', title: 'Team Meeting', start: at(0, 16, 30), end: at(0, 17), allDay: false, location: null, description: null, memberIds: ['m1'], color: '#7AB8FF', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
   { id: 'e3', calendarId: 'c2', title: 'Teacher In-Service (No School)', start: dateOnly(1), end: dateOnly(2), allDay: true, location: null, description: null, memberIds: ['m3'], color: '#FFD166', rrule: null, occurrenceStart: null, readOnly: true, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
@@ -402,6 +403,7 @@ const events: EventInstance[] = [
   { id: 'e9', calendarId: 'c1', title: 'Swim Lessons', start: at(-2, 17), end: at(-2, 17, 45), allDay: false, location: 'Community pool', description: null, memberIds: ['m4'], color: '#F5A65B', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: 'cat2', categorySource: 'keyword', reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
   { id: 'e10', calendarId: 'c1', title: 'Grocery Run', start: at(-1, 10), end: at(-1, 11), allDay: false, location: null, description: null, memberIds: ['m1', 'm2'], color: '#7AB8FF', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
   { id: 'e11', calendarId: 'c1', title: 'Movie Night', start: at(1, 19), end: at(1, 21), allDay: false, location: 'Home', description: null, memberIds: [], color: '#B39DFF', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
+  { id: 'e-school-break', calendarId: 'c1', title: 'School break', start: dateOnly(-1), end: dateOnly(2), allDay: true, location: null, description: null, memberIds: [], color: '#B39DFF', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
   { id: 'e12', calendarId: 'c1', title: 'Grandma Visits', start: dateOnly(2), end: dateOnly(4), allDay: true, location: null, description: null, memberIds: [], color: '#B39DFF', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
   { id: 'e13', calendarId: 'c2', title: 'Parent-Teacher Conference', start: at(5, 15, 30), end: at(5, 16), allDay: false, location: 'Room 12', description: null, memberIds: ['m1', 'm3'], color: '#FFD166', rrule: null, occurrenceStart: null, readOnly: true, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
   { id: 'e14', calendarId: 'c1', title: 'Soccer Game vs. Eagles', start: at(6, 9), end: at(6, 10, 30), allDay: false, location: 'Riverside fields', description: null, memberIds: ['m2'], color: '#FF8FA3', rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: 'cat2', categorySource: 'keyword', reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false },
@@ -503,6 +505,12 @@ for (const c of chores.filter(x => x.rrule && !x.repeatGoal)) {
   const n = [1, 2, 3, 4, 5, 6, 7].find(n => dueOn(c, dateOnly(-n)))
   if (n) completions.set(`${c.id}:${dateOnly(-n)}`, { completedAt: at(-n, 18), memberId: c.memberId, points: c.points })
 }
+// Older kids whose own devices show the whole family (Settings → Family), kept like the suggestions below.
+const SEES_FAMILY_KEY = 'kinwall.demoSeesFamily'
+const seesFamilyFromSession = (m: Member) => {
+  try { const ids = JSON.parse(sessionStorage.getItem(SEES_FAMILY_KEY) ?? 'null'); if (Array.isArray(ids)) m.seesFamily = ids.includes(m.id) } catch { /* the seed */ }
+  return m
+}
 // Chores kids suggested. Kept in sessionStorage so the demo can switch between a kid's device and a
 // parent's (kinwall.demoKid + reload) and still see the same ideas and answers; approved ones come back as chores.
 const SUGGESTIONS_KEY = 'kinwall.demoSuggestions'
@@ -530,7 +538,7 @@ const playtime = new Map<string, number>([[`${dateKey(new Date())}:m3:spelling`,
 // The chore library: occasional jobs, a few due-ish, one already handed out (the dog's bath, Saturday).
 const dayOffset = (n: number) => dateKey(new Date(Date.now() + n * 86_400_000))
 const saturday = () => { const d = new Date(); return dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + ((6 - d.getDay() + 7) % 7 || 0))) }
-type DemoLibrary = Omit<LibraryChore, 'lastDone' | 'open' | 'timesAssigned' | 'lastMemberId'> & { seenDone: LibraryChore['lastDone']; seenMember: string | null; seenTimes: number }
+type DemoLibrary = Omit<LibraryChore, 'lastDone' | 'open' | 'timesAssigned' | 'lastMemberId' | 'lastMemberIds' | 'lastOneOf'> & { seenDone: LibraryChore['lastDone']; seenMember: string | null; seenTimes: number }
 const lib = (id: string, emoji: string, title: string, points: number, every: [number, LibraryChore['everyUnit']] | null, done: [number, string] | null, memberId: string | null = null, notes: string | null = null): DemoLibrary => ({
   id, title, emoji, points, listId: null, memberId, everyN: every?.[0] ?? null, everyUnit: every?.[1] ?? null, needsApproval: null, notes, createdAt: '2026-01-01T00:00:00.000Z',
   seenDone: done ? { date: dayOffset(-done[0]), memberId: done[1] } : null, seenMember: done?.[1] ?? null, seenTimes: done ? 3 : 0,
@@ -557,7 +565,9 @@ function libraryView(l: DemoLibrary): LibraryChore {
     if (c && (!lastDone || date >= lastDone.date)) lastDone = { date, memberId: v.memberId ?? c.memberId }
   }
   const open = made.filter(c => c.active && (c.rrule || ![...completions.keys()].some(k => k.startsWith(`${c.id}:`)))).sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))[0]
-  return { ...item, lastDone, lastMemberId: made.length ? made[made.length - 1].memberId : seenMember, timesAssigned: seenTimes + made.length, open: open ? { choreId: open.id, dueDate: open.dueDate, memberId: open.memberId, repeats: !!open.rrule } : null }
+  const last = made.at(-1)
+  const lastMembers = last ? (last.groupId ? made.filter(c => c.groupId === last.groupId).map(c => c.memberId) : last.eligibleMemberIds ?? [last.memberId]) : [seenMember]
+  return { ...item, lastDone, lastMemberId: last ? last.memberId : seenMember, lastMemberIds: lastMembers.filter((m): m is string => !!m), lastOneOf: !!last?.eligibleMemberIds, timesAssigned: seenTimes + made.length, open: open ? { choreId: open.id, dueDate: open.dueDate, memberId: open.memberId, eligibleMemberIds: open.eligibleMemberIds ?? null, repeats: !!open.rrule } : null }
 }
 const libraryRow = (body: LibraryChoreInput, from?: Chore): DemoLibrary => ({
   id: uid(), title: body.title ?? from?.title ?? 'New chore', emoji: body.emoji ?? from?.emoji ?? null, points: body.points ?? from?.points ?? 0, listId: body.listId ?? from?.listId ?? null,
@@ -1128,7 +1138,7 @@ export const mock = {
   setQuietPin: async (pin: string | null) => { quietPin = pin; settings.quietPin = !!pin; bump(); return { ok: true } },
   verifyQuietPin: async (pin: string) => ({ ok: !quietPin || pin === quietPin }),
 
-  getMembers: async () => [...members].sort((a, b) => a.sort - b.sort).map(m => {
+  getMembers: async () => [...members].map(seesFamilyFromSession).sort((a, b) => a.sort - b.sort).map(m => {
     const tc = m.tempCheck ?? TEMP_CHECK_OFF
     return { ...m, rewardGoal: goalOf(m.id), tempCheck: tc, todayGoal: tc.on && tc.goal ? tempChecks.get(`${m.id}:${dateKey(new Date())}`)?.goal ?? null : null, privateJournal: privacyOf(m) }
   }),
@@ -1188,9 +1198,14 @@ export const mock = {
     return { ...p, mine, canChange: mine && p.allowed }
   },
   myOwner: () => demoOwner,
+  // Trips' away review (mock-trips.ts) reads the family and its chores as they are now.
+  choresNow: () => chores.filter(c => !c.sourceId),
+  membersNow: () => members,
   forecast: (dates: string[]) => mockWeather(dates), // Outings' ideas (mock-outings.ts)
-  // Screenshots of a kid's own device: sessionStorage 'kinwall.demoKid' = a member id makes the demo that device (api.meStrict).
+  // Screenshots of someone's own everyday device: sessionStorage 'kinwall.demoKid' = a member id makes the demo that device (api.meStrict).
   demoKid: (): string | null => { try { return sessionStorage.getItem('kinwall.demoKid') } catch { return null } },
+  /** That device shows the whole family when a parent turned it on for that person (the server's /api/me locked). */
+  demoKidLocked: (): boolean => !members.map(seesFamilyFromSession).find(x => x.id === mock.demoKid())?.seesFamily,
   setMyOwner: async (owner: string) => { demoOwner = owner === 'shared' ? null : owner; bump(); return { owner } },
   // Insights: Maya's made-up history with the server's own analysis of it (mock-insights.ts); nothing yet for everyone else.
   getInsights: async (memberId: string, range: InsightRange): Promise<Insights> => {
@@ -1290,12 +1305,17 @@ export const mock = {
     return { memberId, today: dateKey(new Date()), medications: mine.map(m => ({ ...m })), days }
   },
   createMember: async (m: Partial<Member>) => {
-    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
+    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, seesFamily: m.seesFamily ?? !!m.grownUp, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
     members.push(nm); bump(); return nm
   },
   updateMember: async (id: string, patch: Partial<Member>) => {
     const m = members.find(x => x.id === id); if (!m) throw new Error('not found')
-    Object.assign(m, patch); if (m.grownUp) m.needsApproval = false; bump(); return m
+    const flipped = patch.grownUp !== undefined && patch.grownUp !== !!m.grownUp
+    Object.assign(m, patch); if (m.grownUp) m.needsApproval = false
+    if (flipped && patch.seesFamily === undefined) m.seesFamily = !!m.grownUp // that side's default, as on the server
+    // Kept in sessionStorage so switching the demo to that kid's device (demoKid) still knows.
+    try { sessionStorage.setItem(SEES_FAMILY_KEY, JSON.stringify(members.filter(x => x.seesFamily).map(x => x.id))) } catch { /* forgets on reload */ }
+    bump(); return m
   },
   deleteMember: async (id: string) => {
     const i = members.findIndex(x => x.id === id)
@@ -1435,12 +1455,13 @@ export const mock = {
     const counts: ChoreDateCount[] = []
     for (let date = from; date <= to; date = new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
       const grouped = new Map<string | null, ChoreDateCount>()
-      for (const c of chores.filter(c => !c.schoolSubjectId && !c.schoolKind && c.active && (c.sourceId ? completions.has(`${c.id}:${date}`) : dueOn(c, date)))) {
+      for (const c of chores.filter(c => schoolworkVisible(c) && c.active && (c.sourceId ? completions.has(`${c.id}:${date}`) : dueOn(c, date)))) {
         const comp = completions.get(`${c.id}:${date}`)
         if (!comp && mockGoalProgress(c, date)?.full) continue
-        const count = grouped.get(c.memberId) ?? { date, memberId: c.memberId, total: 0, remaining: 0, pending: 0 }
+        const count = grouped.get(c.memberId) ?? { date, memberId: c.memberId, total: 0, remaining: 0, pending: 0, dismissed: 0 }
         count.total++
-        if (!comp || comp.pending) count.remaining++
+        if (!comp && choreDismissals.has(`${c.id}:${date}`)) count.dismissed!++
+        else if (!comp || comp.pending) count.remaining++
         if (comp?.pending) count.pending++
         grouped.set(c.memberId, count)
       }
@@ -1456,19 +1477,22 @@ export const mock = {
       const its = list ? listItems.filter(i => i.listId === list.id && (!c.memberId || !i.memberId || i.memberId === c.memberId)) : []
       const p = c.pluginId ? plugins.find(x => x.id === c.pluginId) : undefined
       const activity = c.pluginId ? { pluginId: c.pluginId, name: p?.name ?? null, emoji: p?.emoji ?? null, available: !!p?.enabled, needSeconds: (c.pluginMinutes ?? 5) * 60, doneSeconds: playtime.get(`${date}:${c.memberId}:${c.pluginId}`) ?? 0 } : null
-      return { ...c, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
+      return { ...c, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
     })
   },
   getChores: async () => chores.filter(c => schoolworkVisible(c) && !c.sourceId).map(c => ({ ...c })),
-  createChore: async ({ memberIds, ...body }: Partial<Chore>) => {
-    const owners = memberIds ? (memberIds.length ? memberIds : [null]) : [body.memberId ?? null]
+  createChore: async ({ memberIds, oneOf, ...body }: Partial<Chore>) => {
+    const eligibleMemberIds = oneOf && (memberIds?.length ?? 0) > 1 ? memberIds! : null
+    const owners = eligibleMemberIds ? [null] : memberIds ? (memberIds.length ? memberIds : [null]) : [body.memberId ?? null]
     const groupId = owners.length > 1 ? uid() : null
-    const made = owners.map(memberId => ({ schoolSubjectId: body.schoolSubjectId ?? null, schoolKind: body.schoolSubjectId ? body.schoolKind ?? 'lesson' : null, schoolMinutes: body.schoolSubjectId ? body.schoolMinutes ?? null : null, category: body.category ?? null, ongoing: body.ongoing ?? false, id: uid(), title: body.title ?? 'New chore', emoji: body.emoji ?? '⭐', memberId, points: body.points ?? 5, repeatGoal: body.repeatGoal ?? null, rrule: body.rrule ?? null, dueDate: body.dueDate ?? null, dueTime: body.dueTime ?? null, active: true, sort: chores.length, listId: body.listId ?? null, pluginId: body.pluginId ?? null, pluginMinutes: body.pluginId ? body.pluginMinutes ?? 5 : null, needsApproval: body.needsApproval ?? null, libraryId: body.libraryId ?? null, timerMinutes: body.timerMinutes ?? null, groupId }))
+    const made = owners.map(memberId => ({ schoolSubjectId: body.schoolSubjectId ?? null, schoolKind: body.schoolSubjectId ? body.schoolKind ?? 'lesson' : null, schoolMinutes: body.schoolSubjectId ? body.schoolMinutes ?? null : null, category: body.category ?? null, ongoing: body.ongoing ?? false, id: uid(), title: body.title ?? 'New chore', emoji: body.emoji ?? '⭐', memberId, points: body.points ?? 5, repeatGoal: body.repeatGoal ?? null, rrule: body.rrule ?? null, dueDate: body.dueDate ?? null, dueTime: body.dueTime ?? null, active: true, sort: chores.length, listId: body.listId ?? null, pluginId: body.pluginId ?? null, pluginMinutes: body.pluginId ? body.pluginMinutes ?? 5 : null, needsApproval: body.needsApproval ?? null, libraryId: body.libraryId ?? null, timerMinutes: body.timerMinutes ?? null, groupId, eligibleMemberIds }))
     chores.push(...made); bump(); return made[0]
   },
   // Like the server: the copies of a chore for several people follow, and memberIds sets who has one.
-  updateChore: async (id: string, { memberIds, ...patch }: Partial<Chore>) => {
+  updateChore: async (id: string, { memberIds, oneOf, ...patch }: Partial<Chore>) => {
     const c = chores.find(x => x.id === id); if (!c) throw new Error('not found')
+    if (memberIds) { c.eligibleMemberIds = oneOf && memberIds.length > 1 ? memberIds : null; if (c.eligibleMemberIds) memberIds = [] }
+    else if (patch.memberId) c.eligibleMemberIds = null
     const { memberId: _m, sort: _s, ...shared } = patch
     for (const x of chores) if (x === c || (c.groupId && x.groupId === c.groupId)) Object.assign(x, x === c ? patch : shared)
     if (memberIds) {
@@ -1508,10 +1532,13 @@ export const mock = {
     for (const c of chores) if (c.libraryId === id) c.libraryId = null
     bump(); return { ok: true }
   },
-  assignLibraryChore: async (id: string, body: { date: string; memberId?: string | null; rrule?: string | null }) => {
+  assignLibraryChore: async (id: string, body: { date: string; memberId?: string | null; memberIds?: string[]; oneOf?: boolean; rrule?: string | null }) => {
     const l = library.find(x => x.id === id); if (!l) throw new Error('not found')
-    const c: Chore = { id: uid(), title: l.title, emoji: l.emoji ?? '⭐', memberId: body.memberId !== undefined ? body.memberId : l.memberId, points: l.points, rrule: body.rrule ?? null, dueDate: body.date, dueTime: null, active: true, sort: chores.length, listId: l.listId, pluginId: null, pluginMinutes: null, needsApproval: l.needsApproval, libraryId: l.id }
-    chores.push(c); bump(); return c
+    const eligibleMemberIds = body.oneOf && (body.memberIds?.length ?? 0) > 1 ? body.memberIds! : null
+    const owners = eligibleMemberIds ? [null] : body.memberIds ? (body.memberIds.length ? body.memberIds : [null]) : [body.memberId !== undefined ? body.memberId : l.memberId]
+    const groupId = owners.length > 1 ? uid() : null
+    const made: Chore[] = owners.map(memberId => ({ id: uid(), title: l.title, emoji: l.emoji ?? '⭐', memberId, points: l.points, rrule: body.rrule ?? null, dueDate: body.date, dueTime: null, active: true, sort: chores.length, listId: l.listId, pluginId: null, pluginMinutes: null, needsApproval: l.needsApproval, libraryId: l.id, groupId, eligibleMemberIds }))
+    chores.push(...made); bump(); return made[0]
   },
   setChoreDismissed: async (id: string, date: string, dismissed: boolean) => {
     const key = `${id}:${date}`
@@ -1541,7 +1568,7 @@ export const mock = {
     const points = pending ? 0 : prev && !prev.pending ? prev.points ?? 0 : date < dateKey(new Date()) ? Math.round((c?.points ?? 0) * settings.lateCompletionCredit / 100) : c?.points ?? 0
     if (prev && !prev.pending) credit(prev.memberId, -(prev.points ?? 0), date)
     credit(who, points, date)
-    completions.set(key, { completedAt: new Date().toISOString(), memberId: who, pending, points }); bump()
+    completions.set(key, { completedAt: new Date().toISOString(), memberId: who, pending, points }); choreDismissals.delete(key); bump()
     if (c?.schoolSubjectId && !pending) (await import('./mock-school.ts')).logFromChore(c, date, who) // like the server: schoolwork logs its time
     return { ok: true, pending } // like the server's answer
   },
@@ -1762,7 +1789,7 @@ export const mock = {
   },
   getPhotos: async () => photos.filter(p => p.family !== false),
   photoUrl: (id: string) => photos.find(p => p.id === id)?.url ?? '',
-  getPhotoQuota: async (): Promise<PhotoQuota> => ({ count: photos.length, bytes: photos.reduce((n, p) => n + p.bytes, 0), memoryPhotos: photos.filter(p => p.family === false).length, ...PHOTO_LIMITS }),
+  getPhotoQuota: async (): Promise<PhotoQuota> => ({ count: photos.length, bytes: photos.reduce((n, p) => n + p.bytes, 0), usedBytes: photos.reduce((n, p) => n + p.bytes, 0), memoryPhotos: photos.filter(p => p.family === false).length, ...PHOTO_LIMITS }),
   uploadPhoto: async (blob: Blob, width: number, height: number, caption?: string, family = true) => {
     const p: Photo = { id: uid(), caption: caption?.trim() || null, mime: blob.type, width, height, bytes: blob.size, memberId: null, createdAt: new Date().toISOString(), url: URL.createObjectURL(blob), family }
     photos.unshift(p); bump(); return p
@@ -1819,6 +1846,13 @@ export const mock = {
     if (k) k.name = name
     return k ? { ...k } : { id, name, prefix: 'kw_' + id.slice(0, 4), scope: 'display', createdAt: new Date().toISOString(), lastUsedAt: null, owner: 'shared' }
   },
+  setKeyKind: async (id: string, device: { kind: NonNullable<ApiKey['kind']>; owner?: string }): Promise<ApiKey> => {
+    const k = mockKeys.find(x => x.id === id)
+    if (!k) throw new Error('not found')
+    Object.assign(k, { kind: device.kind, owner: device.owner ?? 'shared' })
+    for (const w of mockKeys) if (w.parentKeyId === id) w.owner = k.owner // widgets follow their device
+    return { ...k }
+  },
   deleteKey: async (id: string) => {
     mockKeys = mockKeys.filter(k => k.id !== id && k.parentKeyId !== id)
   },
@@ -1835,7 +1869,7 @@ export const mock = {
     const expiring = pantry.filter(i => i.daysLeft !== null && i.daysLeft <= days)
     const { mockMealRequest } = await import('./mock-meals.ts')
     const recipes = await mockMealRequest('api/recipes', {}) as Recipe[]
-    const suggestions = recipes.filter(r => !r.archived && r.kind !== 'basic').flatMap(recipe => {
+    const suggestions = recipes.filter(r => !r.archived && (r.kind ?? 'meal') === 'meal').flatMap(recipe => {
       const uses = expiring.flatMap(item => {
         const ingredient = recipe.ingredients.find(i => i.name.toLowerCase().includes(item.title.toLowerCase()))
         return ingredient ? [{ ...item, ingredient: ingredient.name }] : []

@@ -1,9 +1,17 @@
+import m0162 from '../migrations/0162_ready_to_cook.sql';
+import m0161 from '../migrations/0161_meal_kits.sql';
+import m0160 from '../migrations/0160_recipe_types.sql';
+import m0159 from '../migrations/0159_trip_care.sql';
+import m0158 from '../migrations/0158_trips_away.sql';
 import m0149 from '../migrations/0149_chore_dismissals.sql';
 import m0150 from '../migrations/0150_school.sql';
 import m0151 from '../migrations/0151_schoolwork.sql';
 import m0152 from '../migrations/0152_school_enrolled.sql';
 import m0153 from '../migrations/0153_school_records.sql';
 import m0154 from '../migrations/0154_school_days.sql';
+import m0155 from '../migrations/0155_chore_one_of.sql';
+import m0156 from '../migrations/0156_member_sees_family.sql';
+import m0157 from '../migrations/0157_recipe_tags.sql';
 import m0148 from '../migrations/0148_recipe_cooking_index.sql';
 import m0147 from '../migrations/0147_inbox.sql';
 import m0146 from '../migrations/0146_weekly_planning.sql';
@@ -311,4 +319,12 @@ export const MIGRATIONS: Migration[] = [
   { name: '0152_school_enrolled.sql', sql: m0152 },
   { name: '0153_school_records.sql', sql: m0153 },
   { name: '0154_school_days.sql', sql: m0154 },
+  { name: '0155_chore_one_of.sql', sql: m0155 },
+  { name: '0156_member_sees_family.sql', sql: m0156 },
+  { name: '0157_recipe_tags.sql', sql: m0157 },
+  { name: '0158_trips_away.sql', sql: m0158 },
+  { name: '0159_trip_care.sql', sql: m0159 },
+  { name: '0160_recipe_types.sql', sql: m0160 },
+  { name: '0161_meal_kits.sql', sql: m0161 },
+  { name: '0162_ready_to_cook.sql', sql: m0162 },
 ];

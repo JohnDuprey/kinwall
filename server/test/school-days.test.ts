@@ -9,7 +9,7 @@ import { dueTravel, travelLegs } from '../src/school-reminders.ts';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import type { Env } from '../src/env.ts';
-import { runNotifications } from '../src/notify.ts';
+import { nextSchoolTravelAt, runNotifications, runSchoolReminders } from '../src/notify.ts';
 
 const tz = 'America/New_York', rules = DEFAULT_DAY_RULES;
 const allDay = (title: string, start: string, end: string) => ({ title, start, end, allDay: true });
@@ -24,12 +24,33 @@ test('school days: rules match whole words, any case, and several at once', () =
   assert.deepEqual([...matchRules('Picture day', rules)], []);
 });
 
+test('school days: numeric and written half days use the saved Half Day rule', () => {
+  const saved = [{ words: 'Half Day', kind: 'half' as const }];
+  for (const title of ['Half Day', 'Half-day', '1/2 Day', '1 / 2 DAY', '½ Day', '1⁄2-day']) {
+    assert.deepEqual([...matchRules(title, saved)], ['half'], title);
+  }
+  assert.deepEqual([...matchRules('1/20 Day', saved)], []);
+  assert.deepEqual([...matchRules('1/2 Day', [])], [], 'a removed rule stays removed');
+});
+
+test('school days: half days win over days off in one title or across calendars', () => {
+  const date = '2026-12-23', end = '2026-12-24';
+  for (const title of ['Holiday Recess Begins - 1/2 Day', '1/2 Day - Professional Development In-Service', 'Holiday Recess Begins - Early Release', '1/2 Day for Grades K-8 - Parent Conferences']) {
+    for (const events of [[allDay(title, date, end), allDay('Holiday Event', date, end)], [allDay('Holiday Event', date, end), allDay(title, date, end)]]) {
+      const k = kid({ events });
+      assert.deepEqual(classifyDay(k, date, rules, tz), { date, kind: 'half', reason: title, last: false, marked: false }, title);
+      assert.equal(classifyDay({ ...k, marks: { [date]: 'off' } }, date, rules, tz).kind, 'off', 'a parent can still mark a closure');
+    }
+  }
+  assert.equal(classifyDay(kid({ events: [allDay('No School - Holiday Recess', date, end)] }), date, rules, tz).kind, 'off');
+});
+
 test('school days: an all-day event covers each day to its end; a timed one its day', () => {
   assert.deepEqual(eventDays(allDay('Winter Break', '2026-12-24', '2026-12-29'), tz), ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28']);
   assert.deepEqual(eventDays({ title: 'Early Release', start: '2026-11-25T17:30:00Z', end: '2026-11-25T18:00:00Z', allDay: false }, tz), ['2026-11-25']);
 });
 
-test('school days: marks win, then summer, weekends, days off and half days', () => {
+test('school days: marks win, then summer, weekends, half days and days off', () => {
   const k = kid({
     events: [allDay('Thanksgiving Recess', '2026-11-26', '2026-11-28'), { title: 'Early Dismissal', start: '2026-11-25T17:00:00Z', end: '2026-11-25T17:30:00Z', allDay: false }, allDay('Last Day of School', '2027-06-17', '2027-06-18')],
     marks: { '2026-11-30': 'off', '2026-11-27': 'school' },
@@ -148,6 +169,23 @@ test('school days: several calendars per kid, the days they make, a grown-up’s
   assert.deepEqual(exported.schoolKids.find((k: any) => k.memberId === t.maya.id).calendarIds, [t.school.id, t.district.id]);
 });
 
+test('school days API: existing saved rules recognize half days and keep schoolwork due', async () => {
+  const t = await setup();
+  const school = (await t.req('/api/settings')).json.school;
+  assert.equal(school.rules.some((r: any) => r.words === '1/2 Day'), false, 'no settings rewrite needed');
+  await t.req('/api/settings', 'PATCH', { school });
+  await t.req(`/api/school/kids/${t.maya.id}`, 'PUT', { mode: 'enrolled', calendarIds: [t.school.id, t.district.id], lastDay: '2027-06-18' });
+  await t.event(t.school.id, 'Holiday Event', '2026-12-23', '2026-12-24');
+  await t.event(t.district.id, 'Holiday Recess Begins - 1/2 Day', '2026-12-23', '2026-12-24');
+  await t.event(t.district.id, 'No School - Holiday Recess', '2026-12-24', '2026-12-25');
+  const work = (await t.req('/api/chores', 'POST', { title: 'Reading lesson', memberId: t.maya.id, dueDate: '2026-12-23', rrule: 'FREQ=DAILY', schoolSubjectId: 'ss-reading' })).json;
+  const days = (await t.req('/api/school/days?from=2026-12-23&to=2026-12-24')).json.days.filter((d: any) => d.memberId === t.maya.id);
+  assert.deepEqual(days.map((d: any) => [d.kind, d.reason]), [['half', 'Holiday Recess Begins - 1/2 Day'], ['off', 'No School - Holiday Recess']]);
+  assert.ok((await t.req('/api/chores/day?date=2026-12-23')).json.some((c: any) => c.id === work.id));
+  assert.ok(!(await t.req('/api/chores/day?date=2026-12-24')).json.some((c: any) => c.id === work.id));
+  assert.deepEqual((await t.req('/api/settings')).json.school, school, 'classification leaves saved rules untouched');
+});
+
 test('school days: schoolwork is left out on a day off unless it’s still due on days off or already done', async () => {
   const t = await setup();
   await t.req(`/api/school/kids/${t.maya.id}`, 'PUT', { mode: 'enrolled', calendarIds: [t.school.id] });
@@ -159,6 +197,8 @@ test('school days: schoolwork is left out on a day off unless it’s still due o
   const day = async (d: string) => (await t.req(`/api/chores/day?date=${d}`)).json.map((c: any) => c.title).sort();
   assert.deepEqual(await day('2026-11-25'), ['Dishes', 'Math lesson', 'Reading log']);
   assert.deepEqual(await day('2026-11-26'), ['Dishes', 'Reading log'], 'no school: the lesson is left out, the homework stays');
+  const counts = (await t.req('/api/chores/counts?from=2026-11-25&to=2026-11-26')).json;
+  assert.deepEqual(counts.map((c: any) => [c.date, c.total]), [['2026-11-25', 3], ['2026-11-26', 2]], 'date strip agrees with the cards, including days off');
   await t.req(`/api/chores/${lesson.id}/complete`, 'POST', { date: '2026-11-26' });
   assert.deepEqual(await day('2026-11-26'), ['Dishes', 'Math lesson', 'Reading log'], 'done anyway: it shows done');
   assert.equal((await t.req(`/api/chores/${homework.id}`, 'PATCH', { schoolDaysOff: false })).json.schoolDaysOff, false);
@@ -184,6 +224,38 @@ test('school travel: one bus reminder for kids on the same bus, once, and none o
   assert.deepEqual([pickup.title, pickup.body, JSON.parse(pickup.member_ids)], ['School pickup at 3:00 PM', 'Pick up Maya and Leo from school.', [t.alex.id]]);
   await runNotifications(t.env, new Date('2026-11-18T07:35:00Z'));
   assert.equal((await read()).length, 2, 'no school: no bus reminder');
+});
+
+test('away school travel: filter absent children before grouping and exact-wake scheduling', async () => {
+  const t = await setup();
+  for (const k of [t.maya, t.leo]) await t.req(`/api/school/kids/${k.id}`, 'PUT', { mode: 'enrolled', toSchoolBy: 'bus', toSchoolTime: '07:40', fromSchoolBy: t.alex.id, fromSchoolTime: '15:00' });
+  const away = async (memberId: string, from: string, to: string) => {
+    const draft = { label: 'Family visit', tripId: null, people: [{ memberId, startDate: from, endDate: to, leaveDayAway: true, returnDayAway: true }], handoffs: [], keepDue: [] };
+    const preview = await t.req('/api/away/preview', 'POST', draft);
+    assert.equal(preview.status, 200, JSON.stringify(preview.json));
+    const saved = await t.req('/api/away', 'POST', { ...draft, token: preview.json.token });
+    assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  };
+  await away(t.maya.id, '2026-11-17', '2026-11-18');
+  await away(t.leo.id, '2026-11-18', '2026-11-18');
+  const before = new Date('2026-11-17T07:20:00Z');
+  assert.equal(await nextSchoolTravelAt(t.env, before, new Date('2026-11-17T07:39:00Z')), Date.parse('2026-11-17T07:30:00Z'));
+  await runSchoolReminders(t.env, new Date('2026-11-17T07:31:00Z'));
+  const notes = (await t.env.DB.prepare("SELECT body, member_ids FROM notifications WHERE kind = 'reminder'").all<{ body: string; member_ids: string }>()).results;
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].body, 'Time to get Leo to the bus stop.');
+  assert.deepEqual(JSON.parse(notes[0].member_ids).sort(), [t.leo.id, t.alex.id].sort());
+  assert.equal(await nextSchoolTravelAt(t.env, new Date('2026-11-18T07:20:00Z'), new Date('2026-11-18T23:00:00Z')), null, 'all riders away: no exact wake');
+  await runSchoolReminders(t.env, new Date('2026-11-18T07:31:00Z'));
+  assert.equal((await t.env.DB.prepare("SELECT id FROM notifications WHERE kind = 'reminder'").all()).results.length, 1, 'all riders away: no reminder');
+  assert.equal(await nextSchoolTravelAt(t.env, new Date('2026-11-19T07:20:00Z'), new Date('2026-11-19T07:39:00Z')), Date.parse('2026-11-19T07:30:00Z'), 'ordinary schedule resumes after return');
+  const driverDraft = {label:'Work trip', people:[{memberId:t.alex.id,startDate:'2026-11-19',endDate:'2026-11-19'}],handoffs:[],keepDue:[]};
+  const driverReview = await t.req('/api/away/preview','POST',driverDraft);
+  assert.ok(driverReview.json.conflicts.some((c:any)=>c.kind==='driver-away'&&!c.blocking),'ride warning does not require changing a permanent school setting');
+  assert.equal((await t.req('/api/away','POST',{...driverDraft,token:driverReview.json.token})).status,201);
+  assert.equal(await nextSchoolTravelAt(t.env,new Date('2026-11-19T14:00:00Z'),new Date('2026-11-19T16:00:00Z')),null,'away driver has no pickup exact wake');
+  await runSchoolReminders(t.env,new Date('2026-11-19T14:51:00Z'));
+  assert.equal((await t.env.DB.prepare("SELECT id FROM notifications WHERE kind='reminder'").all()).results.length,1,'away driver receives no pickup notice');
 });
 
 test('board: schoolwork is counted on its own, and a timed one is a row on Today like a chore', async () => {
@@ -257,4 +329,18 @@ test('routine mode: schoolwork blocks free time like a chore, can be picked as a
   s = await state();
   assert.deepEqual(s.remaining.map((c: any) => c.title), ['Dishes']);
   assert.ok(dishes.id);
+});
+
+test('school travel: a host wakes at the reminder’s exact time, and that wake sends it', async () => {
+  const t = await setup();
+  for (const k of [t.maya, t.leo]) await t.req(`/api/school/kids/${k.id}`, 'PUT', { mode: 'enrolled', toSchoolBy: 'bus', toSchoolTime: '08:30', fromSchoolBy: t.alex.id, fromSchoolTime: '15:00' });
+  const at = (iso: string) => new Date(iso).getTime();
+  // 10 minutes before the 8:30 bus (UTC household), not the next 5-minute tick.
+  assert.equal(await nextSchoolTravelAt(t.env, new Date('2026-11-17T08:00:00Z'), new Date('2026-11-17T08:23:00Z')), at('2026-11-17T08:20:00Z'));
+  assert.equal(await nextSchoolTravelAt(t.env, new Date('2026-11-17T08:00:00Z'), new Date('2026-11-17T08:15:00Z')), null, 'not before the routine tick');
+  await runSchoolReminders(t.env, new Date('2026-11-17T08:20:00Z'));
+  const notes = (await t.env.DB.prepare("SELECT title FROM notifications WHERE kind = 'reminder'").all<{ title: string }>()).results;
+  assert.deepEqual(notes.map(n => n.title), ['🚌 Bus at 8:30 AM'], 'sent on the exact wake');
+  // Sent: the next one is the pickup, 15 minutes before 3:00.
+  assert.equal(await nextSchoolTravelAt(t.env, new Date('2026-11-17T08:21:00Z'), new Date('2026-11-17T23:00:00Z')), at('2026-11-17T14:45:00Z'));
 });

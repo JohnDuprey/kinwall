@@ -9,6 +9,7 @@
 // parent's device for anyone, after picking who. Parents start, close and delete polls; closing
 // with Meals on offers "Plan it", which opens that meal (or a new one) with the winner filled in.
 import { useCallback, useEffect, useId, useState } from 'react'
+import { Choose } from './PickField.tsx'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
@@ -208,7 +209,9 @@ export function PollSheet({ id, onClose }: { id: string; onClose: () => void }) 
     try { await api.deletePoll(poll.id); changed(); toast(t('Poll deleted')); onClose() } catch (e) { fail(e, t('Could not delete the poll.')) }
   }
 
-  const actions = parentDevice ? open
+  // A trip's stay vote: the trip's people vote here, but a grown-up decides on the trip itself.
+  const tripLink = poll.tripId ? `#/trips?${new URLSearchParams({ trip: poll.tripId, part: 'stays' })}` : null
+  const actions = tripLink ? <a className="btn btn-primary" href={tripLink} onClick={onClose}>{t('Open the trip')}</a> : parentDevice ? open
     ? closing === null ? <button className="btn btn-secondary" disabled={busy} onClick={() => setClosing(suggestedWinner(poll)?.id ?? '')}>{t('End voting…')}</button>
       : <><button className="btn btn-secondary" disabled={busy} onClick={() => setClosing(null)}>{t('Keep voting')}</button><button className="btn btn-primary" disabled={busy || !closing} onClick={() => void close()}>{t('End voting')}</button></>
     : meals && winner ? <button className="btn btn-primary" disabled={busy} onClick={() => void plan()}>{poll.mealId ? t('Open the meal') : t('Plan it')}</button> : undefined
@@ -243,16 +246,16 @@ export function PollSheet({ id, onClose }: { id: string; onClose: () => void }) 
     {open && !who && !lockedTo && <p className="field-hint">{t('Pick who’s voting, then tap a choice. Tap it again to take it back.')}</p>}
     {closing !== null && <div className="field poll-close">
       <label htmlFor={`poll-winner-${poll.id}`}>{t('Winner')}</label>
-      <select id={`poll-winner-${poll.id}`} value={closing} onChange={e => setClosing(e.target.value)}>
-        {poll.options.map(o => <option key={o.id} value={o.id}>{o.label} ({tn(o.votes.length, '{n} vote', '{n} votes')})</option>)}
-      </select>
+      <Choose hideLabel label={t('Winner')} id={`poll-winner-${poll.id}`} value={closing} onChange={setClosing} sheet
+        options={poll.options.map(o => ({ value: o.id, label: `${o.label} (${tn(o.votes.length, '{n} vote', '{n} votes')})` }))} />
       <p className="field-hint">{tie ? t('It’s a tie: pick the winner.') : t('The choice with the most votes is picked.')} {t('Nobody can vote after voting ends.')}</p>
     </div>}
-    {parentDevice && closing === null && <div className="field poll-more">
+    {tripLink && <p className="field-hint">{t('A vote on where to stay. Ending it never picks a winner: a grown-up chooses on the trip.')}</p>}
+    {parentDevice && !tripLink && closing === null && <div className="field poll-more">
       <label htmlFor={`poll-more-${poll.id}`} className="sr-only">{t('More')}</label>
-      <select id={`poll-more-${poll.id}`} className="settings-select" value="" onChange={e => void more(e.target.value)}>
-        <option value="">{t('More…')}</option><option value="delete">{t('Delete poll')}</option>
-      </select>
+      <div className="choice-actions" role="group" aria-label={t('More')}>
+        <button type="button" className="link-btn link-danger" onClick={() => void more('delete')}>{t('Delete poll')}</button>
+      </div>
     </div>}
     {planning && <MealSheet meal={planning.meal} initial={planning.initial} recipes={planning.recipes} admin owner={null} onClose={() => setPlanning(null)} onSaved={saved => void planned(saved)} onRecipe={() => {}} />}
   </Sheet>
@@ -304,7 +307,8 @@ export function NewPollSheet({ onClose, onCreated }: { onClose: () => void; onCr
         <div className="field"><label htmlFor={`${formId}-q`}>{t('Question')}</label><input id={`${formId}-q`} type="text" required maxLength={200} placeholder={t('Where are we eating Friday?')} value={question} onChange={e => setQuestion(e.target.value)} /></div>
         {meals && <div className="meal-form-row">
           <div className="field"><label htmlFor={`${formId}-date`}>{t('For a meal (optional)')}</label><input id={`${formId}-date`} type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
-          <div className="field"><label htmlFor={`${formId}-slot`}>{t('Meal')}</label><select id={`${formId}-slot`} disabled={!date} value={slot} onChange={e => setSlot(e.target.value as MealSlot)}>{MEAL_SLOTS.map(s => <option key={s} value={s}>{tm(SLOT_LABEL[s])}</option>)}</select></div>
+          <div className="field"><label htmlFor={`${formId}-slot`}>{t('Meal')}</label><Choose hideLabel label={t('Meal')} id={`${formId}-slot`} disabled={!date} value={slot} onChange={next => setSlot(next as MealSlot)}
+            options={MEAL_SLOTS.map(s => ({ value: s, label: tm(SLOT_LABEL[s]) }))} /></div>
         </div>}
         <fieldset className="poll-choices"><legend>{t('Choices')}</legend>
           {choices.map((c, i) => <div key={c.key} className="poll-choice">

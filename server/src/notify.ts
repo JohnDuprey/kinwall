@@ -1,6 +1,7 @@
 import { schoolworkVisibleSql } from './schoolwork.ts';
 import { classifyDay, loadSchoolDays, schoolworkOff } from './school-days.ts';
 import { dueTravel, travelLegs, type TravelReminder } from './school-reminders.ts';
+import { loadAway,effectiveChore } from './away.ts';
 import { revokeAndroidGateways } from './android-push-gateway.ts';
 import { runEventLiveActivities } from './event-live-activities.ts';
 import { eventPlans } from './routes/event-follows.ts';
@@ -18,7 +19,7 @@ import type { Env, WaitCtx } from './env.ts';
 import { waitUntil } from './env.ts';
 import { hostTimezone } from './env.ts';
 import { expand, zonedTimeToUtc } from './recurrence.ts';
-import { dueOnDate, type ChoreRow } from './routes/chores.ts';
+import { dueOnDate, eligibleOf, type ChoreRow } from './routes/chores.ts';
 import { priorityRankSql } from './routes/lists.ts';
 import { parseMemberIds } from './calendar-members.ts';
 import { enqueueMedicinePush, retryMedicinePushes } from './medicine-push-retries.ts';
@@ -744,7 +745,8 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
       linked.set(r.event_id, [...(linked.get(r.event_id) ?? []), mark(r)]);
     }
     const noSchool = await schoolworkOff(db, today, today, choresRes.results as ChoreRow[]);
-    const chores = (choresRes.results as ChoreRow[]).filter(row => dueOnDate(row, today, tz) && !goalStates.get(row.id)?.full && !noSchool(row, today));
+    const away=await loadAway(db,today,today);
+    const chores = (choresRes.results as ChoreRow[]).filter(row => dueOnDate(row, today, tz) && !goalStates.get(row.id)?.full && !noSchool(row, today)).map(r=>effectiveChore(r,today,away));
     return { events: visibleEvents, linked, chores, meals: mealsRes.results as { slot: string; title: string }[], due: dueRes.results as { title: string; priority: string; member_id: string | null }[] };
   };
   let data: Awaited<ReturnType<typeof load>> | undefined;
@@ -796,22 +798,25 @@ async function runChoreNudge(env: Env, db: KinwallDb, now: Date, tz: string, sub
   const done = new Set((completionsRes.results as unknown as { chore_id: string }[]).map((r) => r.chore_id));
   const goalStates = await goalProgressFor(db, chores, today);
   const noSchool = await schoolworkOff(db, today, today, chores);
-  const dueToday = chores.filter((c) => dueOnDate(c, today, tz) && !done.has(c.id) && !goalStates.get(c.id)?.full && !noSchool(c, today));
+  const away=await loadAway(db,today,today);
+  const dueToday = chores.filter((c) => dueOnDate(c, today, tz) && !done.has(c.id) && !goalStates.get(c.id)?.full && !noSchool(c, today)).map(r=>effectiveChore(r,today,away));
   const fam = await familyLang(db);
 
   for (const sub of targets) {
     const key = sub ? `nudge:${sub.id}:${today}` : `feed:nudge:${today}`;
     if (await alreadySent(db, key)) continue;
     const deviceMemberIds = sub ? parseMemberIds(sub.member_ids) : [];
+    // "Just one of them" chores go to their people's devices, like their own chores.
     const mine = dueToday.filter((c) => c.member_id
       ? memberMatch(deviceMemberIds, [c.member_id])
+      : eligibleOf(c) ? !sub || memberMatch(deviceMemberIds, eligibleOf(c)!)
       : !sub || subPrefs(sub).choreNudgeAnyone === true);
     if (mine.length === 0) continue;
     const titles = mine.slice(0, 3).map((c) => c.title).join(', ');
     const { tn } = words(sub ? sub.lang : fam);
     const payload = { title: tn(mine.length, '{n} chore left today', '{n} chores left today'), body: titles, url: '/chores', tag: `chore:daily:${today}` };
     if (sub) await sendToSub(env, db, sub, payload);
-    else await recordNotification(db, { kind: 'chore', ...payload, memberIds: [...new Set(mine.flatMap((c) => (c.member_id ? [c.member_id] : [])))], source: 'system', at: now });
+    else await recordNotification(db, { kind: 'chore', ...payload, memberIds: [...new Set(mine.flatMap((c) => (c.member_id ? [c.member_id] : eligibleOf(c) ?? [])))], source: 'system', at: now });
     await markSent(db, key, now);
   }
 }
@@ -1168,23 +1173,58 @@ async function runLibraryDue(env: Env, db: KinwallDb, now: Date, tz: string, win
 // own; a grown-up's leg: theirs (all grown-ups' devices when they have none of their own). Where
 // "School reminders" is on. Devices with the leave-by Live Activity also get a countdown to it.
 // Not held at night: a bus at 7:00 can't wait for night hours to end.
-async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean): Promise<void> {
+/** Today's legs with a reminder (school-reminders.ts travelLegs), and when each leg's time is. */
+async function todaysTravel(db: KinwallDb, now: Date, tz: string) {
   const today = todayInTz(tz, now);
-  const [{ kids, settings }, kidRes, peopleRes] = await Promise.all([
+  const [{ kids, settings }, kidRes, away] = await Promise.all([
     loadSchoolDays(db, today, today),
     db.prepare("SELECT member_id, to_school_by, to_school_time, from_school_by, from_school_time, half_from_school_time FROM school_kids WHERE mode = 'enrolled'").all<{ member_id: string; to_school_by: string | null; to_school_time: string | null; from_school_by: string | null; from_school_time: string | null; half_from_school_time: string | null }>(),
-    db.prepare('SELECT id, name, grown_up, language FROM members').all<{ id: string; name: string; grown_up: number; language: string | null }>(),
+    loadAway(db, today, today),
   ]);
   const kinds = new Map([...kids].map(([id, k]) => [id, classifyDay(k, today, settings.rules, tz).kind]));
-  const legs = travelLegs(kidRes.results.map(r => ({ memberId: r.member_id, toSchoolBy: r.to_school_by, toSchoolTime: r.to_school_time, fromSchoolBy: r.from_school_by, fromSchoolTime: r.from_school_time, halfFromSchoolTime: r.half_from_school_time })), kinds, today, { bus: settings.busMinutes, pickup: settings.pickupMinutes });
+  // Filter before grouping: a sibling at home still needs the same bus or pickup, and neither
+  // reminder text nor Live Activities should include the child who is away.
+  const legs = travelLegs(kidRes.results.filter(r => !away.isAway(r.member_id, today)).map(r => ({ memberId: r.member_id, toSchoolBy: r.to_school_by, toSchoolTime: r.to_school_time, fromSchoolBy: r.from_school_by, fromSchoolTime: r.from_school_time, halfFromSchoolTime: r.half_from_school_time })), kinds, today, { bus: settings.busMinutes, pickup: settings.pickupMinutes });
+  const atOf = (leg: TravelReminder) => zonedTimeToUtc({ y: Number(today.slice(0, 4)), mo: Number(today.slice(5, 7)) - 1, d: Number(today.slice(8, 10)), h: Number(leg.time.slice(0, 2)), mi: Number(leg.time.slice(3, 5)), s: 0 }, tz);
+  return { legs: legs.filter(leg => leg.by === 'bus' || !away.isAway(leg.by, today)), atOf };
+}
+
+/** When the next school travel reminder is due before `before` (an unsent one already due: now), for
+ * hosts that wake at exact times between routine ticks (entry.ts nextReminderAt), so a bus reminder
+ * set for 10 minutes before isn't up to a tick late. */
+export async function nextSchoolTravelAt(env: Env, now: Date, before: Date): Promise<number | null> {
+  if (!(await readFeatures(env.DB)).school) return null;
+  const tz = (await env.DB.prepare("SELECT value FROM settings WHERE key = 'timezone'").first<{ value: string }>())?.value ?? hostTimezone();
+  const { legs, atOf } = await todaysTravel(env.DB, now, tz);
+  let next: number | null = null;
+  for (const leg of legs) {
+    const at = atOf(leg).getTime(), remind = at - leg.lead * 60000;
+    if (at <= now.getTime() || remind > before.getTime() || await alreadySent(env.DB, leg.key)) continue;
+    next = Math.min(next ?? Infinity, Math.max(remind, now.getTime()));
+  }
+  return next;
+}
+
+/** School travel reminders on their own, for a host's exact wake (entry.ts reminders). */
+export async function runSchoolReminders(env: Env, now: Date): Promise<void> {
+  if (!(await readFeatures(env.DB)).school) return;
+  const rows = new Map((await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('timezone', 'timeFormat', 'location')").all<{ key: string; value: string }>()).results.map(r => [r.key, r.value]));
+  let countryCode: string | undefined;
+  try { countryCode = JSON.parse(rows.get('location') ?? 'null')?.countryCode; } catch { /* no location */ }
+  await runSchoolTravel(env, env.DB, now, rows.get('timezone') ?? hostTimezone(), hour12For(rows.get('timeFormat'), countryCode));
+}
+
+async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean): Promise<void> {
+  const { legs, atOf } = await todaysTravel(db, now, tz);
   const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
   const due = dueTravel(legs, hhmm);
   if (!due.length) return;
+  const peopleRes = await db.prepare('SELECT id, name, grown_up, language FROM members').all<{ id: string; name: string; grown_up: number; language: string | null }>();
   const people = new Map(peopleRes.results.map(m => [m.id, m]));
   const grownUps = peopleRes.results.filter(m => m.grown_up).map(m => m.id);
   const fam = await familyLang(db);
   for (const leg of due) {
-    const at = zonedTimeToUtc({ y: Number(today.slice(0, 4)), mo: Number(today.slice(5, 7)) - 1, d: Number(today.slice(8, 10)), h: Number(leg.time.slice(0, 2)), mi: Number(leg.time.slice(3, 5)), s: 0 }, tz);
+    const at = atOf(leg);
     const time = formatTime(at.toISOString(), { tz, h12 });
     const text = (lang: Lang) => {
       const { t } = words(lang);
@@ -1198,6 +1238,14 @@ async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h
         : leg.half ? { title: t('Early release: pickup at {time}', { time }), body: t('Pick up {names} from school.', { names }) }
         : { title: t('School pickup at {time}', { time }), body: t('Pick up {names} from school.', { names }) };
     };
+    // The Lock Screen countdown: the kids under a headline with the time (the bus has its own 🚌 icon,
+    // a drop-off or pickup the leave-by 🚗), and what to do once the time comes.
+    const live = (lang: Lang) => {
+      const { t } = words(lang);
+      const names = new Intl.ListFormat(lang, { type: 'conjunction' }).format(leg.kidIds.map(id => people.get(id)?.name.split(' ')[0] ?? ''));
+      if (leg.by === 'bus') return { name: names, title: leg.leg === 'to' ? t('Bus at {time}', { time }) : leg.half ? t('Early release: bus drop-off at {time}', { time }) : t('Bus drop-off at {time}', { time }), detail: t('The bus is here.') };
+      return { name: names, title: leg.leg === 'to' ? t('School drop-off at {time}', { time }) : leg.half ? t('Early release: pickup at {time}', { time }) : t('School pickup at {time}', { time }), detail: leg.leg === 'to' ? t('Time to take {names} to school.', { names }) : t('Time to pick up {names}.', { names }) };
+    };
     const claimed = await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(leg.key, now.toISOString()).run();
     if (!claimed.meta.changes) continue;
     const bus = leg.by === 'bus';
@@ -1208,12 +1256,12 @@ async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h
     const to = bus || !mine.length ? subs : mine;
     await recordNotification(db, { kind: 'reminder', ...text(fam), url: '/#/school', memberIds: bus ? [...leg.kidIds, ...grownUps] : [leg.by], source: 'system', at: now });
     for (const sub of to.filter(x => subPrefs(x).schoolReminders)) await sendToSub(env, db, sub, (lang) => ({ ...text(lang), url: '/#/school', tag: leg.key }));
-    await startSchoolActivity(env, db, now, leg, at, to.map(x => x.delivery_owner ?? null), bus || !mine.length, text);
+    await startSchoolActivity(env, db, now, leg, at, to.map(x => x.delivery_owner ?? null), bus || !mine.length, text, live);
   }
 }
 
 /** The leave-by Live Activity, counting down to the bus or the pickup, on devices that show one. */
-async function startSchoolActivity(env: Env, db: KinwallDb, now: Date, leg: TravelReminder, at: Date, owners: (string | null)[], parents: boolean, text: (lang: Lang) => { title: string; body: string }): Promise<void> {
+async function startSchoolActivity(env: Env, db: KinwallDb, now: Date, leg: TravelReminder, at: Date, owners: (string | null)[], parents: boolean, text: (lang: Lang) => { title: string; body: string }, live: (lang: Lang) => { name: string; title: string; detail: string }): Promise<void> {
   if (!await nativePushConfigured(env)) return;
   const { results: tokens } = await db.prepare("SELECT t.id, t.device, t.kind, t.activity, t.token, t.preferences, COALESCE(k.owner, g.owner) AS owner, COALESCE(k.scope, g.scope) AS scope FROM live_activity_tokens t LEFT JOIN api_keys k ON k.id = t.api_key_id LEFT JOIN oauth_grants g ON g.id = t.oauth_grant_id")
     .all<{ id: string; device: string; kind: string; activity: string; token: string; preferences: string; owner: string | null; scope: string | null }>();
@@ -1224,11 +1272,12 @@ async function startSchoolActivity(env: Env, db: KinwallDb, now: Date, leg: Trav
     if (tokens.some(u => u.kind === 'update' && u.device === t.device && u.activity === activity)) continue;
     const sentKey = `la:${t.device}:${activity}`;
     if (await alreadySent(db, sentKey)) continue;
-    const { title, body } = text(fam);
+    const { title, body } = text(fam), shown = live(fam);
     const res = await sendNativeLiveActivity(env, await unseal(env, t.token, `live-activity-token:${t.id}`), {
       timestamp: unixSeconds(now.getTime()), event: 'start', 'attributes-type': 'KinwallActivityAttributes',
-      attributes: { kind: 'leave', name: title, activity, endsAt: swiftDate(ends) },
-      'content-state': { title, detail: body, date: swiftDate(at.getTime()), count: 0, done: false },
+      // 'bus': the app's 🚌 (an older app shows its generic 📅, same countdown); a grown-up's leg is a leave-by.
+      attributes: { kind: leg.by === 'bus' ? 'bus' : 'leave', name: shown.name, activity, endsAt: swiftDate(ends) },
+      'content-state': { title: shown.title, detail: shown.detail, date: swiftDate(at.getTime()), count: 0, done: false },
       'stale-date': unixSeconds(at.getTime()), alert: { title, body },
     });
     if (res.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id = ? AND token = ?').bind(t.id, t.token).run();
@@ -1281,17 +1330,21 @@ export async function runUpkeep(env: Env, db: KinwallDb, now: Date, tz: string, 
   if (new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now) < UPKEEP_AT) return;
   const today = todayInTz(tz, now);
   const claim = async (key: string) => !!(await db.prepare('INSERT INTO upkeep_sent (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(key, now.toISOString()).run()).meta.changes;
-  const [jobs, things, people] = await Promise.all([
+  const [jobs, things, people, away] = await Promise.all([
     readJobs(db, today, (iso) => todayInTz(tz, new Date(iso))),
     readThings(db),
     db.prepare('SELECT id, grown_up FROM members').all<{ id: string; grown_up: number }>(),
+    loadAway(db, today, today),
   ]);
   const open = jobs.filter((j) => !j.archived && j.nextDue);
   const kids = new Set(people.results.filter((m) => !m.grown_up).map((m) => m.id));
+  const awayKids = new Set([...kids].filter(id => away.isAway(id, today)));
   const fam = await familyLang(db);
   for (const j of open) {
     // A kid's job on (or past) its day: a chore for today, which logs the job when ticked.
-    if (j.chorePoints != null && j.memberId && kids.has(j.memberId) && j.nextDue! <= today && (await claim('upkeep:chore:' + j.id + ':' + j.nextDue))) {
+    // Leave the creation claim unconsumed while the child is away. The first eligible tick
+    // after return creates one chore for that day, without moving the maintenance due date.
+    if (j.chorePoints != null && j.memberId && kids.has(j.memberId) && !awayKids.has(j.memberId) && j.nextDue! <= today && (await claim('upkeep:chore:' + j.id + ':' + j.nextDue))) {
       await handOutChore(db, j, today);
       publish(env, execCtx, 'chore.changed', { upkeepJobId: j.id });
     }
@@ -1304,9 +1357,9 @@ export async function runUpkeep(env: Env, db: KinwallDb, now: Date, tz: string, 
   const thingById = new Map(things.map((t) => [t.id, t]));
   for (const n of dueNotes(open.map((j) => ({ id: j.id, due: j.nextDue, headsUpDays: j.headsUpDays })), things, today)) {
     if (!(await claim(n.key))) continue;
-    if (n.kind === 'warranty') { await sendUpkeepNote(env, db, n, null, thingById.get(n.thingId)!.name, today, now, kids); continue; }
+    if (n.kind === 'warranty') { await sendUpkeepNote(env, db, n, null, thingById.get(n.thingId)!.name, today, now, kids, awayKids); continue; }
     const j = byId.get(n.jobId)!;
-    await sendUpkeepNote(env, db, n, j, j.thingId ? thingById.get(j.thingId)?.name ?? null : null, today, now, kids);
+    await sendUpkeepNote(env, db, n, j, j.thingId ? thingById.get(j.thingId)?.name ?? null : null, today, now, kids, awayKids);
     publish(env, execCtx, 'upkeep.due', { jobId: j.id, title: j.title, dueOn: n.due, status: j.status }, false);
   }
   await db.prepare('DELETE FROM upkeep_sent WHERE sent_at < ?').bind(new Date(now.getTime() - 400 * 86400000).toISOString()).run();
@@ -1314,7 +1367,7 @@ export async function runUpkeep(env: Env, db: KinwallDb, now: Date, tz: string, 
 
 /** One upkeep note: in the bell and pushed (where "Home upkeep" is on) to the job's person, and the
  * grown-ups unless that person is a grown-up; late and warranty notes go to the grown-ups. */
-async function sendUpkeepNote(env: Env, db: KinwallDb, n: UpkeepNote, j: UpkeepJob | null, thing: string | null, today: string, now: Date, kids: Set<string>): Promise<void> {
+async function sendUpkeepNote(env: Env, db: KinwallDb, n: UpkeepNote, j: UpkeepJob | null, thing: string | null, today: string, now: Date, kids: Set<string>, awayKids: Set<string>): Promise<void> {
   const day = (lang: Lang, d: string) => {
     const at = new Date(`${d}T12:00:00Z`);
     return new Intl.DateTimeFormat(LOCALES[lang], daysBetween(today, d) < 7 ? { weekday: 'long', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(at);
@@ -1326,7 +1379,8 @@ async function sendUpkeepNote(env: Env, db: KinwallDb, n: UpkeepNote, j: UpkeepJ
     const title = n.kind === 'heads-up' ? t('{job} is due {day}', { job, day: day(lang, n.due) }) : n.kind === 'due' ? t('{job} is due today', { job }) : tn(n.late ?? 0, '{job} is {n} day late', '{job} is {n} days late', { job });
     return { title: `${emoji} ${title}`, body: thing ? t('{thing} · Open Upkeep to mark it done.', { thing }) : t('Open Upkeep to mark it done.') };
   });
-  const person = n.kind === 'warranty' || n.kind === 'late' ? null : j!.memberId;
+  const assigned = n.kind === 'warranty' || n.kind === 'late' ? null : j!.memberId;
+  const person = assigned && awayKids.has(assigned) ? null : assigned;
   const grownUps = !person || kids.has(person);
   const url = n.kind === 'warranty' ? `/#/upkeep?thing=${encodeURIComponent(n.thingId)}` : `/#/upkeep?job=${encodeURIComponent(n.jobId)}`;
   const grownUpIds = grownUps ? (await db.prepare('SELECT id FROM members WHERE grown_up = 1').all<{ id: string }>()).results.map((m) => m.id) : [];

@@ -1,12 +1,13 @@
 import { handOffPasskeyStep, readSetupResume, saveResume } from './setupResume.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Choose } from './PickField.tsx'
 import { HelpButton } from './Help.tsx'
 import { api, ApiError, setKey } from './api.ts'
 import { clearOffline } from './outbox.ts'
 import { QrCode } from './App.tsx'
 import { CaldavHint, CalendarCheckRow, initialPicks, RecoveryCodesView } from './Settings.tsx'
 import TimezoneField from './TimezoneField.tsx'
-import { announce, reducedMotion } from './a11y.tsx'
+import { Switch, announce, reducedMotion } from './a11y.tsx'
 import { MEMBER_EMOJI, MEMBER_PALETTE, nextPaletteColor } from './types.ts'
 import type { Features, Member, Settings } from './types.ts'
 import { CheckIcon, PlusIcon, TrashIcon } from './icons.tsx'
@@ -114,7 +115,7 @@ function WelcomeStep({ code, setCode, busy, error, onNext }: { code: string; set
           { host: <strong>{new URL(document.baseURI).host}</strong>, code: <strong>{code.slice(0, 3)} {code.slice(3)}</strong> })}</p>
         <ol className="setup-steps-list">
           <li>{t('On your phone, finish setup and create your passkey.')}</li>
-          <li>{t("This screen then shows a pairing code. On your phone, open Settings → Access → Add a wall screen or kid's device and enter it.")}</li>
+          <li>{t("This screen then shows a pairing code. On your phone, open Settings → Access → Add a device with a code and enter it.")}</li>
         </ol>
         <p className="settings-row-sub">{t('Waiting for your phone…')}</p>
         <button className="link-btn" onClick={() => setWallFirst(false)}>{t('Back')}</button>
@@ -220,7 +221,6 @@ function PasskeyStep({ adminKeyId, onDone, onNoPasskey }: { adminKeyId: string |
 function RecoveryStep({ required, onNext }: { required?: boolean; onNext: () => void }) {
   const [codes, setCodes] = useState<string[] | null>(null)
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
   const generated = useRef(false)
   useEffect(() => {
     if (generated.current) return // StrictMode double-mount would otherwise replace the set
@@ -233,13 +233,7 @@ function RecoveryStep({ required, onNext }: { required?: boolean; onNext: () => 
       <p className="setup-sub">{t('If this device is ever lost, one of these signs you back in. Each works once. Keep them in a password manager or printed with your important papers.')}</p>
       {codes ? <RecoveryCodesView codes={codes} /> : !error && <p className="setup-sub">{t('Creating…')}</p>}
       {error && <p className="setup-error" role="alert">{error}</p>}
-      {codes && (
-        <label className="setup-check-row">
-          <input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />
-          {t("I've saved these somewhere safe")}
-        </label>
-      )}
-      <StepNav onNext={onNext} nextDisabled={!saved} />
+      <StepNav onNext={onNext} nextLabel={t("I've saved them")} nextDisabled={!codes} />
       {(!required || error) && <button className="link-btn" style={{ minHeight: 44, display: 'block', marginLeft: 'auto' }} onClick={onNext}>{t("I'll do this later (not recommended)")}</button>}
     </div>
   )
@@ -349,11 +343,11 @@ function MembersStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
             <div key={m.id} className="member-list-item">
               <div className="member-avatar-sm" style={{ background: m.color, color: inkFor(m.color) }}>{m.avatar}</div>
               <div className="name">{m.name}</div>
-              <select className="settings-select setup-kind-select" value={m.grownUp ? 'grown' : 'kid'} aria-label={t('{name}: grown-up or kid', { name: m.name })}
-                onChange={e => setKind(m, e.target.value === 'grown')}>
-                <option value="grown">{`🧑 ${t('Grown-up')}`}</option>
-                <option value="kid">{`🧒 ${t('Kid')}`}</option>
-              </select>
+              <Choose hideLabel label={t('{name}: grown-up or kid', { name: m.name })} className="setup-kind-select" value={m.grownUp ? 'grown' : 'kid'} onChange={next => setKind(m, next === 'grown')}
+                options={[
+                  { value: 'grown', label: `🧑 ${t('Grown-up')}` },
+                  { value: 'kid', label: `🧒 ${t('Kid')}` },
+                ]} />
               <button className="icon-btn" onClick={() => remove(m.id)} aria-label={t('Remove {name}', { name: m.name })}><TrashIcon width={16} height={16} /></button>
             </div>
           ))}
@@ -692,14 +686,7 @@ function FeaturesStep({ members, onNext, onBack }: { members: Member[]; onNext: 
         </div>
         <button className="link-btn setup-hint-toggle" onClick={() => setAll(a => !a)} aria-expanded={all}>{all ? t('Hide all features') : t('Show all features')}</button>
         {all && FEATURE_ROWS.map(f => (
-          <div key={f.key} className="toggle-row">
-            <div>
-              <label id={`setup-feature-${f.key}`}>{f.group === 'Trackers' ? t('{feature} tracker', { feature: tm(f.label) }) : tm(f.label)}</label>
-              <div className="settings-row-sub">{tm(f.sub)}</div>
-            </div>
-            <button className={`switch ${features[f.key] ? 'on' : ''}`} role="switch" aria-checked={features[f.key]} aria-labelledby={`setup-feature-${f.key}`}
-              onClick={() => setFeatures(x => x && { ...x, [f.key]: !x[f.key] })}><span className="knob" /></button>
-          </div>
+          <Switch checked={features[f.key]} onChange={() => setFeatures(x => x && { ...x, [f.key]: !x[f.key] })} label={f.group === 'Trackers' ? t('{feature} tracker', { feature: tm(f.label) }) : tm(f.label)} id={`setup-feature-${f.key}`} hint={tm(f.sub)} key={f.key} />
         ))}
       </>}
       <p className="setup-note">{t('You can change any of these later in Settings → General → Features.')}</p>
@@ -717,7 +704,7 @@ function DoneStep({ onGoToCalendar, onPair }: { onGoToCalendar: () => void; onPa
       <ol className="setup-steps-list">
         <li>{rich(t('Open {address} in the browser on the wall tablet or screen'), { address: <strong>{location.origin}{location.pathname}</strong> })}</li>
         <li>{rich(t('Add it to the home screen (on an iPad: Share → {add})'), { add: <strong>{t('Add to Home Screen')}</strong> })}</li>
-        <li>{rich(t('Open it from the home screen and tap {button}. It shows a pairing code and a QR code.'), { button: <strong>{t("Set up a wall screen or kid's device")}</strong> })}</li>
+        <li>{rich(t('Open it from the home screen and tap {button}. It shows a pairing code and a QR code.'), { button: <strong>{t('Set up with a code')}</strong> })}</li>
         <li>{rich(t('Scan that QR code with this phone, or tap {button} below and enter the code'), { button: <strong>{t('Pair a wall screen now')}</strong> })}</li>
       </ol>
       <button className="btn btn-secondary btn-block setup-btn" onClick={onPair}>{t('Pair a wall screen now')}</button>

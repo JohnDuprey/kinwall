@@ -19,10 +19,11 @@ import { isLate } from './choreDay.ts'
 import { durationLabel } from './timers.ts'
 import { intlLocale, msg, t, tn } from './i18n.ts'
 import { useDeviceAppearance } from './useTheme.ts'
-import { useSlideshowPictures } from './Screensaver.tsx'
+import { fitPicture, useSlideshowPictures } from './Screensaver.tsx'
 import { boardSources, nightFieldsFor } from './saverSources.ts'
 import { tidbitCardTitle, tidbitCards, tidbitFor, tidbitQuery, tidbitSlot, type Tidbit } from './tidbits.ts'
 import { BirthdayRow, ItemRow, dayName } from './Snapshot.tsx'
+import PrepToday from './PrepToday.tsx'
 import TodaysMeals from './TodaysMeals.tsx'
 import { boardGoals } from './tempCheck.ts'
 import { TakeNowTile, useDueDoses, useTakeNowSlot } from './TakeNow.tsx'
@@ -40,6 +41,7 @@ import { clockTimeZone } from './timezone.ts'
 import { Face } from './Face'
 import { ChoreTimerButton } from './ChoreTimer.tsx'
 import { useUpkeepDue } from './Upkeep.tsx'
+import { useTripGlance } from './tripGlance.tsx'
 import { dueLabel } from './upkeep.ts'
 import RoutineHomeIndicator from './RoutineHomeIndicator.tsx'
 import { useHomeRoutine } from './useHomeRoutine.ts'
@@ -86,11 +88,11 @@ function BoardGrid({ columns, compact, style, children }: {
 }
 
 /** `foot`: something right under the rows that always shows (the "in Today" slot), taking its space from them. */
-function Card({ title, area, link, density, foot, what, children }: { title: string; area: string; link?: React.ReactNode; density?: CardDensity; foot?: React.ReactNode; what?: [string, string]; children: React.ReactNode }) {
+function Card({ title, area, link, density, foot, what, rows, children }: { title: string; area: string; link?: React.ReactNode; density?: CardDensity; foot?: React.ReactNode; what?: [string, string]; rows?: string; children: React.ReactNode }) {
   return (
     <section className={`board-card board-${area}${densityClass(density)}`} aria-label={title}>
       <h3 className="snap-heading">{title}{link}</h3>
-      <FitBody title={title} what={what}>{children}</FitBody>
+      <FitBody title={title} what={what} rows={rows}>{children}</FitBody>
       {foot}
     </section>
   )
@@ -294,6 +296,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const kidDevice = !parentDevice && !!meMemberId && members.find(m => m.id === meMemberId)?.grownUp === false
   const device = useDeviceAppearance()
   const upkeepDue = useUpkeepDue() // Home upkeep jobs late or due soon, shown in Due soon
+  const travel = useTripGlance() // who's away today, and a trip under way or coming soon
   const tz = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const [now, setNow] = useState(() => new Date())
   const [tick, setTick] = useState(0)
@@ -576,6 +579,14 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
       row: upkeepRow,
       full: upkeepRow,
     },
+    f.meals && !!data.mealKitCount && {
+      key: 'meal-kits',
+      chip: <a className="board-slot-chip" href="#/meals"><span aria-hidden="true">📦</span><span className="board-slot-chip-text">{tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</span></a>,
+      row: <a className="board-slot-chip" href="#/meals">📦 {tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</a>,
+      full: <a className="board-slot-chip" href="#/meals">📦 {tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</a>,
+    },
+    // Who's away and a trip that's close (tripGlance.tsx): after the day's own things.
+    ...(todayTiles ? travel : []),
     pollHost(shown) === 'today' && pollSlot.item,
   ].filter(Boolean) as SlotItem[]
   // Without Today, an open poll goes to the foot of Coming up, else a slim strip above the cards; the
@@ -720,7 +731,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
             <EventLine key={`${e.id}:${e.start}`} e={e} tz={tz} byId={byId} onTap={ev => { setEarlierOpen(false); onTap(ev) }} past />)}</ul>
         </Sheet>}
 
-        {has('meals') && <Card title={t('Today’s meals')} area="meals" density={dense('meals')} what={MEALS}><TodaysMeals now={now} meals={data.meals.filter(m => m.date === today)} /></Card>}
+        {has('meals') && <Card title={t('Today’s meals')} area="meals" density={dense('meals')} what={MEALS} rows=".prep-today-row, .snap-list > li"><PrepToday date={today} compact /><TodaysMeals now={now} meals={data.meals.filter(m => m.date === today)} /></Card>}
 
         {has('coming') && <Card title={t('Coming up')} area="coming" density={dense('coming')} foot={pollHost(shown) === 'coming' && <TodaySlot fixed={fixed} items={pollAlone} />}>
           {later.length === 0 ? <p className="snap-empty">{t('Nothing planned this week.')}</p> : later.map(d => {
@@ -959,12 +970,12 @@ function PhotoCard({ area, density }: { area: string; density?: CardDensity }) {
     <section style={{ gridArea: area }} className={`board-card board-photo${densityClass(density)}`} aria-label={t('Picture')}>
       {!failed && current ? (
         <>
-          {/* The whole picture, never cropped (drawings and tall photos lose too much to cover), over a
-              blurred, cropped copy of itself so the leftover space isn't empty bars. */}
+          {/* The whole picture, uncropped, over a blurred, cropped copy of itself so the leftover space
+              isn't empty bars; one far off the card's shape fills it and pans instead (fitPicture). */}
           {pics.map(p => (
             <div key={p.key} className="board-photo-frame">
               <img className="board-photo-fill" src={p.src} alt="" aria-hidden="true" />
-              <img className="board-photo-img" src={p.src} alt={p.caption ?? ''} />
+              <img className="board-photo-img" src={p.src} alt={p.caption ?? ''} onLoad={e => fitPicture(e.currentTarget)} />
             </div>
           ))}
           {/* The same caption the Night screen shows under its clock; the image's alt already reads it. */}

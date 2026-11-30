@@ -1,30 +1,35 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import ReadyItemSheet from './ReadyItemSheet.tsx'
+import { kitIcon, kitPlanLabel } from './meal-kits.ts'
 import { useHashParam } from './hashQuery.ts'
 import { api, MOCK } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
-import { BookIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, ExternalIcon, FileIcon, LinkIcon, MinusIcon, PlusIcon } from './icons.tsx'
+import { BookIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, ExternalIcon, FileIcon, FitIcon, LinkIcon, MinusIcon, PlusIcon, PrinterIcon } from './icons.tsx'
 import { ingredientAmount, isPdfUrl, recipeTime, servingsLabel, urlHost } from './meal-date.ts'
-import { KIT_QUALIFIER, type IngredientInput, type Recipe, type RecipeInput, type RecipeKind, type RecipeRating, type RecipeSnapshot, type RecipeStep } from './meal-types.ts'
+import { KIT_QUALIFIER, type IngredientInput, type Recipe, type RecipeInput, type RecipeTag, type RecipeKind, type RecipeRating, type RecipeSnapshot, type RecipeStep } from './meal-types.ts'
 import { matchBasic } from './recipe-search.ts'
 import CookingMode from './CookingMode.tsx'
 import { cookingSteps, savedStep } from './cooking.ts'
 import RecipeCardSheet from './RecipeCardSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
-import PickField, { type PickOption } from './PickField.tsx'
+import { RecipeTagField, type RecipeTagChange } from './RecipeTags.tsx'
+import PickField, { Choose, type PickOption } from './PickField.tsx'
 import RecipeShare from './RecipeShare.tsx'
+import RecipeReader from './RecipeReader.tsx'
 import { holdAwake } from './wakeLock.ts'
 import { Face } from './Face'
 import { t, tn } from './i18n.ts'
 
 const emptyIngredient = (): IngredientInput => ({ name: '', quantity: null, unit: null, preparation: null, qualifier: null, category: null, sort: 0 })
 
-/** "2 ounces", or "As needed"; a meal kit's own ingredient gets a quiet "In the kit" tag instead of trailing words. */
-export function IngredientAmount({ quantity, unit, qualifier }: { quantity: number | null; unit: string | null; qualifier: string | null }) {
+/** "2 ounces", or "As needed"; a meal kit's own ingredient gets a quiet "In the kit" tag instead of
+ * trailing words (`tag={false}` where the list already groups them). */
+export function IngredientAmount({ quantity, unit, qualifier, tag = true }: { quantity: number | null; unit: string | null; qualifier: string | null; tag?: boolean }) {
   const kit = qualifier === KIT_QUALIFIER
-  return <>{ingredientAmount(quantity, unit, kit ? null : qualifier) || t('As needed')}{kit && <span className="kit-tag">{t('In the kit')}</span>}</>
+  return <>{ingredientAmount(quantity, unit, kit ? null : qualifier) || t('As needed')}{kit && tag && <span className="kit-tag">{t('In the kit')}</span>}</>
 }
 
 /** A recipe's source link as a sheet row: a PDF recipe card opens in the app's viewer (`pdfPath`
@@ -43,20 +48,27 @@ export function SourceLink({ url, pdfPath, title, label }: { url: string; pdfPat
 
 /** A planned meal renders its snapshot here; changing servings never edits the recipe. A line made
  * from a basic opens it (`onBasic`): the name is the link, or with `makeIt` a "Make it" link follows. */
-export function IngredientList({ recipe, servings, onBasic, makeIt }: { recipe: RecipeSnapshot; servings: number; onBasic?: (id: string) => void; makeIt?: boolean }) {
-  return <ul className="meal-ingredients">
-    {recipe.ingredients.map(ingredient => {
-      const { scalable, basicId } = ingredient
-      const amount = scalable ? ingredient.quantity! * servings / recipe.defaultServings : ingredient.quantity
-      const linked = basicId && onBasic ? basicId : null
-      return <li key={ingredient.id}>
-        {linked && !makeIt ? <button type="button" className="ingredient-basic" aria-label={t('{name}: open the basic', { name: ingredient.name })} onClick={() => onBasic!(linked)}>{ingredient.name}</button> : <strong>{ingredient.name}</strong>} — <IngredientAmount quantity={amount} unit={ingredient.unit} qualifier={ingredient.qualifier} />
-        {linked && makeIt && <> <button type="button" className="link-btn" aria-label={t('Make {name}', { name: ingredient.name })} onClick={() => onBasic!(linked)}>{t('Make it')}</button></>}
-        {ingredient.preparation && <span> · {ingredient.preparation}</span>}
-        {!scalable && servings !== recipe.defaultServings && <span className="field-hint"> · {t('Check amount for {servings} (recipe: {n})', { servings: servingsLabel(servings), n: recipe.defaultServings })}</span>}
-      </li>
-    })}
-  </ul>
+/** A meal kit's recipe lists what came in the box, then what you supply; any other recipe is one list. */
+export function IngredientList({ recipe, servings, onBasic, makeIt }: { recipe: Pick<RecipeSnapshot, 'defaultServings' | 'ingredients'>; servings: number; onBasic?: (id: string) => void; makeIt?: boolean }) {
+  const line = (ingredient: RecipeSnapshot['ingredients'][number]) => {
+    const { scalable, basicId } = ingredient
+    const amount = scalable ? ingredient.quantity! * servings / recipe.defaultServings : ingredient.quantity
+    const linked = basicId && onBasic ? basicId : null
+    return <li key={ingredient.id}>
+      {linked && !makeIt ? <button type="button" className="ingredient-basic" aria-label={t('{name}: open the basic', { name: ingredient.name })} onClick={() => onBasic!(linked)}>{ingredient.name}</button> : <strong>{ingredient.name}</strong>} — <IngredientAmount quantity={amount} unit={ingredient.unit} qualifier={ingredient.qualifier} tag={false} />
+      {linked && makeIt && <> <button type="button" className="link-btn" aria-label={t('Make {name}', { name: ingredient.name })} onClick={() => onBasic!(linked)}>{t('Make it')}</button></>}
+      {ingredient.preparation && <span> · {ingredient.preparation}</span>}
+      {!scalable && servings !== recipe.defaultServings && <span className="field-hint"> · {t('Check amount for {servings} (recipe: {n})', { servings: servingsLabel(servings), n: recipe.defaultServings })}</span>}
+    </li>
+  }
+  const kit = recipe.ingredients.filter(i => i.qualifier === KIT_QUALIFIER)
+  if (!kit.length) return <ul className="meal-ingredients">{recipe.ingredients.map(line)}</ul>
+  const pantry = recipe.ingredients.filter(i => i.qualifier !== KIT_QUALIFIER)
+  return <div className="ingredient-groups">
+    <h4 className="ingredient-group">{t('In the kit')}</h4>
+    <ul className="meal-ingredients">{kit.map(line)}</ul>
+    {pantry.length > 0 && <><h4 className="ingredient-group">{t('From your pantry')}</h4><ul className="meal-ingredients">{pantry.map(line)}</ul></>}
+  </div>
 }
 
 /** The steps (structured, or typed ones split the way cooking mode splits them) as numbered cards to cook along with: tapping one marks it done (only while this
@@ -142,13 +154,15 @@ function Ratings({ recipe, owner, onRated }: { recipe: Recipe; owner?: string | 
 
 /** Tapping a recipe opens this view; admins get Edit, which swaps in the editor (back to the view on close).
  * `library` is every recipe: where linked basics are found. */
-export default function RecipeSheet({ recipe, library = [], admin, owner, onClose, onSaved, onPlan, onRated, onEditMeal, meal }: {
-  recipe: Recipe | null; library?: Recipe[]; admin: boolean; owner?: string | null; onClose: () => void; onSaved: () => void; onPlan?: (recipe: Recipe) => void; onRated?: () => void
+export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagChanged, admin, owner, onClose, onSaved, onPlan, onRated, onEditMeal, meal, onImport }: {
+  recipe: Recipe | null; library?: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; admin: boolean; owner?: string | null; onClose: () => void; onSaved: () => void; onPlan?: (recipe: Recipe) => void; onRated?: () => void
   /** Opened from a planned meal: that meal's when, who and status first (MealQuickSheet's MealStrip). */
   meal?: ReactNode
+  onImport?: () => void
   /** Opened from a planned meal: a button back to that meal's details. */
   onEditMeal?: { label: string; open: () => void; back?: boolean }
 }) {
+  const [prepped, setPrepped] = useState(false)
   const [editing, setEditing] = useState(!recipe)
   // Reading a recipe while cooking: keep the screen on until it's closed (not while editing).
   const reading = !editing && !!recipe
@@ -159,8 +173,9 @@ export default function RecipeSheet({ recipe, library = [], admin, owner, onClos
   const cooking = !!recipe && cook === recipe.id
   // A linked basic, opened over this recipe; closing it comes back here.
   const [basic, setBasic] = useState<Recipe | null>(null)
-  if (editing || !recipe) return <RecipeEditor recipe={recipe} library={library} onClose={recipe ? () => setEditing(false) : onClose} onSaved={onSaved} />
-  if (basic) return <RecipeSheet key={basic.id} recipe={basic} library={library} admin={admin} owner={owner} onClose={() => setBasic(null)} onSaved={onSaved} onRated={onRated}
+  const [reader, setReader] = useState<'read' | 'print' | null>(null)
+  if (editing || !recipe) return <RecipeEditor onImport={onImport} recipe={recipe} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} onClose={recipe ? () => setEditing(false) : onClose} onSaved={onSaved} />
+  if (basic) return <RecipeSheet key={basic.id} recipe={library.find(item => item.id === basic.id) ?? basic} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} admin={admin} owner={owner} onClose={() => setBasic(null)} onSaved={onSaved} onRated={onRated}
     onEditMeal={{ label: t('Back to {name}', { name: recipe.name }), open: () => setBasic(null), back: true }} />
   const openBasic = (id: string) => { const found = library.find(r => r.id === id); if (found) setBasic(found) }
   const isBasic = recipe.kind === 'basic'
@@ -169,12 +184,22 @@ export default function RecipeSheet({ recipe, library = [], admin, owner, onClos
   const cookSteps = cookingSteps(recipe), resumeAt = savedStep(recipe.id)
   return <><Sheet title={recipe.name} onClose={onClose} actions={admin || onEditMeal || (onPlan && !recipe.archived) ? <>
     {onEditMeal && <button className="btn btn-secondary" onClick={onEditMeal.open}>{onEditMeal.back ? <ChevronLeft width={20} height={20} /> : <EditIcon width={20} height={20} />} {onEditMeal.label}</button>}
+    {admin && !recipe.archived && <button className="btn btn-secondary" onClick={() => setPrepped(true)}>{t('Prepped this')}</button>}
     {admin && <button className="btn btn-secondary" onClick={() => setEditing(true)}><EditIcon width={20} height={20} /> {t('Edit')}</button>}
     {onPlan && !recipe.archived && <button className="btn btn-primary" onClick={() => onPlan(recipe)}>{t('Plan this meal')}</button>}
   </> : undefined}>
     {meal}
     {recipe.imageUrl && <RecipePhoto id={recipe.id} className="recipe-hero" alt={recipe.name} />}
+    <div className="recipe-view-actions">
+      {admin && <RecipeShare key={`share:${recipe.id}`} recipe={recipe} />}
+      <button type="button" className="btn btn-secondary" onClick={() => setReader('read')}><FitIcon width={20} height={20} /> {t('Full screen')}</button>
+      <button type="button" className="btn btn-secondary recipe-print-btn" onClick={() => setReader('print')}><PrinterIcon width={20} height={20} /> {t('Print')}</button>
+    </div>
+    {!!recipe.kits?.length && <p className="chip chip-static">{kitIcon(recipe.kits[0])} {tn(recipe.kits.reduce((n, k) => n + k.left, 0), '{n} meal left', '{n} meals left')} · {kitPlanLabel(recipe.kits[0])}</p>}
     {recipe.description && <p>{recipe.description}</p>}
+    {!!recipe.tags?.length && <ul className="chip-row recipe-tag-chips" aria-label={t('Tags')}>
+      {recipe.tags.map(tag => <li className="chip chip-static" key={tag.id}>{tag.name}</li>)}
+    </ul>}
     {(time || recipe.archived || isBasic || recipe.makes) && <p className="recipe-time">{isBasic && <span className="kit-tag recipe-kind-tag">{t('Basic')}</span>}{[recipe.makes && t('Makes {amount}', { amount: recipe.makes }), time && `⏱ ${time}`, recipe.archived && t('Archived')].filter(Boolean).join(' · ')}</p>}
     {cookSteps.length > 0 && <button type="button" className="btn btn-primary cook-start" onClick={() => setCook(recipe.id)}>
       🍳 {resumeAt > 0 && resumeAt < cookSteps.length ? t('Resume cooking · step {n}', { n: resumeAt + 1 }) : t('Start cooking')}
@@ -193,13 +218,14 @@ export default function RecipeSheet({ recipe, library = [], admin, owner, onClos
     {cookSteps.length > 0 && <StepCards key={`steps:${recipe.id}`} recipe={recipe} steps={cookSteps} />}
     {recipe.preparationNotes && <><h3>{t('Preparation notes')}</h3><p className="meal-prose">{recipe.preparationNotes}</p></>}
     {recipe.sourceUrl && <div className="sheet-links"><SourceLink url={recipe.sourceUrl} pdfPath={`api/recipes/${encodeURIComponent(recipe.id)}/source.pdf`} title={recipe.name} /></div>}
-    {admin && <RecipeShare key={`share:${recipe.id}`} recipe={recipe} />}
   </Sheet>
+    {prepped && <ReadyItemSheet recipes={library} recipe={recipe} onClose={() => setPrepped(false)} onSaved={() => { setPrepped(false); onSaved() }} />}
+  {reader && <RecipeReader recipe={recipe} servings={servings} printOnOpen={reader === 'print'} onClose={() => setReader(null)} />}
   {cooking && <CookingMode recipe={recipe} steps={cookSteps} servings={servings} library={library} onClose={() => setCook(null)} />}
   </>
 }
 
-function RecipeEditor({ recipe, library, onClose, onSaved }: { recipe: Recipe | null; library: Recipe[]; onClose: () => void; onSaved: () => void }) {
+function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, onClose, onSaved, onImport }: { recipe: Recipe | null; library: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; onImport?: () => void; onClose: () => void; onSaved: () => void }) {
   const { toast } = useApp()
   const dialog = useDialog()
   const formId = useId()
@@ -210,6 +236,7 @@ function RecipeEditor({ recipe, library, onClose, onSaved }: { recipe: Recipe | 
     kind: recipe?.kind ?? 'meal', makes: recipe?.makes ?? null,
     ingredients: recipe?.ingredients.map(({ name, quantity, unit, preparation, qualifier, category, sort, basicId }) => ({ name, quantity, unit, preparation, qualifier, category, sort, basicId: basicId ?? null })) ?? [],
   }))
+  const [tagIds, setTagIds] = useState<string[]>()
   // Basics an ingredient can be made from: every other active basic (a linked one stays listed).
   const basics = library.filter(r => r.kind === 'basic' && r.id !== recipe?.id && (!r.archived || draft.ingredients.some(i => i.basicId === r.id))).sort((a, b) => a.name.localeCompare(b.name))
   // The "Made from a basic" picker's rows, like the meal sheet's recipe picker (photo or book, then name).
@@ -236,7 +263,7 @@ function RecipeEditor({ recipe, library, onClose, onSaved }: { recipe: Recipe | 
   }
   const save = () => {
     // Structured steps are the source: the server writes instructions from them.
-    const body = { ...draft, ...(draft.steps && { instructions: null }), name: draft.name.trim(), ingredients: draft.ingredients.map((row, sort) => ({ ...row, name: row.name.trim(), sort })) }
+    const body = { ...draft, tagIds, ...(draft.steps && { instructions: null }), name: draft.name.trim(), ingredients: draft.ingredients.map((row, sort) => ({ ...row, name: row.name.trim(), sort })) }
     if (!body.name || body.ingredients.some(row => !row.name)) { setError(t('Give the recipe and each ingredient a name.')); return }
     void run(() => recipe ? api.updateRecipe(recipe.id, body) : api.createRecipe(body), t('Recipe saved'))
   }
@@ -253,24 +280,24 @@ function RecipeEditor({ recipe, library, onClose, onSaved }: { recipe: Recipe | 
     finally { setBusy(false) }
   }
   const close = () => { if (!busy) onClose() }
-  return <Sheet title={recipe ? t('Edit recipe') : t('New recipe')} onClose={close} dismissable={!busy} dirty="auto" actions={<>
-    {recipe && <select className="settings-select actions-select" aria-label={t('Recipe actions')} value="" disabled={busy} onChange={e => {
-      if (e.target.value === 'archive') void run(() => api.updateRecipe(recipe.id, { archived: !recipe.archived }), recipe.archived ? t('Recipe restored') : t('Recipe archived'))
-      if (e.target.value === 'delete') void remove()
-      if (e.target.value === 'link-uses') void linkUses()
-    }}>
-      <option value="" disabled hidden>{t('More…')}</option>
-      {recipe.kind === 'basic' && <option value="link-uses">{t('Link to recipes that use it')}</option>}
-      <option value="archive">{recipe.archived ? t('Restore recipe') : t('Archive recipe')}</option>
-      <option value="delete">{t('Delete recipe…')}</option>
-    </select>}
+  return <Sheet title={recipe ? t('Edit recipe') : t('New recipe')} onClose={close} dismissable={!busy} dirty={tagIds !== undefined || 'auto'} actions={<>
+
     <button className="btn btn-primary" type="submit" form={formId} disabled={busy}>{busy ? t('Saving…') : recipe ? t('Save') : t('Add recipe')}</button>
   </>}>
+    {!recipe && onImport && <div className="recipe-import-entry sheet-links"><button type="button" className="sheet-link" disabled={busy} onClick={onImport}><LinkIcon /><span>{t('Import from a link')}</span><ChevronRight /></button></div>}
     <form id={formId} onSubmit={e => { e.preventDefault(); save() }}>
       <fieldset className="meal-fieldset" disabled={busy}>
         <div className="field"><label htmlFor={`${formId}-name`}>{t('Name')}</label><input type="text" id={`${formId}-name`} required maxLength={200} value={draft.name} onChange={e => update('name', e.target.value)} /></div>
-        <div className="field"><label htmlFor={`${formId}-kind`}>{t('Type')}</label><select id={`${formId}-kind`} value={draft.kind} onChange={e => update('kind', e.target.value as RecipeKind)}><option value="meal">{t('Meal')}</option><option value="basic">{t('Basic')}</option></select>
+        <div className="field"><label htmlFor={`${formId}-kind`}>{t('Type')}</label><Choose hideLabel label={t('Type')} id={`${formId}-kind`} value={draft.kind} onChange={next => update('kind', next as RecipeKind)}
+          options={[
+            { value: 'meal', label: t('Main dish') },
+            { value: 'side', label: t('Side') },
+            { value: 'dessert', label: t('Dessert') },
+            { value: 'basic', label: t('Basic') },
+          ]} />
           {draft.kind === 'basic' && <p className="field-hint">{t('Something you make to use in other recipes, like a seasoning blend, sauce or dough. Basics stay out of meal planning unless you ask for them.')}</p>}</div>
+        {onTagChanged && <RecipeTagField recipe={{ ...draft, id: recipe?.id }} library={library} catalog={tagCatalog} initial={recipe?.tags} value={tagIds ?? recipe?.tags?.map(tag => tag.id) ?? []}
+          onChange={setTagIds} onCatalogChange={onTagChanged} />}
         <div className="field"><label htmlFor={`${formId}-description`}>{t('Description')}</label><textarea id={`${formId}-description`} maxLength={10000} value={draft.description ?? ''} onChange={e => update('description', e.target.value || null)} /></div>
         {recipe?.imageUrl && draft.imageUrl && <div className="field"><span className="recipe-photo-label">{t('Photo')}</span><RecipePhoto id={recipe.id} className="recipe-hero" /><button type="button" className="link-btn" onClick={() => update('imageUrl', null)}>{t('Remove photo')}</button></div>}
         {draft.kind === 'basic'
@@ -330,5 +357,11 @@ function RecipeEditor({ recipe, library, onClose, onSaved }: { recipe: Recipe | 
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
     </form>
+
+    {recipe && <div className="sheet-danger-zone choice-actions" role="group" aria-label={t('Recipe actions')}>
+      {recipe.kind === 'basic' && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void linkUses() }}>{t('Link to recipes that use it')}</button>}
+      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => { void run(() => api.updateRecipe(recipe.id, { archived: !recipe.archived }), recipe.archived ? t('Recipe restored') : t('Recipe archived')) }}>{recipe.archived ? t('Restore recipe') : t('Archive recipe')}</button>
+      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => { void remove() }}>{t('Delete recipe…')}</button>
+    </div>}
   </Sheet>
 }
