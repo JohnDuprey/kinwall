@@ -28,7 +28,7 @@ export default function RewardsOverview() {
   useEffect(load, [refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="stickers-shop scroll-y rewards rewards-overview">
+    <div className="stickers-shop rewards rewards-overview">
       <CountdownCard cd={cd} people={kids} onManage={() => setEditing(true)} />
       <ApprovalQueue only="rewards" />
       <section className="rewards-group" aria-labelledby="rw-people">

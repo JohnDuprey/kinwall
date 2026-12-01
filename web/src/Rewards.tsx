@@ -52,7 +52,8 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
   const [managing, setManaging] = useState(false)
   const [managed, setManaged] = useState(0) // reloads the panel after Manage rewards
   return (
-    <div className="stickers">
+    // One scroll for the whole screen, chips included, so a visible scrollbar narrows the header and the cards alike.
+    <div className="stickers rewards-screen scroll-y">
       {(choices.length > 1 || parentDevice) && (
         <div className="stickers-head">
           <div className="chip-row stickers-members" role="group" aria-label={t('Whose rewards?')}>
@@ -210,7 +211,7 @@ function RewardsPanel({ member }: { member: Member }) {
   }
 
   return (
-    <div className="stickers-shop scroll-y rewards">
+    <div className="stickers-shop rewards">
       <section className="rewards-hero" aria-label={t("{name}'s points", { name: member.name })}>
         <Face m={member} className="rewards-avatar" aria-hidden="true" />
         <div className="rewards-hero-text">
