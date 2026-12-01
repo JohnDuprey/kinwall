@@ -4416,10 +4416,41 @@ html:root[data-cast] {
 .cd-wrap-pick .cd-gift { width: 100%; max-width: 96px; pointer-events: none; }
 .cd-still .cd-spark { display: none; }
 :root:not([data-lowstim]) .cd-still .cd-wobble { animation: none !important; }
-.cd-edit-days { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.cd-edit-day { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
-.cd-edit-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cd-edit-head .segmented { margin-left: auto; flex: none; }
+/* The countdown setup's days: a grid of tiles, one per day (tap to change it). */
+.cd-tiles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.cd-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--text); font: inherit; text-align: left; }
+.cd-tile-date { font-size: .8rem; color: var(--text-dim); }
+.cd-tile-value { font-weight: 700; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.cd-tile.gift { background: var(--accent-tint); }
+.cd-tile.today { border: 2px solid var(--accent); }
+.cd-tile.unnamed { border-style: dashed; }
+.cd-tile.unnamed .cd-tile-value { color: var(--text-dim); font-weight: 600; }
+.cd-tile-note { position: absolute; top: 6px; right: 8px; font-size: .8rem; }
+.cd-note { margin: 8px 0 0; padding: 8px 14px; border-radius: var(--radius); background: var(--accent-tint); font-size: 1.05rem; font-weight: 600; max-width: 30ch; }
+
+/* Rewards on a parent's device for everyone (RewardsOverview.tsx). */
+.rw-everyone { font-size: 1.1rem; display: inline-grid; place-items: center; }
+.rw-cd { display: flex; flex-direction: column; gap: 12px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin: 4px 0 16px; }
+.rw-cd-off { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.rw-cd-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rw-cd-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+.rw-cd-text strong { font-size: 1.15rem; }
+.rw-cd-manage { flex: none; }
+.rw-cd-label { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); margin-right: 6px; }
+.rw-cd-today { margin: 0; font-size: 1.05rem; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.rw-cd-msg { font-weight: 400; color: var(--text-dim); }
+.rw-cd-people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rw-cd-person { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--bg-alt); font-weight: 600; }
+.rw-cd-person.waiting { box-shadow: inset 0 0 0 2px var(--accent); }
+.rw-cd-coming { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rw-cd-chip { padding: 4px 12px; border-radius: 999px; background: var(--bg-alt); font-weight: 600; font-size: .95rem; }
+.rw-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--gap); }
+.rw-person { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 14px; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); color: var(--text); text-decoration: none; }
+.rw-person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rw-person-name { font-weight: 800; font-size: 1.1rem; }
+.rw-person-points { font-weight: 700; color: var(--accent-strong); }
+.rw-person .board-meter { height: 8px; border-radius: 4px; margin-top: 2px; }
+
 .cd-edit-more { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
 .cd-edit-more .btn { flex: none; }
 
@@ -4434,7 +4465,7 @@ html:root[data-cast] {
    and focus rings keep their own look. No transition, so low-stimulation mode shows it the same. */
 @media (hover: hover) and (pointer: fine) {
   /* Bordered surfaces: the border goes to the accent (the .sheet-link / PickField row is the model). */
-  :where(.sheet-link, .cd-wrap-pick, .btn-secondary, button.chip, .emoji-swatch, .color-swatch, .date-chip, .member-avatar, .list-card,
+  :where(.sheet-link, .cd-wrap-pick, .cd-tile, .btn-secondary, button.chip, .emoji-swatch, .color-swatch, .date-chip, .member-avatar, .list-card,
     .list-item-check, .school-work-check, .meal-card, .recipe-card, .use-it-up-open, .meal-add, .contact-card, .contact-import-choice, .contact-action, .scheme-card,
     .meds-set-row, .meds-status-btn, .snap-temp-face, .activity-card-more, .cook-timer-chip, .board-trivia-choices button, .news-react, .news-share, .news-who-btn, .poll-option, .meal-poll, .outing-row,
     .setup-choice, .setup-provider-card, .get-started-item
@@ -4443,7 +4474,7 @@ html:root[data-cast] {
   :where(.leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
-    .activity-card, .cd-gift, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item):not(:disabled, .active):hover {
+    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
   /* Switches: a soft accent ring (the "off" track keeps its own inset ring). */

@@ -1365,6 +1365,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
               points: z.number().int().min(0).max(500).optional(),
               title: z.string().max(120).optional().describe('Gift days: what it is.'),
               imageUrl: z.string().max(2000).optional().describe('Gift days: a public picture URL.'),
+              message: z.string().max(200).optional().describe('A short note the kid sees when they open the day, e.g. "Thanks for helping with dinner!"'),
             }),
           ).max(31),
         ),

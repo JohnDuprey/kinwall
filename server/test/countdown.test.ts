@@ -54,7 +54,7 @@ test('countdown: openableDays runs from the first day through today, until a wee
 test('countdown: off until a parent sets it up; only parents read or change the setup', async (t) => {
   t.after(() => mock.timers.reset());
   const { req, maya, key } = await setup();
-  assert.deepEqual((await req('/api/countdown')).json, { title: 'Holiday Countdown', start: null, styles: ['stripes'], styleOrder: 'rotate', days: [] });
+  assert.deepEqual((await req('/api/countdown')).json, { title: 'Holiday Countdown', start: null, styles: ['stripes'], styleOrder: 'rotate', days: [], today: '2026-12-03', opens: [] });
   assert.deepEqual((await req(`/api/members/${maya.id}/countdown`)).json, { title: 'Holiday Countdown', waiting: [] });
   const wall = await key();
   assert.equal((await req('/api/countdown', 'GET', undefined, wall)).status, 403);
@@ -130,4 +130,23 @@ test('countdown: wrapping papers rotate or mix (never the same two days running)
   assert.deepEqual(a, b);
   // Saving without styles keeps the ones chosen before.
   assert.deepEqual((await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS })).json.styles, ['snow', 'plaid']);
+});
+
+test('countdown: a day can carry a message, shown when it opens; parents see who opened what', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, leo, key } = await setup();
+  const days = [{ kind: 'points', points: 20, message: 'Thanks for helping with dinner!' }, { kind: 'gift', title: 'Book box', message: '  ' }, ...DAYS.slice(2)];
+  const saved = await req('/api/countdown', 'PUT', { start: '2026-12-01', days });
+  assert.deepEqual(saved.json.days.map((d: any) => d.message), ['Thanks for helping with dinner!', null, null, null]);
+  assert.equal((await req('/api/countdown', 'PUT', { start: '2026-12-01', days: [{ kind: 'points', points: 5, message: 'x'.repeat(201) }] })).status, 400);
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days });
+  const wall = await key();
+  const one = await req(`/api/members/${maya.id}/countdown/1/open`, 'POST', undefined, wall);
+  assert.equal(one.json.message, 'Thanks for helping with dinner!');
+  assert.equal((await req(`/api/members/${maya.id}/countdown/2/open`, 'POST', undefined, wall)).json.message, null);
+  await req(`/api/members/${leo.id}/countdown/1/open`, 'POST', undefined, wall);
+  const setup2 = (await req('/api/countdown')).json;
+  assert.equal(setup2.today, '2026-12-03');
+  assert.deepEqual(setup2.opens.map((o: any) => [o.memberId === maya.id ? 'maya' : 'leo', o.day]).sort(), [['leo', 1], ['maya', 1], ['maya', 2]]);
+  assert.ok(!JSON.stringify((await req(`/api/members/${maya.id}/countdown`, 'GET', undefined, wall)).json).includes('dinner')); // never ahead of opening
 });

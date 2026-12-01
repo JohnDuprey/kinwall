@@ -1,3 +1,4 @@
+import m0164 from '../migrations/0164_countdown_messages.sql';
 import m0163 from '../migrations/0163_countdown.sql';
 import m0162 from '../migrations/0162_ready_to_cook.sql';
 import m0161 from '../migrations/0161_meal_kits.sql';
@@ -329,4 +330,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0161_meal_kits.sql', sql: m0161 },
   { name: '0162_ready_to_cook.sql', sql: m0162 },
   { name: '0163_countdown.sql', sql: m0163 },
+  { name: '0164_countdown_messages.sql', sql: m0164 },
 ];

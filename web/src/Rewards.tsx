@@ -19,6 +19,7 @@ import { Face, ChipFace } from './Face'
 import { evenSplit, movePoints, shareText } from './rewardSplit.ts'
 import { PointsStepper } from './ChoreSuggest.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
+import RewardsOverview from './RewardsOverview.tsx'
 import type { Countdown } from './countdown.ts'
 import { MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
@@ -40,15 +41,13 @@ const SUGGESTIONS: Partial<Reward>[] = [
 ]
 
 /** The Rewards screen (#/rewards, #/rewards/<memberId>): whose rewards, then the panel. A device
- * that belongs to one member shows only theirs, whatever the link says. */
+ * that belongs to one member shows only theirs, whatever the link says. A parent's device opens on
+ * Everyone (RewardsOverview.tsx) until a person is picked. */
 export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
   const { members, selectedMemberId, meMemberId, parentDevice, reloadCore } = useApp()
   const choices = !parentDevice && meMemberId ? members.filter(m => m.id === meMemberId) : members
-  // A parent almost always comes here for a kid: the one with a request waiting, else the first kid.
-  const [asking, setAsking] = useState<string | null>(null)
-  useEffect(() => { if (parentDevice) api.getRedemptions({ status: 'pending' }).then(rs => setAsking(rs[0]?.memberId ?? null)).catch(() => {}) }, [parentDevice])
-  const firstKid = parentDevice ? asking ?? members.find(m => !m.grownUp)?.id : undefined
-  const memberId = [fromUrl, selectedMemberId, parentDevice ? null : meMemberId, firstKid].find(id => choices.some(m => m.id === id)) ?? choices[0]?.id
+  const everyone = parentDevice && !choices.some(m => m.id === fromUrl)
+  const memberId = everyone ? null : [fromUrl, selectedMemberId, meMemberId].find(id => choices.some(m => m.id === id)) ?? choices[0]?.id
   const member = choices.find(m => m.id === memberId) ?? null
   const [managing, setManaging] = useState(false)
   const [managed, setManaged] = useState(0) // reloads the panel after Manage rewards
@@ -57,6 +56,11 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
       {(choices.length > 1 || parentDevice) && (
         <div className="stickers-head">
           <div className="chip-row stickers-members" role="group" aria-label={t('Whose rewards?')}>
+            {parentDevice && (
+              <button className={`chip ${everyone ? 'active' : ''}`} aria-pressed={everyone} onClick={() => { location.replace('#/rewards'); announce(t('Everyone')) }}>
+                <span className="stickers-avatar rw-everyone" aria-hidden="true">🌟</span>{t('Everyone')}
+              </button>
+            )}
             {choices.map(m => (
               <button key={m.id} className={`chip ${m.id === memberId ? 'active' : ''}`} aria-pressed={m.id === memberId}
                 style={{ ['--chip-color' as string]: m.color }} onClick={() => { location.replace(`#/rewards/${m.id}`); announce(t("{name}'s rewards", { name: m.name })) }}>
@@ -68,7 +72,7 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
         </div>
       )}
       {managing && <RewardsManageSheet onClose={() => { setManaging(false); setManaged(n => n + 1); reloadCore() }} />}
-      {member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
+      {everyone ? <RewardsOverview key={managed} /> : member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
     </div>
   )
 }
@@ -289,7 +293,7 @@ function RewardsPanel({ member }: { member: Member }) {
   )
 }
 
-function Meter({ have, need, color }: { have: number; need: number; color: string }) {
+export function Meter({ have, need, color }: { have: number; need: number; color: string }) {
   return <span className="board-meter reward-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (Math.max(0, have) / need) * 100)}%`, background: color }} /></span>
 }
 

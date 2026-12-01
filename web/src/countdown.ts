@@ -1,11 +1,11 @@
 // Holiday countdown (server routes/countdown.ts): types, the unwrapping steps and a starter calendar.
 export type WrapStyle = 'stripes' | 'snow' | 'stars' | 'plaid'
 export type StyleOrder = 'rotate' | 'random'
-export type CountdownDayInput = { kind: 'points' | 'gift'; points?: number; title?: string | null; imageUrl?: string | null }
-export type CountdownDay = { day: number; date: string | null; kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; style: WrapStyle }
-export type Countdown = { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: CountdownDay[] }
+export type CountdownDayInput = { kind: 'points' | 'gift'; points?: number; title?: string | null; imageUrl?: string | null; message?: string | null }
+export type CountdownDay = { day: number; date: string | null; kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null; style: WrapStyle }
+export type Countdown = { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: CountdownDay[]; today: string; opens: { memberId: string; day: number }[] }
 export type CountdownWaiting = { title: string; waiting: { day: number; date: string; style: WrapStyle }[] }
-export type CountdownOpened = { day: number; date: string; kind: 'points' | 'gift'; points: number; title: string | null; image: string | null; awarded: number; balance: number }
+export type CountdownOpened = { day: number; date: string; kind: 'points' | 'gift'; points: number; title: string | null; message: string | null; image: string | null; awarded: number; balance: number }
 
 /** Taps to unwrap: the bow, the ribbon one way, the ribbon the other way, then the paper. */
 export const UNWRAP_TAPS = 4

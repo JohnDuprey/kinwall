@@ -36,9 +36,9 @@ const todayISO = () => dateKey(new Date()) // the local day, like the app's (not
 const choreDismissals = new Set<string>()
 let rev = 1
 // The demo's holiday countdown: off until someone sets it up (the Board stays calm), with the starter days ready.
-let countdown: { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: { kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null }[] } = {
+let countdown: { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: { kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null }[] } = {
   title: '', start: null, styles: ['stripes', 'snow', 'stars', 'plaid'], styleOrder: 'rotate',
-  days: starterDays().map((d, i) => ({ kind: d.kind, points: d.points ?? 0, title: d.kind === 'gift' ? ['Art kit', 'Sledding afternoon', 'Puzzle box'][[7, 15, 23].indexOf(i)] ?? null : null, imageUrl: null })),
+  days: starterDays().map((d, i) => ({ kind: d.kind, points: d.points ?? 0, title: d.kind === 'gift' ? ['Art kit', 'Sledding afternoon', 'Puzzle box'][[7, 15, 23].indexOf(i)] ?? null : null, imageUrl: null, message: i === 0 ? 'Happy first day of the countdown!' : null })),
 }
 const countdownOpens = new Set<string>() // `${memberId}:${day}`
 const countdownDate = (day: number) => dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (day - 1) * 86_400_000))
@@ -49,7 +49,7 @@ function countdownOpenable(): number[] {
   return countdown.days.map((_, i) => i + 1).filter(day => countdownDate(day) <= today)
 }
 const countdownStyles = () => dayStyles(countdown.styles, countdown.styleOrder, countdown.start, countdown.days.length)
-const countdownOut = (): Countdown => ({ title: countdown.title || 'Holiday Countdown', start: countdown.start, styles: countdown.styles, styleOrder: countdown.styleOrder, days: countdown.days.map((d, i) => ({ day: i + 1, date: countdown.start ? countdownDate(i + 1) : null, ...d, style: countdownStyles()[i] })) })
+const countdownOut = (): Countdown => ({ title: countdown.title || 'Holiday Countdown', start: countdown.start, styles: countdown.styles, styleOrder: countdown.styleOrder, days: countdown.days.map((d, i) => ({ day: i + 1, date: countdown.start ? countdownDate(i + 1) : null, ...d, style: countdownStyles()[i] })), today: dateKey(new Date()), opens: [...countdownOpens].map(k => ({ memberId: k.slice(0, k.lastIndexOf(':')), day: Number(k.slice(k.lastIndexOf(':') + 1)) })) })
 const checkIns = new Set<string>() // `${memberId}:${date}` - the demo's daily check-ins
 const tempChecks = new Map<string, Omit<TempCheck, 'settings' | 'private' | 'custom' | 'answered' | 'followupOpen' | 'drainedOpen' | 'lastNight'>>() // `${memberId}:${date}`
 const lastNightSkips = new Set<string>() // `${memberId}:${date}`: last night's check-in skipped
@@ -1765,7 +1765,7 @@ export const mock = {
   },
   getCountdown: async (): Promise<Countdown> => countdownOut(),
   saveCountdown: async (input: { title: string; start: string | null; days: CountdownDayInput[]; styles?: WrapStyle[]; styleOrder?: StyleOrder }) => {
-    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, days: input.days.map(d => ({ kind: d.kind, points: d.kind === 'points' ? d.points ?? 0 : 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null })) }
+    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, days: input.days.map(d => ({ kind: d.kind, points: d.kind === 'points' ? d.points ?? 0 : 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
     bump(); return countdownOut()
   },
   getCountdownWaiting: async (memberId: string): Promise<CountdownWaiting> => {
@@ -1781,7 +1781,7 @@ export const mock = {
     countdownOpens.add(`${memberId}:${day}`)
     const awarded = fresh && d.kind === 'points' ? d.points : 0
     if (awarded) { m.balance += awarded; ledger.unshift({ id: uid(), memberId, amount: awarded, reason: 'countdown', ref: countdownDate(day), at: new Date().toISOString() }); bump() }
-    return { day, date: countdownDate(day), kind: d.kind, points: d.points, title: d.title, image: d.imageUrl, awarded, balance: m.balance }
+    return { day, date: countdownDate(day), kind: d.kind, points: d.points, title: d.title, message: d.message, image: d.imageUrl, awarded, balance: m.balance }
   },
   getStickerPacks: async (memberId: string) => STICKER_PACKS.map(packFor(memberId)),
   checkIn: async (memberId: string) => {

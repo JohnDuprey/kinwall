@@ -37,6 +37,7 @@ const CountdownDaySchema = z
     points: z.number().int().min(0).max(500).optional().openapi({ description: 'points days: what it gives (0-500)' }),
     title: z.string().trim().max(120).nullish().openapi({ description: 'gift days: what the gift is' }),
     imageUrl: z.string().trim().max(2000).nullish().openapi({ description: 'gift days: a public picture address; the server fetches it' }),
+    message: z.string().trim().max(200).nullish().openapi({ description: 'a short note the kid sees when they open the day' }),
   })
   .openapi('CountdownDayInput');
 
@@ -56,7 +57,9 @@ export const CountdownSchema = z
     start: z.string().nullable(),
     styles: z.array(z.enum(STYLES)),
     styleOrder: z.enum(['rotate', 'random']),
-    days: z.array(z.object({ day: z.number(), date: z.string().nullable(), kind: z.enum(['points', 'gift']), points: z.number(), title: z.string().nullable(), imageUrl: z.string().nullable(), style: z.enum(STYLES) })),
+    days: z.array(z.object({ day: z.number(), date: z.string().nullable(), kind: z.enum(['points', 'gift']), points: z.number(), title: z.string().nullable(), imageUrl: z.string().nullable(), message: z.string().nullable(), style: z.enum(STYLES) })),
+    today: z.string().openapi({ description: 'the household day, YYYY-MM-DD' }),
+    opens: z.array(z.object({ memberId: z.string(), day: z.number() })).openapi({ description: 'which kid opened which day of this countdown' }),
   })
   .openapi('Countdown');
 
@@ -67,18 +70,19 @@ const OpenedSchema = z
     kind: z.enum(['points', 'gift']),
     points: z.number(),
     title: z.string().nullable(),
+    message: z.string().nullable(),
     image: z.string().nullable().openapi({ description: "the gift's picture, /api/countdown/{day}/image" }),
     awarded: z.number().openapi({ description: 'points added by this call: 0 when the day was already open' }),
     balance: z.number(),
   })
   .openapi('CountdownOpened');
 
-type DayRow = { day: number; kind: 'points' | 'gift'; points: number; title: string | null; image_url: string | null };
+type DayRow = { day: number; kind: 'points' | 'gift'; points: number; title: string | null; image_url: string | null; message: string | null };
 
 async function readConfig(db: KinwallDb) {
   const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('countdownTitle', 'countdownStart', 'countdownStyles', 'countdownStyleOrder')").all<{ key: string; value: string }>();
   const map = new Map(results.map((r) => [r.key, r.value]));
-  const days = (await db.prepare('SELECT day, kind, points, title, image_url FROM countdown_days ORDER BY day').all<DayRow>()).results;
+  const days = (await db.prepare('SELECT day, kind, points, title, image_url, message FROM countdown_days ORDER BY day').all<DayRow>()).results;
   const styles = (map.get('countdownStyles') ?? '').split(',').filter((v): v is WrapStyle => (STYLES as readonly string[]).includes(v));
   const styleOrder: 'rotate' | 'random' = map.get('countdownStyleOrder') === 'random' ? 'random' : 'rotate';
   return { title: map.get('countdownTitle') || DEFAULT_TITLE, start: map.get('countdownStart') || null, styles: styles.length ? styles : (['stripes'] as WrapStyle[]), styleOrder, days };
@@ -99,10 +103,19 @@ export function dayStyles(styles: readonly WrapStyle[], order: 'rotate' | 'rando
   return out;
 }
 
-function countdownOut(config: Awaited<ReturnType<typeof readConfig>>) {
+/** The setup for parent devices, with today and who has opened what (this countdown's dates only). */
+async function countdownOut(db: KinwallDb, config: Awaited<ReturnType<typeof readConfig>>) {
   const { title, start, styles, styleOrder, days } = config;
   const looks = dayStyles(styles, styleOrder, start, days.length);
-  return { title, start, styles, styleOrder, days: days.map((d, i) => ({ day: d.day, date: start ? addDays(start, d.day - 1) : null, kind: d.kind, points: d.points, title: d.title, imageUrl: d.image_url, style: looks[i] })) };
+  const opens = start && days.length
+    ? (await db.prepare('SELECT member_id, day FROM countdown_opens WHERE date >= ? AND date <= ? ORDER BY day').bind(start, addDays(start, days.length - 1)).all<{ member_id: string; day: number }>()).results.map((r) => ({ memberId: r.member_id, day: r.day }))
+    : [];
+  return {
+    title, start, styles, styleOrder,
+    days: days.map((d, i) => ({ day: d.day, date: start ? addDays(start, d.day - 1) : null, kind: d.kind, points: d.points, title: d.title, imageUrl: d.image_url, message: d.message, style: looks[i] })),
+    today: todayInTz((await household(db)).tz),
+    opens,
+  };
 }
 
 /** The days a kid can open on `today`, by day number: from the first day through today, until GRACE_DAYS after the last. */
@@ -125,7 +138,7 @@ countdownRoutes.openapi(
     responses: { 200: json(CountdownSchema) },
   }),
   async (c) => {
-    return c.json(countdownOut(await readConfig(c.env.DB)), 200);
+    return c.json(await countdownOut(c.env.DB, await readConfig(c.env.DB)), 200);
   },
 );
 
@@ -155,12 +168,12 @@ countdownRoutes.openapi(
       db.prepare('DELETE FROM countdown_days'),
       ...body.days.map((d, i) =>
         db
-          .prepare('INSERT INTO countdown_days (day, kind, points, title, image_url) VALUES (?, ?, ?, ?, ?)')
-          .bind(i + 1, d.kind, d.kind === 'points' ? (d.points ?? 0) : 0, d.kind === 'gift' ? d.title! : null, d.kind === 'gift' ? d.imageUrl || null : null),
+          .prepare('INSERT INTO countdown_days (day, kind, points, title, image_url, message) VALUES (?, ?, ?, ?, ?, ?)')
+          .bind(i + 1, d.kind, d.kind === 'points' ? (d.points ?? 0) : 0, d.kind === 'gift' ? d.title! : null, d.kind === 'gift' ? d.imageUrl || null : null, d.message || null),
       ),
     ]);
     emit(c, 'settings.changed', { countdown: true });
-    return c.json(countdownOut(await readConfig(db)), 200);
+    return c.json(await countdownOut(db, await readConfig(db)), 200);
   },
 );
 
@@ -234,7 +247,7 @@ countdownRoutes.openapi(
     const fresh = inserted.results.length > 0;
     const awarded = fresh && row.kind === 'points' ? row.points : 0;
     if (awarded) emit(c, 'points.awarded', { memberId: id, points: awarded, date, countdown: day });
-    return c.json({ day, date, kind: row.kind, points: row.points, title: row.title, image: row.image_url ? imagePath(day) : null, awarded, balance: await balanceOf(db, id) }, 200);
+    return c.json({ day, date, kind: row.kind, points: row.points, title: row.title, message: row.message, image: row.image_url ? imagePath(day) : null, awarded, balance: await balanceOf(db, id) }, 200);
   },
 );
 

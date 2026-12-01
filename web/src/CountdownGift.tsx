@@ -86,11 +86,13 @@ function GiftSheet({ member, title, day, more, onNext, onClose }: { member: Memb
               ? <>
                   <span className="cd-big" aria-hidden="true">⭐</span>
                   <p className="cd-what cd-reveal-pop">{tn(opened.points, '{n} point!', '{n} points!')}</p>
+                  {opened.message && <p className="cd-note">{opened.message}</p>}
                   <p className="cd-hint">{t('You have {balance} points to spend.', { balance: opened.balance })}</p>
                 </>
               : <>
                   {image ? <img className="cd-image cd-reveal-pop" src={image} alt="" /> : <span className="cd-big" aria-hidden="true">🎁</span>}
                   <p className="cd-what cd-reveal-pop">{opened.title}</p>
+                  {opened.message && <p className="cd-note">{opened.message}</p>}
                   <p className="cd-hint">{t('Ask a grown-up for your gift.')}</p>
                 </>}
           </div>}

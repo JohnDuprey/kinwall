@@ -12,7 +12,18 @@ Rewards go with **Chores & points**, and have their own **Rewards** switch in **
 * From the sticker shop: "See Maya's rewards".
 * Links: `#/rewards` and `#/rewards/<memberId>`. Old `#/activities/rewards` links still work.
 
-Pick whose rewards from the avatar chips. A parent's device opens on the kid with a request waiting, else the first kid. A device that belongs to one person (its owner is set in **Settings → Access**) shows only theirs, even from a link to someone else's.
+Pick whose rewards from the avatar chips. A parent's device opens on **Everyone** (below); tap a person for their page. A device that belongs to one person (its owner is set in **Settings → Access**) shows only theirs, even from a link to someone else's.
+
+## Everyone (parent devices)
+
+A parent's device opens Rewards on **🌟 Everyone**, the whole family at a glance:
+
+* The [holiday countdown](#holiday-countdown) on top: which day it is, what today holds (and its
+  message), each kid's status (**3 to open**, **1 missed day waiting**, **✓ All opened**), the next
+  few days, and **Change days** (or **Set it up** while it's off).
+* **Reward requests** waiting for your OK, for everyone.
+* **Everyone's points:** each kid's points to spend and what they're saving for, with how far to
+  go. Tap one to open their rewards.
 
 ## What's on the screen
 
@@ -146,15 +157,20 @@ A countdown calendar kids open one day at a time, with points or a small gift be
 works for any holiday (or a birthday or the last weeks of school). There's one calendar for the whole
 family, so every kid gets the same thing on the same day.
 
-**Set it up:** **Rewards → Manage rewards → Holiday countdown** on a parent's device. Turn on
-**Countdown on**, give it a name (or keep "Holiday Countdown"), pick the **First day** and set what
-each day gives:
+**Set it up:** on a parent's device, **Set it up** or **Change days** on the countdown card at the top
+of Rewards (or **Manage rewards → Holiday countdown**). Turn on **Countdown on**. The days show as a
+grid, one tile per day (today outlined, gift days shaded, 💬 when there's a message); tap a tile to
+change that day:
 
-* **Points:** 0 to 500, added to each kid's points the moment they open the day, ready to spend on
-  rewards.
+* **Points:** a quick 10, 20, 50 or 100, or any amount from 0 to 500, added to each kid's points the
+  moment they open the day, ready to spend on rewards.
 * **Gift:** what it is and, if you like, a **picture address** (a link to a photo on the web).
   Kinwall fetches the picture itself, so it shows only once the day is opened. Hand the gift over
   yourself.
+* **Message** (optional, either kind): a short note shown under the points or the gift when they
+  open it, like "Thanks for helping with dinner!"
+
+Below the grid, give it a name (or keep "Holiday Countdown") and pick the **First day**.
 
 **Wrapping paper:** pick one or more papers for the present (Stripes and dots, Snowflakes, Stars,
 Plaid). With more than one, **Take turns** goes through them in order and **Mix them up** picks a
@@ -175,11 +191,11 @@ they open their snapshot or profile. Missed days stay openable until a week afte
 on someone else's device, and it's only for kids.
 
 API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
-`null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl? }`; `styles`, any of
-`stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`).
+`null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`; `styles`, any of
+`stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day).
 `GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
 never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
-points, title, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is
+points, title, message, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is
 `GET /api/countdown/{day}/image`. Points from the countdown are in the points history with reason
 `countdown`. MCP: `get_countdown` and `set_countdown`. The countdown's setup and which days were
 opened aren't in exports yet; the points are.
