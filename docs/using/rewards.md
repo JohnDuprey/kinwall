@@ -40,7 +40,7 @@ With no rewards yet, a parent sees four one-tap suggestions (🍿 Pick the movie
 
 ## Setting up rewards
 
-On a parent's device, open Rewards and tap **Manage rewards** at the top (or a suggestion, when there are none yet). **Add reward** opens the same kind of sheet as the chore editor:
+On a parent's device, open Rewards and tap the **✏️** button in the corner, **Manage rewards** (or a suggestion, when there are none yet). **Add reward** opens the same kind of sheet as the chore editor:
 
 | Field | What it does |
 |---|---|
@@ -158,7 +158,7 @@ works for any holiday (or a birthday or the last weeks of school). There's one c
 family, so every kid gets the same thing on the same day.
 
 **Set it up:** on a parent's device, **Set it up** or **Change days** on the countdown card at the top
-of Rewards (or **Manage rewards → Holiday countdown**). Turn on **Countdown on**. The days show as a
+of Rewards (or **✏️ Manage rewards → Holiday countdown**). Turn on **Countdown on**. The days show as a
 grid, one tile per day (today outlined, gift days shaded, 💬 when there's a message); tap a tile to
 change that day:
 

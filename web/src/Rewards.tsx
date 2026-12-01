@@ -21,7 +21,7 @@ import { PointsStepper } from './ChoreSuggest.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
 import RewardsOverview from './RewardsOverview.tsx'
 import type { Countdown } from './countdown.ts'
-import { MinusIcon, PlusIcon } from './icons.tsx'
+import { EditIcon, MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { rich } from './rich.tsx'
 
@@ -52,10 +52,11 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
   const [managing, setManaging] = useState(false)
   const [managed, setManaged] = useState(0) // reloads the panel after Manage rewards
   return (
-    // One scroll for the whole screen, chips included, so a visible scrollbar narrows the header and the cards alike.
-    <div className="stickers rewards-screen scroll-y">
+    <div className="stickers rewards-frame">
+    {/* One scroll for the whole screen, chips included, so a visible scrollbar narrows the header and the cards alike. */}
+    <div className="rewards-screen scroll-y">
       {(choices.length > 1 || parentDevice) && (
-        <div className="stickers-head">
+        <div className={`stickers-head ${parentDevice ? 'rewards-head-parent' : ''}`}>
           <div className="chip-row stickers-members" role="group" aria-label={t('Whose rewards?')}>
             {parentDevice && (
               <button className={`chip ${everyone ? 'active' : ''}`} aria-pressed={everyone} onClick={() => { location.replace('#/rewards'); announce(t('Everyone')) }}>
@@ -69,11 +70,12 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
               </button>
             ))}
           </div>
-          {parentDevice && <button type="button" className="btn btn-secondary reward-manage" onClick={() => setManaging(true)}>{t('Manage rewards')}</button>}
         </div>
       )}
       {managing && <RewardsManageSheet onClose={() => { setManaging(false); setManaged(n => n + 1); reloadCore() }} />}
       {everyone ? <RewardsOverview key={managed} /> : member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
+    </div>
+    {parentDevice && <button className="fab" onClick={() => setManaging(true)} aria-haspopup="dialog" aria-label={t('Manage rewards')}><EditIcon /></button>}
     </div>
   )
 }

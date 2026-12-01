@@ -2695,7 +2695,9 @@ button.notif-item:active { transform: scale(0.99); }
 
 /* ---------- Sticker book (Stickers.tsx) ---------- */
 .stickers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.rewards-screen { display: block; } /* Rewards scrolls as one (Rewards.tsx), so its parts take their natural height */
+.rewards-frame { position: relative; } /* holds the scrolling screen and the Manage rewards button (Rewards.tsx) */
+.rewards-screen { flex: 1; min-height: 0; display: block; } /* scrolls as one, so its parts take their natural height */
+.rewards-frame:has(> .fab) .rewards-screen > .stickers-shop { padding-bottom: 96px; } /* room to scroll past the button */
 .stickers-empty { padding: var(--pad); font-weight: 700; color: var(--text-dim); }
 .stickers-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px var(--pad) 8px; flex-shrink: 0; }
 .stickers-members { flex-wrap: nowrap; overflow-x: auto; flex: 1 1 0; min-width: 0; padding: 2px; }
@@ -2806,7 +2808,6 @@ button.notif-item:active { transform: scale(0.99); }
 .reward-cancel { flex: none; min-height: 44px; margin-left: auto; }
 .reward-status { font-size: 0.875rem; font-weight: 800; color: var(--text-dim); text-align: right; max-width: 45%; overflow-wrap: anywhere; }
 .reward-status.approved, .reward-status.given { color: var(--success); }
-.stickers-head .reward-manage { flex: none; margin-left: auto; min-height: 44px; }
 .reward-manage-row.archived { opacity: 0.7; }
 .reward-limit-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-weight: 700; }
 .reward-limit-row input { width: 4.5em; }
@@ -2814,13 +2815,11 @@ button.notif-item:active { transform: scale(0.99); }
 .board-goal { display: block; margin-top: 2px; }
 @media (max-width: 600px) {
   .stickers-head { padding: 6px 12px; }
-  /* Phones: Manage rewards on top, the people under it with the whole width (the picked one stays in view). */
-  .stickers-head .reward-manage { order: -1; }
-  .stickers-head:has(.reward-manage) .stickers-members { flex-basis: 100%; }
-  .stickers-head:has(.reward-manage) [role="tablist"] { flex-basis: 100%; }
-  /* The sticker book: Back and Book/Shop share the first row; the names wrap below it instead of scrolling. */
-  .stickers-head:not(:has(.reward-manage)) [role="tablist"] { flex: 1 1 0; min-width: 0; }
-  .stickers-head:not(:has(.reward-manage)) .stickers-members { flex-wrap: wrap; overflow: visible; flex-basis: 100%; order: 3; }
+  /* Phones, Rewards on a parent's device: Everyone and the people in one row with the whole width (the picked one stays in view). */
+  .stickers-head.rewards-head-parent .stickers-members { flex-basis: 100%; }
+  /* Everywhere else (the sticker book: Back and Book/Shop share the first row): the names wrap below instead of scrolling. */
+  .stickers-head:not(.rewards-head-parent) [role="tablist"] { flex: 1 1 0; min-width: 0; }
+  .stickers-head:not(.rewards-head-parent) .stickers-members { flex-wrap: wrap; overflow: visible; flex-basis: 100%; order: 3; }
   .sticker-tray { padding: 8px 12px 10px; }
   .stickers-shop { padding: 4px 12px 16px; }
   .sticker-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
