@@ -12,6 +12,7 @@ import { feelingOptions, GOAL_MAX, SLEEP, tempCheckDone, toggleFeeling } from '.
 import { CheckIcon } from './icons.tsx'
 import GoalFollowUp from './GoalFollowUp.tsx'
 import TakeNow from './TakeNow.tsx'
+import CountdownGift from './CountdownGift.tsx'
 import BatteryCard from './Battery.tsx'
 import { batteryOn } from './battery.ts'
 import Sheet from './Sheet.tsx'
@@ -126,6 +127,7 @@ export default function SnapshotSheet({ member, onClose, toCheckIn }: { member: 
 
   return (
     <Sheet title={range === 'day' ? t("{name}'s day", { name: member.name }) : t("{name}'s week", { name: member.name })} onClose={onClose}>
+      <CountdownGift member={member} />
       <div className="snap-hero">
         <Face m={member} className="snap-avatar" aria-hidden="true" />
         <div>

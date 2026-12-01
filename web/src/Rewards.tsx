@@ -18,6 +18,8 @@ import type { Member, PointEntry, Redemption, RedemptionStatus, Reward, RewardLi
 import { Face, ChipFace } from './Face'
 import { evenSplit, movePoints, shareText } from './rewardSplit.ts'
 import { PointsStepper } from './ChoreSuggest.tsx'
+import CountdownEditSheet from './CountdownEdit.tsx'
+import { ChevronRight } from './icons.tsx'
 import { MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { rich } from './rich.tsx'
@@ -433,6 +435,7 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
   const { members, toast, refreshTick } = useApp()
   const [all, setAll] = useState<Reward[]>([])
   const [editing, setEditing] = useState<Reward | 'new' | null>(null)
+  const [countdown, setCountdown] = useState(false)
   const load = () => { api.getRewards({ archived: true }).then(setAll).catch(() => toast(t("Couldn't load rewards."), true)) }
   useEffect(load, [refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
   const forWho = (r: Reward) => r.memberIds.length ? r.memberIds.map(id => members.find(m => m.id === id)?.name).filter(Boolean).join(', ') : t('Everyone')
@@ -440,6 +443,11 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Sheet title={t('Rewards')} onClose={onClose} actions={<button className="btn btn-primary" onClick={() => setEditing('new')}>{t('Add reward')}</button>}>
+        <button className="sheet-link" onClick={() => setCountdown(true)}>
+          <span className="pick-lead" aria-hidden="true">🎁</span>
+          <span>{t('Holiday countdown')}</span>
+          <ChevronRight />
+        </button>
         {all.length === 0 && <p className="snap-empty">{t('No rewards yet. Add a few things worth saving up for.')}</p>}
         <ul className="snap-list">
           {all.map(r => (
@@ -456,6 +464,7 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
         </ul>
       </Sheet>
       {editing && <RewardEditSheet reward={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+      {countdown && <CountdownEditSheet onClose={() => setCountdown(false)} />}
     </>
   )
 }

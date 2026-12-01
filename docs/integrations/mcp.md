@@ -141,6 +141,8 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `approve_chore` | Approves a waiting chore for a date (default today) and awards its points (admin). |
 | `award_points` | Gives a member (by name or ID) [bonus points](../using/chores.md#bonus-points) outside a chore: `points` 1-500, an optional `note` (up to 80 characters) and `date` (default today, never ahead). They count like chore points but not toward streaks; the member's own devices are told (admin). |
 | `delete_point_award` | Takes back a bonus given by mistake, by the award ID from `award_points` or a `get_points` entry with reason `bonus` (admin). |
+| `get_countdown` | The family's [holiday countdown](../using/rewards.md#holiday-countdown): its title, first day and each day's points or gift (admin). |
+| `set_countdown` | Sets up the holiday countdown, replacing every day: `title`, `start` (`YYYY-MM-DD`, or `null` to turn it off) and `days` in order, each `{ kind: "points", points }` or `{ kind: "gift", title, imageUrl? }`, and optionally `styles` (wrapping papers: `stripes`, `snow`, `stars`, `plaid`) with `styleOrder` (`rotate` or `random`). Days kids already opened stay opened (admin). |
 | `list_chore_suggestions` | Chores kids suggested that wait for an answer, with the points they asked for, repeat, start time, timer and "already did it"; optional `member` (admin). |
 | `approve_chore_suggestion` | Say yes to a suggested chore: `id`, optional `points`, `note`, `rrule`, `dueTime`, `timerMinutes`. Makes it a chore for the kid; an "already did it" one is marked done and earns the points (admin). |
 | `reject_chore_suggestion` | "Not this time" to a suggested chore, with an optional `note` the kid sees (admin). |

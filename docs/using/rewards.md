@@ -139,3 +139,47 @@ Exports include milestone definitions, enrollment baselines, archive state, and 
 Imports restore them on a new instance; matching definitions and enrollments already on the instance
 are preserved, so an old export cannot revoke an award or a handoff. The migration creates empty
 tables only: it does not enroll anyone or award milestones retroactively.
+
+## Holiday countdown
+
+A countdown calendar kids open one day at a time, with points or a small gift behind each day. It
+works for any holiday (or a birthday or the last weeks of school). There's one calendar for the whole
+family, so every kid gets the same thing on the same day.
+
+**Set it up:** **Rewards → Manage rewards → Holiday countdown** on a parent's device. Turn on
+**Countdown on**, give it a name (or keep "Holiday Countdown"), pick the **First day** and set what
+each day gives:
+
+* **Points:** 0 to 500, added to each kid's points the moment they open the day, ready to spend on
+  rewards.
+* **Gift:** what it is and, if you like, a **picture address** (a link to a photo on the web).
+  Kinwall fetches the picture itself, so it shows only once the day is opened. Hand the gift over
+  yourself.
+
+**Wrapping paper:** pick one or more papers for the present (Stripes and dots, Snowflakes, Stars,
+Plaid). With more than one, **Take turns** goes through them in order and **Mix them up** picks a
+different one each day (never the same two days running). Every kid gets the same paper on the
+same day; the present is always in that kid's own color.
+
+A new countdown starts with 24 days from December 1: mostly 20 points, four 50-point days, two
+100-point days near the end and three gift days for you to name (700 points in all). **Add a day**
+and **Remove the last day** change the length, up to 31 days. Saving again replaces the days; any
+day a kid already opened stays opened and isn't given twice.
+
+**Opening a day:** when a kid opens their [snapshot](snapshot.md) or [profile](profiles.md) on a
+wall screen or their own device and a day is waiting, a wrapped present pops up. Each tap takes a
+layer off: the bow, the ribbon one way, the ribbon the other way, then the paper. Then they see what
+they got. A missed day waits for them, so after a busy morning they open each one in order the next
+time. Days still ahead can't be opened or peeked at. **Later** keeps it wrapped until the next time
+they open their snapshot or profile. Missed days stay openable until a week after the last day. The countdown never pops up
+on someone else's device, and it's only for kids.
+
+API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
+`null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl? }`; `styles`, any of
+`stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`).
+`GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
+never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
+points, title, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is
+`GET /api/countdown/{day}/image`. Points from the countdown are in the points history with reason
+`countdown`. MCP: `get_countdown` and `set_countdown`. The countdown's setup and which days were
+opened aren't in exports yet; the points are.

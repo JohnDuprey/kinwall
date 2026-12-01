@@ -122,8 +122,9 @@ test('hosted meal-kit migration adds one empty table without changing existing f
   const recipes = db.prepare('SELECT * FROM recipes').all().results;
   const settings = db.prepare('SELECT * FROM settings').all().results;
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all<{ name: string }>().results.map(r => r.name);
-  await runMigrations(db, all);
-  await runMigrations(db, all);
+  const through = all.filter(m => m.name < '0163'); // the meal-kit migrations only, not later ones
+  await runMigrations(db, through);
+  await runMigrations(db, through);
   assert.deepEqual(db.prepare('SELECT * FROM meal_kits').all().results, []);
   assert.deepEqual(db.prepare('SELECT * FROM recipes').all().results, recipes);
   assert.deepEqual(db.prepare('SELECT * FROM settings').all().results, settings);

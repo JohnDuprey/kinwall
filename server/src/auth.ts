@@ -282,6 +282,9 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'PUT', pattern: /^\/api\/members\/[^/]+\/picture$/ }, // and its own profile picture (routes/photos.ts)
   { method: 'DELETE', pattern: /^\/api\/members\/[^/]+\/picture$/ },
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/check-in$/ },
+  { method: 'GET', pattern: /^\/api\/members\/[^/]+\/countdown$/ }, // holiday countdown: kids open days on walls and their own devices (routes/countdown.ts)
+  { method: 'POST', pattern: /^\/api\/members\/[^/]+\/countdown\/\d+\/open$/ },
+  { method: 'GET', pattern: /^\/api\/countdown\/\d+\/image$/ },
   // Temp check: answered on the wall like a chore; routes/temp-check.ts keeps the answers off shared screens.
   { method: 'GET', pattern: /^\/api\/members\/[^/]+\/temp-check$/ },
   { method: 'PUT', pattern: /^\/api\/members\/[^/]+\/temp-check$/ }, // daily check-in, like ticking a chore (a member's own device only for them)
@@ -474,7 +477,7 @@ function isDisplayAllowed(method: string, path: string): boolean {
 // which opens nothing but them. A full key is never taken from a URL (it would land in browser
 // history and access logs): everything else, the photo zip included, takes the Bearer header (the
 // zip also a one-time ?ticket=, photoExportTicket).
-const MEDIA_PATH = /^\/api\/trips\/stays\/[^/]+\/image$|^\/api\/photos\/[^/]+\/image$|^\/api\/(recipes|meals)\/[^/]+\/image$|^\/api\/recipes\/[^/]+\/steps\/\d+\/image$|^\/api\/trackers\/[^/]+\/cover$|^\/api\/library\/[^/]+\/cover$|^\/api\/books\/covers\/[^/]+$|^\/api\/upkeep\/files\/[^/]+$/;
+const MEDIA_PATH = /^\/api\/trips\/stays\/[^/]+\/image$|^\/api\/photos\/[^/]+\/image$|^\/api\/(recipes|meals)\/[^/]+\/image$|^\/api\/recipes\/[^/]+\/steps\/\d+\/image$|^\/api\/trackers\/[^/]+\/cover$|^\/api\/library\/[^/]+\/cover$|^\/api\/books\/covers\/[^/]+$|^\/api\/upkeep\/files\/[^/]+$|^\/api\/countdown\/\d+\/image$/;
 // Shared by requireAuth and GET /api/me: resolves the Bearer key (or a media token as ?key= on
 // GET MEDIA_PATH) to its scope. Returns null if the key is missing/unknown.
 export async function resolveKey(c: Context<{ Bindings: Env }>): Promise<ResolvedKey | null> {

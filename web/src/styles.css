@@ -4318,6 +4318,111 @@ html:root[data-cast] {
 .recipe-tag-idea small { display: block; color: var(--text-dim); margin-top: 4px; }
 .recipe-tag-idea > .btn { flex: none; width: auto; }
 
+/* ---------- Holiday countdown (CountdownGift.tsx) ----------
+   A present in the kid's color. Each tap takes a layer off: .cd-taps-1 the bow, -2 the up-and-down
+   ribbon, -3 the side-to-side ribbon, -4 the paper (torn in half, the pieces fly off), then the plain
+   box underneath pops its lid. Reduced motion and low stimulation: the layers just fade. */
+.cd-day { margin: 0 0 4px; text-align: center; color: var(--text-dim); }
+.cd-stage { position: relative; display: grid; place-items: center; min-height: 300px; }
+.cd-gift { position: relative; display: block; width: min(280px, 72vw); aspect-ratio: 1; margin: 0 auto; padding: 0; border: 0; border-radius: var(--radius); background: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.cd-gift svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.cd-gift :is(g, rect, path, ellipse) { transform-box: view-box; }
+.cd-wobble { transform-origin: 128px 232px; }
+.cd-snow { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; opacity: .9; }
+.cd-star { fill: #ffd24d; stroke: #b88a12; stroke-width: .8; stroke-linejoin: round; }
+.cd-plaid { fill: color-mix(in srgb, var(--m, #ff8fa3) 55%, black); opacity: .28; }
+.cd-plaid-line { fill: #fff; opacity: .45; }
+.cd-paper-edge { fill: none; stroke: color-mix(in srgb, var(--m, #ff8fa3) 55%, black); stroke-width: 1.8; stroke-linejoin: round; }
+.cd-paper-base { fill: var(--m, #ff8fa3); }
+.cd-stripe { fill: color-mix(in srgb, var(--m, #ff8fa3) 55%, white); }
+.cd-dot { fill: color-mix(in srgb, var(--m, #ff8fa3) 25%, white); }
+.cd-gold-edge { stroke: #a46a0c; stroke-width: 1.4; stroke-linejoin: round; }
+.cd-glint { fill: none; stroke: #fff; stroke-width: 3.5; stroke-linecap: round; opacity: .5; }
+.cd-bow-shine { fill: none; stroke: #fffbe6; stroke-width: 2.5; stroke-linecap: round; opacity: .75; }
+.cd-gift .cd-spark { fill: #ffd65c; opacity: 0; transform-origin: center; transform-box: fill-box; }
+.cd-rays { opacity: 0; transform-origin: 125px 100px; }
+.cd-rays path { fill: #ffd65c; opacity: .55; }
+.cd-glow { opacity: 0; }
+
+/* Gone layers (reduced motion: they simply fade). */
+.cd-taps-1 .cd-bow, .cd-taps-2 .cd-bow, .cd-taps-3 .cd-bow, .cd-taps-4 .cd-bow,
+.cd-taps-2 .cd-rib-v, .cd-taps-3 .cd-rib-v, .cd-taps-4 .cd-rib-v,
+.cd-taps-3 .cd-rib-h, .cd-taps-4 .cd-rib-h,
+.cd-taps-4 .cd-tear { opacity: 0; }
+.cd-taps-4 .cd-inner-lid-g { opacity: 0; }
+.cd-taps-4 .cd-cover { display: none; }
+.cd-taps-4 .cd-rays, .cd-taps-4 .cd-glow { opacity: 1; }
+.cd-bow, .cd-rib-v, .cd-rib-h, .cd-tear, .cd-inner-lid-g, .cd-rays, .cd-glow { transition: opacity .25s ease; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lowstim]) .cd-bow, :root:not([data-lowstim]) .cd-rib-v, :root:not([data-lowstim]) .cd-rib-h, :root:not([data-lowstim]) .cd-tear, :root:not([data-lowstim]) .cd-inner-lid-g { transition: none; }
+  /* Waiting to be opened: a wiggle now and then, sparkles twinkling. */
+  :root:not([data-lowstim]) .cd-taps-0 .cd-wobble { animation: cd-wiggle 2.6s ease-in-out .8s infinite; }
+  :root:not([data-lowstim]) .cd-taps-0 .cd-spark, :root:not([data-lowstim]) .cd-taps-1 .cd-spark, :root:not([data-lowstim]) .cd-taps-2 .cd-spark, :root:not([data-lowstim]) .cd-taps-3 .cd-spark { animation: cd-twinkle 2.2s ease-in-out infinite; }
+  :root:not([data-lowstim]) .cd-spark:nth-of-type(2) { animation-delay: .7s !important; }
+  :root:not([data-lowstim]) .cd-spark:nth-of-type(3) { animation-delay: 1.4s !important; }
+  :root:not([data-lowstim]) .cd-taps-1 .cd-bow, :root:not([data-lowstim]) .cd-taps-2 .cd-bow, :root:not([data-lowstim]) .cd-taps-3 .cd-bow, :root:not([data-lowstim]) .cd-taps-4 .cd-bow { animation: cd-bow-off .8s cubic-bezier(.3,.7,.4,1) both; transform-origin: 125px 88px; }
+  :root:not([data-lowstim]) .cd-taps-2 .cd-rib-v, :root:not([data-lowstim]) .cd-taps-3 .cd-rib-v, :root:not([data-lowstim]) .cd-taps-4 .cd-rib-v { animation: cd-zip-up .7s cubic-bezier(.5,0,.75,0) both; transform-origin: 111px 230px; }
+  :root:not([data-lowstim]) .cd-taps-3 .cd-rib-h, :root:not([data-lowstim]) .cd-taps-4 .cd-rib-h { animation: cd-slide-off .7s cubic-bezier(.5,-.3,.8,.4) both; transform-origin: 190px 150px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-tear-l { animation: cd-tear-l .9s cubic-bezier(.3,.6,.5,1) .08s both; transform-origin: 78px 230px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-tear-r { animation: cd-tear-r .9s cubic-bezier(.3,.6,.5,1) .12s both; transform-origin: 144px 230px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-tear-top { animation: cd-tear-top .8s cubic-bezier(.3,.6,.5,1) both; transform-origin: 125px 88px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-tear-side { animation: cd-tear-side .85s cubic-bezier(.3,.6,.5,1) .04s both; transform-origin: 190px 150px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-inner-lid-g { animation: cd-lid-pop .9s cubic-bezier(.2,.8,.4,1) .7s both; transform-origin: 125px 96px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-inner-g { animation: cd-shake .45s ease-in-out .3s both; transform-origin: 128px 230px; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-rays { animation: cd-rays-in .6s ease-out .8s both, cd-spin 9s linear .8s infinite; }
+  :root:not([data-lowstim]) .cd-taps-4 .cd-glow { animation: cd-glow-in .6s ease-out .8s both; }
+  :root:not([data-lowstim]) .cd-boing { animation: cd-boing .48s ease-out; }
+  :root:not([data-lowstim]) .cd-reveal-pop { animation: cd-pop .6s cubic-bezier(.2,1.4,.4,1) both; }
+  :root:not([data-lowstim]) .cd-reveal .cd-big { animation: cd-pop .6s cubic-bezier(.2,1.4,.4,1) .05s both, cd-float 2.4s ease-in-out .7s infinite; }
+  :root:not([data-lowstim]) .cd-reveal-rays { animation: cd-spin 14s linear infinite; }
+  :root:not([data-lowstim]) .cd-burst span { animation: cd-burst 1.1s cubic-bezier(.15,.7,.3,1) both; }
+}
+@keyframes cd-boing { 0%, 100% { transform: none; } 25% { transform: scale(1.1, .88); } 55% { transform: scale(.94, 1.08); } 80% { transform: scale(1.03, .97); } }
+@keyframes cd-wiggle { 0%, 72%, 100% { transform: none; } 76% { transform: rotate(-5deg) scale(1.02); } 81% { transform: rotate(5deg) scale(1.02); } 86% { transform: rotate(-3deg); } 91% { transform: rotate(2deg); } }
+@keyframes cd-twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+@keyframes cd-bow-off { 0% { transform: none; opacity: 1; } 25% { transform: translateY(-26px) scale(1.15, .9); opacity: 1; } 100% { transform: translate(-90px, -230px) rotate(-320deg) scale(.5); opacity: 0; } }
+@keyframes cd-zip-up { 0% { transform: none; opacity: 1; } 20% { transform: scaleY(.94); opacity: 1; } 100% { transform: translateY(-320px) scaleY(1.2); opacity: 0; } }
+@keyframes cd-slide-off { 0% { transform: none; opacity: 1; } 25% { transform: translateX(-12px) skewX(8deg); opacity: 1; } 100% { transform: translateX(340px) skewX(-14deg); opacity: 0; } }
+@keyframes cd-tear-l { 0% { transform: none; opacity: 1; } 18% { transform: rotate(-4deg) translateX(-6px); opacity: 1; } 100% { transform: translate(-190px, 70px) rotate(-70deg); opacity: 0; } }
+@keyframes cd-tear-r { 0% { transform: none; opacity: 1; } 18% { transform: rotate(4deg) translateX(6px); opacity: 1; } 100% { transform: translate(130px, 130px) rotate(60deg); opacity: 0; } }
+@keyframes cd-tear-top { 0% { transform: none; opacity: 1; } 20% { transform: translateY(-14px); opacity: 1; } 100% { transform: translate(-40px, -190px) rotate(-40deg); opacity: 0; } }
+@keyframes cd-tear-side { 0% { transform: none; opacity: 1; } 18% { transform: rotate(5deg); opacity: 1; } 100% { transform: translate(190px, 20px) rotate(55deg); opacity: 0; } }
+@keyframes cd-shake { 0%, 100% { transform: none; } 20% { transform: rotate(-3deg); } 40% { transform: rotate(3deg); } 60% { transform: rotate(-2deg); } 80% { transform: rotate(1deg); } }
+@keyframes cd-lid-pop { 0% { transform: none; opacity: 1; } 35% { transform: translateY(-64px) rotate(-14deg); opacity: 1; } 100% { transform: translate(-70px, -40px) rotate(-40deg); opacity: 0; } }
+@keyframes cd-rays-in { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
+@keyframes cd-glow-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cd-spin { to { transform: rotate(360deg); } }
+@keyframes cd-pop { 0% { transform: scale(.2); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes cd-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+@keyframes cd-burst { 0% { transform: translate(0, 0) rotate(0) scale(.6); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); opacity: 0; } }
+
+.cd-hint { margin: 10px 0 0; text-align: center; color: var(--text-dim); min-height: 1.4em; font-size: 1.05rem; }
+.cd-reveal { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 0 4px; text-align: center; min-height: 300px; isolation: isolate; }
+.cd-reveal-rays { position: absolute; z-index: -1; width: 320px; height: 320px; top: 50%; left: 50%; margin: -190px 0 0 -160px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, #ffd65c 45%, transparent) 0deg 12deg, transparent 12deg 30deg);
+  mask: radial-gradient(circle, #000 25%, transparent 70%); -webkit-mask: radial-gradient(circle, #000 25%, transparent 70%); }
+.cd-burst { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.cd-burst span { position: absolute; top: 38%; left: 50%; width: 9px; height: 13px; border-radius: 2px; opacity: 0; }
+.cd-big { font-size: 104px; line-height: 1.1; display: inline-block; }
+.cd-image { max-width: min(280px, 100%); max-height: 240px; border-radius: var(--radius); object-fit: contain; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.cd-what { margin: 10px 0 0; font-size: 1.8rem; font-weight: 800; }
+
+.cd-wrap-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.cd-wrap-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 8px 4px; border: 2px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--text); font: inherit; font-size: .85rem; text-align: center; --m: #ff8fa3; }
+.cd-wrap-pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); font-weight: 600; }
+.cd-wrap-pick[aria-pressed="false"] .cd-gift { opacity: .55; }
+.cd-wrap-pick:disabled { cursor: default; }
+.cd-wrap-pick .cd-gift { width: 100%; max-width: 96px; pointer-events: none; }
+.cd-still .cd-spark { display: none; }
+:root:not([data-lowstim]) .cd-still .cd-wobble { animation: none !important; }
+.cd-edit-days { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cd-edit-day { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.cd-edit-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cd-edit-head .segmented { margin-left: auto; flex: none; }
+.cd-edit-more { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.cd-edit-more .btn { flex: none; }
+
 /* ---------- Pointer and hover ----------
    Anything clickable shows a pointer; a disabled control shows not-allowed. :where() keeps this at
    zero specificity, so a component's own cursor (a grab handle, a crosshair) still wins. */
@@ -4329,7 +4434,7 @@ html:root[data-cast] {
    and focus rings keep their own look. No transition, so low-stimulation mode shows it the same. */
 @media (hover: hover) and (pointer: fine) {
   /* Bordered surfaces: the border goes to the accent (the .sheet-link / PickField row is the model). */
-  :where(.sheet-link, .btn-secondary, button.chip, .emoji-swatch, .color-swatch, .date-chip, .member-avatar, .list-card,
+  :where(.sheet-link, .cd-wrap-pick, .btn-secondary, button.chip, .emoji-swatch, .color-swatch, .date-chip, .member-avatar, .list-card,
     .list-item-check, .school-work-check, .meal-card, .recipe-card, .use-it-up-open, .meal-add, .contact-card, .contact-import-choice, .contact-action, .scheme-card,
     .meds-set-row, .meds-status-btn, .snap-temp-face, .activity-card-more, .cook-timer-chip, .board-trivia-choices button, .news-react, .news-share, .news-who-btn, .poll-option, .meal-poll, .outing-row,
     .setup-choice, .setup-provider-card, .get-started-item
@@ -4338,7 +4443,7 @@ html:root[data-cast] {
   :where(.leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
-    .activity-card, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item):not(:disabled, .active):hover {
+    .activity-card, .cd-gift, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
   /* Switches: a soft accent ring (the "off" track keeps its own inset ring). */

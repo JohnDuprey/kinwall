@@ -20,6 +20,7 @@ import type { SchoolGrade, SchoolRecords, SchoolKid, SchoolKidInput, SchoolDays,
 import type { UpkeepArea, UpkeepDoneInput, UpkeepEntry, UpkeepFile, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import type { Outing, OutingCategory, OutingFeed, OutingFeedInput, OutingIdeas, OutingInput, OutingPile, Poll, PollInput, ChoreSuggestion, ChoreSuggestionAnswer, ChoreSuggestionInput, TaskAccount, TaskAppList, TaskLink, PantrySuggestions } from './types.ts'
 import type { ActivityInput, AwayInput, CareInput, AwayPeriod, AwayReview, CalendarPublish, DateChangePreview, LegInput, LinkInput, LinkPreview, StayGroupInput, StayOptionInput, StopInput, Trip, TripInput, TripLinkRef, TripSummary } from './trip-types.ts'
+import type { Countdown, CountdownDayInput, CountdownOpened, CountdownWaiting, StyleOrder, WrapStyle } from './countdown.ts'
 import type { Contact, ContactCategory, ContactInput, ImportPreviewEntry } from './contact-types.ts'
 import type { ActivityChoreProgress, OnlineTidbits, Plugin, PluginActionItem, PluginCatalogEntry,
   Milestone, MilestoneInput, StickerPack, StickerPatch, StickerPlacement, Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, Reward, Redemption, RewardShare, PointAward, PointEntry, MemberStats, StatsPeriod,
@@ -779,6 +780,12 @@ export const api = {
   // Daily check-in: once per household day; a second call awards nothing.
   checkIn: (memberId: string) =>
     MOCK ? mock.checkIn(memberId) : post<{ date: string; points: number; awarded: number; balance: number }>(`api/members/${encodeURIComponent(memberId)}/check-in`),
+  // Holiday countdown: parents set it up; kids open today's day and any they missed.
+  getCountdown: () => MOCK ? mock.getCountdown() : req<Countdown>('api/countdown'),
+  saveCountdown: (input: { title: string; start: string | null; days: CountdownDayInput[]; styles: WrapStyle[]; styleOrder: StyleOrder }) => MOCK ? mock.saveCountdown(input) : put<Countdown>('api/countdown', input),
+  getCountdownWaiting: (memberId: string) => MOCK ? mock.getCountdownWaiting(memberId) : req<CountdownWaiting>(`api/members/${encodeURIComponent(memberId)}/countdown`),
+  openCountdownDay: (memberId: string, day: number) => MOCK ? mock.openCountdownDay(memberId, day) : post<CountdownOpened>(`api/members/${encodeURIComponent(memberId)}/countdown/${day}/open`),
+  countdownImageUrl: (day: number, imageUrl?: string | null) => MOCK ? imageUrl ?? null : mediaUrl(`api/countdown/${day}/image`) || null,
   getStickerPacks: (memberId: string) => MOCK ? mock.getStickerPacks(memberId) : get<StickerPack[]>(`api/stickers/packs?memberId=${encodeURIComponent(memberId)}`),
   buyStickerPack: (packId: string, memberId: string) =>
     MOCK ? mock.buyStickerPack(packId, memberId) : post<{ pack: StickerPack; balance: number }>(`api/stickers/packs/${packId}/buy`, { memberId }),
