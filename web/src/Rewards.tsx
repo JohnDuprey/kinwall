@@ -19,7 +19,7 @@ import { Face, ChipFace } from './Face'
 import { evenSplit, movePoints, shareText } from './rewardSplit.ts'
 import { PointsStepper } from './ChoreSuggest.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
-import { ChevronRight } from './icons.tsx'
+import type { Countdown } from './countdown.ts'
 import { MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { rich } from './rich.tsx'
@@ -436,20 +436,30 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
   const [all, setAll] = useState<Reward[]>([])
   const [editing, setEditing] = useState<Reward | 'new' | null>(null)
   const [countdown, setCountdown] = useState(false)
-  const load = () => { api.getRewards({ archived: true }).then(setAll).catch(() => toast(t("Couldn't load rewards."), true)) }
+  const [cd, setCd] = useState<Countdown | null>(null)
+  const load = () => {
+    api.getRewards({ archived: true }).then(setAll).catch(() => toast(t("Couldn't load rewards."), true))
+    api.getCountdown().then(setCd).catch(() => { /* the row still opens the setup */ })
+  }
   useEffect(load, [refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
   const forWho = (r: Reward) => r.memberIds.length ? r.memberIds.map(id => members.find(m => m.id === id)?.name).filter(Boolean).join(', ') : t('Everyone')
   const limitText = (r: Reward) => !r.limit ? '' : r.limit.period === 'day' ? t('up to {n} a day', { n: r.limit.count }) : t('up to {n} a week', { n: r.limit.count })
   return (
     <>
       <Sheet title={t('Rewards')} onClose={onClose} actions={<button className="btn btn-primary" onClick={() => setEditing('new')}>{t('Add reward')}</button>}>
-        <button className="sheet-link" onClick={() => setCountdown(true)}>
-          <span className="pick-lead" aria-hidden="true">🎁</span>
-          <span>{t('Holiday countdown')}</span>
-          <ChevronRight />
-        </button>
         {all.length === 0 && <p className="snap-empty">{t('No rewards yet. Add a few things worth saving up for.')}</p>}
         <ul className="snap-list">
+          <li>
+            <button className="snap-row reward-manage-row" onClick={() => setCountdown(true)}>
+              <span className="approve-emoji" aria-hidden="true">🎁</span>
+              <span className="snap-main">
+                <span className="snap-title">{cd?.start ? cd.title : t('Holiday countdown')}</span>
+                <span className="snap-meta">{cd?.start
+                  ? [t('On from {date}', { date: formatDate(new Date(`${cd.start}T12:00:00`), { month: 'short', day: 'numeric' }) }), tn(cd.days.length, '{n} day', '{n} days')].join(' · ')
+                  : t('Off · a present to open each day, the same for every kid')}</span>
+              </span>
+            </button>
+          </li>
           {all.map(r => (
             <li key={r.id}>
               <button className={`snap-row reward-manage-row ${r.active ? '' : 'archived'}`} onClick={() => setEditing(r)} aria-label={t('Edit {title}', { title: r.title })}>
@@ -464,7 +474,7 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
         </ul>
       </Sheet>
       {editing && <RewardEditSheet reward={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
-      {countdown && <CountdownEditSheet onClose={() => setCountdown(false)} />}
+      {countdown && <CountdownEditSheet onClose={() => { setCountdown(false); load() }} />}
     </>
   )
 }
