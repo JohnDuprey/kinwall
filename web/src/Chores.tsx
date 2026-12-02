@@ -1,3 +1,4 @@
+import { Confetti } from './Confetti.tsx'
 import { SchoolworkBadge } from './SchoolworkBadge.tsx'
 import { choreCategory, schoolKindLabel, schoolworkGroups } from './schoolwork.ts'
 import { openRoutine } from './pageNavigation.ts'
@@ -51,7 +52,6 @@ function updatedGoalProgress(progress: GoalProgress, doneDelta: number, pendingD
   return { ...progress, done, pending, full: done + pending >= progress.target }
 }
 
-const CONFETTI_COLORS = ['#FF9E7A', '#FFD166', '#7ED9A6', '#7AB8FF', '#B39DFF', '#FF8FA3']
 
 const LB_PERIOD_STORAGE = 'kinwall.leaderboardPeriod'
 const LB_PERIODS: LeaderboardPeriod[] = ['today', 'week', 'month']
@@ -138,26 +138,6 @@ function Leaderboard({ away }: { away: Set<string> }) {
         </div>
       </Sheet>}
     </div>
-  )
-}
-
-export function Confetti() {
-  const pieces = useMemo(() => Array.from({ length: 14 }, () => ({
-    dx: (Math.random() - 0.5) * 160,
-    dy: (Math.random() - 0.8) * 140,
-    rot: Math.random() * 360,
-    color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-    delay: Math.random() * 60,
-  })), [])
-  return (
-    <>
-      {pieces.map((p, i) => (
-        <span key={i} className="confetti-piece" style={{
-          ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, ['--rot' as string]: `${p.rot}deg`,
-          background: p.color, animationDelay: `${p.delay}ms`,
-        }} />
-      ))}
-    </>
   )
 }
 

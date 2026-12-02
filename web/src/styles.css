@@ -1241,6 +1241,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   .chore-play { flex-basis: 100%; flex-wrap: wrap; gap: 6px 8px; }
 }
 
+.task-confetti { position: fixed; width: 0; height: 0; z-index: 90; pointer-events: none; }
+
 .confetti-piece {
   position: absolute;
   width: 7px; height: 7px;

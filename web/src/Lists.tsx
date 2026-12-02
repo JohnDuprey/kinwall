@@ -1,3 +1,4 @@
+import { useTaskConfetti } from './useTaskConfetti.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Choose } from './PickField.tsx'
@@ -487,7 +488,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
       {showFor && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={t('Everyone')} />}
       {kind === 'shopping' && <SaleField id="item-sale" on={onSale} onChange={setOnSale} />}
       {kind !== 'shopping' && !pantry && priorityField}
-      {(!pantry || live.stepsTotal > 0) && <StepsEditor listId={listId} item={live} onChange={setLive} />}
+      {(!pantry || live.stepsTotal > 0) && <StepsEditor kind={kind} listId={listId} item={live} onChange={setLive} />}
       {kind === 'shopping' && dueField}
       {kind === 'shopping' ? (
         // Groceries: where it goes stays up front; the rest folds away, with what's set in the summary.
@@ -561,10 +562,11 @@ function lastDoneLine(list: List, members: Member[]): string | null {
 /** An item's steps as a checklist (tick, add, drag or Alt+arrow to reorder, delete), or - "One at a
  * time" - just the next open step, big, with a Done button. Every change saves straight away; the
  * server answers with the whole item, which may have completed (last step) or re-opened. */
-function StepsEditor({ listId, item, onChange }: { listId: string; item: ListItem; onChange: (item: ListItem) => void }) {
+function StepsEditor({ kind, listId, item, onChange }: { kind: ItemKind; listId: string; item: ListItem; onChange: (item: ListItem) => void }) {
   const { toast } = useApp()
   const [draft, setDraft] = useState('')
   const [oneAtATime, setOneAtATime] = useState(false)
+  const { prepare, confetti } = useTaskConfetti()
   const { steps } = item
   const nextStep = steps.find(st => !st.done)
 
@@ -573,9 +575,11 @@ function StepsEditor({ listId, item, onChange }: { listId: string; item: ListIte
     catch (e) { toast(e instanceof ApiError ? e.message : failed, true); return null }
   }
   const tick = async (step: ListItemStep) => {
+    const celebrate = prepare()
     const wasDone = step.done, itemWasDone = item.done // read first: the demo's mock updates objects in place
     const next = await run(api.updateListItemStep(listId, item.id, step.id, { done: !wasDone }), t('Could not update step'))
     if (!next) return
+    celebrate(kind, itemWasDone, next.done)
     const upNext = next.steps.find(st => !st.done)
     const counts = { step: step.title, done: next.stepsDone, total: next.stepsTotal }
     if (next.done && !itemWasDone) announce(t('{step} done. All steps finished: {item} is done', { step: step.title, item: item.title }))
@@ -599,6 +603,7 @@ function StepsEditor({ listId, item, onChange }: { listId: string; item: ListIte
 
   return (
     <div className="field">
+      {confetti}
       <div className="steps-head">
         <label id={`steps-${item.id}`}>{steps.length > 0 ? t('Steps · {done} of {total}', { done: item.stepsDone, total: item.stepsTotal }) : t('Steps')}</label>
         {steps.length > 1 && (
@@ -1686,6 +1691,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   lists: List[] // the family's lists on this screen: where an item can move
   shopMode: boolean // #/lists/<id>/shop: shopping mode, full screen
 }) {
+  const { prepare, confetti } = useTaskConfetti()
   const { members, toast, refreshTick, parentDevice, meMemberId } = useApp()
   const kid = !parentDevice ? meMemberId : null // a kid's own device: only their items change (canChangeItem)
   const [detail, setDetail] = useState<ListDetail | null>(null)
@@ -1965,13 +1971,20 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   }
 
   const toggle = async (item: ListItem) => {
+    const celebrate = prepare()
+    const wasDone = item.done // mock saves can mutate the item in place
+    const kind = detail ? itemKind(detail.list) : null
     if (item.listId && item.listId !== listId) { // the other list's, on a combined trip: ticked there
       setDetail(d => d && { ...d, alsoAtStore: d.alsoAtStore?.map(i => (i.id === item.id ? { ...i, done: !item.done } : i)) })
       try { await api.queueUpdateListItem(item.listId, item.id, { done: !item.done }); askAisle(item) }
       catch (e) { toast(e instanceof ApiError ? e.message : t('Could not update item'), true); load() }
       return
     }
-    try { showQueued(await api.queueUpdateListItem(listId, item.id, { done: !item.done })); askAisle(item) }
+    try {
+      showQueued(await api.queueUpdateListItem(listId, item.id, { done: !wasDone }))
+      if (kind) celebrate(kind, wasDone, !wasDone)
+      askAisle(item)
+    }
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not update item'), true) }
   }
   // Ticking something off while shopping at a store that doesn't know its aisle yet asks where it
@@ -2197,6 +2210,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
 
   return (
     <div className={`list-detail ${isPhone ? 'list-detail-phone' : ''}`}>
+      {confetti}
       <div className="list-detail-header">
         {isPhone && <button className="icon-btn" onClick={onBack} aria-label={t('Back to lists')}><ChevronLeft width={20} height={20} /></button>}
         <div className="list-detail-emoji" aria-hidden="true">{list.emoji || '📝'}</div>
