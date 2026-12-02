@@ -281,7 +281,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'PUT', pattern: /^\/api\/members\/[^/]+\/language$/ }, // and its own language (routes/members.ts); the family's is for parent devices
   { method: 'PUT', pattern: /^\/api\/members\/[^/]+\/picture$/ }, // and its own profile picture (routes/photos.ts)
   { method: 'DELETE', pattern: /^\/api\/members\/[^/]+\/picture$/ },
-  { method: 'POST', pattern: /^\/api\/members\/[^/]+\/birthday-welcome$/ }, // once per birthday on family devices
+  { method: 'POST', pattern: /^\/api\/members\/[^/]+\/birthday-welcome(\/dismiss)?$/ }, // once per birthday: the person's own device or a shared screen (routes/birthday-welcome.ts)
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/check-in$/ },
   { method: 'GET', pattern: /^\/api\/members\/[^/]+\/countdown$/ }, // holiday countdown: kids open days on walls and their own devices (routes/countdown.ts)
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/countdown\/\d+\/open$/ },

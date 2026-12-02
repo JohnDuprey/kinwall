@@ -804,6 +804,7 @@
   "error|{app} stopped letting Kinwall see this list. Reconnect {account} to start syncing again.": "{app} lässt Kinwall diese Liste nicht mehr sehen. Verbinde {account} neu, damit sie wieder synchronisiert.",
   "error|{app} turned down Kinwall's sign-in. Connect {account} again.": "{app} hat die Anmeldung von Kinwall abgelehnt. Verbinde {account} noch einmal.",
   "error|account not found": "Konto nicht gefunden",
+  "error|Birthday welcomes show on the person's own device or a shared family screen.": "Geburtstagsgrüße erscheinen auf dem eigenen Gerät der Person oder auf einem gemeinsamen Familienbildschirm.",
   "error|Kinwall couldn't reach Todoist. Try again in a minute.": "Kinwall hat Todoist nicht erreicht. Versuch es in einer Minute noch einmal.",
   "error|Only to-do lists sync with to-do apps.": "Nur To-do-Listen synchronisieren mit To-do-Apps.",
   "error|Pick a list, or name a new one.": "Wähle eine Liste aus oder gib einer neuen einen Namen.",

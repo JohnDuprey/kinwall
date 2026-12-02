@@ -594,6 +594,7 @@
   "error|already claimed": "ya reclamado",
   "error|an update token needs its activity; a start token has none": "un token de actualización necesita su actividad; un token de inicio no tiene ninguna",
   "error|area not found": "zona no encontrada",
+  "error|Birthday welcomes show on the person's own device or a shared family screen.": "Las felicitaciones de cumpleaños aparecen en el dispositivo propio de la persona o en una pantalla familiar compartida.",
   "error|body: empty file": "body: archivo vacío",
   "error|body: empty image": "body: imagen vacía",
   "error|built-in categories cannot be changed": "las categorías integradas no se pueden cambiar",

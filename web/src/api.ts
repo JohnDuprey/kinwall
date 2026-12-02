@@ -561,7 +561,7 @@ export const api = {
   checkAdminKey: (): Promise<Me> => MOCK ? Promise.resolve({ scope: 'admin', keyName: 'mock', kind: 'api' }) : get<Me>('api/me', true),
   // Strict check (no fail-open) against whatever key is currently stored — used by the QR-pairing
   // "confirm" screen and Settings (which must fail closed to the display view, not assume admin).
-  meStrict: (): Promise<Me> => MOCK ? Promise.resolve(mock.demoKid() ? { scope: 'display', keyName: 'Kid’s tablet', kind: 'api', locked: mock.demoKidLocked(), owner: mock.demoKid() } : { scope: 'admin', keyName: 'mock', kind: 'api', locked: false, owner: mock.myOwner() }) : get<Me>('api/me'),
+  meStrict: (): Promise<Me> => MOCK ? Promise.resolve(mock.demoWall() ? { scope: 'display', keyName: 'mock', kind: 'api', locked: false, owner: 'shared' } : mock.demoKid() ? { scope: 'display', keyName: 'Kid’s tablet', kind: 'api', locked: mock.demoKidLocked(), owner: mock.demoKid() } : { scope: 'admin', keyName: 'mock', kind: 'api', locked: false, owner: mock.myOwner() }) : get<Me>('api/me'),
 
   /** The family a key signs in to, before it's stored (a sign-in link asks first, App.tsx
    * KeyLinkGate): its name; null when this server refuses the key (a setup code, or a key that
@@ -608,6 +608,9 @@ export const api = {
   pictureUrl: (path: string) => MOCK ? path : mediaUrl(path.replace(/^\//, '')),
 
   claimBirthdayWelcome: (id: string) => MOCK ? mock.claimBirthdayWelcome(id) : post<{ show: boolean; date: string; message: string | null }>('api/members/' + encodeURIComponent(id) + '/birthday-welcome'),
+  /** The server and key requests go out with now. In memory only: birthdayWelcome.ts keeps a one-way hash of it. */
+  signInIdentity: () => MOCK ? 'demo' : `${apiUrl('api/')}\n${getKey() ?? ''}`,
+  dismissBirthdayWelcome: (id: string, date: string) => MOCK ? mock.dismissBirthdayWelcome(id, date) : post<{ ok: true }>('api/members/' + encodeURIComponent(id) + '/birthday-welcome/dismiss', { date }),
 
   getSnapshot: (memberId: string, range: 'day' | 'week') =>
     MOCK ? Promise.all([mock.getSnapshot(memberId, range), import('./mock-meals.ts')]).then(([s, { mockMeals }]) =>

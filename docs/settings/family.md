@@ -133,6 +133,6 @@ When the Lists feature is on, a parent's device sets a default store for each ty
 
 ## Birthday message
 
-On a grown-up's full-access device, open **Settings → Family**, choose a person, then enter an optional **Birthday message** (up to 200 characters). **Preview** shows the birthday welcome with the unsaved message, name, avatar and color. It does not use up their birthday welcome. Save the member to keep the message.
+On a grown-up's full-access device, open **Settings → Family**, choose a person, then enter an optional **Birthday message** (up to 200 characters; an emoji can count as 2). **Preview** shows the birthday welcome with the unsaved message, name, avatar and color. It does not use up their birthday welcome. Save the member to keep the message.
 
 The heading stays **Happy birthday, Maya!**; your message replaces the sentence below it. Leave it empty to use **Hope your day is full of your favorite things.** The same message is used each birthday until a grown-up changes it. It is plain text, with no formatting or scheduled messages. Children's devices cannot edit it.

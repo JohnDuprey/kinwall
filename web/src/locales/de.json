@@ -5383,6 +5383,7 @@
   "{amount} a person": "{amount} pro Person",
   "{amount} a week": "{amount} pro Woche",
   "{amount} for the stay": "{amount} für den Aufenthalt",
+  "{count} of 200 characters": "{count} von 200 Zeichen",
   "{dates} · no away days": "{dates} · keine Abwesenheitstage",
   "{leg} isn’t booked yet": "{leg} ist noch nicht gebucht",
   "{names} away": "{names} weg",
@@ -5641,7 +5642,14 @@
   "Everyone is away until {day}. Chores wait until everyone is back.": "Alle sind bis {day} weg. Die Aufgaben warten, bis alle zurück sind.",
   "{names} is away until {day}. Their chores wait until they’re back.": "{names} ist bis {day} weg. Die Aufgaben warten bis zur Rückkehr.",
   "{names} are away until {day}. Their chores wait until they’re back.": "{names} sind bis {day} weg. Ihre Aufgaben warten, bis sie zurück sind.",
+  "Birthday message": "Geburtstagsnachricht",
   "Everyone’s away: chores wait until you’re back.": "Alle sind weg: Die Aufgaben warten, bis ihr zurück seid.",
   "From the library": "Aus der Sammlung",
-  "Plan time away": "Abwesenheit planen"
+  "Happy birthday, {name}!": "Alles Gute zum Geburtstag, {name}!",
+  "Hope your day is full of your favorite things.": "Hoffentlich steckt dein Tag voller Lieblingssachen.",
+  "Optional. Leave empty for the default greeting. This message appears each birthday until you change it.": "Optional. Leer lassen für den Standardgruß. Diese Nachricht erscheint an jedem Geburtstag, bis du sie änderst.",
+  "Plan time away": "Abwesenheit planen",
+  "Preview": "Vorschau",
+  "Thanks!": "Danke!",
+  "this person": "diese Person"
 }

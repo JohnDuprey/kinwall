@@ -4694,6 +4694,7 @@
   "{color}, dark mode": "{color}, modo oscuro",
   "{color}, light mode": "{color}, modo claro",
   "{cost} on {n} jobs": "{cost} en {n} tareas",
+  "{count} of 200 characters": "{count} de 200 caracteres",
   "{date}: {summary}": "{date}: {summary}",
   "{day} (a guess)": "{day} (estimación)",
   "{day} afternoon is open": "La tarde del {day} está libre",
@@ -5330,5 +5331,12 @@
   "🦖 Rawr-some, {name}!": "¡🦖 Dino-genial, {name}!",
   "🧐 Hard": "🧐 Difícil",
   "🩺 Make it a health visit": "🩺 Convertir en cita médica",
-  "🫀 Human body": "🫀 Cuerpo humano"
+  "🫀 Human body": "🫀 Cuerpo humano",
+  "Birthday message": "Mensaje de cumpleaños",
+  "Happy birthday, {name}!": "¡Feliz cumpleaños, {name}!",
+  "Hope your day is full of your favorite things.": "Que tu día esté lleno de tus cosas favoritas.",
+  "Optional. Leave empty for the default greeting. This message appears each birthday until you change it.": "Opcional. Déjalo vacío para usar el saludo predeterminado. Este mensaje aparece en cada cumpleaños hasta que lo cambies.",
+  "Preview": "Vista previa",
+  "Thanks!": "¡Gracias!",
+  "this person": "esta persona"
 }

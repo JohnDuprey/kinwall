@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react'
 import { useApp } from './AppContext.tsx'
 import { api } from './api.ts'
-import { birthdayToday, welcomeMemberId } from './birthdayWelcome.ts'
+import { birthdayToday, checkWelcome, checkedKey, dismissWelcome, needsCheck, shownWelcome, welcomeMemberId, welcomeScope, type WelcomeDeps } from './birthdayWelcome.ts'
 import { todayKeyInTz } from './date.ts'
+import { onMinute } from './minuteTick.ts'
 import { Confetti } from './Confetti.tsx'
 import { Face, type FaceMember } from './Face'
 import Sheet from './Sheet.tsx'
@@ -10,51 +11,39 @@ import { reducedMotion } from './a11y.tsx'
 import { t } from './i18n.ts'
 import type { Member } from './types.ts'
 
-// Share an in-flight claim across StrictMode's effect remount and overlapping day sheets.
-// A settled result is not replayed: the next open asks the server, which remembers the receipt.
-const pending = new Map<string, ReturnType<typeof api.claimBirthdayWelcome>>()
-function claim(id: string, date: string) {
-  const key = `${id}:${date}`
-  let request = pending.get(key)
-  if (!request) {
-    request = api.claimBirthdayWelcome(id).finally(() => pending.delete(key))
-    pending.set(key, request)
-  }
-  return request
-}
+const deps: WelcomeDeps = { claim: api.claimBirthdayWelcome, dismiss: api.dismissBirthdayWelcome, scope: () => welcomeScope(api.signInIdentity()) }
 
-/** Owner: on app open. Shared display: only when the member's day is deliberately opened. */
+/** Owner: on app open. Shared screen: only when the member's day is deliberately opened. */
 export default function BirthdayWelcome({ openedMember }: { openedMember?: Member }) {
-  const { members, meMemberId, settings, refreshTick } = useApp()
-  const [returned, setReturned] = useState(0)
-  const [shown, setShown] = useState<{ id: string; date: string; message: string | null } | null>(null)
+  const { members, meMemberId, parentDevice, settings, refreshTick } = useApp()
+  const [tick, setTick] = useState(0)
   const [checked, setChecked] = useState('')
   // The app-level instance owns greetings on personal devices, even while another day is open.
-  const id = openedMember && meMemberId ? null : welcomeMemberId(meMemberId, openedMember?.id ?? null)
+  const id = openedMember && meMemberId ? null : welcomeMemberId(meMemberId, openedMember?.id ?? null, parentDevice)
   const member = members.find(m => m.id === id)
   const today = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
   const birthday = !!member && birthdayToday(member.birthday, today)
-  const key = `${id}:${today}`
+  const welcome = id ? shownWelcome(deps, id, today) : null
 
+  // Each minute, on return to the front and when back online: a long-lived app notices the new day,
+  // and a check the server couldn't settle (offline, its midnight not here yet) is tried again.
   useEffect(() => {
-    const resume = () => { if (!document.hidden) setReturned(n => n + 1) }
-    document.addEventListener('visibilitychange', resume)
-    window.addEventListener('online', resume)
-    return () => { document.removeEventListener('visibilitychange', resume); window.removeEventListener('online', resume) }
+    const again = () => setTick(n => n + 1)
+    const stop = onMinute(again)
+    window.addEventListener('online', again)
+    return () => { stop(); window.removeEventListener('online', again) }
   }, [])
   useEffect(() => {
-    if (!id || !birthday || checked === key || document.hidden || document.querySelector('.quiet-overlay')) return
+    // needsCheck also retries a dismissal the server hasn't heard about, without showing it again.
+    if (!id || !birthday || !needsCheck(deps, id, today, checked) || document.hidden || document.querySelector('.quiet-overlay')) return
     let live = true
-    claim(id, today).then(result => {
-      if (!live) return
-      setChecked(key)
-      if (result.show && result.date === today) setShown({ id, date: today, message: result.message })
-    }).catch(() => { /* Keep normal startup usable. A later refresh or reconnect retries. */ })
+    const settled = checkedKey(deps, id, today)
+    checkWelcome(id, today, deps).then(result => { if (live && result !== undefined) setChecked(settled) })
     return () => { live = false }
-  }, [id, today, birthday, key, checked, refreshTick, returned])
+  }, [id, today, birthday, checked, refreshTick, tick])
 
-  if (!member || !birthday || shown?.id !== id || shown.date !== today) return null
-  return <BirthdayCard member={member} message={shown.message} onClose={() => setShown(null)} />
+  if (!member || !birthday || !welcome) return null
+  return <BirthdayCard member={member} message={welcome.message} onClose={() => { void dismissWelcome(welcome, deps); setTick(n => n + 1) }} />
 }
 
 export function BirthdayCard({ member, message, onClose }: { member: FaceMember; message?: string | null; onClose: () => void }) {

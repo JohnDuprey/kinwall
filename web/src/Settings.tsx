@@ -2149,7 +2149,9 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
     if (!name.trim() || !isValidAvatar(avatar)) return
     try {
       // Transition reminders are a parent's setting: only sent from a device that may manage members.
-      const extra = canDelete ? { birthdayMessage: birthdayMessage.trim() || null, transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
+      // The message only when it changed, so a longer one saved before the limit was counted this way stays until edited.
+      const message = birthdayMessage !== (member?.birthdayMessage ?? '') ? { birthdayMessage: birthdayMessage.trim() || null } : {}
+      const extra = canDelete ? { ...message, transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
       if (member) await api.updateMember(member.id, { name: name.trim(), color, avatar, birthday, ...extra })
       else await api.createMember({ name: name.trim(), color, avatar, birthday, ...extra })
       onSaved()

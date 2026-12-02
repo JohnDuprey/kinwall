@@ -166,6 +166,10 @@ export const FEELINGS = ['great', 'good', 'fine', 'ok', 'bad', 'awful', 'tired',
 export const LANGUAGES = ['en', 'de', 'fr', 'es'] as const;
 export const LanguageSchema = z.enum(LANGUAGES).openapi({ description: "A display language: 'en' (English), 'de' (Deutsch), 'fr' (Français), or 'es' (Español)" });
 
+/** Up to 200 characters after trimming, counted as the Settings field counts them (UTF-16 units, so an
+ * emoji like 🎉 counts as 2), the same for REST, MCP and imports. zod's max() counts code points. */
+export const BirthdayMessageSchema = z.string().trim().refine((s) => s.length <= 200, 'Birthday messages can be up to 200 characters.');
+
 export const MemberSchema = z
   .object({
     id: z.string(),
@@ -174,7 +178,7 @@ export const MemberSchema = z
     avatar: z.string().nullable(),
     picture: z.string().nullable().openapi({ description: "Their profile picture's image url (GET it like a photo), or null. The avatar and color stay as the fallback and ring. Set with PUT /api/members/{id}/picture." }),
     birthday: z.string().nullable(), // YYYY-MM-DD, or --MM-DD when the year isn't known
-    birthdayMessage: z.string().trim().max(200).nullable().default(null).openapi({ description: "Optional birthday welcome message. Empty or null uses the default greeting. Changed with full-access member writes." }),
+    birthdayMessage: BirthdayMessageSchema.nullable().default(null).openapi({ description: "Optional birthday welcome message. Empty or null uses the default greeting. Changed with full-access member writes." }),
     sort: z.number(),
     pointsToday: z.number(),
     pointsWeek: z.number(),
@@ -202,7 +206,7 @@ export const MemberInputSchema = z
     color: z.string().min(1),
     avatar: AvatarSchema.nullable().optional(),
     birthday: BirthdaySchema.nullable().optional(),
-    birthdayMessage: z.string().trim().max(200).nullable().optional(),
+    birthdayMessage: BirthdayMessageSchema.nullable().optional(),
     sort: z.number().optional(),
     grownUp: z.boolean().optional().openapi({ description: 'Default false. true also turns needsApproval off.' }),
     needsApproval: z.boolean().optional().openapi({ description: 'Ignored for a grown-up (stays false).' }),

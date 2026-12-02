@@ -200,12 +200,19 @@ const members: Member[] = [
   { id: 'm4', name: 'Leo', color: '#F5A65B', avatar: '🦖', birthday: (t => `${t.getFullYear() - 6}${dateKey(t).slice(4)}`)(new Date(Date.now() + 86_400_000)), grownUp: false, sort: 3, pointsToday: 5, pointsWeek: 20, balance: 18 },
 ]
 
-// Demo-only birthday preview: ?birthday=m1 (Alex), or m2/m3/m4. Shared mode waits for their day.
+// Demo-only birthday preview: ?birthday=m1 (Alex), or m2/m3/m4. Shared mode is a wall screen (api.meStrict) that waits for their day.
+const demoWall = typeof location !== 'undefined' && new URLSearchParams(location.search).get('birthdayDevice') === 'shared'
 const birthdayPreview = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('birthday')
 const birthdayPerson = members.find(m => m.id === birthdayPreview)
 if (birthdayPerson) {
   birthdayPerson.birthday = `--${todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone).slice(5)}`
-  if (new URLSearchParams(location.search).get('birthdayDevice') !== 'shared') demoOwner = birthdayPerson.id
+  if (!demoWall) demoOwner = birthdayPerson.id
+}
+
+// The demo's receipt, in this browser. Older demo builds stored only the date: already dismissed.
+function demoWelcome(id: string): { date: string; dismissed: boolean } | null {
+  const raw = localStorage.getItem(`kinwall.demoBirthdayWelcome:${id}`)
+  try { return raw ? JSON.parse(raw) : null } catch { return { date: raw!, dismissed: true } }
 }
 
 const contactStamp = new Date().toISOString()
@@ -1164,13 +1171,20 @@ export const mock = {
   setQuietPin: async (pin: string | null) => { quietPin = pin; settings.quietPin = !!pin; bump(); return { ok: true } },
   verifyQuietPin: async (pin: string) => ({ ok: !quietPin || pin === quietPin }),
 
+  // Like the server for this one device: shown again until dismissed, once per birthday.
   claimBirthdayWelcome: async (id: string) => {
     const date = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
     const member = members.find(m => m.id === id)
-    const key = `kinwall.demoBirthdayWelcome:${id}`
-    const show = !!member && birthdayToday(member.birthday, date) && localStorage.getItem(key) !== date
-    if (show) localStorage.setItem(key, date)
+    // Like the server: a parent's device greets only its owner.
+    if (!demoWall && !mock.demoKid() && id !== demoOwner) throw new ApiError(403, "Birthday welcomes show on the person's own device or a shared family screen.")
+    const receipt = demoWelcome(id)
+    const show = !!member && birthdayToday(member.birthday, date) && (receipt?.date !== date || !receipt.dismissed)
+    if (show && receipt?.date !== date) localStorage.setItem(`kinwall.demoBirthdayWelcome:${id}`, JSON.stringify({ date, dismissed: false }))
     return { show, date, message: show ? member?.birthdayMessage?.trim() || null : null }
+  },
+  dismissBirthdayWelcome: async (id: string, date: string) => {
+    if (demoWelcome(id)?.date === date) localStorage.setItem(`kinwall.demoBirthdayWelcome:${id}`, JSON.stringify({ date, dismissed: true }))
+    return { ok: true as const }
   },
   getMembers: async () => [...members].map(seesFamilyFromSession).sort((a, b) => a.sort - b.sort).map(m => {
     const tc = m.tempCheck ?? TEMP_CHECK_OFF
@@ -1237,6 +1251,7 @@ export const mock = {
   membersNow: () => members,
   forecast: (dates: string[]) => mockWeather(dates), // Outings' ideas (mock-outings.ts)
   // Screenshots of someone's own everyday device: sessionStorage 'kinwall.demoKid' = a member id makes the demo that device (api.meStrict).
+  demoWall: () => demoWall,
   demoKid: (): string | null => { try { return sessionStorage.getItem('kinwall.demoKid') } catch { return null } },
   /** That device shows the whole family when a parent turned it on for that person (the server's /api/me locked). */
   demoKidLocked: (): boolean => !members.map(seesFamilyFromSession).find(x => x.id === mock.demoKid())?.seesFamily,
