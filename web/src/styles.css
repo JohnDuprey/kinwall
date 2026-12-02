@@ -4746,3 +4746,30 @@ html:root[data-cast] {
 .meal-kit-recipe { flex-direction: column; }
 .meal-kit-recipe .use-it-up-open { flex: auto; }
 @media (min-width: 701px) { .meal-week .meal-kit-tag > span { display: none; } }
+
+/* Birthday welcome: one quiet, personal moment before returning to the app. */
+.birthday-sheet .sheet-title { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.birthday-sheet .sheet-header { justify-content: flex-end; }
+.birthday-sheet .sheet-body { padding-top: 0; }
+.birthday-welcome { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 16px 24px; }
+.birthday-portrait { position: relative; margin: 0 0 24px; }
+.birthday-avatar { position: relative; display: flex; align-items: center; justify-content: center; width: 112px; height: 112px; border-radius: 50%; font-size: 3.5rem; }
+.birthday-cake { position: absolute; bottom: -6px; right: -8px; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; background: var(--card); font-size: 1.75rem; }
+.birthday-welcome h3 { margin: 0; max-width: 100%; overflow-wrap: anywhere; font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.15; font-weight: 800; text-wrap: balance; }
+.birthday-welcome p { max-width: 30ch; margin: 18px 0 28px; color: var(--text-dim); font-size: 1.125rem; line-height: 1.5; text-wrap: balance; }
+.birthday-thanks { width: 100%; min-height: 52px; gap: 8px; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .birthday-welcome { padding-bottom: 8px; }
+  .birthday-portrait { margin-bottom: 12px; }
+  .birthday-avatar { width: 64px; height: 64px; font-size: 2rem; }
+  .birthday-cake { width: 32px; height: 32px; font-size: 1.25rem; }
+  .birthday-welcome p { margin: 12px 0 16px; }
+}
+
+.birthday-welcome { padding-bottom: 0; }
+.birthday-welcome p { margin-bottom: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.birthday-sheet .sheet-actions { padding: 0 30px 20px; }
+.birthday-sheet .sheet-actions .birthday-thanks { min-height: 52px; }
+.birthday-message-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.birthday-message-actions .field-hint { margin: 0; }
+.birthday-message-actions .btn { flex: none; }

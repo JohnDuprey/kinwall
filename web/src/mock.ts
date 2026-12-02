@@ -1,3 +1,5 @@
+import { todayKeyInTz } from './date.ts'
+import { birthdayToday } from './birthdayWelcome.ts'
 import { goalPeriod } from './choreGoal.ts'
 import { ApiError } from './apiError.ts'
 // Dev-only in-memory fixture, used when VITE_MOCK=1. Excluded from prod by the env check in api.ts.
@@ -197,6 +199,14 @@ const members: Member[] = [
   // Leo turns 6 tomorrow, so the snapshot's 🎂 always has something to show.
   { id: 'm4', name: 'Leo', color: '#F5A65B', avatar: '🦖', birthday: (t => `${t.getFullYear() - 6}${dateKey(t).slice(4)}`)(new Date(Date.now() + 86_400_000)), grownUp: false, sort: 3, pointsToday: 5, pointsWeek: 20, balance: 18 },
 ]
+
+// Demo-only birthday preview: ?birthday=m1 (Alex), or m2/m3/m4. Shared mode waits for their day.
+const birthdayPreview = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('birthday')
+const birthdayPerson = members.find(m => m.id === birthdayPreview)
+if (birthdayPerson) {
+  birthdayPerson.birthday = `--${todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone).slice(5)}`
+  if (new URLSearchParams(location.search).get('birthdayDevice') !== 'shared') demoOwner = birthdayPerson.id
+}
 
 const contactStamp = new Date().toISOString()
 const demoContact = (record: { id: string; name: string } & Partial<ContactInput>): Contact => ({
@@ -1154,6 +1164,14 @@ export const mock = {
   setQuietPin: async (pin: string | null) => { quietPin = pin; settings.quietPin = !!pin; bump(); return { ok: true } },
   verifyQuietPin: async (pin: string) => ({ ok: !quietPin || pin === quietPin }),
 
+  claimBirthdayWelcome: async (id: string) => {
+    const date = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
+    const member = members.find(m => m.id === id)
+    const key = `kinwall.demoBirthdayWelcome:${id}`
+    const show = !!member && birthdayToday(member.birthday, date) && localStorage.getItem(key) !== date
+    if (show) localStorage.setItem(key, date)
+    return { show, date, message: show ? member?.birthdayMessage?.trim() || null : null }
+  },
   getMembers: async () => [...members].map(seesFamilyFromSession).sort((a, b) => a.sort - b.sort).map(m => {
     const tc = m.tempCheck ?? TEMP_CHECK_OFF
     return { ...m, rewardGoal: goalOf(m.id), tempCheck: tc, todayGoal: tc.on && tc.goal ? tempChecks.get(`${m.id}:${dateKey(new Date())}`)?.goal ?? null : null, privateJournal: privacyOf(m) }
@@ -1321,7 +1339,7 @@ export const mock = {
     return { memberId, today: dateKey(new Date()), medications: mine.map(m => ({ ...m })), days }
   },
   createMember: async (m: Partial<Member>) => {
-    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, seesFamily: m.seesFamily ?? !!m.grownUp, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
+    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, birthdayMessage: m.birthdayMessage?.trim() || null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, seesFamily: m.seesFamily ?? !!m.grownUp, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
     members.push(nm); bump(); return nm
   },
   updateMember: async (id: string, patch: Partial<Member>) => {

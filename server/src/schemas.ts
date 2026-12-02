@@ -174,6 +174,7 @@ export const MemberSchema = z
     avatar: z.string().nullable(),
     picture: z.string().nullable().openapi({ description: "Their profile picture's image url (GET it like a photo), or null. The avatar and color stay as the fallback and ring. Set with PUT /api/members/{id}/picture." }),
     birthday: z.string().nullable(), // YYYY-MM-DD, or --MM-DD when the year isn't known
+    birthdayMessage: z.string().trim().max(200).nullable().default(null).openapi({ description: "Optional birthday welcome message. Empty or null uses the default greeting. Changed with full-access member writes." }),
     sort: z.number(),
     pointsToday: z.number(),
     pointsWeek: z.number(),
@@ -201,6 +202,7 @@ export const MemberInputSchema = z
     color: z.string().min(1),
     avatar: AvatarSchema.nullable().optional(),
     birthday: BirthdaySchema.nullable().optional(),
+    birthdayMessage: z.string().trim().max(200).nullable().optional(),
     sort: z.number().optional(),
     grownUp: z.boolean().optional().openapi({ description: 'Default false. true also turns needsApproval off.' }),
     needsApproval: z.boolean().optional().openapi({ description: 'Ignored for a grown-up (stays false).' }),

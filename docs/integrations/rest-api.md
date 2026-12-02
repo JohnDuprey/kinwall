@@ -809,3 +809,7 @@ Weekly meal entries also include `status` (`planned` or `prepared`). The browser
 kit units for planned meals and unapplied draft choices, avoiding double-counting cooked meals
 or draft choices already applied to the meal plan. Eligible remaining kits appear directly in
 each night's Dinner choices, from their arrived date through their cook-by date.
+
+### Birthday welcome receipt
+
+`POST /api/members/{id}/birthday-welcome` returns `{show, date, message}` using the household date. Only the first call on that member's birthday returns `show: true`; later calls from any device return `false`. The receipt keeps only the last date per member. Shared family devices may claim it when opening a person's day; an owned everyday-access device may claim only its owner's. Widgets and connected apps are refused. This is an internal display receipt, with no MCP tool, points, notifications or export history. Migration 0165 creates an empty receipt table and adds an initially empty `members.birthday_message` column. It does not backfill or change birthdays, points or other history. `birthdayMessage` on member create/update accepts up to 200 characters of plain text (full access); empty or `null` restores the default. It is included in exports; older imports default it to `null`. The welcome response includes the message only when `show` is true.

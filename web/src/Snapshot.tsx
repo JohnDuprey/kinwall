@@ -1,3 +1,4 @@
+import BirthdayWelcome from './BirthdayWelcome.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -127,6 +128,7 @@ export default function SnapshotSheet({ member, onClose, toCheckIn }: { member: 
 
   return (
     <Sheet title={range === 'day' ? t("{name}'s day", { name: member.name }) : t("{name}'s week", { name: member.name })} onClose={onClose}>
+      <BirthdayWelcome openedMember={member} />
       <CountdownGift member={member} />
       <div className="snap-hero">
         <Face m={member} className="snap-avatar" aria-hidden="true" />

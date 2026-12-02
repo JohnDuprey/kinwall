@@ -1,3 +1,4 @@
+import { birthdayWelcomeRoutes } from './routes/birthday-welcome.ts';
 import {travelRoutes} from './routes/travel.ts';
 import {awayRoutes} from './routes/away.ts';
 import { weeklyPlanningRoutes } from './routes/weekly-planning.ts';
@@ -210,6 +211,7 @@ export function createApp() {
   app.route('/', quietPinRoutes);
   app.route('/', appearanceRoutes);
   app.route('/', membersRoutes);
+  app.route('/', birthdayWelcomeRoutes);
   app.route('/', accountsRoutes);
   app.route('/', oauthRoutes);
   app.route('/', providersRoutes);

@@ -248,6 +248,7 @@ export interface Member {
   avatar: string
   picture?: string | null // their profile picture's image path (api.pictureUrl); avatar + color are the fallback and ring
   birthday: string | null // YYYY-MM-DD, or --MM-DD when the year isn't known
+  birthdayMessage?: string | null // optional birthday welcome copy, edited by grown-ups
   sort: number
   pointsToday: number
   pointsWeek: number

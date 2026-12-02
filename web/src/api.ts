@@ -607,6 +607,8 @@ export const api = {
    * like photos; '' until it's known. The demo's are plain URLs. */
   pictureUrl: (path: string) => MOCK ? path : mediaUrl(path.replace(/^\//, '')),
 
+  claimBirthdayWelcome: (id: string) => MOCK ? mock.claimBirthdayWelcome(id) : post<{ show: boolean; date: string; message: string | null }>('api/members/' + encodeURIComponent(id) + '/birthday-welcome'),
+
   getSnapshot: (memberId: string, range: 'day' | 'week') =>
     MOCK ? Promise.all([mock.getSnapshot(memberId, range), import('./mock-meals.ts')]).then(([s, { mockMeals }]) =>
       ({ ...s, meals: mockMeals(s.from, s.to), tomorrow: s.tomorrow && { ...s.tomorrow, meals: mockMeals(s.tomorrow.date, s.tomorrow.date) } }))
