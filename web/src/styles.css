@@ -1508,7 +1508,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .lists-col-actions .list-new-btn { flex: 1; }
 /* Sections by kind: a tappable heading (fold/unfold, remembered on this device) over its cards. */
 .lists-section { display: flex; flex-direction: column; gap: 10px; flex: none; }
-.lists-section-head { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 4px 0; border: none; background: none; color: var(--text-dim); font: inherit; font-weight: 800; font-size: 0.875rem; text-align: left; }
+.lists-section-head { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px; border: none; background: none; color: var(--text-dim); font: inherit; font-weight: 800; font-size: 0.875rem; text-align: left; }
 .lists-section-head:disabled { opacity: 1; }
 .lists-section-head svg { flex-shrink: 0; transition: transform 0.15s; }
 .lists-section-label { flex: 1; min-width: 0; }
@@ -3502,7 +3502,7 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .trk-lookup-btn { flex: none; align-self: flex-start; }
 .weather-results .trk-book-result { gap: 10px; padding-top: 6px; padding-bottom: 6px; border-radius: var(--radius-sm); }
 .trk-book-finished .trk-book-title { color: var(--text); }
-.trk-progress-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.trk-progress-row { display: flex; align-items: center; gap: 10px; margin: 4px 0 0 50px; } /* line up with the title after the 40px cover and 10px gap */
 .trk-progress { flex: 1; height: 10px; border-radius: 999px; background: var(--bg-alt); overflow: hidden; }
 .trk-progress > div { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
 .trk-pct { min-width: 3ch; text-align: right; }
