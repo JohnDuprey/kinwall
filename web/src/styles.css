@@ -714,6 +714,7 @@ button.month-cell .month-daynum { flex: none; }
   font-weight: 700;
 }
 .empty-card .emoji { font-size: 2.5rem; display: block; margin-bottom: 10px; }
+:is(.empty-card, .state-card) > .btn { margin-inline: auto; } /* centered like the words: Retry, Set up School */
 
 .install-card {
   position: fixed; left: 12px; right: 12px; z-index: 6;
@@ -3513,6 +3514,7 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .trk-stars-edit button { width: calc(44px * var(--screen-k)); height: calc(44px * var(--screen-k)); border: 0; background: none; font-size: 1.625rem; line-height: 1; color: var(--border); padding: 0; }
 .trk-stars-edit button.on { color: #F5B301; }
 .trk-journal { display: flex; flex-direction: column; gap: var(--gap); max-width: 760px; margin: 0 auto; }
+.trk-journal > .empty-card, .school-view > .state-card { margin-inline: 0; } /* the page is padded already: line up with the controls above */
 .btn.trk-today-btn { flex: none; }
 .trk-onthisday h3 { margin-bottom: 6px; }
 .trk-memory { flex-direction: row; align-items: flex-start; gap: 12px; background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 12px 14px; }
