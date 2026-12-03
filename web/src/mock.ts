@@ -17,7 +17,7 @@ import { itemKey } from './itemSuggest.ts'
 import { tagsInput } from './catalog.ts'
 import { byListOrder, reorderWithin } from './listSections.ts'
 import { dateKey } from './date.ts'
-import { dayStyles, starterDays, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
+import { dayStyles, starterDays, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
 import type { PantryItem, PantrySuggestions } from './types.ts'
 import type { Recipe } from './meal-types.ts'
@@ -49,6 +49,14 @@ function countdownOpenable(): number[] {
   const today = dateKey(new Date()), n = countdown.days.length
   if (today < countdown.start || today > dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (n - 1 + 7) * 86_400_000))) return []
   return countdown.days.map((_, i) => i + 1).filter(day => countdownDate(day) <= today)
+}
+// The holiday shop is open from the countdown's first day to a week after its last (server: holidayShop()).
+function holidayShopNow(): HolidayShop {
+  const title = countdown.title || 'Holiday Countdown', n = countdown.days.length
+  if (!countdown.start || !n) return { open: false, title, until: null, style: countdown.styles[0] }
+  const until = dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (n - 1 + 7) * 86_400_000)), today = dateKey(new Date())
+  const i = Math.min(Math.max(countdownOpenable().length - 1, 0), n - 1)
+  return { open: today >= countdown.start && today <= until, title, until, style: countdownStyles()[i] }
 }
 const countdownStyles = () => dayStyles(countdown.styles, countdown.styleOrder, countdown.start, countdown.days.length)
 const countdownOut = (): Countdown => ({ title: countdown.title || 'Holiday Countdown', start: countdown.start, styles: countdown.styles, styleOrder: countdown.styleOrder, days: countdown.days.map((d, i) => ({ day: i + 1, date: countdown.start ? countdownDate(i + 1) : null, ...d, style: countdownStyles()[i] })), today: dateKey(new Date()), opens: [...countdownOpens].map(k => ({ memberId: k.slice(0, k.lastIndexOf(':')), day: Number(k.slice(k.lastIndexOf(':') + 1)) })) })
@@ -253,6 +261,9 @@ rewards.push(
   reward('rw2', '🍦', 'Ice cream trip', 50, { limit: { count: 1, period: 'week' } }),
   reward('rw3', '📺', '15 min screen time', 10, { needsApproval: false, limit: { count: 3, period: 'day' } }),
   reward('rw4', '🌙', 'Stay up 30 min late', 40, { memberIds: ['m3', 'm4'] }),
+  // The holiday shop: hidden until the demo's countdown is turned on.
+  reward('rw5', '🎨', 'Art kit', 80, { holiday: true }),
+  reward('rw6', '⛸️', 'Ice skating trip', 150, { holiday: true }),
 )
 const redemption = (r: Reward, memberId: string, status: Redemption['status'], daysAgo: number): Redemption => {
   const at = new Date(Date.now() - daysAgo * 86_400_000)
@@ -1718,10 +1729,10 @@ export const mock = {
   },
   giveMilestone: async (id: string, memberId: string) => { const p = milestones.find(m => m.id === id)?.members.find(p => p.memberId === memberId); if (p?.earnedAt && !p.givenAt) p.givenAt = new Date().toISOString(); rev++; return { ok: true } },
   getRewards: async ({ memberId, archived }: { memberId?: string; archived?: boolean } = {}) =>
-    rewards.filter(r => (archived || r.active) && (!memberId || !r.memberIds.length || r.memberIds.includes(memberId)))
+    rewards.filter(r => (archived || r.active) && (!memberId || ((!r.memberIds.length || r.memberIds.includes(memberId)) && (!r.holiday || holidayShopNow().open))))
       .map(r => ({ ...r, used: memberId && r.limit ? usedOf(r, memberId) : 0 })),
   createReward: async (body: Partial<Reward>) => {
-    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, sort: rewards.length, createdAt: new Date().toISOString() }
+    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, sort: rewards.length, createdAt: new Date().toISOString() }
     rewards.push(r); bump(); return r
   },
   updateReward: async (id: string, patch: Partial<Reward>) => {
@@ -1801,6 +1812,7 @@ export const mock = {
     countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, days: input.days.map(d => ({ kind: d.kind, points: d.kind === 'points' ? d.points ?? 0 : 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
     bump(); return countdownOut()
   },
+  getHolidayShop: async (): Promise<HolidayShop> => holidayShopNow(),
   getCountdownWaiting: async (memberId: string): Promise<CountdownWaiting> => {
     const m = members.find(x => x.id === memberId)
     const title = countdown.title || 'Holiday Countdown'

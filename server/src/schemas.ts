@@ -1437,6 +1437,7 @@ export const RewardSchema = z
     needsApproval: z.boolean().openapi({ description: "Redeeming waits for a parent's OK (points are held meanwhile). A parent's own device is approved at once." }),
     limit: RewardLimitSchema,
     active: z.boolean().openapi({ description: 'false = archived: hidden from kids, kept for history.' }),
+    holiday: z.boolean().openapi({ description: 'Holiday shop: shown to kids (and redeemable) only while the holiday countdown is on, in its own section.' }),
     sort: z.number(),
     createdAt: z.string(),
     used: z.number().optional().openapi({ description: "With ?memberId=: how many of this reward's limit they've used this day/week (not declined)." }),
@@ -1452,6 +1453,7 @@ export const RewardInputSchema = z
     needsApproval: z.boolean().optional(),
     limit: RewardLimitSchema.optional(),
     active: z.boolean().optional(),
+    holiday: z.boolean().optional(),
     sort: z.number().optional(),
   })
   .openapi('RewardInput');

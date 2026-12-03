@@ -4430,6 +4430,17 @@ html:root[data-cast] {
 .cd-tile-note { position: absolute; top: 6px; right: 8px; font-size: .8rem; }
 .cd-note { margin: 8px 0 0; padding: 8px 14px; border-radius: var(--radius); background: var(--accent-tint); font-size: 1.05rem; font-weight: 600; max-width: 30ch; }
 
+/* The holiday shop on a kid's Rewards (HolidayShop.tsx): a paper banner, then the reward cards. */
+.holiday-shop { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; margin: 0 0 16px; }
+.holiday-shop-banner { position: relative; display: flex; align-items: center; min-height: 92px; padding: 14px 16px; box-sizing: border-box; } /* grows with a long name or big text */
+.holiday-shop-paper { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.holiday-shop-label { position: relative; max-width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+.holiday-shop-icon { font-size: 1.6rem; flex: none; }
+.holiday-shop-text { display: flex; flex-direction: column; min-width: 0; }
+.holiday-shop-text h3 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+.holiday-shop-items { padding: 14px; }
+.holiday-shop-items .sticker-pack { box-shadow: none; border: 1px solid var(--border); }
+
 /* Rewards on a parent's device for everyone (RewardsOverview.tsx). */
 .rw-everyone { font-size: 1.1rem; display: inline-grid; place-items: center; }
 .rw-cd { display: flex; flex-direction: column; gap: 12px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin: 4px 0 16px; }

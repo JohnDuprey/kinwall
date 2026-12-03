@@ -9,7 +9,7 @@ import { MilestonesPanel } from './Milestones.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
-import { announce, Segmented } from './a11y.tsx'
+import { announce, Segmented, Switch } from './a11y.tsx'
 import Sheet from './Sheet.tsx'
 import { AnyEmojiField } from './AnyEmojiField.tsx'
 import { isSingleEmoji } from './emoji.ts'
@@ -20,7 +20,8 @@ import { evenSplit, movePoints, shareText } from './rewardSplit.ts'
 import { PointsStepper } from './ChoreSuggest.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
 import RewardsOverview from './RewardsOverview.tsx'
-import type { Countdown } from './countdown.ts'
+import HolidayShopSection from './HolidayShop.tsx'
+import type { Countdown, HolidayShop } from './countdown.ts'
 import { EditIcon, MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { rich } from './rich.tsx'
@@ -102,6 +103,8 @@ function RewardsPanel({ member }: { member: Member }) {
     return () => { canceled = true }
   }
   useEffect(load, [member.id, refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [shop, setShop] = useState<HolidayShop | null>(null)
+  useEffect(() => { api.getHolidayShop().then(setShop).catch(() => { /* no shop section */ }) }, [refreshTick])
 
   const goalId = member.rewardGoal?.rewardId ?? null
   const saveFor = async (next: string | null, title: string) => {
@@ -169,7 +172,10 @@ function RewardsPanel({ member }: { member: Member }) {
   }
 
   const goal = member.rewardGoal ?? null
-  const list = rewards ?? []
+  const all = rewards ?? []
+  // The server sends holiday shop rewards only while the shop is open; they get their own section.
+  const shopItems = all.filter(r => r.holiday)
+  const list = all.filter(r => !r.holiday)
   // Shares of someone else's split still waiting for a yes: not taken yet, but promised.
   const promised = history.filter(h => h.status === 'pending' && h.memberId !== member.id && h.shares)
     .flatMap(h => h.shares!.filter(x => x.memberId === member.id).map(x => ({ points: x.points, to: members.find(m => m.id === h.memberId)?.name ?? 'someone', h })))
@@ -231,6 +237,7 @@ function RewardsPanel({ member }: { member: Member }) {
           </div>
         )}
       </section>
+      {shopItems.length > 0 && shop?.open && <HolidayShopSection shop={shop} member={member}>{shopItems.map(card)}</HolidayShopSection>}
       {parentDevice && <ApprovalQueue only="rewards" />}
 
       {waiting.length > 0 && (
@@ -247,7 +254,7 @@ function RewardsPanel({ member }: { member: Member }) {
         </section>
       )}
 
-      {rewards && list.length === 0 && (
+      {rewards && all.length === 0 && (
         <div className="empty-card rewards-empty">
           <span className="emoji" aria-hidden="true">🎁</span>
           <p><strong>{t('No rewards for {name} yet.', { name: member.name })}</strong></p>
@@ -467,7 +474,15 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
               </span>
             </button>
           </li>
-          {all.map(r => (
+        </ul>
+        {[
+          { key: 'holiday', title: t('Holiday shop · shows during the countdown'), items: all.filter(r => r.holiday) },
+          { key: 'year', title: all.some(r => r.holiday) ? t('All year') : '', items: all.filter(r => !r.holiday) },
+        ].filter(g => g.items.length).map(g => (
+          <section key={g.key} aria-label={g.title || t('Rewards')}>
+            {g.title && <h3 className="snap-heading">{g.title}</h3>}
+            <ul className="snap-list">
+          {g.items.map(r => (
             <li key={r.id}>
               <button className={`snap-row reward-manage-row ${r.active ? '' : 'archived'}`} onClick={() => setEditing(r)} aria-label={t('Edit {title}', { title: r.title })}>
                 <span className="approve-emoji" aria-hidden="true">{r.emoji ?? '🎁'}</span>
@@ -478,7 +493,9 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
               </button>
             </li>
           ))}
-        </ul>
+            </ul>
+          </section>
+        ))}
       </Sheet>
       {editing && <RewardEditSheet reward={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
       {countdown && <CountdownEditSheet onClose={() => { setCountdown(false); load() }} />}
@@ -496,13 +513,16 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
   const [cost, setCost] = useState(reward?.cost ?? 20)
   const [memberIds, setMemberIds] = useState<string[]>(reward?.memberIds ?? [])
   const [needsApproval, setNeedsApproval] = useState(reward?.needsApproval ?? true)
+  const [holiday, setHoliday] = useState(reward?.holiday ?? false)
+  const [shop, setShop] = useState<HolidayShop | null>(null)
+  useEffect(() => { api.getHolidayShop().then(setShop).catch(() => { /* the hint stays general */ }) }, [])
   const [limited, setLimited] = useState(!!reward?.limit)
   const [count, setCount] = useState(reward?.limit?.count ?? 1)
   const [period, setPeriod] = useState<RewardLimit['period']>(reward?.limit?.period ?? 'week')
   const valid = !!title.trim() && isSingleEmoji(emoji) && cost > 0
 
   const save = async (extra: Partial<Reward> = {}) => {
-    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
+    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
     try {
       if (reward) await api.updateReward(reward.id, body)
       else await api.createReward(body)
@@ -548,6 +568,10 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
           ))}
         </div>
       </div>
+      <Switch checked={holiday} onChange={setHoliday} label={t('Holiday shop')}
+        hint={shop?.until
+          ? t('Shows in its own section, the {title} shop, while the countdown is on (until {date}), and hides the rest of the year.', { title: shop.title, date: formatDate(new Date(`${shop.until}T12:00:00`), { month: 'long', day: 'numeric' }) })
+          : t('Shows in its own section only while a holiday countdown is on, and hides the rest of the year.')} />
       <div className="field">
         {/* The same choice as a chore's (which also has Default, following the person). */}
         <label htmlFor="reward-approval">{t("Needs a parent's OK")}</label>

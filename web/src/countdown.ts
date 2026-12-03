@@ -5,6 +5,7 @@ export type CountdownDayInput = { kind: 'points' | 'gift'; points?: number; titl
 export type CountdownDay = { day: number; date: string | null; kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null; style: WrapStyle }
 export type Countdown = { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: CountdownDay[]; today: string; opens: { memberId: string; day: number }[] }
 export type CountdownWaiting = { title: string; waiting: { day: number; date: string; style: WrapStyle }[] }
+export type HolidayShop = { open: boolean; title: string; until: string | null; style: WrapStyle }
 export type CountdownOpened = { day: number; date: string; kind: 'points' | 'gift'; points: number; title: string | null; message: string | null; image: string | null; awarded: number; balance: number }
 
 /** Taps to unwrap: the bow, the ribbon one way, the ribbon the other way, then the paper. */

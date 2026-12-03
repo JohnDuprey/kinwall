@@ -128,6 +128,29 @@ export function openableDays(start: string | null, count: number, today: string)
 
 const imagePath = (day: number) => `/api/countdown/${day}/image`;
 
+/** The holiday shop (rewards marked holiday) is open from the countdown's first day until GRACE_DAYS
+ * after its last, like missed days. Its look follows the countdown: its name and today's paper. */
+export async function holidayShop(db: KinwallDb): Promise<{ open: boolean; title: string; until: string | null; style: WrapStyle }> {
+  const { title, start, styles, styleOrder, days } = await readConfig(db);
+  if (!start || !days.length) return { open: false, title, until: null, style: styles[0] };
+  const until = addDays(start, days.length - 1 + GRACE_DAYS);
+  const today = todayInTz((await household(db)).tz);
+  const n = Math.min(Math.max(Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000), 0), days.length - 1);
+  return { open: today >= start && today <= until, title, until, style: dayStyles(styles, styleOrder, start, days.length)[n] };
+}
+
+countdownRoutes.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/countdown/shop',
+    tags: ['Rewards'],
+    summary: "The holiday shop: whether it's open (the countdown's first day until a week after its last), its name (the countdown's), the last day it's open and today's wrapping paper.",
+    security: [{ Bearer: [] }],
+    responses: { 200: json(z.object({ open: z.boolean(), title: z.string(), until: z.string().nullable(), style: z.enum(STYLES) }).openapi('HolidayShop')) },
+  }),
+  async (c) => c.json(await holidayShop(c.env.DB), 200),
+);
+
 countdownRoutes.openapi(
   createRoute({
     method: 'get',

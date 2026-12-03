@@ -19,8 +19,8 @@ const TOP = 'matrix(1 0 2 -1 38 96)' // the lid top: u along x from −4, v = (z
 const DEEP = 18 // the lid top's v depth (36 of z)
 const KRAFT = { front: '#e8cc98', side: '#cfab70', lidFront: '#f1d9a8', lidSide: '#d9b77e', lidTop: '#f8e5bd', tape: '#d6b77f', edge: '#a9864f' }
 
-/** The wrapping paper's repeating tile, on the kid's color. */
-function Paper({ id, wrap }: { id: string; wrap: WrapStyle }) {
+/** The wrapping paper's repeating tile, on the kid's color (also the holiday shop's banner, Rewards.tsx). */
+export function Paper({ id, wrap }: { id: string; wrap: WrapStyle }) {
   if (wrap === 'snow') {
     const flake = (x: number, y: number, r: number) => [0, 60, 120].map(a => {
       const dx = r * Math.cos((a * Math.PI) / 180), dy = r * Math.sin((a * Math.PI) / 180)

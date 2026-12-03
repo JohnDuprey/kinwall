@@ -15,6 +15,7 @@ import type { KinwallStatement } from '../db.ts';
 import { recordNotification } from '../notify.ts';
 import { pushGrownUps, securityEventStmts } from './security-events.ts';
 import { pictureUrl } from './photos.ts';
+import { holidayShop } from './countdown.ts';
 
 export const membersRoutes = createRouter();
 
@@ -130,11 +131,15 @@ const NO_POINTS: Points = { pointsToday: 0, pointsWeek: 0, balance: 0 };
 
 type Goal = { rewardId: string; title: string; emoji: string | null; cost: number };
 
-// Active rewards by id, for members' goals (an archived or deleted goal reads as none).
-const GOALS_SQL = 'SELECT id, title, emoji, cost FROM rewards WHERE active = 1';
-const toGoals = (rows: { id: string; title: string; emoji: string | null; cost: number }[]): Map<string, Goal> =>
-  new Map(rows.map((r) => [r.id, { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost }]));
-const goalRewards = async (db: KinwallDb) => toGoals((await db.prepare(GOALS_SQL).all<{ id: string; title: string; emoji: string | null; cost: number }>()).results);
+// Active rewards by id, for members' goals (an archived or deleted goal reads as none, and so does a
+// holiday shop reward while the shop is closed: the goal comes back with the next countdown).
+type GoalRewardRow = { id: string; title: string; emoji: string | null; cost: number; holiday: number };
+const GOALS_SQL = 'SELECT id, title, emoji, cost, holiday FROM rewards WHERE active = 1';
+async function toGoals(db: KinwallDb, rows: GoalRewardRow[]): Promise<Map<string, Goal>> {
+  const shopOpen = rows.some((r) => r.holiday) && (await holidayShop(db)).open; // only looked up when it matters
+  return new Map(rows.filter((r) => !r.holiday || shopOpen).map((r) => [r.id, { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost }]));
+}
+const goalRewards = async (db: KinwallDb) => toGoals(db, (await db.prepare(GOALS_SQL).all<GoalRewardRow>()).results);
 
 function toApi(row: MemberRow, points: Points, goals: Map<string, Goal> = new Map(), todays: Map<string, string> = new Map()) {
   return { id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, birthdayMessage: row.birthday_message ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
@@ -163,7 +168,7 @@ membersRoutes.openapi(
     const results = membersRes.results as unknown as MemberRow[];
 
     const points = await pointsByMember(c.env.DB, tz, weekStart);
-    const goals = toGoals(goalsRes.results as { id: string; title: string; emoji: string | null; cost: number }[]);
+    const goals = await toGoals(c.env.DB, goalsRes.results as GoalRewardRow[]);
     const todays = todayGoals(recentRes.results as GoalRow[], todayInTz(tz), results);
     return c.json(results.map((row) => toApi(row, points.get(row.id) ?? NO_POINTS, goals, todays)), 200);
   },

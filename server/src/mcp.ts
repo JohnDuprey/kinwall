@@ -1382,6 +1382,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
   );
 
   const rewardFields = {
+    holiday: z.boolean().optional().describe('Holiday shop: kids see it (and can get it) only while the holiday countdown is on, from its first day to a week after its last, in its own section.'),
     members: jsonList(z.array(z.string())).optional().describe('Who can redeem it, by name or id; empty or omitted = everyone.'),
     needsApproval: z.boolean().optional().describe("Redeeming waits for a parent's OK (default true). A parent's own redeem is approved at once."),
     limit: RewardLimitSchema.optional().describe('Up to count (1-20) per member per day or week, e.g. { count: 3, period: "day" }; null = no limit (default).'),

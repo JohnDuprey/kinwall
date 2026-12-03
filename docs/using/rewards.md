@@ -151,6 +151,24 @@ Imports restore them on a new instance; matching definitions and enrollments alr
 are preserved, so an old export cannot revoke an award or a handoff. The migration creates empty
 tables only: it does not enroll anyone or award milestones retroactively.
 
+## Holiday shop
+
+Special rewards for the holidays, like an art kit or a skating trip, that kids can only get while the
+[holiday countdown](#holiday-countdown) is on. Turn on **🎁 Holiday shop** when adding or editing a
+reward. From the countdown's first day until a week after its last, those rewards sit in their own
+section at the top of each kid's Rewards: a strip of that day's wrapping paper in the kid's color,
+named after the countdown (**Christmas Countdown shop**), with the last day it's open. They work like
+any reward: the same points, a grown-up's OK, limits, **Save for this** and **Split it**.
+
+The rest of the year the shop hides on its own: kids don't see those rewards, and getting one is
+refused (409), so there's nothing to archive after the holidays. A kid saving for one keeps that goal: it rests while the shop is closed and comes back with the next countdown. In **Manage rewards** they're listed
+under **Holiday shop · shows during the countdown**, ready for next year.
+
+API: rewards have `holiday` (`true` = holiday shop; `POST`/`PATCH /api/rewards`). With `?memberId=`,
+`GET /api/rewards` leaves them out while the shop is closed. `GET /api/countdown/shop` says whether
+it's open: `{ open, title, until, style }`. MCP: `holiday` on `create_reward` and `update_reward`.
+Exports include it.
+
 ## Holiday countdown
 
 A countdown calendar kids open one day at a time, with points or a small gift behind each day. It

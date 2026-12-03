@@ -150,3 +150,71 @@ test('countdown: a day can carry a message, shown when it opens; parents see who
   assert.deepEqual(setup2.opens.map((o: any) => [o.memberId === maya.id ? 'maya' : 'leo', o.day]).sort(), [['leo', 1], ['maya', 1], ['maya', 2]]);
   assert.ok(!JSON.stringify((await req(`/api/members/${maya.id}/countdown`, 'GET', undefined, wall)).json).includes('dinner')); // never ahead of opening
 });
+
+test('holiday shop: holiday rewards show and can be bought only while the countdown is on', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key } = await setup();
+  const wall = await key();
+  const art = (await req('/api/rewards', 'POST', { title: 'Art kit', emoji: '🎨', cost: 40, holiday: true, needsApproval: false })).json;
+  const movie = (await req('/api/rewards', 'POST', { title: 'Movie night', cost: 10 })).json;
+  assert.deepEqual([art.holiday, movie.holiday], [true, false]);
+  await req('/api/points/awards', 'POST', { memberId: maya.id, points: 100 });
+
+  // Off: kids don't see it or get it; parents still see it to set it up.
+  assert.deepEqual((await req('/api/countdown/shop', 'GET', undefined, wall)).json, { open: false, title: 'Holiday Countdown', until: null, style: 'stripes' });
+  assert.deepEqual((await req(`/api/rewards?memberId=${maya.id}`, 'GET', undefined, wall)).json.map((r: any) => r.title), ['Movie night']);
+  assert.deepEqual((await req('/api/rewards')).json.map((r: any) => r.title).sort(), ['Art kit', 'Movie night']);
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).status, 409);
+
+  // On: open until a week after the last day, named after the countdown.
+  await req('/api/countdown', 'PUT', { title: 'Winter Countdown', start: '2026-12-01', days: DAYS, styles: ['snow'] });
+  assert.deepEqual((await req('/api/countdown/shop', 'GET', undefined, wall)).json, { open: true, title: 'Winter Countdown', until: '2026-12-11', style: 'snow' });
+  assert.deepEqual((await req(`/api/rewards?memberId=${maya.id}`, 'GET', undefined, wall)).json.map((r: any) => [r.title, r.holiday]), [['Art kit', true], ['Movie night', false]]);
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).status, 201);
+
+  // Turning the reward back into an all-year one.
+  assert.equal((await req(`/api/rewards/${art.id}`, 'PATCH', { holiday: false })).json.holiday, false);
+});
+
+test('holiday shop: closed, kids and walls never list holiday rewards, any way they ask; parents always do', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key } = await setup();
+  await req('/api/rewards', 'POST', { title: 'Art kit', cost: 40, holiday: true });
+  await req('/api/rewards', 'POST', { title: 'Movie night', cost: 10 });
+  const mine = await key(maya.id), wall = await key();
+  for (const k of [mine, wall]) {
+    for (const q of ['', '?archived=true', `?memberId=${maya.id}`]) assert.deepEqual((await req(`/api/rewards${q}`, 'GET', undefined, k)).json.map((r: any) => r.title), ['Movie night'], q);
+  }
+  assert.deepEqual((await req('/api/rewards')).json.map((r: any) => r.title).sort(), ['Art kit', 'Movie night']);
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS });
+  assert.deepEqual((await req('/api/rewards', 'GET', undefined, mine)).json.map((r: any) => r.title).sort(), ['Art kit', 'Movie night']);
+});
+
+test('holiday shop: a goal on a holiday reward rests while the shop is closed and comes back with it', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key } = await setup();
+  const art = (await req('/api/rewards', 'POST', { title: 'Art kit', cost: 40, holiday: true })).json;
+  const mine = await key(maya.id);
+  const goalOf = async () => (await req('/api/members')).json.find((m: any) => m.id === maya.id).rewardGoal;
+  assert.equal((await req(`/api/members/${maya.id}/reward-goal`, 'PUT', { rewardId: art.id }, mine)).status, 409); // closed
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS });
+  assert.equal((await req(`/api/members/${maya.id}/reward-goal`, 'PUT', { rewardId: art.id }, mine)).status, 200);
+  assert.equal((await goalOf()).title, 'Art kit');
+  await req('/api/countdown', 'PUT', { start: null, days: DAYS }); // off
+  assert.equal(await goalOf(), null);
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS });
+  assert.equal((await goalOf()).title, 'Art kit');
+});
+
+test('holiday shop: an export from before the holiday shop leaves a reward that is here alone', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req } = await setup();
+  const art = (await req('/api/rewards', 'POST', { title: 'Art kit', cost: 40, holiday: true })).json;
+  const file = (await req('/api/export')).json;
+  const old = { ...file, rewards: file.rewards.map(({ holiday, ...r }: any) => r) };
+  const fresh = { ...old.rewards[0], id: '00000000-0000-4000-8000-000000000abc', title: 'Kite' };
+  old.rewards.push(fresh);
+  assert.equal((await req('/api/import', 'POST', old)).status, 200);
+  const after = (await req('/api/rewards')).json;
+  assert.deepEqual([after.find((r: any) => r.id === art.id).holiday, after.find((r: any) => r.title === 'Kite').holiday], [true, false]);
+});
