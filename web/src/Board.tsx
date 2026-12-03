@@ -129,7 +129,9 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, chi
     const box = w.getBoundingClientRect(), scale = w.clientHeight ? box.height / w.clientHeight : 1
     for (const e of extras) e.hidden = false
     // On the fixed board, rows that would sit under the add button (Calendar.tsx) go to More instead.
-    const fab = w.closest('[data-fixed]') && document.querySelector('.fab')?.getBoundingClientRect()
+    // Not once it overflows (a Get started card above the cards): it scrolls, so the button covers no row for good.
+    const board = w.closest<HTMLElement>('[data-fixed]')
+    const fab = board && board.scrollHeight <= board.clientHeight + 1 && document.querySelector('.fab')?.getBoundingClientRect()
     const under = fab && fab.left < box.right && fab.right > box.left && fab.top < box.bottom
     const space = under ? Math.max(0, fab.top - 8 - box.top) : box.height
     // The More button sits at the left, so beside the add button when there's room for it there.
