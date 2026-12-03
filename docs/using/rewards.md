@@ -200,6 +200,22 @@ A new countdown starts with 24 days from December 1: mostly 20 points, four 50-p
 and **Remove the last day** change the length, up to 31 days. Saving again replaces the days; any
 day a kid already opened stays opened and isn't given twice.
 
+**Before opening:** in the setup, choose what a kid needs before their present opens. Turn on any
+of these; with more than one, all of them have to be met, and with none, kids open it any time:
+
+* **A grown-up says OK.** The kid taps **Ask a grown-up**; parent devices get a notification, and
+  the countdown card at the top of Rewards shows **🙋 Asking to open** with **OK to open** (you can
+  also say OK before they ask). One OK covers that kid for the day, missed days included; their own
+  devices hear "You can open today's present!"
+* **Today's chores are done.** Their chores for today, as routine mode counts them (handed-off
+  chores included, away and school-off days left out). Ticked chores waiting for your OK count.
+* **After a time of day**, such as 3:30 PM, in the family's time zone.
+
+Until then the present still pops up, wrapped and still, with a line saying what it's waiting for:
+"It opens at 3:30 PM.", "Finish your 2 chores for today to open it." or "Ask a grown-up to open it."
+The time comes first, then chores, then the grown-up's OK. A present already opened can always be
+looked at again.
+
 **Opening a day:** when a kid opens their [snapshot](snapshot.md) or [profile](profiles.md) on a
 wall screen or their own device and a day is waiting, a wrapped present pops up. Each tap takes a
 layer off: the bow, the ribbon one way, the ribbon the other way, then the paper. Then they see what
@@ -210,7 +226,7 @@ on someone else's device, and it's only for kids.
 
 API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
 `null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`; `styles`, any of
-`stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day).
+`stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day; `gate`, `{ needsOk, afterChores, opensAt }`, is set and read the same way, and `GET` has today's `asks`, `[{ memberId, asked, approved }]`). The waiting list has `lock`: `null`, or `{ kind: "time" | "chores" | "ok", opensAt, choresLeft, asked }`; opening a locked day is `409`. `POST /api/members/{id}/countdown/ask` asks a grown-up (a kid's own device only for them), and `POST /api/members/{id}/countdown/approve` is the OK (parent devices).
 `GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
 never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
 points, title, message, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is

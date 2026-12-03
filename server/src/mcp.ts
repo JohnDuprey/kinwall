@@ -1371,6 +1371,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         ),
         styles: jsonList(z.array(z.enum(['stripes', 'snow', 'stars', 'plaid']))).optional().describe('Wrapping papers to use: stripes (stripes and dots), snow (snowflakes), stars, plaid. Default stripes.'),
         styleOrder: z.enum(['rotate', 'random']).optional().describe('With several papers: rotate takes turns, random mixes them up (never the same two days running).'),
+        gate: z.object({ needsOk: z.boolean(), afterChores: z.boolean(), opensAt: z.string().nullable() }).optional().describe("What a kid needs before opening a present: needsOk (a grown-up's OK each day), afterChores (today's chores done), opensAt (not before this time, HH:MM, or null). All off = any time. Left out: unchanged."),
       },
     },
     async (input) => {

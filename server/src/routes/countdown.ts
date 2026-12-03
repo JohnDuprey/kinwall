@@ -10,10 +10,22 @@ import { emit } from '../bus.ts';
 import { ownerBlock, requestKey } from '../auth.ts';
 import { balanceOf } from '../stickers.ts';
 import { fetchRecipeImage, isSafeOutboundUrl } from '../outbound.ts';
-import { stored } from '../i18n.ts';
+import { stored, words } from '../i18n.ts';
+import { notifyChoreApproval } from '../notify.ts';
+import { childChoresOn } from './routine-mode.ts';
 import { household, todayInTz } from './members.ts';
 import { ErrorSchema } from '../schemas.ts';
 import type { KinwallDb } from '../db.ts';
+import type { Context } from 'hono';
+import type { Env } from '../env.ts';
+
+function execCtx(c: Context<{ Bindings: Env }>) {
+  try {
+    return c.executionCtx;
+  } catch {
+    return undefined; // Node: no ExecutionContext
+  }
+}
 
 export const countdownRoutes = createRouter();
 
@@ -41,6 +53,15 @@ const CountdownDaySchema = z
   })
   .openapi('CountdownDayInput');
 
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const GateSchema = z
+  .object({
+    needsOk: z.boolean().openapi({ description: "a grown-up's OK, once per kid per day" }),
+    afterChores: z.boolean().openapi({ description: "the kid's chores for today are done (or waiting for an OK)" }),
+    opensAt: z.string().regex(TIME).nullable().openapi({ description: 'not before this household time, HH:MM; null = any time of day' }),
+  })
+  .openapi('CountdownGate');
+
 const CountdownInputSchema = z
   .object({
     title: z.string().trim().max(60).nullish().openapi({ description: `empty = "${DEFAULT_TITLE}"` }),
@@ -48,6 +69,7 @@ const CountdownInputSchema = z
     days: z.array(CountdownDaySchema).max(MAX_DAYS),
     styles: z.array(z.enum(STYLES)).min(1).max(STYLES.length).optional().openapi({ description: 'wrapping papers to use (default stripes)' }),
     styleOrder: z.enum(['rotate', 'random']).optional().openapi({ description: 'with several papers: take turns in order, or mix them up (never the same two days running)' }),
+    gate: z.lazy(() => GateSchema).optional().openapi({ description: 'what a kid needs before opening a present; all off = any time. Left out: unchanged' }),
   })
   .openapi('CountdownInput');
 
@@ -60,8 +82,19 @@ export const CountdownSchema = z
     days: z.array(z.object({ day: z.number(), date: z.string().nullable(), kind: z.enum(['points', 'gift']), points: z.number(), title: z.string().nullable(), imageUrl: z.string().nullable(), message: z.string().nullable(), style: z.enum(STYLES) })),
     today: z.string().openapi({ description: 'the household day, YYYY-MM-DD' }),
     opens: z.array(z.object({ memberId: z.string(), day: z.number() })).openapi({ description: 'which kid opened which day of this countdown' }),
+    gate: GateSchema,
+    asks: z.array(z.object({ memberId: z.string(), asked: z.boolean(), approved: z.boolean() })).openapi({ description: "today's asks to open and grown-ups' OKs, by kid" }),
   })
   .openapi('Countdown');
+
+const LockSchema = z
+  .object({
+    kind: z.enum(['time', 'chores', 'ok']),
+    opensAt: z.string().nullable().openapi({ description: 'time: when it opens, HH:MM' }),
+    choresLeft: z.number().openapi({ description: 'chores: how many are still to do today' }),
+    asked: z.boolean().openapi({ description: 'ok: the kid has asked today' }),
+  })
+  .openapi('CountdownLock');
 
 const OpenedSchema = z
   .object({
@@ -80,12 +113,14 @@ const OpenedSchema = z
 type DayRow = { day: number; kind: 'points' | 'gift'; points: number; title: string | null; image_url: string | null; message: string | null };
 
 async function readConfig(db: KinwallDb) {
-  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('countdownTitle', 'countdownStart', 'countdownStyles', 'countdownStyleOrder')").all<{ key: string; value: string }>();
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('countdownTitle', 'countdownStart', 'countdownStyles', 'countdownStyleOrder', 'countdownNeedsOk', 'countdownAfterChores', 'countdownOpensAt')").all<{ key: string; value: string }>();
   const map = new Map(results.map((r) => [r.key, r.value]));
   const days = (await db.prepare('SELECT day, kind, points, title, image_url, message FROM countdown_days ORDER BY day').all<DayRow>()).results;
   const styles = (map.get('countdownStyles') ?? '').split(',').filter((v): v is WrapStyle => (STYLES as readonly string[]).includes(v));
   const styleOrder: 'rotate' | 'random' = map.get('countdownStyleOrder') === 'random' ? 'random' : 'rotate';
-  return { title: map.get('countdownTitle') || DEFAULT_TITLE, start: map.get('countdownStart') || null, styles: styles.length ? styles : (['stripes'] as WrapStyle[]), styleOrder, days };
+  const opensAt = map.get('countdownOpensAt') || null;
+  const gate = { needsOk: map.get('countdownNeedsOk') === '1', afterChores: map.get('countdownAfterChores') === '1', opensAt: opensAt && TIME.test(opensAt) ? opensAt : null };
+  return { title: map.get('countdownTitle') || DEFAULT_TITLE, start: map.get('countdownStart') || null, styles: styles.length ? styles : (['stripes'] as WrapStyle[]), styleOrder, days, gate };
 }
 
 /** Each day's paper, in day order. Random is fixed by the first day (same on every screen and
@@ -105,7 +140,10 @@ export function dayStyles(styles: readonly WrapStyle[], order: 'rotate' | 'rando
 
 /** The setup for parent devices, with today and who has opened what (this countdown's dates only). */
 async function countdownOut(db: KinwallDb, config: Awaited<ReturnType<typeof readConfig>>) {
-  const { title, start, styles, styleOrder, days } = config;
+  const { title, start, styles, styleOrder, days, gate } = config;
+  const today = todayInTz((await household(db)).tz);
+  const asks = (await db.prepare('SELECT member_id, asked_at, approved_at FROM countdown_asks WHERE date = ?').bind(today).all<{ member_id: string; asked_at: string | null; approved_at: string | null }>()).results
+    .map((r) => ({ memberId: r.member_id, asked: !!r.asked_at, approved: !!r.approved_at }));
   const looks = dayStyles(styles, styleOrder, start, days.length);
   const opens = start && days.length
     ? (await db.prepare('SELECT member_id, day FROM countdown_opens WHERE date >= ? AND date <= ? ORDER BY day').bind(start, addDays(start, days.length - 1)).all<{ member_id: string; day: number }>()).results.map((r) => ({ memberId: r.member_id, day: r.day }))
@@ -113,9 +151,30 @@ async function countdownOut(db: KinwallDb, config: Awaited<ReturnType<typeof rea
   return {
     title, start, styles, styleOrder,
     days: days.map((d, i) => ({ day: d.day, date: start ? addDays(start, d.day - 1) : null, kind: d.kind, points: d.points, title: d.title, imageUrl: d.image_url, message: d.message, style: looks[i] })),
-    today: todayInTz((await household(db)).tz),
+    today,
     opens,
+    gate,
+    asks,
   };
+}
+
+const hhmm = (tz: string, at = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+
+/** What still stands between a kid and their waiting presents right now, in order: the time of day,
+ * then today's chores, then a grown-up's OK (asked for only once the others are met). null = open. */
+export async function countdownLock(db: KinwallDb, memberId: string, gate: { needsOk: boolean; afterChores: boolean; opensAt: string | null }) {
+  const tz = (await household(db)).tz, today = todayInTz(tz);
+  const lock = (kind: 'time' | 'chores' | 'ok', more: { opensAt?: string; choresLeft?: number; asked?: boolean } = {}) => ({ kind, opensAt: more.opensAt ?? null, choresLeft: more.choresLeft ?? 0, asked: more.asked ?? false });
+  if (gate.opensAt && hhmm(tz) < gate.opensAt) return lock('time', { opensAt: gate.opensAt });
+  if (gate.afterChores) {
+    const left = (await childChoresOn(db, memberId, today, tz)).chores.filter((ch) => !ch.completed && !ch.pending).length;
+    if (left) return lock('chores', { choresLeft: left });
+  }
+  if (gate.needsOk) {
+    const ask = await db.prepare('SELECT asked_at, approved_at FROM countdown_asks WHERE member_id = ? AND date = ?').bind(memberId, today).first<{ asked_at: string | null; approved_at: string | null }>();
+    if (!ask?.approved_at) return lock('ok', { asked: !!ask?.asked_at });
+  }
+  return null;
 }
 
 /** The days a kid can open on `today`, by day number: from the first day through today, until GRACE_DAYS after the last. */
@@ -188,6 +247,10 @@ countdownRoutes.openapi(
       db.prepare("INSERT INTO settings (key, value) VALUES ('countdownStart', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(body.start ?? ''),
       ...(body.styles ? [db.prepare("INSERT INTO settings (key, value) VALUES ('countdownStyles', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind([...new Set(body.styles)].join(','))] : []),
       ...(body.styleOrder ? [db.prepare("INSERT INTO settings (key, value) VALUES ('countdownStyleOrder', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(body.styleOrder)] : []),
+      ...(body.gate
+        ? ([['countdownNeedsOk', body.gate.needsOk ? '1' : ''], ['countdownAfterChores', body.gate.afterChores ? '1' : ''], ['countdownOpensAt', body.gate.opensAt ?? '']] as const).map(([k, v]) =>
+            db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v))
+        : []),
       db.prepare('DELETE FROM countdown_days'),
       ...body.days.map((d, i) =>
         db
@@ -209,7 +272,7 @@ countdownRoutes.openapi(
     security: [{ Bearer: [] }],
     request: { params: z.object({ id: z.string() }) },
     responses: {
-      200: json(z.object({ title: z.string(), waiting: z.array(z.object({ day: z.number(), date: z.string(), style: z.enum(STYLES).openapi({ description: "the day's wrapping paper" }) })) }).openapi('CountdownWaiting')),
+      200: json(z.object({ title: z.string(), waiting: z.array(z.object({ day: z.number(), date: z.string(), style: z.enum(STYLES).openapi({ description: "the day's wrapping paper" }) })), lock: LockSchema.nullable().openapi({ description: "what they still need before opening (the countdown's gate); null = open now" }) }).openapi('CountdownWaiting')),
       404: err('member not found'),
     },
   }),
@@ -218,15 +281,15 @@ countdownRoutes.openapi(
     const db = c.env.DB;
     const member = await db.prepare('SELECT grown_up FROM members WHERE id = ?').bind(id).first<{ grown_up: number }>();
     if (!member) return c.json({ error: 'member not found' }, 404);
-    const { title, start, styles, styleOrder, days } = await readConfig(db);
-    if (member.grown_up || !start) return c.json({ title, waiting: [] }, 200);
+    const { title, start, styles, styleOrder, days, gate } = await readConfig(db);
+    if (member.grown_up || !start) return c.json({ title, waiting: [], lock: null }, 200);
     const looks = dayStyles(styles, styleOrder, start, days.length);
     const today = todayInTz((await household(db)).tz);
     const opened = new Set((await db.prepare('SELECT date FROM countdown_opens WHERE member_id = ?').bind(id).all<{ date: string }>()).results.map((r) => r.date));
     const waiting = openableDays(start, days.length, today)
       .map((day) => ({ day, date: addDays(start, day - 1), style: looks[day - 1] }))
       .filter((d) => !opened.has(d.date));
-    return c.json({ title, waiting }, 200);
+    return c.json({ title, waiting, lock: waiting.length ? await countdownLock(db, id, gate) : null }, 200);
   },
 );
 
@@ -243,6 +306,7 @@ countdownRoutes.openapi(
       400: err("that day can't be opened yet (or any more), or this is a grown-up"),
       403: err('this device belongs to someone else'),
       404: err('member or day not found'),
+      409: err("the countdown's gate isn't met yet: the time, today's chores or a grown-up's OK"),
     },
   }),
   async (c) => {
@@ -253,10 +317,15 @@ countdownRoutes.openapi(
     const member = await db.prepare('SELECT grown_up FROM members WHERE id = ?').bind(id).first<{ grown_up: number }>();
     if (!member) return c.json({ error: 'member not found' }, 404);
     if (member.grown_up) return c.json({ error: stored('error', 'The countdown is for kids.') }, 400);
-    const { start, days } = await readConfig(db);
+    const { start, days, gate } = await readConfig(db);
     const row = days.find((d) => d.day === day);
     if (!row || !start) return c.json({ error: 'day not found' }, 404);
     if (!openableDays(start, days.length, todayInTz((await household(db)).tz)).includes(day)) return c.json({ error: stored('error', "That day can't be opened yet.") }, 400);
+    const already = await db.prepare('SELECT 1 FROM countdown_opens WHERE member_id = ? AND date = ?').bind(id, addDays(start, day - 1)).first();
+    const lock = already ? null : await countdownLock(db, id, gate); // reopening one already open shows it again
+    if (lock) {
+      return c.json({ error: lock.kind === 'time' ? stored('error', 'It opens at {time}.', { time: lock.opensAt! }) : lock.kind === 'chores' ? stored('error', "Finish today's chores first.") : stored('error', 'A grown-up needs to say OK first.') }, 409);
+    }
 
     const date = addDays(start, day - 1);
     const at = new Date().toISOString();
@@ -271,6 +340,68 @@ countdownRoutes.openapi(
     const awarded = fresh && row.kind === 'points' ? row.points : 0;
     if (awarded) emit(c, 'points.awarded', { memberId: id, points: awarded, date, countdown: day });
     return c.json({ day, date, kind: row.kind, points: row.points, title: row.title, message: row.message, image: row.image_url ? imagePath(day) : null, awarded, balance: await balanceOf(db, id) }, 200);
+  },
+);
+
+countdownRoutes.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/members/{id}/countdown/ask',
+    tags: ['Chores'],
+    summary: "A kid asks a grown-up to open today's present (when the countdown needs a grown-up's OK): parent devices are told. Asking again the same day does nothing more.",
+    security: [{ Bearer: [] }],
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: json(z.object({ lock: LockSchema.nullable() })), 400: err("the countdown doesn't need an OK, or this is a grown-up"), 403: err('this device belongs to someone else'), 404: err('member not found') },
+  }),
+  async (c) => {
+    const { id } = c.req.valid('param');
+    const db = c.env.DB;
+    const blocked = await ownerBlock(c, id);
+    if (blocked) return c.json({ error: blocked }, 403);
+    const member = await db.prepare('SELECT name, grown_up FROM members WHERE id = ?').bind(id).first<{ name: string; grown_up: number }>();
+    if (!member) return c.json({ error: 'member not found' }, 404);
+    const { title, gate } = await readConfig(db);
+    if (member.grown_up || !gate.needsOk) return c.json({ error: stored('error', "The countdown doesn't need a grown-up's OK.") }, 400);
+    const today = todayInTz((await household(db)).tz), at = new Date().toISOString();
+    await db.prepare('INSERT INTO countdown_asks (member_id, date, asked_at) VALUES (?, ?, ?) ON CONFLICT(member_id, date) DO UPDATE SET asked_at = COALESCE(asked_at, excluded.asked_at)').bind(id, today, at).run();
+    notifyChoreApproval(c.env, execCtx(c), 'parents', `countdown-ask:${id}:${today}`, {
+      text: (lang) => {
+        const { t } = words(lang);
+        return { title: t("{name} would like to open today's present", { name: member.name }), body: t('Open Rewards to say OK ({title}).', { title }) };
+      },
+      url: '/#/rewards',
+      memberIds: [id],
+    });
+    emit(c, 'settings.changed', { countdown: true });
+    return c.json({ lock: await countdownLock(db, id, gate) }, 200);
+  },
+);
+
+countdownRoutes.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/members/{id}/countdown/approve',
+    tags: ['Chores'],
+    summary: "A grown-up says OK to a kid opening today's presents (asked or not yet): their own devices are told. Parent devices only.",
+    security: [{ Bearer: [] }],
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: json(z.object({ ok: z.boolean() })), 404: err('member not found') },
+  }),
+  async (c) => {
+    const { id } = c.req.valid('param');
+    const db = c.env.DB;
+    if (!(await db.prepare('SELECT 1 FROM members WHERE id = ? AND grown_up = 0').bind(id).first())) return c.json({ error: 'member not found' }, 404);
+    const today = todayInTz((await household(db)).tz), at = new Date().toISOString();
+    await db.prepare('INSERT INTO countdown_asks (member_id, date, approved_at) VALUES (?, ?, ?) ON CONFLICT(member_id, date) DO UPDATE SET approved_at = COALESCE(approved_at, excluded.approved_at)').bind(id, today, at).run();
+    notifyChoreApproval(c.env, execCtx(c), { owner: id }, `countdown-ok:${id}:${today}`, {
+      text: (lang) => {
+        const { t } = words(lang);
+        return { title: t("You can open today's present!"), body: t('A grown-up said OK.') };
+      },
+      url: '/#/profile',
+    });
+    emit(c, 'settings.changed', { countdown: true });
+    return c.json({ ok: true }, 200);
   },
 );
 

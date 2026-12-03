@@ -54,8 +54,8 @@ test('countdown: openableDays runs from the first day through today, until a wee
 test('countdown: off until a parent sets it up; only parents read or change the setup', async (t) => {
   t.after(() => mock.timers.reset());
   const { req, maya, key } = await setup();
-  assert.deepEqual((await req('/api/countdown')).json, { title: 'Holiday Countdown', start: null, styles: ['stripes'], styleOrder: 'rotate', days: [], today: '2026-12-03', opens: [] });
-  assert.deepEqual((await req(`/api/members/${maya.id}/countdown`)).json, { title: 'Holiday Countdown', waiting: [] });
+  assert.deepEqual((await req('/api/countdown')).json, { title: 'Holiday Countdown', start: null, styles: ['stripes'], styleOrder: 'rotate', days: [], today: '2026-12-03', opens: [], gate: { needsOk: false, afterChores: false, opensAt: null }, asks: [] });
+  assert.deepEqual((await req(`/api/members/${maya.id}/countdown`)).json, { title: 'Holiday Countdown', waiting: [], lock: null });
   const wall = await key();
   assert.equal((await req('/api/countdown', 'GET', undefined, wall)).status, 403);
   assert.equal((await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS }, wall)).status, 403);
@@ -217,4 +217,41 @@ test('holiday shop: an export from before the holiday shop leaves a reward that 
   assert.equal((await req('/api/import', 'POST', old)).status, 200);
   const after = (await req('/api/rewards')).json;
   assert.deepEqual([after.find((r: any) => r.id === art.id).holiday, after.find((r: any) => r.title === 'Kite').holiday], [true, false]);
+});
+
+test('countdown gates: off by default; a time of day, then chores, then a grown-up OK; all must pass', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, leo, key } = await setup();
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS });
+  assert.deepEqual((await req('/api/countdown')).json.gate, { needsOk: false, afterChores: false, opensAt: null });
+  const mine = await key(maya.id);
+  const waiting = async () => (await req(`/api/members/${maya.id}/countdown`, 'GET', undefined, mine)).json;
+  assert.equal((await waiting()).lock, null);
+  assert.equal((await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS, gate: { needsOk: false, afterChores: false, opensAt: '25:00' } })).status, 400);
+
+  // It's 10 pm in Los Angeles: an 11 pm opening holds it.
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS, gate: { needsOk: true, afterChores: true, opensAt: '23:00' } });
+  assert.deepEqual((await waiting()).lock, { kind: 'time', opensAt: '23:00', choresLeft: 0, asked: false });
+  assert.equal((await req(`/api/members/${maya.id}/countdown/1/open`, 'POST', undefined, mine)).status, 409);
+
+  // From 9 pm, the chores come next.
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS, gate: { needsOk: true, afterChores: true, opensAt: '21:00' } });
+  const chore = (await req('/api/chores', 'POST', { title: 'Feed the fish', memberId: maya.id, dueDate: '2026-12-03', points: 5 })).json;
+  assert.deepEqual((await waiting()).lock, { kind: 'chores', opensAt: null, choresLeft: 1, asked: false });
+  assert.equal((await req(`/api/chores/${chore.id}/complete`, 'POST', { date: '2026-12-03', memberId: maya.id })).status, 200);
+
+  // Then a grown-up's OK: asking tells parents, the OK unlocks every waiting day for today.
+  assert.deepEqual((await waiting()).lock, { kind: 'ok', opensAt: null, choresLeft: 0, asked: false });
+  assert.equal((await req(`/api/members/${maya.id}/countdown/ask`, 'POST', undefined, await key(leo.id))).status, 403);
+  assert.equal((await req(`/api/members/${maya.id}/countdown/ask`, 'POST', undefined, mine)).json.lock.asked, true);
+  assert.deepEqual((await req('/api/countdown')).json.asks, [{ memberId: maya.id, asked: true, approved: false }]);
+  assert.equal((await req(`/api/members/${maya.id}/countdown/approve`, 'POST', undefined, mine)).status, 403); // parents only
+  assert.equal((await req(`/api/members/${maya.id}/countdown/approve`, 'POST')).status, 200);
+  assert.equal((await waiting()).lock, null);
+  for (const day of [1, 2, 3]) assert.equal((await req(`/api/members/${maya.id}/countdown/${day}/open`, 'POST', undefined, mine)).status, 200);
+
+  // Leo hasn't been OK'd; a grown-up can say OK before he asks.
+  assert.equal((await req(`/api/members/${leo.id}/countdown`)).json.lock.kind, 'ok');
+  await req(`/api/members/${leo.id}/countdown/approve`, 'POST');
+  assert.equal((await req(`/api/members/${leo.id}/countdown`)).json.lock, null);
 });

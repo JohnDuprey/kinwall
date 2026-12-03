@@ -19,7 +19,7 @@ const asDate = (key: string) => new Date(`${key}T12:00:00`)
 const dayValue = (d: CountdownDay) => (d.kind === 'points' ? tn(d.points, '⭐ {n} point', '⭐ {n} points') : `🎁 ${d.title ?? ''}`)
 
 export default function RewardsOverview() {
-  const { members, refreshTick } = useApp()
+  const { members, refreshTick, toast } = useApp()
   const kids = members.filter(m => !m.grownUp)
   const people = kids.length ? kids : members
   const [cd, setCd] = useState<Countdown | null>(null)
@@ -29,7 +29,8 @@ export default function RewardsOverview() {
 
   return (
     <div className="stickers-shop rewards rewards-overview">
-      <CountdownCard cd={cd} people={kids} onManage={() => setEditing(true)} />
+      <CountdownCard cd={cd} people={kids} onManage={() => setEditing(true)}
+        onApprove={m => api.approveCountdown(m.id).then(() => { toast(t('{name} can open their present', { name: m.name })); load() }).catch(() => toast(t("Couldn't say OK. Try again."), true))} />
       <ApprovalQueue only="rewards" />
       <section className="rewards-group" aria-labelledby="rw-people">
         <h3 id="rw-people" className="snap-heading">{t("Everyone's points")}</h3>
@@ -64,7 +65,7 @@ function PersonCard({ m }: { m: Member }) {
 }
 
 /** The countdown at a glance: off (with a way to set it up), coming, running or just finished. */
-function CountdownCard({ cd, people, onManage }: { cd: Countdown | null; people: Member[]; onManage: () => void }) {
+function CountdownCard({ cd, people, onManage, onApprove }: { cd: Countdown | null; people: Member[]; onManage: () => void; onApprove: (m: Member) => void }) {
   if (!cd) return null
   const manage = <button type="button" className="btn btn-secondary rw-cd-manage" onClick={onManage}>{cd.start ? t('Change days') : t('Set it up')}</button>
   if (!cd.start || !cd.days.length) return (
@@ -103,11 +104,14 @@ function CountdownCard({ cd, people, onManage }: { cd: Countdown | null; people:
             const opened = new Set(cd.opens.filter(o => o.memberId === m.id).map(o => o.day))
             const waiting = Array.from({ length: openable }, (_, i) => i + 1).filter(d => !opened.has(d)).length
             const doneToday = today ? opened.has(n) : waiting === 0
+            const ask = cd.asks.find(a => a.memberId === m.id)
+            const needsOk = cd.gate.needsOk && waiting > 0 && !ask?.approved
             return (
-              <li key={m.id} className={`rw-cd-person ${waiting ? 'waiting' : 'done'}`}>
+              <li key={m.id} className={`rw-cd-person ${waiting ? 'waiting' : 'done'} ${needsOk && ask?.asked ? 'asking' : ''}`}>
                 <Face m={m} className="stickers-avatar" aria-hidden="true" />
                 <span>{m.name}</span>
-                <span className="snap-meta">{waiting === 0 ? t('✓ All opened') : doneToday ? tn(waiting, '{n} missed day waiting', '{n} missed days waiting') : tn(waiting, '{n} to open', '{n} to open')}</span>
+                <span className="snap-meta">{needsOk && ask?.asked ? t('🙋 Asking to open') : waiting === 0 ? t('✓ All opened') : doneToday ? tn(waiting, '{n} missed day waiting', '{n} missed days waiting') : tn(waiting, '{n} to open', '{n} to open')}</span>
+                {needsOk && <button type="button" className="btn btn-primary rw-cd-ok" onClick={() => onApprove(m)} aria-label={t('OK for {name} to open their present', { name: m.name })}>{t('OK to open')}</button>}
               </li>
             )
           })}

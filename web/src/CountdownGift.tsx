@@ -10,7 +10,8 @@ import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { reducedMotion } from './a11y.tsx'
 import { Present } from './GiftArt.tsx'
-import { UNWRAP_TAPS, type CountdownOpened, type CountdownWaiting, type WrapStyle } from './countdown.ts'
+import { UNWRAP_TAPS, type CountdownLock, type CountdownOpened, type CountdownWaiting, type WrapStyle } from './countdown.ts'
+import { formatTime } from './timeFormat.ts'
 import { formatDate, t, tn } from './i18n.ts'
 import type { Member } from './types.ts'
 
@@ -30,11 +31,19 @@ export default function CountdownGift({ member }: { member: Member }) {
   }, [member.id, shown, closed, refreshTick])
 
   if (!shown || closed || !waiting?.waiting.length) return null
-  return <GiftSheet key={waiting.waiting[0].day} member={member} title={waiting.title} day={waiting.waiting[0]} more={waiting.waiting.length - 1}
+  const ask = () => api.askCountdown(member.id).then(r => setWaiting(w => w && { ...w, lock: r.lock }))
+  return <GiftSheet key={waiting.waiting[0].day} member={member} title={waiting.title} day={waiting.waiting[0]} more={waiting.waiting.length - 1} lock={waiting.lock} onAsk={ask}
     onNext={() => setWaiting(w => w && { ...w, waiting: w.waiting.slice(1) })} onClose={() => setClosed(true)} />
 }
 
-function GiftSheet({ member, title, day, more, onNext, onClose }: { member: Member; title: string; day: { day: number; date: string; style: WrapStyle }; more: number; onNext: () => void; onClose: () => void }) {
+/** What a locked present says it's waiting for (the countdown's gate, countdown.ts). */
+function lockText(lock: CountdownLock): string {
+  if (lock.kind === 'time') return t('It opens at {time}.', { time: formatTime(lock.opensAt!) })
+  if (lock.kind === 'chores') return tn(lock.choresLeft, 'Finish your last chore for today to open it.', 'Finish your {n} chores for today to open it.')
+  return lock.asked ? t('You asked a grown-up. It opens once they say OK.') : t('Ask a grown-up to open it.')
+}
+
+function GiftSheet({ member, title, day, more, lock, onAsk, onNext, onClose }: { member: Member; title: string; day: { day: number; date: string; style: WrapStyle }; more: number; lock: CountdownLock | null; onAsk: () => Promise<void>; onNext: () => void; onClose: () => void }) {
   const [taps, setTaps] = useState(0)
   const [opened, setOpened] = useState<CountdownOpened | null>(null)
   const [unwrapped, setUnwrapped] = useState(false) // the opening animation has played
@@ -47,7 +56,10 @@ function GiftSheet({ member, title, day, more, onNext, onClose }: { member: Memb
     setError('')
     api.openCountdownDay(member.id, day.day).then(setOpened).catch(e => setError(e instanceof ApiError ? e.message : t("Couldn't open it. Try again.")))
   }
+  const [asking, setAsking] = useState(false)
+  const ask = () => { setAsking(true); onAsk().catch(e => setError(e instanceof ApiError ? e.message : t("Couldn't ask. Try again."))).finally(() => setAsking(false)) }
   const tap = () => {
+    if (lock) return // still wrapped until the countdown's gate is met
     const now = performance.now()
     if (taps >= UNWRAP_TAPS || now - lastTap.current < 280) return // each layer gets its moment, even when tapped fast
     lastTap.current = now
@@ -68,16 +80,18 @@ function GiftSheet({ member, title, day, more, onNext, onClose }: { member: Memb
         ? more > 0
           ? <button className="btn btn-primary" onClick={onNext}>{tn(more, 'Open the next one ({n} waiting)', 'Open the next one ({n} waiting)')}</button>
           : <button className="btn btn-primary" onClick={onClose}>{t('Done')}</button>
-        : <button className="btn btn-secondary" onClick={onClose}>{t('Later')}</button>}>
+        : lock?.kind === 'ok' && !lock.asked
+          ? <button className="btn btn-primary" onClick={ask} disabled={asking}>{t('Ask a grown-up')}</button>
+          : <button className="btn btn-secondary" onClick={onClose}>{t('Later')}</button>}>
       <p className="cd-day">{t('Day {n}: {date}', { n: day.day, date: dateText })}</p>
       {!revealed
         ? <>
             <div className="cd-stage">
-              <button className={`cd-gift cd-taps-${taps}`} onClick={error ? open : tap} aria-label={error ? t('Try again') : hint} style={{ ['--m' as string]: member.color }}>
+              <button className={`cd-gift cd-taps-${taps} ${lock ? 'cd-locked' : ''}`} onClick={error && !lock ? open : tap} aria-disabled={lock ? true : undefined} aria-label={lock ? lockText(lock) : error ? t('Try again') : hint} style={{ ['--m' as string]: member.color }}>
                 <Present wobble={wobble} wrap={day.style} />
               </button>
             </div>
-            <p className="cd-hint" aria-live="polite">{error || (taps >= UNWRAP_TAPS ? t('Opening…') : hint)}</p>
+            <p className={`cd-hint ${lock ? 'cd-hint-locked' : ''}`} aria-live="polite">{error || (lock ? lockText(lock) : taps >= UNWRAP_TAPS ? t('Opening…') : hint)}</p>
           </>
         : <div className="cd-reveal" aria-live="polite">
             <span className="cd-reveal-rays" aria-hidden="true" />

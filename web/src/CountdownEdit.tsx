@@ -8,7 +8,7 @@ import Sheet from './Sheet.tsx'
 import { Segmented, Switch } from './a11y.tsx'
 import { PointsStepper } from './ChoreSuggest.tsx'
 import { dateKey, todayKeyInTz } from './date.ts'
-import { defaultStart, starterDays, WRAP_STYLES, type CountdownDayInput, type StyleOrder, type WrapStyle } from './countdown.ts'
+import { defaultStart, starterDays, WRAP_STYLES, type CountdownDayInput, type CountdownGate, type StyleOrder, type WrapStyle } from './countdown.ts'
 import { Present } from './GiftArt.tsx'
 import { formatDate, msg, t, tm, tn } from './i18n.ts'
 
@@ -28,6 +28,7 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
   const [days, setDays] = useState<CountdownDayInput[]>(starterDays)
   const [styles, setStyles] = useState<WrapStyle[]>(['stripes'])
   const [styleOrder, setStyleOrder] = useState<StyleOrder>('rotate')
+  const [gate, setGate] = useState<CountdownGate>({ needsOk: false, afterChores: false, opensAt: null })
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null) // the day being changed, by index
 
@@ -38,6 +39,7 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
       if (c.start) setStart(c.start)
       setStyles(c.styles)
       setStyleOrder(c.styleOrder)
+      setGate(c.gate)
       if (c.days.length) setDays(c.days.map(d => ({ kind: d.kind, points: d.points, title: d.title ?? '', imageUrl: d.imageUrl ?? '', message: d.message ?? '' })))
       setLoaded(true)
     }).catch(() => toast(t("Couldn't load the countdown."), true))
@@ -52,7 +54,7 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
     setBusy(true)
     try {
       await api.saveCountdown({
-        title: title.trim(), start: on ? start : null, styles, styleOrder,
+        title: title.trim(), start: on ? start : null, styles, styleOrder, gate,
         days: days.map(d => ({ ...(d.kind === 'points' ? { kind: 'points' as const, points: d.points ?? 0 } : { kind: 'gift' as const, title: d.title?.trim() ?? '', imageUrl: d.imageUrl?.trim() || null }), message: d.message?.trim() || null })),
       })
       toast(t('Saved: {title}', { title: title.trim() || t('Holiday Countdown') }))
@@ -86,6 +88,23 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
           {days.length < 31 && <button className="btn btn-secondary" onClick={() => setDays(ds => [...ds, { kind: 'points', points: 20 }])}>{t('Add a day')}</button>}
           {days.length > 1 && <button className="link-btn" onClick={() => setDays(ds => ds.slice(0, -1))}>{t('Remove the last day')}</button>}
         </div>
+      </div>
+      <div className="field">
+        <label id="cd-gate-label">{t('Before opening')}</label>
+        <div role="group" aria-labelledby="cd-gate-label" className="cd-gate">
+          <Switch checked={gate.needsOk} onChange={needsOk => setGate(g => ({ ...g, needsOk }))} label={t("A grown-up says OK")}
+            hint={t('Kids tap Ask a grown-up; you get a notification and say OK from Rewards. One OK covers that kid for the day.')} />
+          <Switch checked={gate.afterChores} onChange={afterChores => setGate(g => ({ ...g, afterChores }))} label={t("Today's chores are done")}
+            hint={t('Ticked chores waiting for your OK count as done.')} />
+          <Switch checked={gate.opensAt !== null} onChange={on => setGate(g => ({ ...g, opensAt: on ? g.opensAt ?? '15:30' : null }))} label={t('After a time of day')} />
+          {gate.opensAt !== null && (
+            <div className="field cd-gate-time">
+              <label htmlFor="cd-opens-at">{t('Opens at')}</label>
+              <input id="cd-opens-at" type="time" value={gate.opensAt} onChange={e => e.target.value && setGate(g => ({ ...g, opensAt: e.target.value }))} />
+            </div>
+          )}
+        </div>
+        <p className="field-hint">{gate.needsOk || gate.afterChores || gate.opensAt ? t('The present stays wrapped, with a note saying what it needs, until all of these are met.') : t('With all of these off, kids can open their present any time.')}</p>
       </div>
       <div className="field">
         <label htmlFor="cd-title">{t('Name')}</label>

@@ -17,7 +17,7 @@ import { itemKey } from './itemSuggest.ts'
 import { tagsInput } from './catalog.ts'
 import { byListOrder, reorderWithin } from './listSections.ts'
 import { dateKey } from './date.ts'
-import { dayStyles, starterDays, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
+import { dayStyles, starterDays, type CountdownGate, type CountdownLock, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
 import type { PantryItem, PantrySuggestions } from './types.ts'
 import type { Recipe } from './meal-types.ts'
@@ -38,11 +38,20 @@ const todayISO = () => dateKey(new Date()) // the local day, like the app's (not
 const choreDismissals = new Set<string>()
 let rev = 1
 // The demo's holiday countdown: off until someone sets it up (the Board stays calm), with the starter days ready.
-let countdown: { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: { kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null }[] } = {
-  title: '', start: null, styles: ['stripes', 'snow', 'stars', 'plaid'], styleOrder: 'rotate',
+let countdown: { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; gate: CountdownGate; days: { kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null }[] } = {
+  title: '', start: null, styles: ['stripes', 'snow', 'stars', 'plaid'], styleOrder: 'rotate', gate: { needsOk: false, afterChores: false, opensAt: null },
   days: starterDays().map((d, i) => ({ kind: d.kind, points: d.points ?? 0, title: d.kind === 'gift' ? ['Art kit', 'Sledding afternoon', 'Puzzle box'][[7, 15, 23].indexOf(i)] ?? null : null, imageUrl: null, message: i === 0 ? 'Happy first day of the countdown!' : null })),
 }
 const countdownOpens = new Set<string>() // `${memberId}:${day}`
+const countdownAsks = new Map<string, { asked: boolean; approved: boolean }>() // `${memberId}:${date}`, today's
+// As the server's countdownLock(): the time of day, then today's chores (the demo counts them as done), then a grown-up's OK.
+function countdownLockFor(memberId: string): CountdownLock | null {
+  const g = countdown.gate, now = new Date(), hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  if (g.opensAt && hm < g.opensAt) return { kind: 'time', opensAt: g.opensAt, choresLeft: 0, asked: false }
+  const ask = countdownAsks.get(`${memberId}:${dateKey(now)}`)
+  if (g.needsOk && !ask?.approved) return { kind: 'ok', opensAt: null, choresLeft: 0, asked: !!ask?.asked }
+  return null
+}
 const countdownDate = (day: number) => dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (day - 1) * 86_400_000))
 function countdownOpenable(): number[] {
   if (!countdown.start) return []
@@ -59,7 +68,7 @@ function holidayShopNow(): HolidayShop {
   return { open: today >= countdown.start && today <= until, title, until, style: countdownStyles()[i] }
 }
 const countdownStyles = () => dayStyles(countdown.styles, countdown.styleOrder, countdown.start, countdown.days.length)
-const countdownOut = (): Countdown => ({ title: countdown.title || 'Holiday Countdown', start: countdown.start, styles: countdown.styles, styleOrder: countdown.styleOrder, days: countdown.days.map((d, i) => ({ day: i + 1, date: countdown.start ? countdownDate(i + 1) : null, ...d, style: countdownStyles()[i] })), today: dateKey(new Date()), opens: [...countdownOpens].map(k => ({ memberId: k.slice(0, k.lastIndexOf(':')), day: Number(k.slice(k.lastIndexOf(':') + 1)) })) })
+const countdownOut = (): Countdown => ({ title: countdown.title || 'Holiday Countdown', start: countdown.start, styles: countdown.styles, styleOrder: countdown.styleOrder, days: countdown.days.map((d, i) => ({ day: i + 1, date: countdown.start ? countdownDate(i + 1) : null, ...d, style: countdownStyles()[i] })), today: dateKey(new Date()), gate: countdown.gate, asks: [...countdownAsks].filter(([k]) => k.endsWith(`:${dateKey(new Date())}`)).map(([k, v]) => ({ memberId: k.slice(0, k.lastIndexOf(':')), ...v })), opens: [...countdownOpens].map(k => ({ memberId: k.slice(0, k.lastIndexOf(':')), day: Number(k.slice(k.lastIndexOf(':') + 1)) })) })
 const checkIns = new Set<string>() // `${memberId}:${date}` - the demo's daily check-ins
 const tempChecks = new Map<string, Omit<TempCheck, 'settings' | 'private' | 'custom' | 'answered' | 'followupOpen' | 'drainedOpen' | 'lastNight'>>() // `${memberId}:${date}`
 const lastNightSkips = new Set<string>() // `${memberId}:${date}`: last night's check-in skipped
@@ -1808,20 +1817,32 @@ export const mock = {
     bump(); return { ok: true, balance: m.balance }
   },
   getCountdown: async (): Promise<Countdown> => countdownOut(),
-  saveCountdown: async (input: { title: string; start: string | null; days: CountdownDayInput[]; styles?: WrapStyle[]; styleOrder?: StyleOrder }) => {
-    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, days: input.days.map(d => ({ kind: d.kind, points: d.kind === 'points' ? d.points ?? 0 : 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
+  askCountdown: async (memberId: string) => {
+    const k = `${memberId}:${dateKey(new Date())}`
+    countdownAsks.set(k, { approved: false, ...countdownAsks.get(k), asked: true }); bump()
+    return { lock: countdownLockFor(memberId) }
+  },
+  approveCountdown: async (memberId: string) => {
+    const k = `${memberId}:${dateKey(new Date())}`
+    countdownAsks.set(k, { asked: false, ...countdownAsks.get(k), approved: true }); bump()
+    return { ok: true }
+  },
+  saveCountdown: async (input: { title: string; start: string | null; days: CountdownDayInput[]; styles?: WrapStyle[]; styleOrder?: StyleOrder; gate?: CountdownGate }) => {
+    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, gate: input.gate ?? countdown.gate, days: input.days.map(d => ({ kind: d.kind, points: d.kind === 'points' ? d.points ?? 0 : 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
     bump(); return countdownOut()
   },
   getHolidayShop: async (): Promise<HolidayShop> => holidayShopNow(),
   getCountdownWaiting: async (memberId: string): Promise<CountdownWaiting> => {
     const m = members.find(x => x.id === memberId)
     const title = countdown.title || 'Holiday Countdown'
-    if (!m || m.grownUp || !countdown.start) return { title, waiting: [] }
-    return { title, waiting: countdownOpenable().filter(n => !countdownOpens.has(`${memberId}:${n}`)).map(day => ({ day, date: countdownDate(day), style: countdownStyles()[day - 1] })) }
+    if (!m || m.grownUp || !countdown.start) return { title, waiting: [], lock: null }
+    const waiting = countdownOpenable().filter(n => !countdownOpens.has(`${memberId}:${n}`)).map(day => ({ day, date: countdownDate(day), style: countdownStyles()[day - 1] }))
+    return { title, waiting, lock: waiting.length ? countdownLockFor(memberId) : null }
   },
   openCountdownDay: async (memberId: string, day: number): Promise<CountdownOpened> => {
     const m = members.find(x => x.id === memberId), d = countdown.days[day - 1]
     if (!m || !d || !countdownOpenable().includes(day)) throw new Error("That day can't be opened yet.")
+    if (!countdownOpens.has(`${memberId}:${day}`) && countdownLockFor(memberId)) throw new Error('Not yet.')
     const fresh = !countdownOpens.has(`${memberId}:${day}`)
     countdownOpens.add(`${memberId}:${day}`)
     const awarded = fresh && d.kind === 'points' ? d.points : 0

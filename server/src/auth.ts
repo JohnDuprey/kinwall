@@ -287,6 +287,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/countdown\/\d+\/open$/ },
   { method: 'GET', pattern: /^\/api\/countdown\/\d+\/image$/ },
   { method: 'GET', pattern: /^\/api\/countdown\/shop$/ }, // the holiday shop's name and whether it's open
+  { method: 'POST', pattern: /^\/api\/members\/[^/]+\/countdown\/ask$/ }, // asking a grown-up to open today's present (a kid's own device only for them); the OK is for parent devices
   // Temp check: answered on the wall like a chore; routes/temp-check.ts keeps the answers off shared screens.
   { method: 'GET', pattern: /^\/api\/members\/[^/]+\/temp-check$/ },
   { method: 'PUT', pattern: /^\/api\/members\/[^/]+\/temp-check$/ }, // daily check-in, like ticking a chore (a member's own device only for them)
