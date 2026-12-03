@@ -2856,7 +2856,7 @@ button.notif-item:active { transform: scale(0.99); }
 button.snap-row { cursor: pointer; }
 button.snap-row:active { transform: scale(0.99); }
 .snap-row.done .snap-title { text-decoration: line-through; color: var(--text-dim); }
-.snap-chore { align-items: center; }
+.snap-chore, .snap-birthday { align-items: center; } /* one line: centered, not hung from the top of a 44px row */
 .snap-chore .chore-check { width: 30px; height: 30px; }
 .snap-chore.done .snap-emoji { opacity: 0.5; }
 .snap-time { flex: none; min-width: 5.25rem; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; } /* "11:40 AM" on one line */
@@ -3017,7 +3017,7 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 .board-status .board-slot-chip-long, .board-status .board-routine-chip .board-slot-chip-long { white-space: nowrap; }
 .board-status-measure { position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; display: flex; gap: 8px; flex-wrap: nowrap; }
 /* Today's events that are over, folded into one quiet row under what's on now and next. */
-.board-earlier { width: 100%; min-height: 44px; justify-content: flex-start; color: var(--text-dim); font-weight: 700; }
+.board-earlier { width: 100%; min-height: 44px; justify-content: flex-start; align-items: center; color: var(--text-dim); font-weight: 700; }
 .board-goal-line { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 12px; background: var(--bg-alt); font-weight: 800; overflow-wrap: anywhere; }
 .board-goal-line .board-avatar { flex-shrink: 0; }
 /* Temp check: the goal of the one person the calendar shows. */

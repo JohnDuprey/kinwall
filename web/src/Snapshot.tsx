@@ -408,7 +408,7 @@ function birthdayLine(b: SnapshotBirthday, you?: string) {
 }
 export function BirthdayRow({ b, you, close }: { b: SnapshotBirthday; you: string; close: () => void }) {
   const text = <><span className="snap-time snap-emoji" aria-hidden="true">🎂</span><span className="snap-main"><span className="snap-title">{birthdayLine(b, you)}</span></span></>
-  return <li>{b.eventId ? <button className="snap-row" onClick={() => go(`#/calendar?event=${encodeURIComponent(b.eventId!)}&at=${b.date}`, close)}>{text}</button> : <div className="snap-row">{text}</div>}</li>
+  return <li>{b.eventId ? <button className="snap-row snap-birthday" onClick={() => go(`#/calendar?event=${encodeURIComponent(b.eventId!)}&at=${b.date}`, close)}>{text}</button> : <div className="snap-row snap-birthday">{text}</div>}</li>
 }
 
 function DayView({ snap, tz, close, onToggle, books }: { snap: Snapshot; tz: string; close: () => void; onToggle: (c: SnapshotChore) => void; books: TrackerEntry<ReadingData>[] }) {
