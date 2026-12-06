@@ -59,7 +59,12 @@
 }
 
 /* rem is relative to this, so every text/spacing value expressed in rem scales with it. */
-html { font-size: calc(16px * var(--text-scale) * var(--screen-k)); }
+html {
+  font-size: calc(16px * var(--text-scale) * var(--screen-k));
+  /* Keep iOS from inflating text after rotation; the family's text size still scales rems. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 
 /* A tablet on its side that's short of a wall iPad (an Android tablet's 960×552 web view, or about
    1152×662 at its Auto screen scale; a small laptop window): compact sizes whatever the density, so
