@@ -29,6 +29,11 @@ import { rich } from './rich.tsx'
 const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `${r.emoji} ${r.title}` : r.title)
 /** A translated sentence with its {placeholders} filled by elements (a bold name, a link). */
 const allGone = (r: Reward) => r.stock === 0 // the family's stock is used up
+/** A drop still ahead: kids see it coming and can save for it, but can't get it yet. */
+const isComing = (r: Reward) => !!r.dropsAt && Date.parse(r.dropsAt) > Date.now()
+/** A time as a datetime-local input's value, in this device's time. */
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+const dropText = (iso: string) => formatDate(new Date(iso), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const usedUp = (r: Reward) => allGone(r) || (!!r.limit && (r.used ?? 0) >= r.limit.count)
 
 const STATUS_TEXT: Record<RedemptionStatus, string> = { pending: msg('Waiting for OK'), approved: msg('Approved!'), given: msg('Given'), declined: msg('Not this time') }
@@ -182,9 +187,10 @@ function RewardsPanel({ member }: { member: Member }) {
     .flatMap(h => h.shares!.filter(x => x.memberId === member.id).map(x => ({ points: x.points, to: members.find(m => m.id === h.memberId)?.name ?? 'someone', h })))
   const promisedTotal = promised.reduce((n, x) => n + x.points, 0)
   const groups = [
-    { key: 'ready', title: t('Ready now'), items: list.filter(r => !usedUp(r) && r.cost <= balance) },
-    { key: 'saving', title: t('Keep saving'), items: list.filter(r => !usedUp(r) && r.cost > balance) },
-    { key: 'used', title: t('All used up for now'), items: list.filter(usedUp) },
+    { key: 'ready', title: t('Ready now'), items: list.filter(r => !isComing(r) && !usedUp(r) && r.cost <= balance) },
+    { key: 'saving', title: t('Keep saving'), items: list.filter(r => !isComing(r) && !usedUp(r) && r.cost > balance) },
+    { key: 'coming', title: t('Coming soon'), items: list.filter(isComing) },
+    { key: 'used', title: t('All used up for now'), items: list.filter(r => !isComing(r) && usedUp(r)) },
   ].filter(g => g.items.length)
   // Parents see every request in the queue above, so theirs isn't repeated.
   const waiting = parentDevice ? [] : history.filter(h => h.status === 'pending')
@@ -210,12 +216,14 @@ function RewardsPanel({ member }: { member: Member }) {
         <button className={`reward-goal-btn ${isGoal ? 'on' : ''}`} aria-pressed={isGoal} onClick={() => setGoal(r)}>
           <span aria-hidden="true">{isGoal ? '★' : '☆'}</span> {isGoal ? t('Saving for this') : t('Save for this')}
         </button>
-        {usedUp(r)
+        {isComing(r)
+          ? <span className="reward-state reward-coming">{t('Coming {when}', { when: dropText(r.dropsAt!) })}</span>
+          : usedUp(r)
           ? <span className="reward-state">{allGone(r) ? t('All gone for now') : r.limit!.period === 'day' ? t("That's all for today") : t("That's all for this week")}</span>
           : short > 0
             ? <span className="reward-state">{tn(short, '{n} more point', '{n} more points')}</span>
             : <button className="btn btn-primary" onClick={() => redeem(r)} aria-label={t('Get {title} for {points}', { title: r.title, points: tn(r.cost, '{n} point', '{n} points') })}>{t('Get it')}</button>}
-        {!usedUp(r) && canSplit(r) && <button className="reward-goal-btn" onClick={() => setSplitting(r)} aria-label={t('Split {title} with others', { title: r.title })}>{t('Split it')}</button>}
+        {!isComing(r) && !usedUp(r) && canSplit(r) && <button className="reward-goal-btn" onClick={() => setSplitting(r)} aria-label={t('Split {title} with others', { title: r.title })}>{t('Split it')}</button>}
       </li>
     )
   }
@@ -490,7 +498,7 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
                 <span className="approve-emoji" aria-hidden="true">{r.emoji ?? '🎁'}</span>
                 <span className="snap-main">
                   <span className="snap-title">{r.title}{r.active ? '' : ` ${t('(archived)')}`}</span>
-                  <span className="snap-meta">{[tn(r.cost, '{n} point', '{n} points'), forWho(r), r.needsApproval ? t("needs a parent's OK") : t('no OK needed'), limitText(r), r.stock == null ? '' : r.stock === 0 ? t('all gone') : tn(r.stock, '{n} left', '{n} left')].filter(Boolean).join(' · ')}</span>
+                  <span className="snap-meta">{[tn(r.cost, '{n} point', '{n} points'), forWho(r), r.needsApproval ? t("needs a parent's OK") : t('no OK needed'), limitText(r), r.stock == null ? '' : r.stock === 0 ? t('all gone') : tn(r.stock, '{n} left', '{n} left'), isComing(r) ? t('drops {when}', { when: dropText(r.dropsAt!) }) : ''].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
             </li>
@@ -521,12 +529,14 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
   const [limited, setLimited] = useState(!!reward?.limit)
   const [stocked, setStocked] = useState(reward?.stock != null)
   const [stock, setStock] = useState(reward?.stock ?? 1)
+  const [later, setLater] = useState(!!reward?.dropsAt && isComing(reward))
+  const [dropAt, setDropAt] = useState(() => localInput(reward?.dropsAt && isComing(reward) ? new Date(reward.dropsAt) : new Date(Date.now() + 86_400_000)))
   const [count, setCount] = useState(reward?.limit?.count ?? 1)
   const [period, setPeriod] = useState<RewardLimit['period']>(reward?.limit?.period ?? 'week')
   const valid = !!title.trim() && isSingleEmoji(emoji) && cost > 0
 
   const save = async (extra: Partial<Reward> = {}) => {
-    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, stock: stocked ? Math.max(0, stock) : null, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
+    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, stock: stocked ? Math.max(0, stock) : null, dropsAt: later && dropAt ? new Date(dropAt).toISOString() : null, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
     try {
       if (reward) await api.updateReward(reward.id, body)
       else await api.createReward(body)
@@ -599,6 +609,12 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
           </div>
         )}
         <p className="field-hint">{t("For each person. Requests you say not this time to don't count.")}</p>
+      </div>
+      <div className="field">
+        <label id="reward-drop-label">{t('In the shop')}</label>
+        <Segmented label={t('In the shop')} value={later ? 'later' : 'now'} onChange={v => setLater(v === 'later')} options={[{ key: 'now', label: t('Now') }, { key: 'later', label: t('Drops later') }]} />
+        {later && <input className="reward-drop-at" type="datetime-local" aria-label={t('When it drops')} value={dropAt} onChange={e => setDropAt(e.target.value)} />}
+        <p className="field-hint">{later ? t("Until then kids see it as Coming, with the date, and can save for it. When it drops, they get a notification.") : t('Schedule a drop to bring it into the shop at a set time.')}</p>
       </div>
       <div className="field">
         <label id="reward-stock-label">{t('How many')}</label>

@@ -26,7 +26,7 @@ export const rewardsRoutes = createRouter();
 
 export type RewardRow = {
   id: string; title: string; emoji: string | null; cost: number; member_ids: string; needs_approval: number;
-  limit_period: string | null; limit_count: number | null; active: number; holiday: number; stock: number | null; sort: number; created_at: string;
+  limit_period: string | null; limit_count: number | null; active: number; holiday: number; stock: number | null; drops_at: string | null; drop_notified: number; sort: number; created_at: string;
 };
 export type RedemptionRow = {
   id: string; reward_id: string | null; member_id: string; title: string; emoji: string | null; cost: number; status: string;
@@ -38,7 +38,7 @@ type Status = z.infer<typeof RedemptionSchema>['status'];
 export const toRewardApi = (r: RewardRow): z.infer<typeof RewardSchema> => ({
   id: r.id, title: r.title, emoji: r.emoji, cost: r.cost, memberIds: parseMemberIds(r.member_ids), needsApproval: !!r.needs_approval,
   limit: r.limit_period === 'day' || r.limit_period === 'week' ? { count: r.limit_count ?? 1, period: r.limit_period } : null,
-  active: !!r.active, holiday: !!r.holiday, stock: r.stock ?? null, sort: r.sort, createdAt: r.created_at,
+  active: !!r.active, holiday: !!r.holiday, stock: r.stock ?? null, dropsAt: r.drops_at ?? null, sort: r.sort, createdAt: r.created_at,
 });
 export const toRedemptionApi = (r: RedemptionRow): z.infer<typeof RedemptionSchema> => ({
   id: r.id, rewardId: r.reward_id, memberId: r.member_id, title: r.title, emoji: r.emoji, cost: r.cost, shares: r.shares ? (JSON.parse(r.shares) as Share[]) : null, status: r.status as Status,
@@ -66,6 +66,13 @@ async function unknownMembers(c: { env: Env }, ids: string[]): Promise<boolean> 
   const { results } = await c.env.DB.prepare('SELECT id FROM members WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all<{ id: string }>();
   return results.length !== new Set(ids).size;
 }
+
+/** A drop time as stored: an ISO instant, and whether it still has to be announced (only a drop
+ * still ahead is; one set in the past, or cleared, never announces). */
+const dropFields = (dropsAt: string | null) => {
+  const at = dropsAt ? new Date(dropsAt).toISOString() : null;
+  return { drops_at: at, drop_notified: at && new Date(at) > new Date() ? 0 : 1 };
+};
 
 const forMember = (r: RewardRow, memberId: string) => {
   const ids = parseMemberIds(r.member_ids);
@@ -130,12 +137,13 @@ rewardsRoutes.openapi(
       active: body.active === false ? 0 : 1,
       holiday: body.holiday ? 1 : 0,
       stock: body.stock ?? null,
+      ...dropFields(body.dropsAt ?? null),
       // New ones go last.
       sort: body.sort ?? ((await c.env.DB.prepare('SELECT MAX(sort) AS m FROM rewards').first<{ m: number | null }>())?.m ?? -1) + 1,
       created_at: new Date().toISOString(),
     };
-    await c.env.DB.prepare('INSERT INTO rewards (id, title, emoji, cost, member_ids, needs_approval, limit_period, limit_count, active, holiday, stock, sort, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(row.id, row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.holiday, row.stock, row.sort, row.created_at)
+    await c.env.DB.prepare('INSERT INTO rewards (id, title, emoji, cost, member_ids, needs_approval, limit_period, limit_count, active, holiday, stock, drops_at, drop_notified, sort, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(row.id, row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.holiday, row.stock, row.drops_at, row.drop_notified, row.sort, row.created_at)
       .run();
     emit(c, 'reward.changed', { id: row.id });
     return c.json(toRewardApi(row), 201);
@@ -170,10 +178,11 @@ rewardsRoutes.openapi(
       active: body.active !== undefined ? (body.active ? 1 : 0) : existing.active,
       holiday: body.holiday !== undefined ? (body.holiday ? 1 : 0) : existing.holiday,
       stock: body.stock !== undefined ? body.stock : existing.stock,
+      ...(body.dropsAt !== undefined && body.dropsAt !== existing.drops_at ? dropFields(body.dropsAt) : {}),
       sort: body.sort ?? existing.sort,
     };
-    await c.env.DB.prepare('UPDATE rewards SET title=?, emoji=?, cost=?, member_ids=?, needs_approval=?, limit_period=?, limit_count=?, active=?, holiday=?, stock=?, sort=? WHERE id=?')
-      .bind(row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.holiday, row.stock, row.sort, id)
+    await c.env.DB.prepare('UPDATE rewards SET title=?, emoji=?, cost=?, member_ids=?, needs_approval=?, limit_period=?, limit_count=?, active=?, holiday=?, stock=?, drops_at=?, drop_notified=?, sort=? WHERE id=?')
+      .bind(row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.holiday, row.stock, row.drops_at, row.drop_notified, row.sort, id)
       .run();
     emit(c, 'reward.changed', { id });
     return c.json(toRewardApi(row), 200);
@@ -272,6 +281,7 @@ rewardsRoutes.openapi(
     const reward = await db.prepare('SELECT * FROM rewards WHERE id = ? AND active = 1').bind(id).first<RewardRow>();
     if (!reward) return c.json({ error: 'reward not found' }, 404);
     if (reward.holiday && !(await holidayShop(db)).open) return c.json({ error: stored('error', 'The holiday shop is closed until the next countdown.') }, 409);
+    if (reward.drops_at && new Date(reward.drops_at) > new Date()) return c.json({ error: stored('error', "It isn't in the shop yet.") }, 409);
     const goneMsg = stored('error', 'All gone. A grown-up can add more.');
     if (reward.stock !== null && reward.stock <= 0) return c.json({ error: goneMsg }, 409);
     const totals = await pointTotalsStmt(db, memberId).first<PointTotals>();

@@ -58,6 +58,13 @@ time, or a kid taking their request back, puts it back. Cards show "3 left"; at 
 per day or week). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
 `stock` on `create_reward` and `update_reward`. Exports include it.
 
+**In the shop** schedules a drop: **Now** (the default), or **Drops later** with a date and time.
+Until then kids see the reward under **Coming soon**, with its date ("Coming Sat, Dec 12, 5:00 PM"),
+and can **Save for this**, but can't get it yet (`409`). When it drops, the kids it's for get a
+notification on their own devices ("🎁 New in the shop: Art kit"), once. A holiday shop reward only
+shows, and only announces itself, while the shop is open. API: `dropsAt` on a reward (an ISO time;
+`null` = in the shop now). MCP: `dropsAt` on `create_reward` and `update_reward`. Exports include it.
+
 Tap a reward in **Manage rewards** to edit it. At the bottom, **Archive reward** hides it from everyone but keeps it for history; **Restore reward** brings it back. **Delete reward** removes it after you confirm; past requests stay in everyone's history.
 
 Wall screens and kids' devices can't add, edit or remove rewards.

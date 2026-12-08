@@ -595,6 +595,7 @@ export interface Reward {
   active: boolean // false = archived
   holiday?: boolean // holiday shop: kids see it only while the holiday countdown is on
   stock?: number | null // how many are left for the whole family; null = no limit
+  dropsAt?: string | null // when it comes into the shop (ISO); before then kids see it as coming
   sort: number
   createdAt: string
   used?: number // with ?memberId=: how much of the limit they've used this day/week

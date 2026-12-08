@@ -1741,7 +1741,7 @@ export const mock = {
     rewards.filter(r => (archived || r.active) && (!memberId || ((!r.memberIds.length || r.memberIds.includes(memberId)) && (!r.holiday || holidayShopNow().open))))
       .map(r => ({ ...r, used: memberId && r.limit ? usedOf(r, memberId) : 0 })),
   createReward: async (body: Partial<Reward>) => {
-    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, stock: body.stock ?? null, sort: rewards.length, createdAt: new Date().toISOString() }
+    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, stock: body.stock ?? null, dropsAt: body.dropsAt ?? null, sort: rewards.length, createdAt: new Date().toISOString() }
     rewards.push(r); bump(); return r
   },
   updateReward: async (id: string, patch: Partial<Reward>) => {
@@ -1759,6 +1759,7 @@ export const mock = {
     const now = waits && shares ? pay.filter(s => s.memberId === memberId) : pay
     if (now.some(s => members.find(x => x.id === s.memberId)!.balance < s.points)) throw new Error('Not enough points')
     if (r.limit && usedOf(r, memberId) >= r.limit.count) throw new Error(`That's all for ${r.limit.period === 'day' ? 'today' : 'this week'}`)
+    if (r.dropsAt && Date.parse(r.dropsAt) > Date.now()) throw new Error("It isn't in the shop yet.")
     if (r.stock === 0) throw new Error('All gone. A grown-up can add more.')
     if (r.stock != null) r.stock -= 1
     const red = { ...redemption(r, memberId, waits ? 'pending' : 'approved', 0), shares: shares ?? null }

@@ -93,3 +93,47 @@ test('reward stock: an export from before stock leaves a reward here alone; a ne
   assert.equal((await req('/api/import', 'POST', file)).status, 200);
   assert.equal(await stockOf(req, kit.id), 3);
 });
+
+test('reward drops: coming until its time (save for it, not get it), then in the shop, and the kids are told once', async () => {
+  const { runNotifications } = await import('../src/notify.ts');
+  const db = openDb(':memory:');
+  applyMigrations(db, MIGRATIONS);
+  const env = { DB: db as unknown as D1Database, ADMIN_API_KEY: ADMIN, ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } as Env;
+  const req = async (p: string, method = 'GET', body?: unknown, key = ADMIN) => {
+    const res = await createApp().request(p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' } }, env);
+    return { status: res.status, json: (await res.json().catch(() => null)) as any };
+  };
+  const maya = (await req('/api/members', 'POST', { name: 'Maya', color: '#7ED9A6' })).json;
+  await req('/api/points/awards', 'POST', { memberId: maya.id, points: 100 });
+  const k = (await req('/api/keys', 'POST', { name: 'k', scope: 'display' })).json;
+  await req(`/api/keys/${k.id}`, 'PATCH', { owner: maya.id });
+  const soon = new Date(Date.now() + 60 * 60_000).toISOString();
+  const kit = (await req('/api/rewards', 'POST', { title: 'Art kit', cost: 40, needsApproval: false, dropsAt: soon })).json;
+  assert.equal(kit.dropsAt, soon);
+  assert.equal((await req('/api/rewards', 'POST', { title: 'Bad', cost: 1, dropsAt: 'tomorrow' })).status, 400);
+  const listed = (await req(`/api/rewards?memberId=${maya.id}`, 'GET', undefined, k.key)).json.find((r: any) => r.id === kit.id);
+  assert.equal(listed.dropsAt, soon); // kids see it coming
+  assert.equal((await req(`/api/rewards/${kit.id}/redeem`, 'POST', { memberId: maya.id }, k.key)).status, 409);
+  assert.equal((await req(`/api/members/${maya.id}/reward-goal`, 'PUT', { rewardId: kit.id }, k.key)).status, 200); // saving for it is fine
+
+  const said = async () => (await req('/api/notifications')).json.filter((n: any) => n.title.includes('New in the shop')).length;
+  const log = console.log; console.log = () => {};
+  try {
+    await runNotifications(env, new Date());
+    assert.equal(await said(), 0); // not yet
+    // Its time comes: move it to now, as the clock would.
+    await req(`/api/rewards/${kit.id}`, 'PATCH', { dropsAt: new Date(Date.now() + 1000).toISOString() });
+    await runNotifications(env, new Date(Date.now() + 5000));
+    assert.equal(await said(), 1);
+    await runNotifications(env, new Date(Date.now() + 10_000));
+    assert.equal(await said(), 1); // once
+  } finally { console.log = log; }
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal((await req(`/api/rewards/${kit.id}/redeem`, 'POST', { memberId: maya.id }, k.key)).status, 201);
+
+  // A drop set in the past, or an existing reward, never announces itself.
+  await req('/api/rewards', 'POST', { title: 'Kite', cost: 5, dropsAt: new Date(Date.now() - 60_000).toISOString() });
+  console.log = () => {};
+  try { await runNotifications(env, new Date()); } finally { console.log = log; }
+  assert.equal(await said(), 1);
+});
