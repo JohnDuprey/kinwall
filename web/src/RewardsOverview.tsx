@@ -16,7 +16,7 @@ import { formatDate, t, tn } from './i18n.ts'
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `${r.emoji} ${r.title}` : r.title)
 const asDate = (key: string) => new Date(`${key}T12:00:00`)
-const dayValue = (d: CountdownDay) => (d.kind === 'points' ? tn(d.points, '⭐ {n} point', '⭐ {n} points') : `🎁 ${d.title ?? ''}`)
+const dayValue = (d: CountdownDay) => (d.kind === 'points' ? tn(d.points, '⭐ {n} point', '⭐ {n} points') : d.points ? t('🎁 {gift} + {n} points', { gift: d.title ?? '', n: d.points }) : `🎁 ${d.title ?? ''}`)
 
 export default function RewardsOverview() {
   const { members, refreshTick, toast } = useApp()

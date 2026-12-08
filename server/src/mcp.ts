@@ -1344,7 +1344,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
       if (res.status >= 400) return errorResult(res.json, 'failed to read the countdown');
       const c = res.json as { title: string; start: string | null; days: { day: number; date: string | null; kind: string; points: number; title: string | null }[] };
       if (!c.start) return okResult(`${c.title} is off.`, res.json as Record<string, unknown>);
-      const lines = c.days.map((d) => `${d.date}: ${d.kind === 'gift' ? `🎁 ${d.title}` : `${d.points} pts`}`);
+      const lines = c.days.map((d) => `${d.date}: ${d.kind === 'gift' ? `🎁 ${d.title}${d.points ? ` + ${d.points} pts` : ''}` : `${d.points} pts`}`);
       return okResult(`${c.title} from ${c.start}:\n${lines.join('\n')}`, res.json as Record<string, unknown>);
     },
   );
@@ -1354,7 +1354,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     {
       title: 'Set up holiday countdown',
       description:
-        'Full access: set up the holiday countdown, replacing every day. days are in order from start (day 1 = start). Each day gives points (0-500) or a gift (a name and an optional public picture URL). start null turns it off. Days kids already opened stay opened.',
+        'Full access: set up the holiday countdown, replacing every day. days are in order from start (day 1 = start). Each day gives points (0-500) or a gift (a name, an optional public picture URL, and optional extra points). start null turns it off. Days kids already opened stay opened.',
       inputSchema: {
         title: z.string().max(60).optional().describe('Empty = "Holiday Countdown".'),
         start: z.string().nullable().describe('First day, YYYY-MM-DD (household timezone), or null to turn it off.'),

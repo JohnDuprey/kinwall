@@ -255,3 +255,15 @@ test('countdown gates: off by default; a time of day, then chores, then a grown-
   await req(`/api/members/${leo.id}/countdown/approve`, 'POST');
   assert.equal((await req(`/api/members/${leo.id}/countdown`)).json.lock, null);
 });
+
+test('countdown: a gift day can give points too, once', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key } = await setup();
+  const saved = await req('/api/countdown', 'PUT', { start: '2026-12-01', days: [{ kind: 'points', points: 20 }, { kind: 'gift', title: 'Art kit', points: 25 }, { kind: 'gift', title: 'Kite' }] });
+  assert.deepEqual(saved.json.days.map((d: any) => [d.kind, d.points]), [['points', 20], ['gift', 25], ['gift', 0]]);
+  const wall = await key();
+  const art = await req(`/api/members/${maya.id}/countdown/2/open`, 'POST', undefined, wall);
+  assert.deepEqual([art.json.kind, art.json.title, art.json.points, art.json.awarded, art.json.balance], ['gift', 'Art kit', 25, 25, 25]);
+  assert.equal((await req(`/api/members/${maya.id}/countdown/2/open`, 'POST', undefined, wall)).json.awarded, 0);
+  assert.equal((await req(`/api/members/${maya.id}/countdown/3/open`, 'POST', undefined, wall)).json.awarded, 0);
+});

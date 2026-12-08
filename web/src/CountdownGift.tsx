@@ -106,8 +106,9 @@ function GiftSheet({ member, title, day, more, lock, onAsk, onNext, onClose }: {
               : <>
                   {image ? <img className="cd-image cd-reveal-pop" src={image} alt="" /> : <span className="cd-big" aria-hidden="true">🎁</span>}
                   <p className="cd-what cd-reveal-pop">{opened.title}</p>
+                  {opened.points > 0 && <p className="cd-plus cd-reveal-pop">{tn(opened.points, '⭐ And {n} point!', '⭐ And {n} points!')}</p>}
                   {opened.message && <p className="cd-note">{opened.message}</p>}
-                  <p className="cd-hint">{t('Ask a grown-up for your gift.')}</p>
+                  <p className="cd-hint">{opened.points > 0 ? t('Ask a grown-up for your gift. You have {balance} points to spend.', { balance: opened.balance }) : t('Ask a grown-up for your gift.')}</p>
                 </>}
           </div>}
     </Sheet>

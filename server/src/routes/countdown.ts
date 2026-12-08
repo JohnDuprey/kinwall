@@ -46,7 +46,7 @@ export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00
 const CountdownDaySchema = z
   .object({
     kind: z.enum(['points', 'gift']),
-    points: z.number().int().min(0).max(500).optional().openapi({ description: 'points days: what it gives (0-500)' }),
+    points: z.number().int().min(0).max(500).optional().openapi({ description: 'points it gives (0-500): on a points day, all of it; on a gift day, extra points with the gift' }),
     title: z.string().trim().max(120).nullish().openapi({ description: 'gift days: what the gift is' }),
     imageUrl: z.string().trim().max(2000).nullish().openapi({ description: 'gift days: a public picture address; the server fetches it' }),
     message: z.string().trim().max(200).nullish().openapi({ description: 'a short note the kid sees when they open the day' }),
@@ -255,7 +255,7 @@ countdownRoutes.openapi(
       ...body.days.map((d, i) =>
         db
           .prepare('INSERT INTO countdown_days (day, kind, points, title, image_url, message) VALUES (?, ?, ?, ?, ?, ?)')
-          .bind(i + 1, d.kind, d.kind === 'points' ? (d.points ?? 0) : 0, d.kind === 'gift' ? d.title! : null, d.kind === 'gift' ? d.imageUrl || null : null, d.message || null),
+          .bind(i + 1, d.kind, d.points ?? 0, d.kind === 'gift' ? d.title! : null, d.kind === 'gift' ? d.imageUrl || null : null, d.message || null),
       ),
     ]);
     emit(c, 'settings.changed', { countdown: true });
@@ -334,10 +334,10 @@ countdownRoutes.openapi(
       db.prepare('INSERT INTO countdown_opens (member_id, date, day, opened_at) VALUES (?, ?, ?, ?) ON CONFLICT(member_id, date) DO NOTHING RETURNING day').bind(id, date, day, at),
       db
         .prepare("INSERT INTO point_entries (id, member_id, amount, reason, ref, at) SELECT ?, ?, ?, 'countdown', ?, ? WHERE ? > 0 ON CONFLICT(id) DO NOTHING")
-        .bind(`countdown:${id}:${date}`, id, row.points, date, at, row.kind === 'points' ? row.points : 0),
+        .bind(`countdown:${id}:${date}`, id, row.points, date, at, row.points),
     ]);
     const fresh = inserted.results.length > 0;
-    const awarded = fresh && row.kind === 'points' ? row.points : 0;
+    const awarded = fresh ? row.points : 0; // a gift day can give points too
     if (awarded) emit(c, 'points.awarded', { memberId: id, points: awarded, date, countdown: day });
     return c.json({ day, date, kind: row.kind, points: row.points, title: row.title, message: row.message, image: row.image_url ? imagePath(day) : null, awarded, balance: await balanceOf(db, id) }, 200);
   },

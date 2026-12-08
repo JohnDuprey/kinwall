@@ -184,7 +184,8 @@ change that day:
   moment they open the day, ready to spend on rewards.
 * **Gift:** what it is and, if you like, a **picture address** (a link to a photo on the web).
   Kinwall fetches the picture itself, so it shows only once the day is opened. Hand the gift over
-  yourself.
+  yourself. A gift can come with points too (**Points with the gift**): they're added when the day
+  opens, and the kid sees "And 20 points!" under the gift.
 * **Message** (optional, either kind): a short note shown under the points or the gift when they
   open it, like "Thanks for helping with dinner!"
 
@@ -225,7 +226,7 @@ they open their snapshot or profile. Missed days stay openable until a week afte
 on someone else's device, and it's only for kids.
 
 API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
-`null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`; `styles`, any of
+`null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`, where a gift day's `points` are extra points with the gift; `styles`, any of
 `stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day; `gate`, `{ needsOk, afterChores, opensAt }`, is set and read the same way, and `GET` has today's `asks`, `[{ memberId, asked, approved }]`). The waiting list has `lock`: `null`, or `{ kind: "time" | "chores" | "ok", opensAt, choresLeft, asked }`; opening a locked day is `409`. `POST /api/members/{id}/countdown/ask` asks a grown-up (a kid's own device only for them), and `POST /api/members/{id}/countdown/approve` is the OK (parent devices).
 `GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
 never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,

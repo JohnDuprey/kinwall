@@ -1828,7 +1828,7 @@ export const mock = {
     return { ok: true }
   },
   saveCountdown: async (input: { title: string; start: string | null; days: CountdownDayInput[]; styles?: WrapStyle[]; styleOrder?: StyleOrder; gate?: CountdownGate }) => {
-    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, gate: input.gate ?? countdown.gate, days: input.days.map(d => ({ kind: d.kind, points: d.kind === 'points' ? d.points ?? 0 : 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
+    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, gate: input.gate ?? countdown.gate, days: input.days.map(d => ({ kind: d.kind, points: d.points ?? 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
     bump(); return countdownOut()
   },
   getHolidayShop: async (): Promise<HolidayShop> => holidayShopNow(),
@@ -1845,7 +1845,7 @@ export const mock = {
     if (!countdownOpens.has(`${memberId}:${day}`) && countdownLockFor(memberId)) throw new Error('Not yet.')
     const fresh = !countdownOpens.has(`${memberId}:${day}`)
     countdownOpens.add(`${memberId}:${day}`)
-    const awarded = fresh && d.kind === 'points' ? d.points : 0
+    const awarded = fresh ? d.points : 0 // a gift day can give points too
     if (awarded) { m.balance += awarded; ledger.unshift({ id: uid(), memberId, amount: awarded, reason: 'countdown', ref: countdownDate(day), at: new Date().toISOString() }); bump() }
     return { day, date: countdownDate(day), kind: d.kind, points: d.points, title: d.title, message: d.message, image: d.imageUrl, awarded, balance: m.balance }
   },

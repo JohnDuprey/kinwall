@@ -4447,6 +4447,8 @@ html:root[data-cast] {
 .cd-tile.today { border: 2px solid var(--accent); }
 .cd-tile.unnamed { border-style: dashed; }
 .cd-tile.unnamed .cd-tile-value { color: var(--text-dim); font-weight: 600; }
+.cd-tile-extra { font-size: .8rem; font-weight: 700; color: var(--text-dim); }
+.cd-plus { margin: 4px 0 0; font-size: 1.2rem; font-weight: 800; }
 .cd-tile-note { position: absolute; top: 6px; right: 8px; font-size: .8rem; }
 .cd-note { margin: 8px 0 0; padding: 8px 14px; border-radius: var(--radius); background: var(--accent-tint); font-size: 1.05rem; font-weight: 600; max-width: 30ch; }
 

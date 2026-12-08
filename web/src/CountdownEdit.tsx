@@ -47,7 +47,7 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
 
   const setDay = (i: number, patch: Partial<CountdownDayInput>) => setDays(ds => ds.map((d, j) => (j === i ? { ...d, ...patch } : d)))
   const valid = days.every(d => d.kind === 'points' || !!d.title?.trim()) && !!start
-  const totalPoints = days.reduce((s, d) => s + (d.kind === 'points' ? d.points ?? 0 : 0), 0)
+  const totalPoints = days.reduce((s, d) => s + (d.points ?? 0), 0) // gift days can give points too
   const gifts = days.filter(d => d.kind === 'gift').length
 
   const save = async () => {
@@ -55,7 +55,7 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
     try {
       await api.saveCountdown({
         title: title.trim(), start: on ? start : null, styles, styleOrder, gate,
-        days: days.map(d => ({ ...(d.kind === 'points' ? { kind: 'points' as const, points: d.points ?? 0 } : { kind: 'gift' as const, title: d.title?.trim() ?? '', imageUrl: d.imageUrl?.trim() || null }), message: d.message?.trim() || null })),
+        days: days.map(d => ({ ...(d.kind === 'points' ? { kind: 'points' as const, points: d.points ?? 0 } : { kind: 'gift' as const, title: d.title?.trim() ?? '', imageUrl: d.imageUrl?.trim() || null, points: d.points ?? 0 }), message: d.message?.trim() || null })),
       })
       toast(t('Saved: {title}', { title: title.trim() || t('Holiday Countdown') }))
       onClose()
@@ -75,9 +75,10 @@ export default function CountdownEditSheet({ onClose }: { onClose: () => void })
             return (
               <li key={i}>
                 <button type="button" className={`cd-tile ${d.kind} ${key === today ? 'today' : ''} ${unnamed ? 'unnamed' : ''}`} onClick={() => setEditing(i)}
-                  aria-label={`${t('Day {n}', { n: i + 1 })}, ${formatDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}: ${d.kind === 'points' ? tn(d.points ?? 0, '{n} point', '{n} points') : d.title?.trim() || t('a gift without a name yet')}${d.message?.trim() ? `, ${t('with a message')}` : ''}`}>
+                  aria-label={`${t('Day {n}', { n: i + 1 })}, ${formatDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}: ${d.kind === 'points' ? tn(d.points ?? 0, '{n} point', '{n} points') : d.points ? t('{gift} and {points}', { gift: d.title?.trim() || t('a gift without a name yet'), points: tn(d.points, '{n} point', '{n} points') }) : d.title?.trim() || t('a gift without a name yet')}${d.message?.trim() ? `, ${t('with a message')}` : ''}`}>
                   <span className="cd-tile-date" aria-hidden="true">{formatDate(date, { weekday: 'short' })} {date.getDate()}</span>
                   <span className="cd-tile-value" aria-hidden="true">{d.kind === 'points' ? <>⭐ {d.points ?? 0}</> : <>🎁 {d.title?.trim() || t('Name it')}</>}</span>
+                  {d.kind === 'gift' && !!d.points && <span className="cd-tile-extra" aria-hidden="true">{t('+{n} points', { n: d.points })}</span>}
                   {d.message?.trim() && <span className="cd-tile-note" aria-hidden="true">💬</span>}
                 </button>
               </li>
@@ -145,7 +146,7 @@ function DaySheet({ n, date, day: d, onChange, onClose }: { n: number; date: Dat
       actions={<button className="btn btn-primary" onClick={onClose} disabled={d.kind === 'gift' && !d.title?.trim()}>{t('Done')}</button>}>
       <div className="field">
         <label id="cd-day-kind">{t('This day gives')}</label>
-        <Segmented label={t('This day gives')} value={d.kind} onChange={kind => onChange(kind === 'points' ? { kind, points: d.points || 20 } : { kind, title: d.title ?? '' })}
+        <Segmented label={t('This day gives')} value={d.kind} onChange={kind => onChange(kind === 'points' ? { kind, points: d.points || 20 } : { kind, title: d.title ?? '', points: 0 })}
           options={[{ key: 'points', label: t('Points') }, { key: 'gift', label: t('Gift') }]} />
       </div>
       {d.kind === 'points'
@@ -165,6 +166,13 @@ function DaySheet({ n, date, day: d, onChange, onClose }: { n: number; date: Dat
               <label htmlFor="cd-day-pic">{t('Picture address (optional)')}</label>
               <input id="cd-day-pic" type="url" inputMode="url" maxLength={2000} value={d.imageUrl ?? ''} onChange={e => onChange({ imageUrl: e.target.value })} autoComplete="off" />
               <p className="field-hint">{t('A link to a photo on the web. Kids see it only once they open the day.')}</p>
+            </div>
+            <div className="field">
+              <label id="cd-day-extra">{t('Points with the gift (optional)')}</label>
+              <div className="chip-row" role="group" aria-labelledby="cd-day-extra">
+                {[0, ...QUICK_POINTS].map(p => <button key={p} type="button" className={`chip ${(d.points ?? 0) === p ? 'active' : ''}`} aria-pressed={(d.points ?? 0) === p} onClick={() => onChange({ points: p })}>{p === 0 ? t('None') : p}</button>)}
+              </div>
+              <PointsStepper value={d.points ?? 0} min={0} max={500} step={5} onChange={points => onChange({ points })} label={t('Points with the gift on day {n}', { n })} />
             </div>
           </>}
       <div className="field">
