@@ -77,7 +77,9 @@ export async function runEventLiveActivities(env: Env, now = new Date()) {
         'dismissal-date': unixSeconds(now.getTime()),
         'content-state': { title: '', detail: null, date: null, count: 0, done: true },
       });
-      if (r.ok || r.gone) {
+      // Unreachable (no usable gateway credential): it can't be ended remotely, and waiting on it
+      // would hold back every later event or leave-by activity, so it goes like an ended one.
+      if (r.ok || r.gone || r.undeliverable) {
         if (start && old.activity.startsWith('event:') && next) {
           const key = await claimKey(old.activity);
           await db.prepare('DELETE FROM sent_notifications WHERE key=? OR key=?')

@@ -86,7 +86,9 @@ export async function runMedicineLiveActivities(env: Env, now = new Date()): Pro
       try { revoked = JSON.parse(old.preferences)?.endRequested === true; } catch { /* no request */ }
       if (!start && on && !revoked && !completed.has(old.activity) && (!old.ends_at || Date.parse(old.ends_at) > now.getTime())) continue;
       const result = await send(old,{event:'end','dismissal-date':unixSeconds(now.getTime()),'content-state':{title:'',detail:null,date:null,count:0,done:true}});
-      if (result.ok || result.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id=? AND token=?').bind(old.id,old.token).run();
+      // An activity the server can't reach (no usable gateway credential) can't be ended remotely, so
+      // waiting on it would hold back every later dose: drop it and start the next.
+      if (result.ok || result.gone || result.undeliverable) await db.prepare('DELETE FROM live_activity_tokens WHERE id=? AND token=?').bind(old.id,old.token).run();
       else blocked = true; // keep the token for retry; don't create a second activity in the meantime
     }
     if (!next || !start || blocked) continue;

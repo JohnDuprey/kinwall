@@ -3,7 +3,9 @@ import { storedPublicUrl } from './providers/config.ts';
 import { gatewayForToken, sendGateway, type GatewayKind, type PushGatewayEnv } from './push-gateway.ts';
 
 export type NativeAlert = { title: string; body: string; url?: string; tag?: string };
-export type NativePushResult = { ok: boolean; gone: boolean };
+/** `undeliverable`: nothing was sent and retrying can't help: the token has no usable push gateway
+ * credential (its enrollment failed or it expired). The device must register again. */
+export type NativePushResult = { ok: boolean; gone: boolean; undeliverable?: true };
 export type NativePushRequest =
   | { type: 'background'; token: string }
   | { type: 'alert'; token: string; payload: NativeAlert }

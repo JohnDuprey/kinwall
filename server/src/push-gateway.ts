@@ -74,7 +74,7 @@ export async function gatewayForToken(env: PushGatewayEnv, token: string, kind: 
 export async function sendGateway(env: PushGatewayEnv, request: NativePushRequest): Promise<NativePushResult> {
   const kind = request.type !== 'liveactivity' ? 'alert' : request.aps.event === 'start' ? 'liveactivity-start' : 'liveactivity-update';
   const registration = await gatewayForToken(env, request.token, kind);
-  if (!registration) return { ok: false, gone: false };
+  if (!registration) return { ok: false, gone: false, undeliverable: true };
   const body = request.type === 'background' ? { type: request.type } : request.type === 'alert' ? { type: request.type, payload: request.payload } : { type: request.type, aps: request.aps, priority: request.priority };
   try {
     const response = await call(env, '/v1/send', registration.credential, body);

@@ -7,7 +7,7 @@ test('routine wake-ups use the native provider without forwarding policy or call
   assert.deepEqual(await sendNativeBackground({ NATIVE_PUSH_SEND: async request => { calls.push(request); return { ok: true, gone: false }; } }, 'fake-device-token'), { ok: true, gone: false });
   assert.deepEqual(calls, [{ type: 'background', token: 'fake-device-token' }]);
   assert.deepEqual(await sendNativeBackground({ NATIVE_PUSH_SEND: async () => { throw new Error('secret-token'); } }, 'fake-device-token'), { ok: false, gone: false });
-  assert.deepEqual(await sendNativeBackground({}, 'fake-device-token'), { ok: false, gone: false });
+  assert.deepEqual(await sendNativeBackground({}, 'fake-device-token'), { ok: false, gone: false, undeliverable: true });
 });
 
 test('native push provider: sends alerts and activities without Apple credentials', async () => {
@@ -44,6 +44,7 @@ test('native push provider: a transport exception retains registrations and logs
 test('native push provider: unconfigured hosts remain disabled', async () => {
   assert.equal(await nativePushConfigured({}), false);
   assert.equal(await nativePushConfigured({ APNS_SEND: async () => ({ status: 200 }) }), false, 'raw transport still requires Apple credentials');
-  assert.deepEqual(await sendNativeAlert({}, 'token', { title: 'Hello', body: 'Test' }), { ok: false, gone: false });
-  assert.deepEqual(await sendNativeLiveActivity({}, 'token', {}), { ok: false, gone: false });
+  // Nothing can be sent and retrying won't help: undeliverable, not a failure to wait on.
+  assert.deepEqual(await sendNativeAlert({}, 'token', { title: 'Hello', body: 'Test' }), { ok: false, gone: false, undeliverable: true });
+  assert.deepEqual(await sendNativeLiveActivity({}, 'token', {}), { ok: false, gone: false, undeliverable: true });
 });
