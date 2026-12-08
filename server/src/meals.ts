@@ -39,6 +39,7 @@ const LINE_UNITS = new Set(['cup', 'cups', 'tablespoon', 'tablespoons', 'tbsp', 
   'gram', 'grams', 'g', 'kilogram', 'kilograms', 'kg', 'milliliter', 'milliliters', 'ml', 'liter', 'liters', 'l', 'package', 'packages', 'pack', 'packs', 'can', 'cans', 'jar', 'jars',
   'bunch', 'bunches', 'pinch', 'pinches', 'handful', 'handfuls', 'clove', 'cloves', 'thumb', 'thumbs', 'slice', 'slices', 'sprig', 'sprigs', 'stalk', 'stalks', 'head', 'heads',
   'bag', 'bags', 'box', 'boxes', 'container', 'containers', 'bottle', 'bottles', 'piece', 'pieces', 'each', 'count', 'dozen', 'unit', 'units']);
+const FLUID_OUNCES = /^(?:fl\.? ?oz|fluid ounces?)\.?$/i;
 const FRACTIONS: Record<string, string> = { '½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5', '⅙': '1/6', '⅚': '5/6', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' };
 /** One ingredient line as the source printed it ("1.5 tablespoon Sour Cream", "½ cup Rice", "Salt") in recipe terms.
  * "unit" (a kit's word for "one of") means no unit. Anything unrecognized stays in the name. */
@@ -49,13 +50,13 @@ export function parseIngredientLine(line: string): { name: string; quantity: num
   const quantity = amount[4] !== undefined ? Number(amount[4]) : Number(amount[1] ?? 0) + Number(amount[2]) / Number(amount[3]);
   let rest = text.slice(amount[0].length).trim();
   let unit: string | null = null;
-  const word = /^(fl\.? oz\.?|[a-z]+\.?)(?= |$)/i.exec(rest);
-  if (word && (LINE_UNITS.has(word[1].toLowerCase().replace(/\.$/, '')) || /^fl/i.test(word[1])) && rest.length > word[0].length) {
+  const word = /^(fl\.? ?oz\.?|fluid ounces?|[a-z]+\.?)(?= |$)/i.exec(rest);
+  if (word && (LINE_UNITS.has(word[1].toLowerCase().replace(/\.$/, '')) || FLUID_OUNCES.test(word[1])) && rest.length > word[0].length) {
     unit = /^units?$/i.test(word[1]) ? null : word[1].toLowerCase().replace(/\.$/, '');
     rest = rest.slice(word[0].length).trim();
     // Kits repeat the unit abbreviated: "1 teaspoon (tsp) Cooking Oil".
     const abbr = /^\((fl\.? ?oz|[a-z]+)\.?\)(?= |$)/i.exec(rest);
-    if (abbr && (LINE_UNITS.has(abbr[1].toLowerCase()) || /^fl/i.test(abbr[1])) && rest.length > abbr[0].length) rest = rest.slice(abbr[0].length).trim();
+    if (abbr && (LINE_UNITS.has(abbr[1].toLowerCase()) || FLUID_OUNCES.test(abbr[1])) && rest.length > abbr[0].length) rest = rest.slice(abbr[0].length).trim();
   }
   return { name: rest || text, quantity: rest && Number.isFinite(quantity) ? quantity : null, unit: rest ? unit : null };
 }
