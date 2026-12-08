@@ -1741,7 +1741,7 @@ export const mock = {
     rewards.filter(r => (archived || r.active) && (!memberId || ((!r.memberIds.length || r.memberIds.includes(memberId)) && (!r.holiday || holidayShopNow().open))))
       .map(r => ({ ...r, used: memberId && r.limit ? usedOf(r, memberId) : 0 })),
   createReward: async (body: Partial<Reward>) => {
-    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, sort: rewards.length, createdAt: new Date().toISOString() }
+    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, stock: body.stock ?? null, sort: rewards.length, createdAt: new Date().toISOString() }
     rewards.push(r); bump(); return r
   },
   updateReward: async (id: string, patch: Partial<Reward>) => {
@@ -1759,6 +1759,8 @@ export const mock = {
     const now = waits && shares ? pay.filter(s => s.memberId === memberId) : pay
     if (now.some(s => members.find(x => x.id === s.memberId)!.balance < s.points)) throw new Error('Not enough points')
     if (r.limit && usedOf(r, memberId) >= r.limit.count) throw new Error(`That's all for ${r.limit.period === 'day' ? 'today' : 'this week'}`)
+    if (r.stock === 0) throw new Error('All gone. A grown-up can add more.')
+    if (r.stock != null) r.stock -= 1
     const red = { ...redemption(r, memberId, waits ? 'pending' : 'approved', 0), shares: shares ?? null }
     charge(red, now)
     redemptions.unshift(red); bump()
@@ -1770,6 +1772,7 @@ export const mock = {
     const r = redemptions.find(x => x.id === id); if (!r) throw new Error('not found')
     if (action === 'decline') {
       refund(r)
+      const rw = rewards.find(x => x.id === r.rewardId); if (rw && rw.stock != null) rw.stock += 1
       Object.assign(r, { status: 'declined', note: note ?? null })
     } else if (action === 'approve') {
       // Saying yes takes the shares not paid yet, all or none.
@@ -1785,6 +1788,7 @@ export const mock = {
     const i = redemptions.findIndex(x => x.id === id && x.status === 'pending'); if (i < 0) throw new Error('Not waiting any more')
     const m = members.find(x => x.id === redemptions[i].memberId)!
     refund(redemptions[i])
+    const rw = rewards.find(x => x.id === redemptions[i].rewardId); if (rw && rw.stock != null) rw.stock += 1
     redemptions.splice(i, 1); bump()
     return { ok: true, balance: m.balance }
   },

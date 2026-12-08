@@ -28,7 +28,8 @@ import { rich } from './rich.tsx'
 
 const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `${r.emoji} ${r.title}` : r.title)
 /** A translated sentence with its {placeholders} filled by elements (a bold name, a link). */
-const usedUp = (r: Reward) => !!r.limit && (r.used ?? 0) >= r.limit.count
+const allGone = (r: Reward) => r.stock === 0 // the family's stock is used up
+const usedUp = (r: Reward) => allGone(r) || (!!r.limit && (r.used ?? 0) >= r.limit.count)
 
 const STATUS_TEXT: Record<RedemptionStatus, string> = { pending: msg('Waiting for OK'), approved: msg('Approved!'), given: msg('Given'), declined: msg('Not this time') }
 
@@ -202,6 +203,7 @@ function RewardsPanel({ member }: { member: Member }) {
         <span className="sticker-pack-name">{r.title}</span>
         <span className="reward-meta">
           {tn(r.cost, '{n} point', '{n} points')}
+          {r.stock != null && r.stock > 0 && <> · {tn(r.stock, '{n} left', '{n} left')}</>}
           {r.limit && !usedUp(r) && <> · {r.limit.period === 'day' ? t('{used} of {n} today', { used: r.used ?? 0, n: r.limit.count }) : t('{used} of {n} this week', { used: r.used ?? 0, n: r.limit.count })}</>}
         </span>
         {short > 0 && !usedUp(r) && <Meter have={balance} need={r.cost} color={member.color} />}
@@ -209,7 +211,7 @@ function RewardsPanel({ member }: { member: Member }) {
           <span aria-hidden="true">{isGoal ? '★' : '☆'}</span> {isGoal ? t('Saving for this') : t('Save for this')}
         </button>
         {usedUp(r)
-          ? <span className="reward-state">{r.limit!.period === 'day' ? t("That's all for today") : t("That's all for this week")}</span>
+          ? <span className="reward-state">{allGone(r) ? t('All gone for now') : r.limit!.period === 'day' ? t("That's all for today") : t("That's all for this week")}</span>
           : short > 0
             ? <span className="reward-state">{tn(short, '{n} more point', '{n} more points')}</span>
             : <button className="btn btn-primary" onClick={() => redeem(r)} aria-label={t('Get {title} for {points}', { title: r.title, points: tn(r.cost, '{n} point', '{n} points') })}>{t('Get it')}</button>}
@@ -488,7 +490,7 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
                 <span className="approve-emoji" aria-hidden="true">{r.emoji ?? '🎁'}</span>
                 <span className="snap-main">
                   <span className="snap-title">{r.title}{r.active ? '' : ` ${t('(archived)')}`}</span>
-                  <span className="snap-meta">{[tn(r.cost, '{n} point', '{n} points'), forWho(r), r.needsApproval ? t("needs a parent's OK") : t('no OK needed'), limitText(r)].filter(Boolean).join(' · ')}</span>
+                  <span className="snap-meta">{[tn(r.cost, '{n} point', '{n} points'), forWho(r), r.needsApproval ? t("needs a parent's OK") : t('no OK needed'), limitText(r), r.stock == null ? '' : r.stock === 0 ? t('all gone') : tn(r.stock, '{n} left', '{n} left')].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
             </li>
@@ -517,12 +519,14 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
   const [shop, setShop] = useState<HolidayShop | null>(null)
   useEffect(() => { api.getHolidayShop().then(setShop).catch(() => { /* the hint stays general */ }) }, [])
   const [limited, setLimited] = useState(!!reward?.limit)
+  const [stocked, setStocked] = useState(reward?.stock != null)
+  const [stock, setStock] = useState(reward?.stock ?? 1)
   const [count, setCount] = useState(reward?.limit?.count ?? 1)
   const [period, setPeriod] = useState<RewardLimit['period']>(reward?.limit?.period ?? 'week')
   const valid = !!title.trim() && isSingleEmoji(emoji) && cost > 0
 
   const save = async (extra: Partial<Reward> = {}) => {
-    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
+    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, stock: stocked ? Math.max(0, stock) : null, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
     try {
       if (reward) await api.updateReward(reward.id, body)
       else await api.createReward(body)
@@ -595,6 +599,12 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
           </div>
         )}
         <p className="field-hint">{t("For each person. Requests you say not this time to don't count.")}</p>
+      </div>
+      <div className="field">
+        <label id="reward-stock-label">{t('How many')}</label>
+        <Segmented label={t('How many')} value={stocked ? 'on' : 'off'} onChange={v => setStocked(v === 'on')} options={[{ key: 'off', label: t('No limit') }, { key: 'on', label: t('This many') }]} />
+        {stocked && <PointsStepper value={stock} min={0} max={9999} step={1} onChange={setStock} label={t('How many are left')} unit={t('left')} />}
+        <p className="field-hint">{stocked ? t("For the whole family. Each one gotten takes one, and a request waiting for your OK holds one; requests you say not this time to put it back. At 0 it shows All gone until you add more.") : t('Set a number for things you only have so many of, like gifts you bought.')}</p>
       </div>
       {reward && (
         <div className="sheet-danger-zone">

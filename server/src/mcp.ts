@@ -1383,6 +1383,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
   );
 
   const rewardFields = {
+    stock: z.number().int().min(0).max(9999).nullable().optional().describe('How many are left for the whole family; null = no limit. Each one gotten takes one; declined or taken-back requests put it back.'),
     holiday: z.boolean().optional().describe('Holiday shop: kids see it (and can get it) only while the holiday countdown is on, from its first day to a week after its last, in its own section.'),
     members: jsonList(z.array(z.string())).optional().describe('Who can redeem it, by name or id; empty or omitted = everyone.'),
     needsApproval: z.boolean().optional().describe("Redeeming waits for a parent's OK (default true). A parent's own redeem is approved at once."),

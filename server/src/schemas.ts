@@ -1438,6 +1438,7 @@ export const RewardSchema = z
     limit: RewardLimitSchema,
     active: z.boolean().openapi({ description: 'false = archived: hidden from kids, kept for history.' }),
     holiday: z.boolean().openapi({ description: 'Holiday shop: shown to kids (and redeemable) only while the holiday countdown is on, in its own section.' }),
+    stock: z.number().int().nullable().openapi({ description: 'How many are left for the whole family; null = no limit. A request waiting for an OK holds one; declining or taking it back returns it.' }),
     sort: z.number(),
     createdAt: z.string(),
     used: z.number().optional().openapi({ description: "With ?memberId=: how many of this reward's limit they've used this day/week (not declined)." }),
@@ -1454,6 +1455,7 @@ export const RewardInputSchema = z
     limit: RewardLimitSchema.optional(),
     active: z.boolean().optional(),
     holiday: z.boolean().optional(),
+    stock: z.number().int().min(0).max(9999).nullable().optional(),
     sort: z.number().optional(),
   })
   .openapi('RewardInput');

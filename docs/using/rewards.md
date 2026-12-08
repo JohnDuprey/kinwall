@@ -50,6 +50,14 @@ On a parent's device, open Rewards and tap the **✏️** button in the corner, 
 | **Needs a parent's OK** | **Yes** (the default) or **No**, the same menu as a chore's. With **Yes**, redeeming on a wall screen or kid's device waits for a parent (see below). With **No**, it's approved as soon as it's redeemed. |
 | **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day** or **a week**, for each person. "📺 15 min screen time, up to 3 a day." |
 
+**How many** sets a stock for the whole family, for things you only have so many of, like gifts you
+bought: leave it on **No limit**, or pick **This many** and a number. Each one a kid gets takes one,
+and a request waiting for your OK holds one, so two kids can't both get the last one. Saying not this
+time, or a kid taking their request back, puts it back. Cards show "3 left"; at 0 a reward shows
+**All gone for now** and can't be gotten until you add more. It works alongside **Limit** (per person,
+per day or week). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
+`stock` on `create_reward` and `update_reward`. Exports include it.
+
 Tap a reward in **Manage rewards** to edit it. At the bottom, **Archive reward** hides it from everyone but keeps it for history; **Restore reward** brings it back. **Delete reward** removes it after you confirm; past requests stay in everyone's history.
 
 Wall screens and kids' devices can't add, edit or remove rewards.

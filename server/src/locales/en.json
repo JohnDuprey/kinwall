@@ -298,6 +298,7 @@
   "error|Add a photo (WebP, JPEG or PNG) or a PDF.": "Add a photo (WebP, JPEG or PNG) or a PDF.",
   "error|Add at least one allowed website before limiting browsing.": "Add at least one allowed website before limiting browsing.",
   "error|Admin key required": "Admin key required",
+  "error|All gone. A grown-up can add more.": "All gone. A grown-up can add more.",
   "error|All plugins together can take at most {n} MB. Remove one to make room.": "All plugins together can take at most {n} MB. Remove one to make room.",
   "error|already claimed": "already claimed",
   "error|Already given or declined": "Already given or declined",
