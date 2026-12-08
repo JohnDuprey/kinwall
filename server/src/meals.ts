@@ -5,6 +5,7 @@ import { KIT_QUALIFIER, type Ingredient, type Meal, type Recipe, type RecipeTag,
 import { fillPlace, itemKey, recall } from './item-memory.ts';
 import { words, type Lang } from './i18n.ts';
 import { readMealKits } from './meal-kits.ts';
+import { germanUnit, germanUnitFor } from './recipe-units.ts';
 
 export function normalizeIngredient(value: string): string {
   return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -25,9 +26,11 @@ export function matchBasic<B extends { id: string; name: string }>(name: string,
 }
 export function canonicalUnit(value: string | null): { unit: string | null; factor: number; scalable: boolean } {
   const unit = normalizeIngredient(value ?? '');
-  if (['', 'each', 'count', 'piece', 'pieces'].includes(unit)) return { unit: null, factor: 1, scalable: true };
+  const german = germanUnit(value ?? '');
+  if (['', 'each', 'count', 'piece', 'pieces'].includes(unit) || german?.one === 'Stück') return { unit: null, factor: 1, scalable: true };
   if (['dozen', 'dozens', 'doz'].includes(unit)) return { unit: null, factor: 12, scalable: true };
-  const aliases: Record<string, string> = { cups: 'cup', lbs: 'lb', pound: 'lb', pounds: 'lb', ounces: 'oz', ounce: 'oz', grams: 'g', gram: 'g', kilograms: 'kg', kilogram: 'kg', teaspoons: 'tsp', teaspoon: 'tsp', tablespoons: 'tbsp', tablespoon: 'tbsp', milliliters: 'ml', liters: 'l' };
+  const aliases: Record<string, string> = { cups: 'cup', lbs: 'lb', pound: 'lb', pounds: 'lb', ounces: 'oz', ounce: 'oz', grams: 'g', gram: 'g', kilograms: 'kg', kilogram: 'kg', teaspoons: 'tsp', teaspoon: 'tsp', tablespoons: 'tbsp', tablespoon: 'tbsp', milliliter: 'ml', milliliters: 'ml', liter: 'l', liters: 'l' };
+  if (german) return { unit: german.one, factor: 1, scalable: german.scalable };
   return { unit: aliases[unit] ?? unit, factor: 1, scalable: !/^(packages?|packs?|cans?|jars?|bunch(es)?|pinch(es)?|handfuls?)$/.test(unit) };
 }
 /** Whether an amount scales with servings (clients read it off each ingredient rather than re-deriving it). */
@@ -41,17 +44,23 @@ const LINE_UNITS = new Set(['cup', 'cups', 'tablespoon', 'tablespoons', 'tbsp', 
   'bag', 'bags', 'box', 'boxes', 'container', 'containers', 'bottle', 'bottles', 'piece', 'pieces', 'each', 'count', 'dozen', 'unit', 'units']);
 const FLUID_OUNCES = /^(?:fl\.? ?oz|fluid ounces?)\.?$/i;
 const FRACTIONS: Record<string, string> = { '½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅕': '1/5', '⅖': '2/5', '⅗': '3/5', '⅘': '4/5', '⅙': '1/6', '⅚': '5/6', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' };
-/** One ingredient line as the source printed it ("1.5 tablespoon Sour Cream", "½ cup Rice", "Salt") in recipe terms.
+/** One ingredient line as the source printed it ("1.5 tablespoon Sour Cream", "½ cup Rice", "1,5 EL Öl", "Salt") in recipe terms.
  * "unit" (a kit's word for "one of") means no unit. Anything unrecognized stays in the name. */
 export function parseIngredientLine(line: string): { name: string; quantity: number | null; unit: string | null } {
   const text = line.replace(/[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]/g, (f) => ` ${FRACTIONS[f]}`).replace(/\u2044/g, '/').replace(/\s+/g, ' ').trim();
-  const amount = /^(?:(\d+) )?(\d+)\/(\d+)(?= |$)|^(\d*\.?\d+)(?= |$)/.exec(text);
+  // A decimal comma ("1,5", "0,125") counts too. "1,000" may be a thousand and "3,5 - 4" is a range: both stay text.
+  const amount = /^(?:(\d+) )?(\d+)\/(\d+)(?= |$)|^(\d*\.?\d+|(?:\d+,\d\d?|0,\d+)(?! [-–]))(?= |$)/.exec(text);
   if (!amount) return { name: text, quantity: null, unit: null };
-  const quantity = amount[4] !== undefined ? Number(amount[4]) : Number(amount[1] ?? 0) + Number(amount[2]) / Number(amount[3]);
+  const quantity = amount[4] !== undefined ? Number(amount[4].replace(',', '.')) : Number(amount[1] ?? 0) + Number(amount[2]) / Number(amount[3]);
   let rest = text.slice(amount[0].length).trim();
   let unit: string | null = null;
+  const [first] = rest.split(' ', 1);
+  const german = LINE_UNITS.has(first) ? undefined : germanUnitFor(quantity, first);
   const word = /^(fl\.? ?oz\.?|fluid ounces?|[a-z]+\.?)(?= |$)/i.exec(rest);
-  if (word && (LINE_UNITS.has(word[1].toLowerCase().replace(/\.$/, '')) || FLUID_OUNCES.test(word[1])) && rest.length > word[0].length) {
+  if (german && rest.length > first.length) {
+    unit = german;
+    rest = rest.slice(first.length).trim();
+  } else if (word && (LINE_UNITS.has(word[1].toLowerCase().replace(/\.$/, '')) || FLUID_OUNCES.test(word[1])) && rest.length > word[0].length) {
     unit = /^units?$/i.test(word[1]) ? null : word[1].toLowerCase().replace(/\.$/, '');
     rest = rest.slice(word[0].length).trim();
     // Kits repeat the unit abbreviated: "1 teaspoon (tsp) Cooking Oil".
@@ -205,7 +214,7 @@ export async function shoppingProjection(db: KinwallDb, from: string, to: string
     const scalable = ing.scalable;
     // Ambiguous quantities remain individual requirements with their original amount and servings.
     // A line made from a basic stays its own item until the family answers for it.
-    const key = JSON.stringify([normalizedName, unit.unit, scalable ? null : sourceRef, ...(extra.basic ? [`basic:${extra.basic.id}`] : [])]);
+    const key = JSON.stringify([normalizedName, unit.unit && normalizeIngredient(unit.unit), scalable ? null : sourceRef, ...(extra.basic ? [`basic:${extra.basic.id}`] : [])]);
     const quantity = ing.quantity === null ? null : scalable ? round(ing.quantity * unit.factor * servings / defaultServings) : ing.quantity;
     const source = { sourceRef, mealId: meal.id, date: meal.date, slot: meal.slot, title: meal.title, recipeName, quantity, unit: scalable ? unit.unit : ing.unit, qualifier: ing.qualifier, preparation: ing.preparation, scalable, servings, defaultServings, applied: !!extra.appliedAnyway || applied.has(sourceRef), changedSinceApplied: false, basicName: extra.ofBasic ?? null };
     source.changedSinceApplied = applied.has(sourceRef) && applied.get(sourceRef) !== sourceFingerprint(source, key);
@@ -246,7 +255,7 @@ export async function applyProjection(db: KinwallDb, projection: Projection, lis
   const memory = await recall(db, 'groceries', wanted.map((item) => item.name)); // meals add to Groceries lists only
   const rows = wanted.map((item) => ({ item, place: fillPlace(memory, item.name, {}) })).map(({ item, place }) => ({
     id: crypto.randomUUID(), name: item.name, key: itemKey(item.name), category: place.category ?? item.category, store: place.store, aisle: place.aisle, qualifier: item.qualifier,
-    suffix: `${item.unit ? ` ${item.unit}` : ''}${item.qualifier ? ` · ${item.qualifier}` : ''}`,
+    suffix: `${item.unit ? ` ${germanUnitFor(item.quantity, item.unit) ?? item.unit}` : ''}${item.qualifier ? ` · ${item.qualifier}` : ''}`,
     sources: item.sources.map((s) => ({ ref: s.sourceRef, quantity: s.quantity, fingerprint: sourceFingerprint(s, item.key),
       // A basic's own ingredient always says which basic it's for.
       note: includeNotes ? [

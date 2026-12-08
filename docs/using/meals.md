@@ -233,6 +233,7 @@ Recipes can come in from a website (above) or from another app instead of being 
 
 * An imported recipe remembers where it came from (`source`, like `hellofresh`, and that app's own id). Importing it again updates the same recipe instead of adding a copy, so edits you make to an imported recipe are replaced the next time it's imported.
 * Ingredient lines like "1.5 tablespoon Sour Cream", "½ cup Rice" or "2 unit Garlic Clove" are split into amount, unit and name. Anything Kinwall can't read stays in the name.
+* German lines work too: "2 EL Olivenöl", "1,5 TL Salz", "1 Pck. Vanillezucker" or "2 Zehe/n Knoblauch". Kinwall knows the usual units (EL, TL, Liter, Prise, Msp., Päckchen, Dose, Glas, Bund, Zehe, Scheibe and so on) and reads a decimal comma. "Esslöffel" is saved as "EL" and "Liter" as "l", so they add up on the grocery list.
 * An ingredient whose name matches one of your [basics](#basics) links to it, with the same matching as the editor's **Link to basic** ("Taco Seasoning Blend" links to "Taco seasoning"; a name two basics share, or an archived basic, doesn't). Importing again keeps a link you made by hand.
 * Ingredient lines that repeat the unit abbreviated ("1 teaspoon (tsp) Cooking Oil") drop the abbreviation.
 * Ingredients that ship in the box get the quantity note **in the kit**. The recipe lists them under **In the kit**, then what you supply yourself under **From your pantry** (a grocery list still tags each one **In the kit**). They're on the recipe, but grocery lists leave them off unless you tick them (see below). What you supply yourself (oil, salt, butter) goes on the list like any other ingredient.
@@ -378,7 +379,7 @@ Change a meal's servings and its ingredients scale with it: a recipe for 4 with 
 
 Some amounts don't scale, and Kinwall shows them as they are with **Check amount for 6 servings (recipe: 4)**:
 
-* containers and handfuls: cans, jars, packages, bunches, pinches, handfuls;
+* containers and handfuls: cans, jars, packages, bunches, pinches, handfuls (and the German Dose, Glas, Packung, Päckchen, Bund, Prise, Msp., Handvoll, Schuss and Spritzer);
 * anything with a quantity note ("15 oz cans"), or no quantity at all ("to taste").
 
 ## Use it up

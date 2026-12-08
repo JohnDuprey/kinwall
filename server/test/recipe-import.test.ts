@@ -52,6 +52,54 @@ test('recipe import: ingredient lines parse into amount, unit and name', () => {
   for (const [line, expected] of cases) assert.deepEqual(parseIngredientLine(line), expected, line);
 });
 
+test('recipe import: German ingredient lines parse into amount, unit and name', () => {
+  const cases: [string, { name: string; quantity: number | null; unit: string | null }][] = [
+    ['2 EL Tomatenmark', { name: 'Tomatenmark', quantity: 2, unit: 'EL' }],
+    ['6 El Olivenöl', { name: 'Olivenöl', quantity: 6, unit: 'EL' }],
+    ['1 Esslöffel Mehl', { name: 'Mehl', quantity: 1, unit: 'EL' }],
+    ['½ Teel. Kreuzkümmel', { name: 'Kreuzkümmel', quantity: 0.5, unit: 'TL' }],
+    ['1,5 TL mittelscharfer Senf', { name: 'mittelscharfer Senf', quantity: 1.5, unit: 'TL' }],
+    ['1 Prise Zimt', { name: 'Zimt', quantity: 1, unit: 'Prise' }],
+    ['1.0 Prise(n) Zucker', { name: 'Zucker', quantity: 1, unit: 'Prise' }],
+    ['2 Zehe/n Knoblauch', { name: 'Knoblauch', quantity: 2, unit: 'Zehen' }],
+    ['18 Scheibe Speck', { name: 'Speck', quantity: 18, unit: 'Scheiben' }],
+    ['1 Pck. Vanillezucker', { name: 'Vanillezucker', quantity: 1, unit: 'Pck.' }],
+    ['0,5 Päckchen Trockenhefe', { name: 'Trockenhefe', quantity: 0.5, unit: 'Päckchen' }],
+    ['2 Dosen Tomaten', { name: 'Tomaten', quantity: 2, unit: 'Dosen' }],
+    ['1 Msp. Salz', { name: 'Salz', quantity: 1, unit: 'Msp.' }],
+    ['0.5 Bd. Schnittlauch', { name: 'Schnittlauch', quantity: 0.5, unit: 'Bund' }],
+    ['1/2 Würfel Hefe', { name: 'Hefe', quantity: 0.5, unit: 'Würfel' }],
+    ['1 Stk. Zwiebel', { name: 'Zwiebel', quantity: 1, unit: 'Stück' }],
+    ['200 gr Basmatireis', { name: 'Basmatireis', quantity: 200, unit: 'g' }],
+    ['1 Flasche Rotwein', { name: 'Rotwein', quantity: 1, unit: 'Flasche' }],
+    ['2 Liter Milch', { name: 'Milch', quantity: 2, unit: 'l' }],
+    ['500 Milliliter Sahne', { name: 'Sahne', quantity: 500, unit: 'ml' }],
+    ['2 Pkg. Vanillezucker', { name: 'Vanillezucker', quantity: 2, unit: 'Pkg.' }],
+    ['1 dl Weißwein', { name: 'Weißwein', quantity: 1, unit: 'dl' }],
+    // No unit, or a word in front of it: it stays in the name.
+    ['1 rote Zwiebel', { name: 'rote Zwiebel', quantity: 1, unit: null }],
+    ['1 Knoblauchzehe', { name: 'Knoblauchzehe', quantity: 1, unit: null }],
+    ['1 gestrichener TL Backpulver', { name: 'gestrichener TL Backpulver', quantity: 1, unit: null }],
+    ['1 St. Galler Bratwurst', { name: 'St. Galler Bratwurst', quantity: 1, unit: null }],
+    // Lowercase, it's an English packet or liter or a Norwegian "stk", not the German word.
+    ['1 pkg Cream Cheese', { name: 'pkg Cream Cheese', quantity: 1, unit: null }],
+    ['2 liters Water', { name: 'Water', quantity: 2, unit: 'liters' }],
+    ['1 liter Water', { name: 'Water', quantity: 1, unit: 'liter' }],
+    ['1 pkt Ranch Seasoning', { name: 'pkt Ranch Seasoning', quantity: 1, unit: null }],
+    ['2 Dosen', { name: 'Dosen', quantity: 2, unit: null }],
+    ['etwas Salz', { name: 'etwas Salz', quantity: null, unit: null }],
+  ];
+  for (const [line, expected] of cases) assert.deepEqual(parseIngredientLine(line), expected, line);
+});
+
+test('recipe import: a decimal comma is an amount, a thousands comma is not guessed at', () => {
+  assert.deepEqual(parseIngredientLine('1,25 l Gemüsebrühe'), { name: 'Gemüsebrühe', quantity: 1.25, unit: 'l' });
+  assert.deepEqual(parseIngredientLine('0,125 l Sahne'), { name: 'Sahne', quantity: 0.125, unit: 'l' });
+  assert.deepEqual(parseIngredientLine('0,5 Salatgurke'), { name: 'Salatgurke', quantity: 0.5, unit: null });
+  assert.deepEqual(parseIngredientLine('3,5 - 4 dl Brühe'), { name: '3,5 - 4 dl Brühe', quantity: null, unit: null });
+  assert.deepEqual(parseIngredientLine('1,000 g Flour'), { name: '1,000 g Flour', quantity: null, unit: null });
+});
+
 const kit = (plan?: unknown) => ({
   source: 'hellofresh', externalId: 'abc123', name: 'Creamy Chicken', description: 'Weeknight', sourceUrl: 'https://example.com/card.pdf', imageUrl: 'https://example.com/a.jpg', servings: 2,
   ingredients: [{ text: '1.5 tablespoon Sour Cream', pantry: false }, { text: '2 unit Garlic Clove', pantry: false, category: 'Produce' }, { text: '1 teaspoon Olive Oil', pantry: true }, 'Salt'],
