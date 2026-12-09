@@ -11,7 +11,7 @@ export function Confetti() {
     delay: Math.random() * 60,
   })), [])
   return (
-    <span aria-hidden="true">
+    <span className="confetti" aria-hidden="true">
       {pieces.map((p, i) => (
         <span key={i} className="confetti-piece" style={{
           ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, ['--rot' as string]: `${p.rot}deg`,

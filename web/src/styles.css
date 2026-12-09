@@ -1253,6 +1253,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 }
 
 .task-confetti { position: fixed; width: 0; height: 0; z-index: 90; pointer-events: none; }
+/* Over its card, not a flex item: an empty one still took a gap and nudged a just-ticked chore's check. */
+.confetti { position: absolute; inset: 0; pointer-events: none; }
 
 .confetti-piece {
   position: absolute;
