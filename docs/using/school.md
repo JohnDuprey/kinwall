@@ -52,7 +52,7 @@ School reads each kid's school calendars for days off, half days and the last da
 * **Early release**: "Early Release", "Early Dismissal", "Half Day" (also written "1/2 Day" or "½ Day"), "Noon Dismissal".
 * **Last day of school**: "Last Day of School", "Last Day for Students".
 
-Words match whole words in any case. Change the list in **Set up → Days off and early release**: tap words to remove them, or add your own ("Snow Day"). On a day with no school, schoolwork is skipped (unless it's [still due on days off](#schoolwork)) and so are bus and pickup reminders. A half day uses the early release times.
+Words match whole words in any case. A `*` at the start or end of a word stands for any letters there: "Snow*" also finds "Snowstorm", and German families start with "*ferien", which finds "Herbstferien" and "Faschingsferien". Change the list in **Set up → Days off and early release**: tap words to remove them, or add your own ("Snow Day"). On a day with no school, schoolwork is skipped (unless it's [still due on days off](#schoolwork)) and so are bus and pickup reminders. A half day uses the early release times.
 
 An early release match wins over a no-school match on the same day, including matches from different school calendars. For example, "Holiday Recess Begins - 1/2 Day" and "1/2 Day - Professional Development In-Service" are half days. A parent's choice for that day still wins over the calendars.
 

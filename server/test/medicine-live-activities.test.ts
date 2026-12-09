@@ -155,3 +155,23 @@ test('a phone signed in again keeps one push-to-start registration, so a dose st
  assert.equal(starts?.n,1);
  f.enable();await f.tick('08:00');assert.equal(f.sent.length,1);
 });
+
+test('an old activity the server can no longer reach does not block the next dose from starting',async t=>{
+ // The phone's update token for the first dose has no usable gateway credential (enrollment failed,
+ // or its 12-hour credential ran out): ending it can't be sent. The next dose must still start.
+ const f=await fixture(t);
+ f.env.NATIVE_PUSH_SEND=async r=>{if(r.type==='liveactivity')f.sent.push(r);return r.token===UPDATE?{ok:false,gone:false,undeliverable:true}:{ok:true,gone:false};};
+ await f.register();await f.tick('08:00');
+ assert.equal(f.sent.at(-1)?.aps.event,'start');
+ const {medicineActivityId}=await import('../src/medicine-live-activities.ts');
+ const first=await medicineActivityId(f.med.id,'2030-03-04','08:00',false,at('20:00').getTime());
+ await f.json('/api/live-activities/tokens','PUT',{kind:'update',token:UPDATE,activity:first,endsAt:at('20:00').toISOString()},f.phone.key);
+ await f.json(`/api/medications/${f.med.id}/doses`,'POST',{date:'2030-03-04',time:'08:00',action:'taken'});
+ // Marking it tries to end it at once; unreachable, the token goes rather than waiting for a retry.
+ assert.equal(f.sent.at(-1)?.aps.event,'end');
+ assert.equal((await f.db.prepare("SELECT count(*) AS n FROM live_activity_tokens WHERE kind='update'").first<{n:number}>())?.n,0);
+ await f.json('/api/medications','POST',{memberId:f.sam.id,name:'Second medicine',dose:'1 tablet',times:['09:00'],lateWindow:'evening'});
+ const before=f.sent.length;
+ await f.tick('09:00');
+ assert.deepEqual(f.sent.slice(before).map(s=>s.aps.event),['start'],'nothing holds back the next dose');
+});

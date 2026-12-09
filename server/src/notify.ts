@@ -46,6 +46,7 @@ import { publish } from './bus.ts';
 import { clearOldChecked } from './checked-cleanup.ts';
 import { addSupplies, handOutChore, readJobs, readThings, suppliesList, type UpkeepJob } from './upkeep.ts';
 import { daysBetween, dueNotes, suppliesDue, type UpkeepNote } from './upkeep-rules.ts';
+import { holidayShop } from './routes/countdown.ts';
 
 export const DEFAULT_PUSH_PREFS = {
   eventReminders: true,
@@ -1134,6 +1135,31 @@ async function runBatteryHeadsUp(env: Env, db: KinwallDb, now: Date, tz: string)
 // Once per book per due date per heads-up; returning it (or moving the date) stops it.
 export const LIBRARY_DUE_AT = '09:00';
 export const LIBRARY_DUE_DAYS = 2;
+// Reward drops (routes/rewards.ts): a reward scheduled for later comes into the shop at its time, and
+// the kids it's for hear about it on their own devices, once (drop_notified is the claim). A holiday
+// shop reward dropping while the shop is closed stays quiet.
+async function runRewardDrops(env: Env, db: KinwallDb, now: Date): Promise<void> {
+  if ((await db.prepare("SELECT value FROM settings WHERE key = 'rewardsEnabled'").first<{ value: string }>())?.value === 'false') return;
+  const { results } = await db.prepare('SELECT id, title, emoji, member_ids, holiday FROM rewards WHERE active = 1 AND drop_notified = 0 AND drops_at IS NOT NULL AND drops_at <= ?')
+    .bind(now.toISOString()).all<{ id: string; title: string; emoji: string | null; member_ids: string; holiday: number }>();
+  for (const r of results) {
+    const claimed = await db.prepare('UPDATE rewards SET drop_notified = 1 WHERE id = ? AND drop_notified = 0').bind(r.id).run();
+    if (!claimed.meta.changes) continue;
+    if (r.holiday && !(await holidayShop(db)).open) continue;
+    const ids: string[] = JSON.parse(r.member_ids || '[]');
+    const { results: kids } = await db.prepare('SELECT id FROM members WHERE grown_up = 0').all<{ id: string }>();
+    const to = kids.filter((k) => !ids.length || ids.includes(k.id));
+    if (!to.length) continue;
+    const reward = r.emoji ? `${r.emoji} ${r.title}` : r.title;
+    const text = perLang((lang) => {
+      const { t } = words(lang);
+      return { title: t('🎁 New in the shop: {reward}', { reward }), body: t('Open Rewards to see it.'), url: '/#/rewards' };
+    });
+    await recordNotification(db, { kind: 'chore', ...text(await familyLang(db)), memberIds: to.map((k) => k.id), source: 'system', at: now });
+    for (const k of to) for (const sub of await ownSubs(db, k.id)) await sendToSub(env, db, sub, (lang) => ({ ...text(lang), url: `/#/rewards/${k.id}`, tag: `drop:${r.id}` }));
+  }
+}
+
 async function runLibraryDue(env: Env, db: KinwallDb, now: Date, tz: string, windowStart: Date): Promise<void> {
   if (!timeInWindow(LIBRARY_DUE_AT, tz, windowStart, now)) return;
   const today = todayInTz(tz, now);
@@ -1491,6 +1517,7 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   const features = await readFeatures(env.DB);
   await part('daily summary', () => runDailySummary(env, env.DB, now, tz, subs, windowStart, features), true);
   if (features.chores) await part('chore nudge', () => runChoreNudge(env, env.DB, now, tz, subs, windowStart), true); // Chores turned off: no nudge
+  if (features.chores) await part('reward drops', () => runRewardDrops(env, env.DB, now)); // not held at night: kids see it in the morning
   if (features.trackersReading) await part('library due dates', () => runLibraryDue(env, env.DB, now, tz, windowStart), true);
   // Check-ins turned off: no evening goal check, battery heads-up or morning check-in reminder.
   if (features.checkIns) await part('goal follow-ups', () => runGoalFollowups(env, env.DB, now, tz, windowStart), true);

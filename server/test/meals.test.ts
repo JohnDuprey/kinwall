@@ -67,6 +67,40 @@ test('meals: quantities scale, dozen converts, incompatible units and ambiguous 
   assert.equal(items.find((i: any) => i.name === 'salt').quantity, null);
 });
 
+test('meals: German units add up under one name and reach the list in readable German', async () => {
+  const { json } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Groceries', kind: 'shopping' });
+  const soup = await json('/api/recipes', 'POST', { name: 'Soup', defaultServings: 2, ingredients: [
+    { name: 'Olivenöl', quantity: 2, unit: 'EL' }, { name: 'Knoblauch', quantity: 1, unit: 'Zehe' }, { name: 'Tomaten', quantity: 2, unit: 'Dosen' }, { name: 'Zwiebel', quantity: 1, unit: 'Stück' }, { name: 'Salz', quantity: 1, unit: 'Prise' }, { name: 'Milch', quantity: 1, unit: 'Liter' },
+  ] });
+  const salad = await json('/api/recipes', 'POST', { name: 'Salad', defaultServings: 2, ingredients: [
+    { name: 'Olivenöl', quantity: 3, unit: 'Esslöffel' }, { name: 'Knoblauch', quantity: 2, unit: 'Zehen' }, { name: 'Zwiebel', quantity: 1 }, { name: 'Milch', quantity: 0.5, unit: 'l' },
+  ] });
+  await json('/api/meals', 'POST', { date: dates.from, slot: 'dinner', recipeId: soup.id, servings: 4 });
+  await json('/api/meals', 'POST', { date: '2026-10-07', slot: 'dinner', recipeId: salad.id });
+  const { items } = await json(`/api/meals/projection?${range}`);
+  const of = (name: string) => items.filter((i: any) => i.name === name).map((i: any) => [i.quantity, i.unit, i.scalable]);
+  assert.deepEqual(of('Olivenöl'), [[7, 'EL', true]]);
+  assert.deepEqual(of('Knoblauch'), [[4, 'Zehe', true]]);
+  assert.deepEqual(of('Zwiebel'), [[3, null, true]]);
+  assert.deepEqual(of('Milch'), [[2.5, 'l', true]]);
+  assert.deepEqual(of('Tomaten'), [[2, 'Dosen', false]]); // like cans and pinches: not scaled
+  assert.deepEqual(of('Salz'), [[1, 'Prise', false]]);
+  await json('/api/meals/projection/apply', 'POST', { ...dates, listId: list.id });
+  const added = Object.fromEntries((await json(`/api/lists/${list.id}`)).items.map((i: any) => [i.title, i.quantity]));
+  assert.deepEqual(added, { Olivenöl: '7 EL', Knoblauch: '4 Zehen', Zwiebel: '3', Milch: '2.5 l', Tomaten: '2 Dosen', Salz: '1 Prise' });
+});
+
+test('meals: one liter and several liters add up, also with "l"', async () => {
+  const { json } = fixture();
+  const recipe = await json('/api/recipes', 'POST', { name: 'Punch', defaultServings: 4, ingredients: [
+    { name: 'Water', quantity: 1, unit: 'liter' }, { name: 'water', quantity: 2, unit: 'liters' }, { name: 'Water', quantity: 1, unit: 'l' }, { name: 'Syrup', quantity: 1, unit: 'milliliter' }, { name: 'Syrup', quantity: 20, unit: 'ml' },
+  ] });
+  await json('/api/meals', 'POST', { date: dates.from, slot: 'dinner', recipeId: recipe.id });
+  const { items } = await json(`/api/meals/projection?${range}`);
+  assert.deepEqual(items.map((i: any) => [i.normalizedName, i.quantity, i.unit]), [['syrup', 21, 'ml'], ['water', 4, 'l']]);
+});
+
 test('meals: applying projections is explicit, overlapping/concurrent calls are idempotent and preserve manual groceries', async () => {
   const { db, json } = fixture();
   const list = await json('/api/lists', 'POST', { name: 'Shopping', kind: 'shopping' });

@@ -9,6 +9,7 @@ import { requestKey } from '../auth.ts';
 import { checkRate, clientIp } from '../ratelimit.ts';
 import { fetchRecipeImage } from '../outbound.ts';
 import { readRecipes } from '../meals.ts';
+import { germanUnitFor } from '../recipe-units.ts';
 import { ErrorSchema } from '../schemas.ts';
 import { KIT_QUALIFIER, type Recipe } from '../meal-schemas.ts';
 import type { Env } from '../env.ts';
@@ -84,7 +85,7 @@ const ingredientLine = (i: Recipe['ingredients'][number]) =>
 const FRACTIONS: Record<string, string> = { '0.125': '⅛', '0.250': '¼', '0.333': '⅓', '0.375': '⅜', '0.500': '½', '0.625': '⅝', '0.667': '⅔', '0.750': '¾', '0.875': '⅞' };
 const amount = (n: number) => { const whole = Math.floor(n), f = FRACTIONS[(n - whole).toFixed(3)]; return f ? `${whole || ''}${f}` : String(Number(n.toFixed(2))); };
 const ABBREVIATED = /^(oz|fl\.? ?oz|tsp|tbsp|tbs|lbs?|g|kg|mg|ml|l|doz|pt|qt|gal)\.?$/i;
-const unitFor = (n: number | null, unit: string) => (n === null || n <= 1 || ABBREVIATED.test(unit) || /s$/i.test(unit) ? unit : /(ch|sh|x)$/i.test(unit) ? `${unit}es` : `${unit}s`);
+const unitFor = (n: number | null, unit: string) => germanUnitFor(n, unit) ?? (n === null || n <= 1 || ABBREVIATED.test(unit) || /s$/i.test(unit) ? unit : /(ch|sh|x)$/i.test(unit) ? `${unit}es` : `${unit}s`);
 const shownLine = (i: Recipe['ingredients'][number]) =>
   [i.quantity !== null ? amount(i.quantity) : '', i.unit && unitFor(i.quantity, i.unit), i.name, i.qualifier].filter(Boolean).join(' ') + (i.preparation ? `, ${i.preparation}` : '');
 /** A web address, or null: rows written before sources were checked can hold anything. */

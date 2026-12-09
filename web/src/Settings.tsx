@@ -1,3 +1,4 @@
+import { BirthdayCard } from './BirthdayWelcome.tsx'
 import { DeviceKindSelect, SeesFamilySwitch, SendMessageForm } from './settingsControls.tsx'
 import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import RoutineModeSettings from './RoutineModeSettings.tsx'
@@ -2136,6 +2137,8 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
   // (2000, a leap year: Feb 29 still fits) and saves --MM-DD.
   const [bday, setBday] = useState(member?.birthday?.replace(/^--/, '2000-') ?? '')
   const [noYear, setNoYear] = useState(!!member?.birthday?.startsWith('--'))
+  const [birthdayMessage, setBirthdayMessage] = useState(member?.birthdayMessage ?? '')
+  const [birthdayPreview, setBirthdayPreview] = useState(false)
   const birthday = !bday ? null : noYear ? `--${bday.slice(5)}` : bday
   const [grownUp, setGrownUp] = useState(!!member?.grownUp)
   const [needsApproval, setNeedsApproval] = useState(!!member?.needsApproval)
@@ -2146,7 +2149,9 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
     if (!name.trim() || !isValidAvatar(avatar)) return
     try {
       // Transition reminders are a parent's setting: only sent from a device that may manage members.
-      const extra = canDelete ? { transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
+      // The message only when it changed, so a longer one saved before the limit was counted this way stays until edited.
+      const message = birthdayMessage !== (member?.birthdayMessage ?? '') ? { birthdayMessage: birthdayMessage.trim() || null } : {}
+      const extra = canDelete ? { ...message, transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
       if (member) await api.updateMember(member.id, { name: name.trim(), color, avatar, birthday, ...extra })
       else await api.createMember({ name: name.trim(), color, avatar, birthday, ...extra })
       onSaved()
@@ -2209,6 +2214,17 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       {bday && (
         <Switch checked={noYear} onChange={() => setNoYear(v => !v)} label={t("I don't know the year")} id="member-birthday-noyear" />
       )}
+      {canDelete && <div className="field">
+        <label htmlFor="member-birthday-message">{t('Birthday message')}</label>
+        <textarea id="member-birthday-message" value={birthdayMessage} onChange={e => setBirthdayMessage(e.target.value)} maxLength={200} rows={3}
+          placeholder={t('Hope your day is full of your favorite things.')} aria-describedby="birthday-message-hint birthday-message-count" />
+        <p className="field-hint" id="birthday-message-hint">{t('Optional. Leave empty for the default greeting. This message appears each birthday until you change it.')}</p>
+        <div className="birthday-message-actions">
+          <span className="field-hint" id="birthday-message-count">{t('{count} of 200 characters', { count: birthdayMessage.length })}</span>
+          <button type="button" className="btn btn-secondary" onClick={() => setBirthdayPreview(true)}>{t('Preview')}</button>
+        </div>
+        {birthdayPreview && <BirthdayCard member={{ name: name.trim() || t('this person'), color, avatar, picture: live?.picture }} message={birthdayMessage} onClose={() => setBirthdayPreview(false)} />}
+      </div>}
       {canDelete && !grownUp && <>
       <Switch checked={needsApproval} onChange={() => setNeedsApproval(v => !v)} label={t("Their chores need a parent's OK")} id="member-needs-approval" />
       <p className="field-hint">{t("Chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins.")}</p>

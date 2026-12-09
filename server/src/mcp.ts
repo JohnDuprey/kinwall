@@ -22,11 +22,12 @@ import { z } from 'zod';
 import { hostTimezone } from './env.ts';
 import { zonedTimeToUtc } from './recurrence.ts';
 import { effectivePublicUrl } from './providers/config.ts';
-import { ChoreGoalSchema, BoardSchema, ChoreDateCountSchema, BookResultSchema, CalendarSchema, LibraryBookSchema, CategorySchema, ContactCategoryInputSchema, ContactCategorySchema, ContactInputSchema, ContactPatchSchema, ContactSchema, ChoreDaySchema, ChoreSchema, EventInstanceSchema, LeaderboardEntrySchema, ListDetailSchema, ListItemSchema, ListSchema, PantryExpiringSchema, PantrySuggestionsSchema, MemberSchema, LanguageSchema, NoteSchema, RememberedItemSchema, StoreAislesSchema, TrackerEntrySchema, TRACKER_KINDS, NotificationSchema, PointsSchema, SettingsSchema, SnapshotSchema, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, TransitionRemindersSchema, MilestoneSchema, MilestoneInputSchema, RewardSchema, RewardInputSchema, RedemptionSchema, RewardLimitSchema, MemberStatsSchema, StatsPeriodSchema, PointAwardSchema, BONUS_MAX, BONUS_NOTE_MAX } from './schemas.ts';
+import { ChoreGoalSchema, BoardSchema, ChoreDateCountSchema, BookResultSchema, CalendarSchema, LibraryBookSchema, CategorySchema, ContactCategoryInputSchema, ContactCategorySchema, ContactInputSchema, ContactPatchSchema, ContactSchema, ChoreDaySchema, ChoreSchema, EventInstanceSchema, LeaderboardEntrySchema, ListDetailSchema, ListItemSchema, ListSchema, PantryExpiringSchema, PantrySuggestionsSchema, MemberSchema, BirthdayMessageSchema, LanguageSchema, NoteSchema, RememberedItemSchema, StoreAislesSchema, TrackerEntrySchema, TRACKER_KINDS, NotificationSchema, PointsSchema, SettingsSchema, SnapshotSchema, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, TransitionRemindersSchema, MilestoneSchema, MilestoneInputSchema, RewardSchema, RewardInputSchema, RedemptionSchema, RewardLimitSchema, MemberStatsSchema, StatsPeriodSchema, PointAwardSchema, BONUS_MAX, BONUS_NOTE_MAX } from './schemas.ts';
 import type { Env } from './env.ts';
 import { ReadyInputSchema, MealKitDetailSchema, MealKitDoneSchema, RecipeSchema, RecipeTagSchema, RecipeTagIdsSchema, RecipeInputSchema, RecipeKindSchema, RecipeImportSchema, RecipeImportResultSchema, RecipePreviewResultSchema, RecipeUrlImportSchema, MealSchema, MealInputSchema, MealPatchSchema, ProjectionSchema, ProjectionApplySchema, ProjectionQuerySchema, MealRangeSchema, RestaurantSchema, RestaurantInputSchema, MealOrderInputSchema } from './meal-schemas.ts';
 import { NewscastSchema } from './routes/newscast.ts';
 import { PollSchema } from './routes/polls.ts';
+import { CountdownSchema } from './routes/countdown.ts';
 import { registerTravelTools, TRAVEL_TOOL_OUTPUT, TRAVEL_TOOL_HINTS } from './travel-mcp.ts';
 import { OutingCategorySchema, OutingCalendarInputSchema, OutingIdeasSchema, OutingPatchSchema, OutingSchema } from './routes/outings.ts';
 import { ShareResultSchema } from './routes/share.ts';
@@ -288,6 +289,8 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   reject_chore_suggestion: { suggestion: ChoreSuggestionSchema },
   list_chore_library: { library: z.array(LibraryChoreSchema) },
   assign_chore_from_library: { chore: ChoreSchema },
+  get_countdown: CountdownSchema.shape,
+  set_countdown: CountdownSchema.shape,
   list_reward_milestones: { milestones: z.array(MilestoneSchema) },
   create_reward_milestone: { milestone: MilestoneSchema },
   update_reward_milestone: OK,
@@ -385,6 +388,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   delete_color_scheme: { ...WRITE, destructiveHint: true, idempotentHint: true },
   create_event: { ...WRITE, openWorldHint: true }, update_event: { ...SET, openWorldHint: true }, set_event_category: SET,
   create_chore: WRITE, update_chore: SET, complete_chore: WRITE, uncomplete_chore: SET, set_chore_dismissed: SET, list_pending_approvals: READ, approve_chore: SET, reject_chore: SET, list_chore_suggestions: READ, approve_chore_suggestion: WRITE, reject_chore_suggestion: SET, list_chore_library: READ, assign_chore_from_library: WRITE,
+  get_countdown: READ, set_countdown: SET,
   list_reward_milestones: READ, create_reward_milestone: WRITE, update_reward_milestone: SET, mark_milestone_given: SET,
   list_rewards: READ, create_reward: WRITE, update_reward: SET, redeem_reward: WRITE, list_reward_requests: READ, approve_reward: SET, decline_reward: SET, mark_reward_given: SET,
   add_member: WRITE, update_member: SET,
@@ -1328,7 +1332,60 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     },
   );
 
+  tool(
+    'get_countdown',
+    {
+      title: 'Get holiday countdown',
+      description: "Full access: the family's holiday countdown (one calendar, the same for every kid): its title, first day and each day's points or gift. Kids open a day on its date; missed days wait until a week after the last.",
+      inputSchema: {},
+    },
+    async () => {
+      const res = await call(app, env, auth, 'GET', '/api/countdown');
+      if (res.status >= 400) return errorResult(res.json, 'failed to read the countdown');
+      const c = res.json as { title: string; start: string | null; days: { day: number; date: string | null; kind: string; points: number; title: string | null }[] };
+      if (!c.start) return okResult(`${c.title} is off.`, res.json as Record<string, unknown>);
+      const lines = c.days.map((d) => `${d.date}: ${d.kind === 'gift' ? `🎁 ${d.title}${d.points ? ` + ${d.points} pts` : ''}` : `${d.points} pts`}`);
+      return okResult(`${c.title} from ${c.start}:\n${lines.join('\n')}`, res.json as Record<string, unknown>);
+    },
+  );
+
+  tool(
+    'set_countdown',
+    {
+      title: 'Set up holiday countdown',
+      description:
+        'Full access: set up the holiday countdown, replacing every day. days are in order from start (day 1 = start). Each day gives points (0-500) or a gift (a name, an optional public picture URL, and optional extra points). start null turns it off. Days kids already opened stay opened.',
+      inputSchema: {
+        title: z.string().max(60).optional().describe('Empty = "Holiday Countdown".'),
+        start: z.string().nullable().describe('First day, YYYY-MM-DD (household timezone), or null to turn it off.'),
+        days: jsonList(
+          z.array(
+            z.object({
+              kind: z.enum(['points', 'gift']),
+              points: z.number().int().min(0).max(500).optional(),
+              title: z.string().max(120).optional().describe('Gift days: what it is.'),
+              imageUrl: z.string().max(2000).optional().describe('Gift days: a public picture URL.'),
+              message: z.string().max(200).optional().describe('A short note the kid sees when they open the day, e.g. "Thanks for helping with dinner!"'),
+            }),
+          ).max(31),
+        ),
+        styles: jsonList(z.array(z.enum(['stripes', 'snow', 'stars', 'plaid']))).optional().describe('Wrapping papers to use: stripes (stripes and dots), snow (snowflakes), stars, plaid. Default stripes.'),
+        styleOrder: z.enum(['rotate', 'random']).optional().describe('With several papers: rotate takes turns, random mixes them up (never the same two days running).'),
+        gate: z.object({ needsOk: z.boolean(), afterChores: z.boolean(), opensAt: z.string().nullable() }).optional().describe("What a kid needs before opening a present: needsOk (a grown-up's OK each day), afterChores (today's chores done), opensAt (not before this time, HH:MM, or null). All off = any time. Left out: unchanged."),
+      },
+    },
+    async (input) => {
+      const res = await call(app, env, auth, 'PUT', '/api/countdown', input);
+      if (res.status >= 400) return errorResult(res.json, 'failed to set up the countdown');
+      const c = res.json as { title: string; start: string | null; days: unknown[] };
+      return okResult(c.start ? `${c.title} set: ${c.days.length} days from ${c.start}.` : `${c.title} is off.`, res.json as Record<string, unknown>);
+    },
+  );
+
   const rewardFields = {
+    dropsAt: z.string().nullable().optional().describe('When it comes into the shop, an ISO time with offset (e.g. "2026-12-15T17:00:00-05:00"); null = now. Before then kids see it as coming; at the time they are told.'),
+    stock: z.number().int().min(0).max(9999).nullable().optional().describe('How many are left for the whole family; null = no limit. Each one gotten takes one; declined or taken-back requests put it back.'),
+    holiday: z.boolean().optional().describe('Holiday shop: kids see it (and can get it) only while the holiday countdown is on, from its first day to a week after its last, in its own section.'),
     members: jsonList(z.array(z.string())).optional().describe('Who can redeem it, by name or id; empty or omitted = everyone.'),
     needsApproval: z.boolean().optional().describe("Redeeming waits for a parent's OK (default true). A parent's own redeem is approved at once."),
     limit: RewardLimitSchema.optional().describe('Up to count (1-20) per member per day or week, e.g. { count: 3, period: "day" }; null = no limit (default).'),
@@ -1607,6 +1664,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         color: z.string().describe('Hex color, e.g. #ff6b6b - drives their calendar/chore color.'),
         avatar: z.string().optional().describe('Emoji or initial.'),
         birthday: z.string().optional().describe(BIRTHDAY_DOC),
+        birthdayMessage: BirthdayMessageSchema.nullable().optional().describe("Optional personal birthday welcome message, up to 200 characters (an emoji can count as 2). Empty or null uses the default."),
         grownUp: z.boolean().optional().describe("A parent or other adult: their chores never wait for a parent's OK. Default false."),
       },
     },
@@ -1629,6 +1687,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         color: z.string().optional().describe('Hex color, e.g. #ff6b6b.'),
         avatar: z.string().nullable().optional().describe('Emoji or initial.'),
         birthday: z.string().nullable().optional().describe(`${BIRTHDAY_DOC} null clears it.`),
+        birthdayMessage: BirthdayMessageSchema.nullable().optional().describe("Full access: personal birthday welcome message, up to 200 characters (an emoji can count as 2). Empty or null uses the default."),
         grownUp: z.boolean().optional().describe("Refused when it would change: who is a grown-up decides who reads their private journal, so a parent sets it on their own device (Settings → Family)."),
         needsApproval: z.boolean().optional().describe("Their chores need a parent's OK by default (a chore's own setting wins). Ignored for a grown-up."),
         transitionReminders: TransitionRemindersSchema.optional().describe(

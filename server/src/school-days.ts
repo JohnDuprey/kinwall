@@ -44,11 +44,17 @@ export function parseSchoolSettings(raw: string | null | undefined, lang: Lang =
 }
 
 // Numeric fractions use the family's existing "Half Day" rule, including saved/customized lists.
-const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/\b1\s*[/⁄]\s*2\b/g, 'half').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+const norm = (s: string, keep = '') => ` ${s.toLowerCase().normalize('NFKD').replace(/\b1\s*[/⁄]\s*2\b/g, 'half').replace(/[̀-ͯ]/g, '').replace(new RegExp(`[^\\p{L}\\p{N}${keep}]+`, 'gu'), ' ').trim()} `;
 /** Which rules an event title meets. */
 export function matchRules(title: string, rules: DayRule[]): Set<RuleKind> {
   const t = norm(title);
-  return new Set(rules.filter(r => norm(r.words).trim() && t.includes(norm(r.words))).map(r => r.kind));
+  return new Set(rules.filter(r => ruleMatches(t, r.words)).map(r => r.kind));
+}
+/** Whole words, where a * stands for any letters ("*ferien" finds "Herbstferien", not "Ferientag"). A star alone matches nothing. */
+function ruleMatches(title: string, words: string): boolean {
+  const w = norm(words, '*').replace(/ \*+(?= )/g, '');
+  if (!w.trim()) return false;
+  return w.includes('*') ? new RegExp(w.split(/\*+/).join('[\\p{L}\\p{N}]*'), 'u').test(title) : title.includes(w);
 }
 
 export type DayEvent = { title: string; start: string; end: string; allDay: boolean };

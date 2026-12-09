@@ -34,3 +34,7 @@ To try a *real* server with sample data, `scripts/seed-demo.mjs` fills a fresh i
 ```bash
 KINWALL_URL=http://localhost:8080 KINWALL_KEY=<admin key> node scripts/seed-demo.mjs
 ```
+
+### Birthday preview
+
+In a demo build, open `/?birthday=m1#/home` to make today Alex's birthday on Alex's device (`m2`, `m3` or `m4` previews Sam, Maya or Leo). Add `&birthdayDevice=shared` to make the demo a shared wall screen, which waits until their day is opened from their avatar. (The demo's usual parent device greets only its owner, like a real one.) Like the real app, the welcome comes back after a reload until you dismiss it; after that the demo remembers it, so clear the site's local storage to see it again. This changes demo data only and is not available in the normal app.

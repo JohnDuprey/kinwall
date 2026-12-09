@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { classifyDay, DEFAULT_DAY_RULES, eventDays, lastDayOf, matchRules, schoolDaysLeft, type KidDays } from '../src/school-days.ts';
+import { classifyDay, DEFAULT_DAY_RULES, defaultDayRules, eventDays, lastDayOf, matchRules, schoolDaysLeft, type KidDays } from '../src/school-days.ts';
 import { dueTravel, travelLegs } from '../src/school-reminders.ts';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
@@ -22,6 +22,26 @@ test('school days: rules match whole words, any case, and several at once', () =
   assert.deepEqual([...matchRules('Early release - 12:30 dismissal', rules)], ['half']);
   assert.deepEqual([...matchRules('Last Day of School - Early Dismissal', rules)].sort(), ['half', 'last']);
   assert.deepEqual([...matchRules('Picture day', rules)], []);
+});
+
+test('school days: a * at either end of a word stands for any letters there', () => {
+  const kinds = (title: string, words: string) => [...matchRules(title, [{ words, kind: 'off' }])];
+  for (const title of ['Herbstferien', 'Faschingsferien beginnen', 'Ferien']) assert.deepEqual(kinds(title, '*ferien'), ['off'], title);
+  assert.deepEqual(kinds('Beweglicher Ferientag', '*ferien'), [], 'still ends the word');
+  assert.deepEqual(kinds('Snowstorm: schools closed', 'Snow*'), ['off']);
+  assert.deepEqual(kinds('Daybreak run', '*break'), ['off']);
+  assert.deepEqual(kinds('Breakfast with Santa', '*break'), [], 'a star only where it is written');
+  assert.deepEqual(kinds('Teacher Workday', 'Teacher *day'), ['off']);
+  for (const words of ['*', ' * ', '**']) assert.deepEqual(kinds('Picture day', words), [], `"${words}" alone matches nothing`);
+});
+
+test('school days: a German family starts with the words German school calendars use', () => {
+  const de = defaultDayRules('de'), kinds = (title: string) => [...matchRules(title, de)];
+  assert.equal(new Set(de.map((r) => r.words)).size, de.length, 'no word twice');
+  for (const title of ['Herbstferien', 'Weihnachtsferien', 'Faschingsferien', 'Winterferien', 'Osterferien', 'Pfingstferien', 'Sommerferien', 'Beweglicher Ferientag', 'Christi Himmelfahrt, Feiertag', 'Rosenmontag, unterrichtsfrei', 'Pädagogischer Tag: schulfrei']) assert.deepEqual(kinds(title), ['off'], title);
+  for (const title of ['Verkürzter Unterricht wegen Konferenzen', 'Hitzefrei']) assert.deepEqual(kinds(title), ['half'], title);
+  assert.deepEqual(kinds('Letzter Schultag, Zeugnisausgabe'), ['last']);
+  for (const title of ['Unterrichtsende 13:00 Uhr', 'Chor nach Unterrichtsschluss', 'Elternabend Klasse 3', 'Erster Schultag']) assert.deepEqual(kinds(title), [], title);
 });
 
 test('school days: numeric and written half days use the saved Half Day rule', () => {

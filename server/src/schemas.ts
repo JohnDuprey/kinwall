@@ -166,6 +166,10 @@ export const FEELINGS = ['great', 'good', 'fine', 'ok', 'bad', 'awful', 'tired',
 export const LANGUAGES = ['en', 'de', 'fr', 'es'] as const;
 export const LanguageSchema = z.enum(LANGUAGES).openapi({ description: "A display language: 'en' (English), 'de' (Deutsch), 'fr' (Français), or 'es' (Español)" });
 
+/** Up to 200 characters after trimming, counted as the Settings field counts them (UTF-16 units, so an
+ * emoji like 🎉 counts as 2), the same for REST, MCP and imports. zod's max() counts code points. */
+export const BirthdayMessageSchema = z.string().trim().refine((s) => s.length <= 200, 'Birthday messages can be up to 200 characters.');
+
 export const MemberSchema = z
   .object({
     id: z.string(),
@@ -174,6 +178,7 @@ export const MemberSchema = z
     avatar: z.string().nullable(),
     picture: z.string().nullable().openapi({ description: "Their profile picture's image url (GET it like a photo), or null. The avatar and color stay as the fallback and ring. Set with PUT /api/members/{id}/picture." }),
     birthday: z.string().nullable(), // YYYY-MM-DD, or --MM-DD when the year isn't known
+    birthdayMessage: BirthdayMessageSchema.nullable().default(null).openapi({ description: "Optional birthday welcome message. Empty or null uses the default greeting. Changed with full-access member writes." }),
     sort: z.number(),
     pointsToday: z.number(),
     pointsWeek: z.number(),
@@ -201,6 +206,7 @@ export const MemberInputSchema = z
     color: z.string().min(1),
     avatar: AvatarSchema.nullable().optional(),
     birthday: BirthdaySchema.nullable().optional(),
+    birthdayMessage: BirthdayMessageSchema.nullable().optional(),
     sort: z.number().optional(),
     grownUp: z.boolean().optional().openapi({ description: 'Default false. true also turns needsApproval off.' }),
     needsApproval: z.boolean().optional().openapi({ description: 'Ignored for a grown-up (stays false).' }),
@@ -1431,6 +1437,9 @@ export const RewardSchema = z
     needsApproval: z.boolean().openapi({ description: "Redeeming waits for a parent's OK (points are held meanwhile). A parent's own device is approved at once." }),
     limit: RewardLimitSchema,
     active: z.boolean().openapi({ description: 'false = archived: hidden from kids, kept for history.' }),
+    holiday: z.boolean().openapi({ description: 'Holiday shop: shown to kids (and redeemable) only while the holiday countdown is on, in its own section.' }),
+    stock: z.number().int().nullable().openapi({ description: 'How many are left for the whole family; null = no limit. A request waiting for an OK holds one; declining or taking it back returns it.' }),
+    dropsAt: z.string().nullable().openapi({ description: "When it comes into the shop (ISO time); null = it's in. Before then kids see it as coming and can save for it, but not get it; at the time, the kids it's for are told." }),
     sort: z.number(),
     createdAt: z.string(),
     used: z.number().optional().openapi({ description: "With ?memberId=: how many of this reward's limit they've used this day/week (not declined)." }),
@@ -1446,6 +1455,9 @@ export const RewardInputSchema = z
     needsApproval: z.boolean().optional(),
     limit: RewardLimitSchema.optional(),
     active: z.boolean().optional(),
+    holiday: z.boolean().optional(),
+    stock: z.number().int().min(0).max(9999).nullable().optional(),
+    dropsAt: z.string().datetime({ offset: true }).nullable().optional(),
     sort: z.number().optional(),
   })
   .openapi('RewardInput');

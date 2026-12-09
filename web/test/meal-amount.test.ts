@@ -19,6 +19,22 @@ test('ingredientAmount: kitchen fractions, units that agree with the amount', ()
   assert.equal(ingredientAmount(null, null, 'to taste'), 'to taste')
 })
 
+test('ingredientAmount: German units never get an English plural', () => {
+  assert.equal(ingredientAmount(2, 'EL'), '2 EL')
+  assert.equal(ingredientAmount(1.5, 'TL'), '1½ TL')
+  assert.equal(ingredientAmount(2, 'Pck.'), '2 Pck.')
+  assert.equal(ingredientAmount(3, 'Prise'), '3 Prisen')
+  assert.equal(ingredientAmount(1, 'Dosen'), '1 Dose')
+  assert.equal(ingredientAmount(0.5, 'Bund'), '½ Bund')
+  assert.equal(ingredientAmount(2, 'Glas'), '2 Gläser')
+  assert.equal(ingredientAmount(4, 'Päckchen'), '4 Päckchen')
+  assert.equal(ingredientAmount(2, 'Liter'), '2 l')
+  assert.equal(ingredientAmount(500, 'Milliliter'), '500 ml')
+  assert.equal(ingredientAmount(null, 'EL'), 'EL')
+  // Lowercase it's the English word.
+  assert.equal(ingredientAmount(2, 'liter'), '2 liters')
+})
+
 test('isPdfUrl / urlHost', () => {
   assert.equal(isPdfUrl('https://img.example.com/cards/abc.PDF?v=2'), true)
   assert.equal(isPdfUrl('https://example.com/recipes/abc'), false)

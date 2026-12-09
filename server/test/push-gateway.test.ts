@@ -13,7 +13,9 @@ test('self-hosted routine hints reuse only a verified alert registration with no
   assert.deepEqual(await sendNativeBackground(env, TOKEN), { ok: true, gone: false });
   assert.deepEqual(JSON.parse(String(calls[1].init?.body)), { type: 'background' });
   assert.equal(calls[1].url, 'https://push.kinwall.family/v1/send');
-  assert.deepEqual(await sendNativeBackground(env, 'cd'.repeat(32)), { ok: false, gone: false });
+  assert.deepEqual(await sendNativeBackground(env, 'cd'.repeat(32)), { ok: false, gone: false, undeliverable: true });
+  // Undeliverable, not a failure worth retrying: callers drop such a token instead of waiting on it.
+  assert.deepEqual(await sendNativeLiveActivity(env, 'cd'.repeat(32), { event: 'end' }), { ok: false, gone: false, undeliverable: true });
   assert.equal(calls.length, 2, 'a missing scoped credential never sends to the gateway');
 });
 import type { Env } from '../src/env.ts';
@@ -108,7 +110,7 @@ test('self-hosted gateway: Live Activity credentials retain their token binding 
   assert.deepEqual(JSON.parse(String(calls[1].init?.body)), { type: 'liveactivity', aps: { event: 'start', timestamp: 1 }, priority: 10 });
   assert.equal((await (await activity({ token: TOKEN, kind: 'start' })).json() as any).push, true);
   assert.equal((await (await activity({ token: 'cd'.repeat(32), kind: 'start' })).json() as any).push, false);
-  assert.deepEqual(await sendNativeLiveActivity(env, TOKEN, { event: 'start', timestamp: 1 }), { ok: false, gone: false });
+  assert.deepEqual(await sendNativeLiveActivity(env, TOKEN, { event: 'start', timestamp: 1 }), { ok: false, gone: false, undeliverable: true });
 });
 
 test('self-hosted gateway: local expiry disables remote capability without a network request', async () => {

@@ -1,3 +1,5 @@
+import { todayKeyInTz } from './date.ts'
+import { birthdayToday } from './birthdayWelcome.ts'
 import { goalPeriod } from './choreGoal.ts'
 import { ApiError } from './apiError.ts'
 // Dev-only in-memory fixture, used when VITE_MOCK=1. Excluded from prod by the env check in api.ts.
@@ -15,6 +17,7 @@ import { itemKey } from './itemSuggest.ts'
 import { tagsInput } from './catalog.ts'
 import { byListOrder, reorderWithin } from './listSections.ts'
 import { dateKey } from './date.ts'
+import { dayStyles, starterDays, type CountdownGate, type CountdownLock, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
 import type { PantryItem, PantrySuggestions } from './types.ts'
 import type { Recipe } from './meal-types.ts'
@@ -34,6 +37,38 @@ const todayISO = () => dateKey(new Date()) // the local day, like the app's (not
 
 const choreDismissals = new Set<string>()
 let rev = 1
+// The demo's holiday countdown: off until someone sets it up (the Board stays calm), with the starter days ready.
+let countdown: { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; gate: CountdownGate; days: { kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null }[] } = {
+  title: '', start: null, styles: ['stripes', 'snow', 'stars', 'plaid'], styleOrder: 'rotate', gate: { needsOk: false, afterChores: false, opensAt: null },
+  days: starterDays().map((d, i) => ({ kind: d.kind, points: d.points ?? 0, title: d.kind === 'gift' ? ['Art kit', 'Sledding afternoon', 'Puzzle box'][[7, 15, 23].indexOf(i)] ?? null : null, imageUrl: null, message: i === 0 ? 'Happy first day of the countdown!' : null })),
+}
+const countdownOpens = new Set<string>() // `${memberId}:${day}`
+const countdownAsks = new Map<string, { asked: boolean; approved: boolean }>() // `${memberId}:${date}`, today's
+// As the server's countdownLock(): the time of day, then today's chores (the demo counts them as done), then a grown-up's OK.
+function countdownLockFor(memberId: string): CountdownLock | null {
+  const g = countdown.gate, now = new Date(), hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  if (g.opensAt && hm < g.opensAt) return { kind: 'time', opensAt: g.opensAt, choresLeft: 0, asked: false }
+  const ask = countdownAsks.get(`${memberId}:${dateKey(now)}`)
+  if (g.needsOk && !ask?.approved) return { kind: 'ok', opensAt: null, choresLeft: 0, asked: !!ask?.asked }
+  return null
+}
+const countdownDate = (day: number) => dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (day - 1) * 86_400_000))
+function countdownOpenable(): number[] {
+  if (!countdown.start) return []
+  const today = dateKey(new Date()), n = countdown.days.length
+  if (today < countdown.start || today > dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (n - 1 + 7) * 86_400_000))) return []
+  return countdown.days.map((_, i) => i + 1).filter(day => countdownDate(day) <= today)
+}
+// The holiday shop is open from the countdown's first day to a week after its last (server: holidayShop()).
+function holidayShopNow(): HolidayShop {
+  const title = countdown.title || 'Holiday Countdown', n = countdown.days.length
+  if (!countdown.start || !n) return { open: false, title, until: null, style: countdown.styles[0] }
+  const until = dateKey(new Date(new Date(`${countdown.start}T12:00:00`).getTime() + (n - 1 + 7) * 86_400_000)), today = dateKey(new Date())
+  const i = Math.min(Math.max(countdownOpenable().length - 1, 0), n - 1)
+  return { open: today >= countdown.start && today <= until, title, until, style: countdownStyles()[i] }
+}
+const countdownStyles = () => dayStyles(countdown.styles, countdown.styleOrder, countdown.start, countdown.days.length)
+const countdownOut = (): Countdown => ({ title: countdown.title || 'Holiday Countdown', start: countdown.start, styles: countdown.styles, styleOrder: countdown.styleOrder, days: countdown.days.map((d, i) => ({ day: i + 1, date: countdown.start ? countdownDate(i + 1) : null, ...d, style: countdownStyles()[i] })), today: dateKey(new Date()), gate: countdown.gate, asks: [...countdownAsks].filter(([k]) => k.endsWith(`:${dateKey(new Date())}`)).map(([k, v]) => ({ memberId: k.slice(0, k.lastIndexOf(':')), ...v })), opens: [...countdownOpens].map(k => ({ memberId: k.slice(0, k.lastIndexOf(':')), day: Number(k.slice(k.lastIndexOf(':') + 1)) })) })
 const checkIns = new Set<string>() // `${memberId}:${date}` - the demo's daily check-ins
 const tempChecks = new Map<string, Omit<TempCheck, 'settings' | 'private' | 'custom' | 'answered' | 'followupOpen' | 'drainedOpen' | 'lastNight'>>() // `${memberId}:${date}`
 const lastNightSkips = new Set<string>() // `${memberId}:${date}`: last night's check-in skipped
@@ -182,6 +217,21 @@ const members: Member[] = [
   { id: 'm4', name: 'Leo', color: '#F5A65B', avatar: '🦖', birthday: (t => `${t.getFullYear() - 6}${dateKey(t).slice(4)}`)(new Date(Date.now() + 86_400_000)), grownUp: false, sort: 3, pointsToday: 5, pointsWeek: 20, balance: 18 },
 ]
 
+// Demo-only birthday preview: ?birthday=m1 (Alex), or m2/m3/m4. Shared mode is a wall screen (api.meStrict) that waits for their day.
+const demoWall = typeof location !== 'undefined' && new URLSearchParams(location.search).get('birthdayDevice') === 'shared'
+const birthdayPreview = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('birthday')
+const birthdayPerson = members.find(m => m.id === birthdayPreview)
+if (birthdayPerson) {
+  birthdayPerson.birthday = `--${todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone).slice(5)}`
+  if (!demoWall) demoOwner = birthdayPerson.id
+}
+
+// The demo's receipt, in this browser. Older demo builds stored only the date: already dismissed.
+function demoWelcome(id: string): { date: string; dismissed: boolean } | null {
+  const raw = localStorage.getItem(`kinwall.demoBirthdayWelcome:${id}`)
+  try { return raw ? JSON.parse(raw) : null } catch { return { date: raw!, dismissed: true } }
+}
+
 const contactStamp = new Date().toISOString()
 const demoContact = (record: { id: string; name: string } & Partial<ContactInput>): Contact => ({
   kind: 'person', organization: null, relationship: null, phones: [], emails: [], notes: null,
@@ -220,6 +270,9 @@ rewards.push(
   reward('rw2', '🍦', 'Ice cream trip', 50, { limit: { count: 1, period: 'week' } }),
   reward('rw3', '📺', '15 min screen time', 10, { needsApproval: false, limit: { count: 3, period: 'day' } }),
   reward('rw4', '🌙', 'Stay up 30 min late', 40, { memberIds: ['m3', 'm4'] }),
+  // The holiday shop: hidden until the demo's countdown is turned on.
+  reward('rw5', '🎨', 'Art kit', 80, { holiday: true }),
+  reward('rw6', '⛸️', 'Ice skating trip', 150, { holiday: true }),
 )
 const redemption = (r: Reward, memberId: string, status: Redemption['status'], daysAgo: number): Redemption => {
   const at = new Date(Date.now() - daysAgo * 86_400_000)
@@ -1138,6 +1191,21 @@ export const mock = {
   setQuietPin: async (pin: string | null) => { quietPin = pin; settings.quietPin = !!pin; bump(); return { ok: true } },
   verifyQuietPin: async (pin: string) => ({ ok: !quietPin || pin === quietPin }),
 
+  // Like the server for this one device: shown again until dismissed, once per birthday.
+  claimBirthdayWelcome: async (id: string) => {
+    const date = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
+    const member = members.find(m => m.id === id)
+    // Like the server: a parent's device greets only its owner.
+    if (!demoWall && !mock.demoKid() && id !== demoOwner) throw new ApiError(403, "Birthday welcomes show on the person's own device or a shared family screen.")
+    const receipt = demoWelcome(id)
+    const show = !!member && birthdayToday(member.birthday, date) && (receipt?.date !== date || !receipt.dismissed)
+    if (show && receipt?.date !== date) localStorage.setItem(`kinwall.demoBirthdayWelcome:${id}`, JSON.stringify({ date, dismissed: false }))
+    return { show, date, message: show ? member?.birthdayMessage?.trim() || null : null }
+  },
+  dismissBirthdayWelcome: async (id: string, date: string) => {
+    if (demoWelcome(id)?.date === date) localStorage.setItem(`kinwall.demoBirthdayWelcome:${id}`, JSON.stringify({ date, dismissed: true }))
+    return { ok: true as const }
+  },
   getMembers: async () => [...members].map(seesFamilyFromSession).sort((a, b) => a.sort - b.sort).map(m => {
     const tc = m.tempCheck ?? TEMP_CHECK_OFF
     return { ...m, rewardGoal: goalOf(m.id), tempCheck: tc, todayGoal: tc.on && tc.goal ? tempChecks.get(`${m.id}:${dateKey(new Date())}`)?.goal ?? null : null, privateJournal: privacyOf(m) }
@@ -1203,6 +1271,7 @@ export const mock = {
   membersNow: () => members,
   forecast: (dates: string[]) => mockWeather(dates), // Outings' ideas (mock-outings.ts)
   // Screenshots of someone's own everyday device: sessionStorage 'kinwall.demoKid' = a member id makes the demo that device (api.meStrict).
+  demoWall: () => demoWall,
   demoKid: (): string | null => { try { return sessionStorage.getItem('kinwall.demoKid') } catch { return null } },
   /** That device shows the whole family when a parent turned it on for that person (the server's /api/me locked). */
   demoKidLocked: (): boolean => !members.map(seesFamilyFromSession).find(x => x.id === mock.demoKid())?.seesFamily,
@@ -1305,7 +1374,7 @@ export const mock = {
     return { memberId, today: dateKey(new Date()), medications: mine.map(m => ({ ...m })), days }
   },
   createMember: async (m: Partial<Member>) => {
-    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, seesFamily: m.seesFamily ?? !!m.grownUp, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
+    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, birthdayMessage: m.birthdayMessage?.trim() || null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, seesFamily: m.seesFamily ?? !!m.grownUp, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
     members.push(nm); bump(); return nm
   },
   updateMember: async (id: string, patch: Partial<Member>) => {
@@ -1669,10 +1738,10 @@ export const mock = {
   },
   giveMilestone: async (id: string, memberId: string) => { const p = milestones.find(m => m.id === id)?.members.find(p => p.memberId === memberId); if (p?.earnedAt && !p.givenAt) p.givenAt = new Date().toISOString(); rev++; return { ok: true } },
   getRewards: async ({ memberId, archived }: { memberId?: string; archived?: boolean } = {}) =>
-    rewards.filter(r => (archived || r.active) && (!memberId || !r.memberIds.length || r.memberIds.includes(memberId)))
+    rewards.filter(r => (archived || r.active) && (!memberId || ((!r.memberIds.length || r.memberIds.includes(memberId)) && (!r.holiday || holidayShopNow().open))))
       .map(r => ({ ...r, used: memberId && r.limit ? usedOf(r, memberId) : 0 })),
   createReward: async (body: Partial<Reward>) => {
-    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, sort: rewards.length, createdAt: new Date().toISOString() }
+    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, stock: body.stock ?? null, dropsAt: body.dropsAt ?? null, sort: rewards.length, createdAt: new Date().toISOString() }
     rewards.push(r); bump(); return r
   },
   updateReward: async (id: string, patch: Partial<Reward>) => {
@@ -1690,6 +1759,9 @@ export const mock = {
     const now = waits && shares ? pay.filter(s => s.memberId === memberId) : pay
     if (now.some(s => members.find(x => x.id === s.memberId)!.balance < s.points)) throw new Error('Not enough points')
     if (r.limit && usedOf(r, memberId) >= r.limit.count) throw new Error(`That's all for ${r.limit.period === 'day' ? 'today' : 'this week'}`)
+    if (r.dropsAt && Date.parse(r.dropsAt) > Date.now()) throw new Error("It isn't in the shop yet.")
+    if (r.stock === 0) throw new Error('All gone. A grown-up can add more.')
+    if (r.stock != null) r.stock -= 1
     const red = { ...redemption(r, memberId, waits ? 'pending' : 'approved', 0), shares: shares ?? null }
     charge(red, now)
     redemptions.unshift(red); bump()
@@ -1701,6 +1773,7 @@ export const mock = {
     const r = redemptions.find(x => x.id === id); if (!r) throw new Error('not found')
     if (action === 'decline') {
       refund(r)
+      const rw = rewards.find(x => x.id === r.rewardId); if (rw && rw.stock != null) rw.stock += 1
       Object.assign(r, { status: 'declined', note: note ?? null })
     } else if (action === 'approve') {
       // Saying yes takes the shares not paid yet, all or none.
@@ -1716,6 +1789,7 @@ export const mock = {
     const i = redemptions.findIndex(x => x.id === id && x.status === 'pending'); if (i < 0) throw new Error('Not waiting any more')
     const m = members.find(x => x.id === redemptions[i].memberId)!
     refund(redemptions[i])
+    const rw = rewards.find(x => x.id === redemptions[i].rewardId); if (rw && rw.stock != null) rw.stock += 1
     redemptions.splice(i, 1); bump()
     return { ok: true, balance: m.balance }
   },
@@ -1746,6 +1820,39 @@ export const mock = {
     if (a.date === dateKey(new Date())) m.pointsToday -= a.points
     m.pointsWeek -= a.points
     bump(); return { ok: true, balance: m.balance }
+  },
+  getCountdown: async (): Promise<Countdown> => countdownOut(),
+  askCountdown: async (memberId: string) => {
+    const k = `${memberId}:${dateKey(new Date())}`
+    countdownAsks.set(k, { approved: false, ...countdownAsks.get(k), asked: true }); bump()
+    return { lock: countdownLockFor(memberId) }
+  },
+  approveCountdown: async (memberId: string) => {
+    const k = `${memberId}:${dateKey(new Date())}`
+    countdownAsks.set(k, { asked: false, ...countdownAsks.get(k), approved: true }); bump()
+    return { ok: true }
+  },
+  saveCountdown: async (input: { title: string; start: string | null; days: CountdownDayInput[]; styles?: WrapStyle[]; styleOrder?: StyleOrder; gate?: CountdownGate }) => {
+    countdown = { title: input.title, start: input.start, styles: input.styles ?? countdown.styles, styleOrder: input.styleOrder ?? countdown.styleOrder, gate: input.gate ?? countdown.gate, days: input.days.map(d => ({ kind: d.kind, points: d.points ?? 0, title: d.kind === 'gift' ? d.title || null : null, imageUrl: d.kind === 'gift' ? d.imageUrl || null : null, message: d.message || null })) }
+    bump(); return countdownOut()
+  },
+  getHolidayShop: async (): Promise<HolidayShop> => holidayShopNow(),
+  getCountdownWaiting: async (memberId: string): Promise<CountdownWaiting> => {
+    const m = members.find(x => x.id === memberId)
+    const title = countdown.title || 'Holiday Countdown'
+    if (!m || m.grownUp || !countdown.start) return { title, waiting: [], lock: null }
+    const waiting = countdownOpenable().filter(n => !countdownOpens.has(`${memberId}:${n}`)).map(day => ({ day, date: countdownDate(day), style: countdownStyles()[day - 1] }))
+    return { title, waiting, lock: waiting.length ? countdownLockFor(memberId) : null }
+  },
+  openCountdownDay: async (memberId: string, day: number): Promise<CountdownOpened> => {
+    const m = members.find(x => x.id === memberId), d = countdown.days[day - 1]
+    if (!m || !d || !countdownOpenable().includes(day)) throw new Error("That day can't be opened yet.")
+    if (!countdownOpens.has(`${memberId}:${day}`) && countdownLockFor(memberId)) throw new Error('Not yet.')
+    const fresh = !countdownOpens.has(`${memberId}:${day}`)
+    countdownOpens.add(`${memberId}:${day}`)
+    const awarded = fresh ? d.points : 0 // a gift day can give points too
+    if (awarded) { m.balance += awarded; ledger.unshift({ id: uid(), memberId, amount: awarded, reason: 'countdown', ref: countdownDate(day), at: new Date().toISOString() }); bump() }
+    return { day, date: countdownDate(day), kind: d.kind, points: d.points, title: d.title, message: d.message, image: d.imageUrl, awarded, balance: m.balance }
   },
   getStickerPacks: async (memberId: string) => STICKER_PACKS.map(packFor(memberId)),
   checkIn: async (memberId: string) => {

@@ -248,6 +248,7 @@ export interface Member {
   avatar: string
   picture?: string | null // their profile picture's image path (api.pictureUrl); avatar + color are the fallback and ring
   birthday: string | null // YYYY-MM-DD, or --MM-DD when the year isn't known
+  birthdayMessage?: string | null // optional birthday welcome copy, edited by grown-ups
   sort: number
   pointsToday: number
   pointsWeek: number
@@ -592,6 +593,9 @@ export interface Reward {
   needsApproval: boolean
   limit: RewardLimit | null
   active: boolean // false = archived
+  holiday?: boolean // holiday shop: kids see it only while the holiday countdown is on
+  stock?: number | null // how many are left for the whole family; null = no limit
+  dropsAt?: string | null // when it comes into the shop (ISO); before then kids see it as coming
   sort: number
   createdAt: string
   used?: number // with ?memberId=: how much of the limit they've used this day/week

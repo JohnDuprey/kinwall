@@ -303,3 +303,30 @@ test('event activities: overlapping reconciliation ticks claim only one start', 
  await Promise.all(Array.from({length:4},()=>runEventLiveActivities(f.env,new Date('2030-03-04T16:10:00Z'))));
  assert.equal(f.sent.filter(p=>p.event==='start').length,1);
 });
+
+test('event activities: an old activity the server can no longer reach does not block the next one', async () => {
+  // The first event's update token has no usable gateway credential (its enrollment failed, or its
+  // 12-hour credential ran out), so ending it can't be sent. The next followed event must still start.
+  const f = await setup(), token = 'ab'.repeat(32), stale = 'cd'.repeat(32), events: string[] = [];
+  let started = '';
+  f.env.NATIVE_PUSH_SEND = async (r) => {
+    if (r.type === 'liveactivity') {
+      events.push(r.aps.event as string);
+      if (r.aps.event === 'start') started = (r.aps.attributes as { activity: string }).activity;
+    }
+    return r.token === stale ? { ok: false, gone: false, undeliverable: true } : { ok: true, gone: false };
+  };
+  await f.json(`/api/events/${f.event.id}/follow`, 'PUT', { enabled: true }, f.phone.key);
+  const piano = await f.json('/api/events', 'POST', { calendarId: f.cal.id, title: 'Piano', start: '2030-03-04T17:30:00Z', end: '2030-03-04T18:00:00Z', allDay: false, reminders: [] });
+  await f.json(`/api/events/${piano.id}/follow`, 'PUT', { enabled: true }, f.phone.key);
+  await f.json('/api/live-activities/tokens', 'PUT', { kind: 'start', token, preferences: { events: true, leaveBy: false } }, f.phone.key);
+  await runEventLiveActivities(f.env, new Date('2030-03-04T16:05:00Z'));
+  assert.deepEqual(events, ['start'], 'Soccer starts');
+  // Soccer's update token, which the server can't reach.
+  await f.db.prepare("INSERT INTO live_activity_tokens(id,device,api_key_id,kind,activity,token,created_at) VALUES(?,?,?,'update',?,?,?)")
+    .bind('stale', `key:${f.phone.id}`, f.phone.id, started, await seal(f.env, stale, 'live-activity-token:stale'), '2030-03-04T16:05:00Z').run();
+  events.length = 0;
+  await runEventLiveActivities(f.env, new Date('2030-03-04T17:20:00Z'));
+  assert.deepEqual(events, ['end', 'start'], 'the unreachable Soccer activity is dropped, then Piano starts');
+  assert.equal((await f.db.prepare("SELECT count(*) AS n FROM live_activity_tokens WHERE id='stale'").first<{ n: number }>())?.n, 0);
+});

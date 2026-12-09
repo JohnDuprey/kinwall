@@ -3,6 +3,7 @@ import { dateKey } from './date.ts'
 import type { MealKind, MealSlot, MealStatus, RecipeKind } from './meal-types.ts'
 import { ordersInLabel } from './orders.ts'
 import { formatDate, intlLocale, msg, t, tm, tn } from './i18n.ts'
+import { germanUnitFor } from '../../server/src/recipe-units.ts'
 
 export const MEAL_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack']
 export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: msg('Breakfast'), lunch: msg('Lunch'), dinner: msg('Dinner'), snack: msg('Snack') }
@@ -63,6 +64,8 @@ export function formatQuantity(quantity: number): string {
 // Abbreviations read the same for any amount ("2 oz"); words follow the amount ("1 cup", "2 cups").
 const ABBREVIATED = /^(oz|fl\.? ?oz|tsp|tbsp|tbs|lbs?|g|kg|mg|ml|l|doz|pt|qt|gal)\.?$/i
 export function unitFor(quantity: number | null, unit: string): string {
+  const german = germanUnitFor(quantity, unit)
+  if (german) return german
   if (quantity === null || ABBREVIATED.test(unit)) return unit
   if (quantity > 1) return /s$/i.test(unit) ? unit : /(ch|sh|x)$/i.test(unit) ? `${unit}es` : `${unit}s`
   return /(ch|sh|x)es$/i.test(unit) ? unit.slice(0, -2) : /[^s]s$/i.test(unit) ? unit.slice(0, -1) : unit

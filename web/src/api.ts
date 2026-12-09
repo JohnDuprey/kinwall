@@ -20,6 +20,7 @@ import type { SchoolGrade, SchoolRecords, SchoolKid, SchoolKidInput, SchoolDays,
 import type { UpkeepArea, UpkeepDoneInput, UpkeepEntry, UpkeepFile, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import type { Outing, OutingCategory, OutingFeed, OutingFeedInput, OutingIdeas, OutingInput, OutingPile, Poll, PollInput, ChoreSuggestion, ChoreSuggestionAnswer, ChoreSuggestionInput, TaskAccount, TaskAppList, TaskLink, PantrySuggestions } from './types.ts'
 import type { ActivityInput, AwayInput, CareInput, AwayPeriod, AwayReview, CalendarPublish, DateChangePreview, LegInput, LinkInput, LinkPreview, StayGroupInput, StayOptionInput, StopInput, Trip, TripInput, TripLinkRef, TripSummary } from './trip-types.ts'
+import type { Countdown, CountdownDayInput, CountdownGate, CountdownLock, CountdownOpened, CountdownWaiting, HolidayShop, StyleOrder, WrapStyle } from './countdown.ts'
 import type { Contact, ContactCategory, ContactInput, ImportPreviewEntry } from './contact-types.ts'
 import type { ActivityChoreProgress, OnlineTidbits, Plugin, PluginActionItem, PluginCatalogEntry,
   Milestone, MilestoneInput, StickerPack, StickerPatch, StickerPlacement, Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, Reward, Redemption, RewardShare, PointAward, PointEntry, MemberStats, StatsPeriod,
@@ -560,7 +561,7 @@ export const api = {
   checkAdminKey: (): Promise<Me> => MOCK ? Promise.resolve({ scope: 'admin', keyName: 'mock', kind: 'api' }) : get<Me>('api/me', true),
   // Strict check (no fail-open) against whatever key is currently stored — used by the QR-pairing
   // "confirm" screen and Settings (which must fail closed to the display view, not assume admin).
-  meStrict: (): Promise<Me> => MOCK ? Promise.resolve(mock.demoKid() ? { scope: 'display', keyName: 'Kid’s tablet', kind: 'api', locked: mock.demoKidLocked(), owner: mock.demoKid() } : { scope: 'admin', keyName: 'mock', kind: 'api', locked: false, owner: mock.myOwner() }) : get<Me>('api/me'),
+  meStrict: (): Promise<Me> => MOCK ? Promise.resolve(mock.demoWall() ? { scope: 'display', keyName: 'mock', kind: 'api', locked: false, owner: 'shared' } : mock.demoKid() ? { scope: 'display', keyName: 'Kid’s tablet', kind: 'api', locked: mock.demoKidLocked(), owner: mock.demoKid() } : { scope: 'admin', keyName: 'mock', kind: 'api', locked: false, owner: mock.myOwner() }) : get<Me>('api/me'),
 
   /** The family a key signs in to, before it's stored (a sign-in link asks first, App.tsx
    * KeyLinkGate): its name; null when this server refuses the key (a setup code, or a key that
@@ -605,6 +606,11 @@ export const api = {
   /** A member's picture (Member.picture, a server path) as an <img src>: the media token as ?key=
    * like photos; '' until it's known. The demo's are plain URLs. */
   pictureUrl: (path: string) => MOCK ? path : mediaUrl(path.replace(/^\//, '')),
+
+  claimBirthdayWelcome: (id: string) => MOCK ? mock.claimBirthdayWelcome(id) : post<{ show: boolean; date: string; message: string | null }>('api/members/' + encodeURIComponent(id) + '/birthday-welcome'),
+  /** The server and key requests go out with now. In memory only: birthdayWelcome.ts keeps a one-way hash of it. */
+  signInIdentity: () => MOCK ? 'demo' : `${apiUrl('api/')}\n${getKey() ?? ''}`,
+  dismissBirthdayWelcome: (id: string, date: string) => MOCK ? mock.dismissBirthdayWelcome(id, date) : post<{ ok: true }>('api/members/' + encodeURIComponent(id) + '/birthday-welcome/dismiss', { date }),
 
   getSnapshot: (memberId: string, range: 'day' | 'week') =>
     MOCK ? Promise.all([mock.getSnapshot(memberId, range), import('./mock-meals.ts')]).then(([s, { mockMeals }]) =>
@@ -779,6 +785,15 @@ export const api = {
   // Daily check-in: once per household day; a second call awards nothing.
   checkIn: (memberId: string) =>
     MOCK ? mock.checkIn(memberId) : post<{ date: string; points: number; awarded: number; balance: number }>(`api/members/${encodeURIComponent(memberId)}/check-in`),
+  // Holiday countdown: parents set it up; kids open today's day and any they missed.
+  getCountdown: () => MOCK ? mock.getCountdown() : req<Countdown>('api/countdown'),
+  askCountdown: (memberId: string) => MOCK ? mock.askCountdown(memberId) : post<{ lock: CountdownLock | null }>(`api/members/${encodeURIComponent(memberId)}/countdown/ask`),
+  approveCountdown: (memberId: string) => MOCK ? mock.approveCountdown(memberId) : post<{ ok: boolean }>(`api/members/${encodeURIComponent(memberId)}/countdown/approve`),
+  saveCountdown: (input: { title: string; start: string | null; days: CountdownDayInput[]; styles: WrapStyle[]; styleOrder: StyleOrder; gate: CountdownGate }) => MOCK ? mock.saveCountdown(input) : put<Countdown>('api/countdown', input),
+  getHolidayShop: () => MOCK ? mock.getHolidayShop() : req<HolidayShop>('api/countdown/shop'),
+  getCountdownWaiting: (memberId: string) => MOCK ? mock.getCountdownWaiting(memberId) : req<CountdownWaiting>(`api/members/${encodeURIComponent(memberId)}/countdown`),
+  openCountdownDay: (memberId: string, day: number) => MOCK ? mock.openCountdownDay(memberId, day) : post<CountdownOpened>(`api/members/${encodeURIComponent(memberId)}/countdown/${day}/open`),
+  countdownImageUrl: (day: number, imageUrl?: string | null) => MOCK ? imageUrl ?? null : mediaUrl(`api/countdown/${day}/image`) || null,
   getStickerPacks: (memberId: string) => MOCK ? mock.getStickerPacks(memberId) : get<StickerPack[]>(`api/stickers/packs?memberId=${encodeURIComponent(memberId)}`),
   buyStickerPack: (packId: string, memberId: string) =>
     MOCK ? mock.buyStickerPack(packId, memberId) : post<{ pack: StickerPack; balance: number }>(`api/stickers/packs/${packId}/buy`, { memberId }),

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -318,7 +318,10 @@ test('away: reviewed standalone periods pause without changing recurrence and pr
     ),
   );
 });
-test('away: temporary handoff routes duty and credit to the recipient, then restores source', async () => {
+test('away: temporary handoff routes duty and credit to the recipient, then restores source', async (tc) => {
+  // The kid's tablet ticks a chore on 2026-11-23, which it may only do within the last 7 days: hold the clock there.
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-23T17:00:00Z') });
+  tc.after(() => mock.timers.reset());
   const t = await travelSetup();
   const chore = (
     await t.send('POST', '/api/chores', {

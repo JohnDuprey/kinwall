@@ -12,7 +12,18 @@ Rewards go with **Chores & points**, and have their own **Rewards** switch in **
 * From the sticker shop: "See Maya's rewards".
 * Links: `#/rewards` and `#/rewards/<memberId>`. Old `#/activities/rewards` links still work.
 
-Pick whose rewards from the avatar chips. A parent's device opens on the kid with a request waiting, else the first kid. A device that belongs to one person (its owner is set in **Settings → Access**) shows only theirs, even from a link to someone else's.
+Pick whose rewards from the avatar chips. A parent's device opens on **Everyone** (below); tap a person for their page. A device that belongs to one person (its owner is set in **Settings → Access**) shows only theirs, even from a link to someone else's.
+
+## Everyone (parent devices)
+
+A parent's device opens Rewards on **🌟 Everyone**, the whole family at a glance:
+
+* The [holiday countdown](#holiday-countdown) on top: which day it is, what today holds (and its
+  message), each kid's status (**3 to open**, **1 missed day waiting**, **✓ All opened**), the next
+  few days, and **Change days** (or **Set it up** while it's off).
+* **Reward requests** waiting for your OK, for everyone.
+* **Everyone's points:** each kid's points to spend and what they're saving for, with how far to
+  go. Tap one to open their rewards.
 
 ## What's on the screen
 
@@ -29,7 +40,7 @@ With no rewards yet, a parent sees four one-tap suggestions (🍿 Pick the movie
 
 ## Setting up rewards
 
-On a parent's device, open Rewards and tap **Manage rewards** at the top (or a suggestion, when there are none yet). **Add reward** opens the same kind of sheet as the chore editor:
+On a parent's device, open Rewards and tap the **✏️** button in the corner, **Manage rewards** (or a suggestion, when there are none yet). **Add reward** opens the same kind of sheet as the chore editor:
 
 | Field | What it does |
 |---|---|
@@ -38,6 +49,21 @@ On a parent's device, open Rewards and tap **Manage rewards** at the top (or a s
 | **For** | **Everyone**, or just the people you pick. Others don't see it. |
 | **Needs a parent's OK** | **Yes** (the default) or **No**, the same menu as a chore's. With **Yes**, redeeming on a wall screen or kid's device waits for a parent (see below). With **No**, it's approved as soon as it's redeemed. |
 | **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day** or **a week**, for each person. "📺 15 min screen time, up to 3 a day." |
+
+**How many** sets a stock for the whole family, for things you only have so many of, like gifts you
+bought: leave it on **No limit**, or pick **This many** and a number. Each one a kid gets takes one,
+and a request waiting for your OK holds one, so two kids can't both get the last one. Saying not this
+time, or a kid taking their request back, puts it back. Cards show "3 left"; at 0 a reward shows
+**All gone for now** and can't be gotten until you add more. It works alongside **Limit** (per person,
+per day or week). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
+`stock` on `create_reward` and `update_reward`. Exports include it.
+
+**In the shop** schedules a drop: **Now** (the default), or **Drops later** with a date and time.
+Until then kids see the reward under **Coming soon**, with its date ("Coming Sat, Dec 12, 5:00 PM"),
+and can **Save for this**, but can't get it yet (`409`). When it drops, the kids it's for get a
+notification on their own devices ("🎁 New in the shop: Art kit"), once. A holiday shop reward only
+shows, and only announces itself, while the shop is open. API: `dropsAt` on a reward (an ISO time;
+`null` = in the shop now). MCP: `dropsAt` on `create_reward` and `update_reward`. Exports include it.
 
 Tap a reward in **Manage rewards** to edit it. At the bottom, **Archive reward** hides it from everyone but keeps it for history; **Restore reward** brings it back. **Delete reward** removes it after you confirm; past requests stay in everyone's history.
 
@@ -139,3 +165,87 @@ Exports include milestone definitions, enrollment baselines, archive state, and 
 Imports restore them on a new instance; matching definitions and enrollments already on the instance
 are preserved, so an old export cannot revoke an award or a handoff. The migration creates empty
 tables only: it does not enroll anyone or award milestones retroactively.
+
+## Holiday shop
+
+Special rewards for the holidays, like an art kit or a skating trip, that kids can only get while the
+[holiday countdown](#holiday-countdown) is on. Turn on **🎁 Holiday shop** when adding or editing a
+reward. From the countdown's first day until a week after its last, those rewards sit in their own
+section at the top of each kid's Rewards: a strip of that day's wrapping paper in the kid's color,
+named after the countdown (**Christmas Countdown shop**), with the last day it's open. They work like
+any reward: the same points, a grown-up's OK, limits, **Save for this** and **Split it**.
+
+The rest of the year the shop hides on its own: kids don't see those rewards, and getting one is
+refused (409), so there's nothing to archive after the holidays. A kid saving for one keeps that goal: it rests while the shop is closed and comes back with the next countdown. In **Manage rewards** they're listed
+under **Holiday shop · shows during the countdown**, ready for next year.
+
+API: rewards have `holiday` (`true` = holiday shop; `POST`/`PATCH /api/rewards`). With `?memberId=`,
+`GET /api/rewards` leaves them out while the shop is closed. `GET /api/countdown/shop` says whether
+it's open: `{ open, title, until, style }`. MCP: `holiday` on `create_reward` and `update_reward`.
+Exports include it.
+
+## Holiday countdown
+
+A countdown calendar kids open one day at a time, with points or a small gift behind each day. It
+works for any holiday (or a birthday or the last weeks of school). There's one calendar for the whole
+family, so every kid gets the same thing on the same day.
+
+**Set it up:** on a parent's device, **Set it up** or **Change days** on the countdown card at the top
+of Rewards (or **✏️ Manage rewards → Holiday countdown**). Turn on **Countdown on**. The days show as a
+grid, one tile per day (today outlined, gift days shaded, 💬 when there's a message); tap a tile to
+change that day:
+
+* **Points:** a quick 10, 20, 50 or 100, or any amount from 0 to 500, added to each kid's points the
+  moment they open the day, ready to spend on rewards.
+* **Gift:** what it is and, if you like, a **picture address** (a link to a photo on the web).
+  Kinwall fetches the picture itself, so it shows only once the day is opened. Hand the gift over
+  yourself. A gift can come with points too (**Points with the gift**): they're added when the day
+  opens, and the kid sees "And 20 points!" under the gift.
+* **Message** (optional, either kind): a short note shown under the points or the gift when they
+  open it, like "Thanks for helping with dinner!"
+
+Below the grid, give it a name (or keep "Holiday Countdown") and pick the **First day**.
+
+**Wrapping paper:** pick one or more papers for the present (Stripes and dots, Snowflakes, Stars,
+Plaid). With more than one, **Take turns** goes through them in order and **Mix them up** picks a
+different one each day (never the same two days running). Every kid gets the same paper on the
+same day; the present is always in that kid's own color.
+
+A new countdown starts with 24 days from December 1: mostly 20 points, four 50-point days, two
+100-point days near the end and three gift days for you to name (700 points in all). **Add a day**
+and **Remove the last day** change the length, up to 31 days. Saving again replaces the days; any
+day a kid already opened stays opened and isn't given twice.
+
+**Before opening:** in the setup, choose what a kid needs before their present opens. Turn on any
+of these; with more than one, all of them have to be met, and with none, kids open it any time:
+
+* **A grown-up says OK.** The kid taps **Ask a grown-up**; parent devices get a notification, and
+  the countdown card at the top of Rewards shows **🙋 Asking to open** with **OK to open** (you can
+  also say OK before they ask). One OK covers that kid for the day, missed days included; their own
+  devices hear "You can open today's present!"
+* **Today's chores are done.** Their chores for today, as routine mode counts them (handed-off
+  chores included, away and school-off days left out). Ticked chores waiting for your OK count.
+* **After a time of day**, such as 3:30 PM, in the family's time zone.
+
+Until then the present still pops up, wrapped and still, with a line saying what it's waiting for:
+"It opens at 3:30 PM.", "Finish your 2 chores for today to open it." or "Ask a grown-up to open it."
+The time comes first, then chores, then the grown-up's OK. A present already opened can always be
+looked at again.
+
+**Opening a day:** when a kid opens their [snapshot](snapshot.md) or [profile](profiles.md) on a
+wall screen or their own device and a day is waiting, a wrapped present pops up. Each tap takes a
+layer off: the bow, the ribbon one way, the ribbon the other way, then the paper. Then they see what
+they got. A missed day waits for them, so after a busy morning they open each one in order the next
+time. Days still ahead can't be opened or peeked at. **Later** keeps it wrapped until the next time
+they open their snapshot or profile. Missed days stay openable until a week after the last day. The countdown never pops up
+on someone else's device, and it's only for kids.
+
+API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
+`null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`, where a gift day's `points` are extra points with the gift; `styles`, any of
+`stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day; `gate`, `{ needsOk, afterChores, opensAt }`, is set and read the same way, and `GET` has today's `asks`, `[{ memberId, asked, approved }]`). The waiting list has `lock`: `null`, or `{ kind: "time" | "chores" | "ok", opensAt, choresLeft, asked }`; opening a locked day is `409`. `POST /api/members/{id}/countdown/ask` asks a grown-up (a kid's own device only for them), and `POST /api/members/{id}/countdown/approve` is the OK (parent devices).
+`GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
+never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
+points, title, message, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is
+`GET /api/countdown/{day}/image`. Points from the countdown are in the points history with reason
+`countdown`. MCP: `get_countdown` and `set_countdown`. The countdown's setup and which days were
+opened aren't in exports yet; the points are.

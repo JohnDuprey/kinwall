@@ -1,3 +1,4 @@
+import BirthdayWelcome from './BirthdayWelcome.tsx'
 import { openJournal } from './pageNavigation.ts'
 import { holdAwake } from './wakeLock.ts'
 import { Suspense, lazy, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -1509,6 +1510,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
           {navMode === 'bottom' && <Nav tab={navTab} mode={navMode} items={nav} toApprove={toApprove} rewardRequests={rewardRequests} />}
         </div>
         {navMode === 'right' && <Nav tab={navTab} mode={navMode} items={nav} toApprove={toApprove} rewardRequests={rewardRequests} />}
+        <BirthdayWelcome />
         <SaveIndicator />
         {toastMsg && (toastMsg.action
           ? <div className="toast toast-with-action" onPointerEnter={() => setHeldToast(toastMsg)} onPointerLeave={() => setHeldToast(null)} onFocus={() => setHeldToast(toastMsg)} onBlur={() => setHeldToast(null)}>

@@ -1,3 +1,4 @@
+import { useTaskConfetti } from './useTaskConfetti.tsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { announce, Segmented } from './a11y.tsx'
@@ -5,7 +6,7 @@ import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { allDone, choreItems, doOrder, listOrder, nextOpen, progress, savedView, saveView, startAt, stayOn, type DoView } from './getStuffDone.ts'
 import { CalendarIcon, CheckIcon, ChevronLeft, ChevronRight, HomeIcon, XIcon } from './icons.tsx'
-import { canChangeItem } from './listSections.ts'
+import { canChangeItem, itemKind } from './listSections.ts'
 import { compareItems, type ListDetail, type ListItem } from './types.ts'
 import { dateKey } from './date.ts'
 import { dueLabel, eventDueMap, eventLabel } from './itemDue.ts'
@@ -30,6 +31,7 @@ export type DoChore = { memberId: string | null; title: string; points: number; 
 export default function GetStuffDone({ listId, chore, pinned, onClose }: { listId: string; chore?: DoChore; pinned?: boolean; onClose: () => void }) {
   const { members, toast, refreshTick, parentDevice, meMemberId, focusMemberId } = useApp()
   const titleId = useId()
+  const { prepare, confetti } = useTaskConfetti()
   const [detail, setDetail] = useState<ListDetail | null>(null)
   const [error, setError] = useState(false)
   const [view, setView] = useState<DoView>(savedView)
@@ -93,16 +95,22 @@ export default function GetStuffDone({ listId, chore, pinned, onClose }: { listI
 
   const patch = (id: string, next: Partial<ListItem>) => setDetail(d => d && { ...d, items: d.items.map(i => (i.id === id ? { ...i, ...next } : i)) })
   const setDone = async (it: ListItem, on: boolean) => {
+    const celebrate = prepare(), wasDone = it.done
     patch(it.id, { done: on, steps: it.steps.map(st => ({ ...st, done: on })), stepsDone: on ? it.stepsTotal : 0 }) // ticking an item ticks its steps
-    try { await api.queueUpdateListItem(listId, it.id, { done: on }) } // offline too: syncs when back
+    try {
+      await api.queueUpdateListItem(listId, it.id, { done: on })
+      if (list) celebrate(itemKind(list), wasDone, on)
+    } // offline too: syncs when back
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not update item'), true); load() }
   }
   const tickStep = async (it: ListItem, stepId: string, on: boolean) => {
+    const celebrate = prepare(), wasDone = it.done
     const steps = it.steps.map(st => (st.id === stepId ? { ...st, done: on } : st))
     patch(it.id, { steps, stepsDone: steps.filter(st => st.done).length })
     try {
       const next = await api.updateListItemStep(listId, it.id, stepId, { done: on }) // the whole item back: done once every step is
       patch(it.id, next)
+      if (list) celebrate(itemKind(list), wasDone, next.done)
       if (next.done && !it.done) { announce(t('{title} done', { title: it.title })); goNext(next) }
     } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not update'), true); load() }
   }
@@ -239,6 +247,7 @@ export default function GetStuffDone({ listId, chore, pinned, onClose }: { listI
 
   return createPortal(
     <div ref={root} className="cook-mode gsd-mode" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      {confetti}
       <header className="cook-bar gsd-bar">
         {pinned
           ? <button type="button" className="btn btn-secondary gsd-exit" onClick={exit}><HomeIcon width={20} height={20} /> {t('Board')}</button>

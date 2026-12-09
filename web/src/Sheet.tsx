@@ -10,11 +10,12 @@ import { t } from './i18n.ts'
 
 let nextToken = 0
 
-export default function Sheet({ title, onClose, children, actions, variant, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone }: {
+export default function Sheet({ title, onClose, children, actions, variant, className, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone }: {
   title: string
   onClose: () => void
   children: ReactNode
   actions?: ReactNode
+  className?: string
   variant?: 'dialog' | 'full' // dialog: compact card, centered on wide screens (still a bottom sheet on phones) - see dialog.tsx; full: the whole screen (a document viewer)
   role?: 'dialog' | 'alertdialog'
   describedBy?: string
@@ -165,7 +166,7 @@ export default function Sheet({ title, onClose, children, actions, variant, role
   // left the tab bar drawn over the sheet's action buttons.
   return createPortal(
     <div className={`sheet-backdrop ${variant === 'dialog' ? 'sheet-backdrop-dialog' : ''}`} ref={backdropRef} onClick={onBackdrop}>
-      <div className={`sheet ${variant ? `sheet-${variant}` : ''}`} ref={sheetRef} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy}
+      <div className={`sheet ${variant ? `sheet-${variant}` : ''} ${className ?? ''}`} ref={sheetRef} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy}
         tabIndex={-1} onClick={e => e.stopPropagation()} onInput={dirty === 'auto' && !typed ? () => setTyped(true) : undefined}
         style={keyboard ? { paddingBottom: 8, maxHeight: 'calc(100% - var(--safe-t))', borderRadius: '20px 20px 0 0' } : undefined}>
         <div className={`sheet-drag ${dismissable ? '' : 'no-drag'}`} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>

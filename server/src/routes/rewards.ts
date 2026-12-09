@@ -19,13 +19,14 @@ import { BALANCE_EXPR, balanceOf, pointTotalsStmt, type PointTotals } from '../s
 import { household, todayInTz, weekStartDate } from './members.ts';
 import { readSettings, rewardsOn } from './settings.ts';
 import { parseMemberIds } from '../calendar-members.ts';
+import { holidayShop } from './countdown.ts';
 import { ErrorSchema, RedemptionSchema, RewardInputSchema, RewardSchema, RewardShareSchema, REDEMPTION_STATUSES } from '../schemas.ts';
 
 export const rewardsRoutes = createRouter();
 
 export type RewardRow = {
   id: string; title: string; emoji: string | null; cost: number; member_ids: string; needs_approval: number;
-  limit_period: string | null; limit_count: number | null; active: number; sort: number; created_at: string;
+  limit_period: string | null; limit_count: number | null; active: number; holiday: number; stock: number | null; drops_at: string | null; drop_notified: number; sort: number; created_at: string;
 };
 export type RedemptionRow = {
   id: string; reward_id: string | null; member_id: string; title: string; emoji: string | null; cost: number; status: string;
@@ -37,7 +38,7 @@ type Status = z.infer<typeof RedemptionSchema>['status'];
 export const toRewardApi = (r: RewardRow): z.infer<typeof RewardSchema> => ({
   id: r.id, title: r.title, emoji: r.emoji, cost: r.cost, memberIds: parseMemberIds(r.member_ids), needsApproval: !!r.needs_approval,
   limit: r.limit_period === 'day' || r.limit_period === 'week' ? { count: r.limit_count ?? 1, period: r.limit_period } : null,
-  active: !!r.active, sort: r.sort, createdAt: r.created_at,
+  active: !!r.active, holiday: !!r.holiday, stock: r.stock ?? null, dropsAt: r.drops_at ?? null, sort: r.sort, createdAt: r.created_at,
 });
 export const toRedemptionApi = (r: RedemptionRow): z.infer<typeof RedemptionSchema> => ({
   id: r.id, rewardId: r.reward_id, memberId: r.member_id, title: r.title, emoji: r.emoji, cost: r.cost, shares: r.shares ? (JSON.parse(r.shares) as Share[]) : null, status: r.status as Status,
@@ -66,6 +67,13 @@ async function unknownMembers(c: { env: Env }, ids: string[]): Promise<boolean> 
   return results.length !== new Set(ids).size;
 }
 
+/** A drop time as stored: an ISO instant, and whether it still has to be announced (only a drop
+ * still ahead is; one set in the past, or cleared, never announces). */
+const dropFields = (dropsAt: string | null) => {
+  const at = dropsAt ? new Date(dropsAt).toISOString() : null;
+  return { drops_at: at, drop_notified: at && new Date(at) > new Date() ? 0 : 1 };
+};
+
 const forMember = (r: RewardRow, memberId: string) => {
   const ids = parseMemberIds(r.member_ids);
   return ids.length === 0 || ids.includes(memberId);
@@ -76,7 +84,7 @@ rewardsRoutes.openapi(
     method: 'get',
     path: '/api/rewards',
     tags: ['Rewards'],
-    summary: 'Rewards, in order. ?memberId= only the ones for that member; ?archived=true includes archived ones.',
+    summary: "Rewards, in order. ?memberId= only the ones for that member (holiday shop ones only while the shop is open); ?archived=true includes archived ones.",
     security: [{ Bearer: [] }],
     request: { query: z.object({ memberId: z.string().optional(), archived: z.enum(['true', 'false']).optional() }) },
     responses: { 200: json(z.array(RewardSchema)) },
@@ -84,7 +92,11 @@ rewardsRoutes.openapi(
   async (c) => {
     const { memberId, archived } = c.req.valid('query');
     const { results } = await c.env.DB.prepare(`SELECT * FROM rewards ${archived === 'true' ? '' : 'WHERE active = 1'} ORDER BY sort, created_at`).all<RewardRow>();
-    if (!memberId) return c.json(results.map(toRewardApi), 200);
+    // Holiday shop rewards reach kids and wall screens only while the shop is open; parent devices
+    // see them all year, to set them up.
+    const parent = (await requestKey(c))?.scope === 'admin';
+    const shopOpen = (!memberId && parent) || !results.some((r) => r.holiday) || (await holidayShop(c.env.DB)).open;
+    if (!memberId) return c.json(results.filter((r) => shopOpen || !r.holiday).map(toRewardApi), 200);
     // For one member: how much of each limit they've used this day / week (for "2 of 3 today").
     const h = await household(c.env.DB);
     const [day, week] = [periodStart('day', h)!, periodStart('week', h)!];
@@ -93,7 +105,7 @@ rewardsRoutes.openapi(
     ).bind(day, week, memberId, day < week ? day : week).all<{ reward_id: string; day: number; week: number }>();
     const used = new Map(counts.map((r) => [r.reward_id, r]));
     return c.json(
-      results.filter((r) => forMember(r, memberId)).map((r) => ({ ...toRewardApi(r), used: r.limit_period === 'day' || r.limit_period === 'week' ? Number(used.get(r.id)?.[r.limit_period] ?? 0) : 0 })),
+      results.filter((r) => forMember(r, memberId) && (shopOpen || !r.holiday)).map((r) => ({ ...toRewardApi(r), used: r.limit_period === 'day' || r.limit_period === 'week' ? Number(used.get(r.id)?.[r.limit_period] ?? 0) : 0 })),
       200,
     );
   },
@@ -123,12 +135,15 @@ rewardsRoutes.openapi(
       limit_period: body.limit?.period ?? null,
       limit_count: body.limit?.count ?? null,
       active: body.active === false ? 0 : 1,
+      holiday: body.holiday ? 1 : 0,
+      stock: body.stock ?? null,
+      ...dropFields(body.dropsAt ?? null),
       // New ones go last.
       sort: body.sort ?? ((await c.env.DB.prepare('SELECT MAX(sort) AS m FROM rewards').first<{ m: number | null }>())?.m ?? -1) + 1,
       created_at: new Date().toISOString(),
     };
-    await c.env.DB.prepare('INSERT INTO rewards (id, title, emoji, cost, member_ids, needs_approval, limit_period, limit_count, active, sort, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(row.id, row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.sort, row.created_at)
+    await c.env.DB.prepare('INSERT INTO rewards (id, title, emoji, cost, member_ids, needs_approval, limit_period, limit_count, active, holiday, stock, drops_at, drop_notified, sort, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(row.id, row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.holiday, row.stock, row.drops_at, row.drop_notified, row.sort, row.created_at)
       .run();
     emit(c, 'reward.changed', { id: row.id });
     return c.json(toRewardApi(row), 201);
@@ -161,10 +176,13 @@ rewardsRoutes.openapi(
       limit_period: body.limit !== undefined ? body.limit?.period ?? null : existing.limit_period,
       limit_count: body.limit !== undefined ? body.limit?.count ?? null : existing.limit_count,
       active: body.active !== undefined ? (body.active ? 1 : 0) : existing.active,
+      holiday: body.holiday !== undefined ? (body.holiday ? 1 : 0) : existing.holiday,
+      stock: body.stock !== undefined ? body.stock : existing.stock,
+      ...(body.dropsAt !== undefined && body.dropsAt !== existing.drops_at ? dropFields(body.dropsAt) : {}),
       sort: body.sort ?? existing.sort,
     };
-    await c.env.DB.prepare('UPDATE rewards SET title=?, emoji=?, cost=?, member_ids=?, needs_approval=?, limit_period=?, limit_count=?, active=?, sort=? WHERE id=?')
-      .bind(row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.sort, id)
+    await c.env.DB.prepare('UPDATE rewards SET title=?, emoji=?, cost=?, member_ids=?, needs_approval=?, limit_period=?, limit_count=?, active=?, holiday=?, stock=?, drops_at=?, drop_notified=?, sort=? WHERE id=?')
+      .bind(row.title, row.emoji, row.cost, row.member_ids, row.needs_approval, row.limit_period, row.limit_count, row.active, row.holiday, row.stock, row.drops_at, row.drop_notified, row.sort, id)
       .run();
     emit(c, 'reward.changed', { id });
     return c.json(toRewardApi(row), 200);
@@ -262,6 +280,10 @@ rewardsRoutes.openapi(
     if (!rewardsOn(settings)) return c.json({ error: 'Rewards are turned off' }, 403);
     const reward = await db.prepare('SELECT * FROM rewards WHERE id = ? AND active = 1').bind(id).first<RewardRow>();
     if (!reward) return c.json({ error: 'reward not found' }, 404);
+    if (reward.holiday && !(await holidayShop(db)).open) return c.json({ error: stored('error', 'The holiday shop is closed until the next countdown.') }, 409);
+    if (reward.drops_at && new Date(reward.drops_at) > new Date()) return c.json({ error: stored('error', "It isn't in the shop yet.") }, 409);
+    const goneMsg = stored('error', 'All gone. A grown-up can add more.');
+    if (reward.stock !== null && reward.stock <= 0) return c.json({ error: goneMsg }, 409);
     const totals = await pointTotalsStmt(db, memberId).first<PointTotals>();
     if (!totals) return c.json({ error: 'member not found' }, 404);
     if (!forMember(reward, memberId)) return c.json({ error: "This reward isn't for them" }, 403);
@@ -297,21 +319,24 @@ rewardsRoutes.openapi(
       note: null, date: todayInTz(h.tz), requested_at: now, decided_at: status === 'approved' ? now : null, given_at: null,
       shares: shares ? JSON.stringify(shares) : null,
     };
-    // Charge + record in one batch. The charge re-checks the balances and the limit in SQL, and the
-    // redemption only lands if the charge did, so two quick taps can't overspend or double up.
+    // Charge + record + take one from the stock in one batch. The charge re-checks the balances, the
+    // limit and the stock in SQL, and the rest only land if the charge did, so two quick taps can't
+    // overspend, double up or take the last one twice.
     const charge = shares ? (parent ? shares : shares.slice(0, 1)) : [{ memberId, points: reward.cost }];
     await db.batch([
-      db.prepare(`WITH s AS (${SHARES_JSON}) ${CHARGE} AND (? IS NULL OR (${USED_SQL}) < ?)`).bind(JSON.stringify(charge), row.id, now, from, id, memberId, from, max),
+      db.prepare(`WITH s AS (${SHARES_JSON}) ${CHARGE} AND (? IS NULL OR (${USED_SQL}) < ?) AND (SELECT COALESCE(stock, 1) FROM rewards WHERE id = ?) > 0`).bind(JSON.stringify(charge), row.id, now, from, id, memberId, from, max, id),
       db
         .prepare(
           "INSERT INTO reward_redemptions (id, reward_id, member_id, title, emoji, cost, status, note, date, requested_at, decided_at, given_at, shares) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM point_entries WHERE reason = 'reward' AND ref = ?)",
         )
         .bind(row.id, row.reward_id, row.member_id, row.title, row.emoji, row.cost, row.status, row.note, row.date, row.requested_at, row.decided_at, row.given_at, row.shares, row.id),
+      db.prepare('UPDATE rewards SET stock = stock - 1 WHERE id = ? AND stock IS NOT NULL AND EXISTS (SELECT 1 FROM reward_redemptions WHERE id = ?)').bind(id, row.id),
     ]);
     const after = (await pointTotalsStmt(db, memberId).first<PointTotals>())!;
     const left = after.earned - after.spent;
     if (!(await db.prepare('SELECT 1 FROM reward_redemptions WHERE id = ?').bind(row.id).first())) {
       // Lost a race: say which check it failed now.
+      if ((await db.prepare('SELECT stock FROM rewards WHERE id = ?').bind(id).first<{ stock: number | null }>())?.stock === 0) return c.json({ error: goneMsg }, 409);
       return (await used()) ? c.json({ error: usedMsg }, 409) : c.json({ error: 'Not enough points', balance: left, cost: mine }, 402);
     }
     emit(c, 'reward.redeemed', { id: row.id, rewardId: id, memberId, title: row.title, emoji: row.emoji, cost: row.cost, ...(shares ? { shares } : {}), status });
@@ -387,6 +412,11 @@ const refund = (c: { env: Env }, id: string, status: Status, now: string) =>
        AND NOT EXISTS (SELECT 1 FROM point_entries q WHERE q.reason = 'reward_refund' AND q.ref = p.ref AND q.member_id = p.member_id)`,
   ).bind(now, id, id, status);
 
+/** Puts back the one a redemption took from its reward's stock, while the redemption matches `when`.
+ * Batched with the change that undoes the redemption. */
+const restock = (c: { env: Env }, id: string, when: string, ...binds: unknown[]) =>
+  c.env.DB.prepare(`UPDATE rewards SET stock = stock + 1 WHERE stock IS NOT NULL AND id = (SELECT reward_id FROM reward_redemptions WHERE id = ? AND ${when})`).bind(id, ...binds);
+
 rewardsRoutes.openapi(
   createRoute({
     method: 'post',
@@ -413,8 +443,9 @@ rewardsRoutes.openapi(
       return c.json({ error: "Only their own device or a parent's can take back this request." }, 403);
     }
     // Refund + remove in one batch, both only while it's still pending, so it can't race a parent's decision.
-    const [, del] = await db.batch<RedemptionRow>([
+    const [, , del] = await db.batch<RedemptionRow>([
       refund(c, id, 'pending', new Date().toISOString()),
+      restock(c, id, "status = 'pending'"),
       db.prepare("DELETE FROM reward_redemptions WHERE id = ? AND status = 'pending' RETURNING *").bind(id),
     ]);
     const row = del.results[0];
@@ -497,6 +528,7 @@ rewardsRoutes.openapi(
     const [res] = await c.env.DB.batch<RedemptionRow>([
       c.env.DB.prepare("UPDATE reward_redemptions SET status = 'declined', note = ?, decided_at = ? WHERE id = ? AND status IN ('pending', 'approved') RETURNING *").bind(note, now, id),
       refund(c, id, 'declined', now),
+      restock(c, id, "status = 'declined' AND decided_at = ?", now), // only the one this call declined
     ]);
     const row = res.results[0];
     if (!row) {
@@ -552,7 +584,7 @@ rewardsRoutes.openapi(
     summary: "Pin the reward a member is saving for (shown on the Board), or null to clear it. A member's own device can only set theirs.",
     security: [{ Bearer: [] }],
     request: { params: z.object({ id: z.string() }), body: { content: { 'application/json': { schema: z.object({ rewardId: z.string().nullable() }) } } } },
-    responses: { 200: json(z.object({ rewardId: z.string().nullable() })), 403: err('not their device, or the reward is not for them'), 404: err('member or reward not found') },
+    responses: { 200: json(z.object({ rewardId: z.string().nullable() })), 403: err('not their device, or the reward is not for them'), 404: err('member or reward not found'), 409: err('a holiday shop reward while the shop is closed') },
   }),
   async (c) => {
     const { id } = c.req.valid('param');
@@ -563,6 +595,7 @@ rewardsRoutes.openapi(
       const reward = await c.env.DB.prepare('SELECT * FROM rewards WHERE id = ? AND active = 1').bind(rewardId).first<RewardRow>();
       if (!reward) return c.json({ error: 'reward not found' }, 404);
       if (!forMember(reward, id)) return c.json({ error: "This reward isn't for them" }, 403);
+      if (reward.holiday && !(await holidayShop(c.env.DB)).open) return c.json({ error: stored('error', 'The holiday shop is closed until the next countdown.') }, 409);
     }
     const res = await c.env.DB.prepare('UPDATE members SET reward_goal = ? WHERE id = ?').bind(rewardId, id).run();
     if (res.meta.changes === 0) return c.json({ error: 'member not found' }, 404);

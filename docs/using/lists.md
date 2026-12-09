@@ -10,6 +10,8 @@ Don't use lists? An admin can turn off **Lists** in **Settings → General** (ta
 
 The Lists tab shows your lists and their open-item counts. On the wall display, the open list sits next to them. On a phone, you tap into one, and Back (the ‹ button, the phone's back gesture or the browser's back button) or tapping **Lists** again goes back to all your lists. Each list has its own link, `#/lists/<list id>`, so a reload or a shared link opens it. **New list** or **+** creates a list and opens it; its emoji follows the type you pick (🛒 Groceries, 🧺 Shopping, 🥫 Pantry) until you choose one. To edit a list (on a parent's device), open it and tap **Edit**, or use the pencil button above the lists on a phone (**Edit lists** under the lists on a tablet or wall display), then tap the list. On a computer you can also right-click a list card.
 
+Completing a to-do shows a brief confetti burst, including when you finish its last step or use **Get stuff done**. Reopening a task does not trigger confetti. Confetti stays off with reduced motion or low-stimulation mode.
+
 ## Organizing lists
 
 The Lists tab groups your lists by type under **Groceries**, **Shopping**, **Pantry**, **To-dos** and **Reusable**, in that order, each with how many lists it has. A type with no lists doesn't show. On the wall display and tablets the same sections fill the column beside the open list.

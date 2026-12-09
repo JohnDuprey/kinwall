@@ -15,10 +15,11 @@ import type { KinwallStatement } from '../db.ts';
 import { recordNotification } from '../notify.ts';
 import { pushGrownUps, securityEventStmts } from './security-events.ts';
 import { pictureUrl } from './photos.ts';
+import { holidayShop } from './countdown.ts';
 
 export const membersRoutes = createRouter();
 
-type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; sort: number; created_at: string; needs_approval?: number; sees_family?: number; grown_up?: number; transitions: string | null; reward_goal?: string | null; temp_check?: string | null; journal_private?: number | null; journal_private_allowed?: number | null; picture_id?: string | null; language?: string | null };
+type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message?: string | null; sort: number; created_at: string; needs_approval?: number; sees_family?: number; grown_up?: number; transitions: string | null; reward_goal?: string | null; temp_check?: string | null; journal_private?: number | null; journal_private_allowed?: number | null; picture_id?: string | null; language?: string | null };
 
 // The stored JSON, or off. Shared with notify.ts (which only acts on `on`).
 export function parseTransitions(raw: string | null): typeof TRANSITIONS_OFF {
@@ -130,14 +131,18 @@ const NO_POINTS: Points = { pointsToday: 0, pointsWeek: 0, balance: 0 };
 
 type Goal = { rewardId: string; title: string; emoji: string | null; cost: number };
 
-// Active rewards by id, for members' goals (an archived or deleted goal reads as none).
-const GOALS_SQL = 'SELECT id, title, emoji, cost FROM rewards WHERE active = 1';
-const toGoals = (rows: { id: string; title: string; emoji: string | null; cost: number }[]): Map<string, Goal> =>
-  new Map(rows.map((r) => [r.id, { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost }]));
-const goalRewards = async (db: KinwallDb) => toGoals((await db.prepare(GOALS_SQL).all<{ id: string; title: string; emoji: string | null; cost: number }>()).results);
+// Active rewards by id, for members' goals (an archived or deleted goal reads as none, and so does a
+// holiday shop reward while the shop is closed: the goal comes back with the next countdown).
+type GoalRewardRow = { id: string; title: string; emoji: string | null; cost: number; holiday: number };
+const GOALS_SQL = 'SELECT id, title, emoji, cost, holiday FROM rewards WHERE active = 1';
+async function toGoals(db: KinwallDb, rows: GoalRewardRow[]): Promise<Map<string, Goal>> {
+  const shopOpen = rows.some((r) => r.holiday) && (await holidayShop(db)).open; // only looked up when it matters
+  return new Map(rows.filter((r) => !r.holiday || shopOpen).map((r) => [r.id, { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost }]));
+}
+const goalRewards = async (db: KinwallDb) => toGoals(db, (await db.prepare(GOALS_SQL).all<GoalRewardRow>()).results);
 
 function toApi(row: MemberRow, points: Points, goals: Map<string, Goal> = new Map(), todays: Map<string, string> = new Map()) {
-  return { id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
+  return { id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, birthdayMessage: row.birthday_message ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
 }
 
 membersRoutes.openapi(
@@ -163,7 +168,7 @@ membersRoutes.openapi(
     const results = membersRes.results as unknown as MemberRow[];
 
     const points = await pointsByMember(c.env.DB, tz, weekStart);
-    const goals = toGoals(goalsRes.results as { id: string; title: string; emoji: string | null; cost: number }[]);
+    const goals = await toGoals(c.env.DB, goalsRes.results as GoalRewardRow[]);
     const todays = todayGoals(recentRes.results as GoalRow[], todayInTz(tz), results);
     return c.json(results.map((row) => toApi(row, points.get(row.id) ?? NO_POINTS, goals, todays)), 200);
   },
@@ -187,6 +192,7 @@ membersRoutes.openapi(
       color: body.color,
       avatar: body.avatar ?? null,
       birthday: body.birthday ?? null,
+      birthday_message: body.birthdayMessage?.trim() || null,
       // New ones go last; a flat 0 made every row tie, so the saved order couldn't hold.
       sort: body.sort ?? ((await c.env.DB.prepare('SELECT MAX(sort) AS m FROM members').first<{ m: number | null }>())?.m ?? -1) + 1,
       created_at: new Date().toISOString(),
@@ -198,8 +204,8 @@ membersRoutes.openapi(
       temp_check: body.tempCheck ? JSON.stringify(body.tempCheck) : null,
       language: body.language ?? null,
     };
-    await c.env.DB.prepare('INSERT INTO members (id, name, color, avatar, birthday, sort, created_at, grown_up, needs_approval, sees_family, transitions, temp_check, language) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(row.id, row.name, row.color, row.avatar, row.birthday, row.sort, row.created_at, row.grown_up, row.needs_approval, row.sees_family, row.transitions, row.temp_check, row.language)
+    await c.env.DB.prepare('INSERT INTO members (id, name, color, avatar, birthday, sort, created_at, grown_up, needs_approval, sees_family, transitions, temp_check, language, birthday_message) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(row.id, row.name, row.color, row.avatar, row.birthday, row.sort, row.created_at, row.grown_up, row.needs_approval, row.sees_family, row.transitions, row.temp_check, row.language, row.birthday_message)
       .run();
     emit(c, 'member.changed', { id: row.id });
     return c.json(toApi(row, NO_POINTS), 201);
@@ -282,6 +288,7 @@ membersRoutes.openapi(
       color: body.color ?? existing.color,
       avatar: body.avatar !== undefined ? body.avatar : existing.avatar,
       birthday: body.birthday !== undefined ? body.birthday : existing.birthday,
+      birthday_message: body.birthdayMessage !== undefined ? body.birthdayMessage?.trim() || null : existing.birthday_message,
       sort: body.sort ?? existing.sort,
       grown_up: body.grownUp !== undefined ? (body.grownUp ? 1 : 0) : existing.grown_up,
       needs_approval: body.needsApproval !== undefined ? (body.needsApproval ? 1 : 0) : existing.needs_approval,
@@ -294,8 +301,8 @@ membersRoutes.openapi(
     if (updated.grown_up) updated.needs_approval = 0; // a grown-up's chores never wait for an OK
     const trail = flipped ? await grownUpChangeStmts(c, id, !!updated.grown_up, updated.name) : [];
     await c.env.DB.batch([
-      c.env.DB.prepare('UPDATE members SET name = ?, color = ?, avatar = ?, birthday = ?, sort = ?, grown_up = ?, needs_approval = ?, sees_family = ?, transitions = ?, temp_check = ?, language = ? WHERE id = ?')
-        .bind(updated.name, updated.color, updated.avatar, updated.birthday, updated.sort, updated.grown_up ?? 0, updated.needs_approval ?? 0, updated.sees_family ?? 0, updated.transitions, updated.temp_check ?? null, updated.language ?? null, id),
+      c.env.DB.prepare('UPDATE members SET name = ?, color = ?, avatar = ?, birthday = ?, sort = ?, grown_up = ?, needs_approval = ?, sees_family = ?, transitions = ?, temp_check = ?, language = ?, birthday_message = ? WHERE id = ?')
+        .bind(updated.name, updated.color, updated.avatar, updated.birthday, updated.sort, updated.grown_up ?? 0, updated.needs_approval ?? 0, updated.sees_family ?? 0, updated.transitions, updated.temp_check ?? null, updated.language ?? null, updated.birthday_message ?? null, id),
       ...trail,
     ]);
     if (flipped) {

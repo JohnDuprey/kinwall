@@ -5,6 +5,7 @@ import { openJournal } from './pageNavigation.ts'
 // rankings, just "vs your own last week". Health data never shows here. Their journal (and goals met
 // this week) and Insights only on their own device and parents' devices.
 import { useEffect, useState, type ReactNode } from 'react'
+import CountdownGift from './CountdownGift.tsx'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { PictureSheet } from './MemberPicture.tsx'
@@ -93,6 +94,7 @@ export default function Profile({ memberId }: { memberId?: string }) {
       {!shown && !error && <p className="snap-empty">{t('Loading…')}</p>}
       {shown && <ProfileBody member={member} s={shown} />}
       {picking && <PictureSheet member={member} withEmoji onClose={() => setPicking(false)} />}
+      <CountdownGift member={member} />
     </div>
   )
 }

@@ -24,13 +24,13 @@ const TIMERS = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120]
 const pts = (n: number) => tn(n, '{n} point', '{n} points')
 
 /** The points control in every chore and reward sheet: − and + (by `step`), or type a number. */
-export function PointsStepper({ value, max, onChange, label, min = 0, step = 1 }: { value: number; max: number; onChange: (n: number) => void; label: string; min?: number; step?: number }) {
+export function PointsStepper({ value, max, onChange, label, min = 0, step = 1, unit }: { value: number; max: number; onChange: (n: number) => void; label: string; min?: number; step?: number; unit?: string }) {
   return (
     <div className="suggest-stepper" role="group" aria-label={label}>
       <button type="button" className="icon-btn" aria-label={tc('stepper', '{n} fewer', { n: step })} disabled={value <= min} onClick={() => onChange(Math.max(min, value - step))}><MinusIcon width={20} height={20} /></button>
       <input className="stepper-value" type="text" inputMode="numeric" aria-label={label} value={value}
         onChange={e => onChange(Math.min(max, Number(e.target.value.replace(/\D/g, '')) || 0))} onBlur={() => { if (value < min) onChange(min) }} />
-      <span aria-hidden="true">{tn(value, 'point', 'points')}</span>
+      <span aria-hidden="true">{unit ?? tn(value, 'point', 'points')}</span>
       <button type="button" className="icon-btn" aria-label={tc('stepper', '{n} more', { n: step })} disabled={value >= max} onClick={() => onChange(Math.min(max, value + step))}><PlusIcon width={20} height={20} /></button>
     </div>
   )

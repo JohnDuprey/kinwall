@@ -1,3 +1,4 @@
+import { Confetti } from './Confetti.tsx'
 import { SchoolworkBadge } from './SchoolworkBadge.tsx'
 import { choreCategory, schoolKindLabel, schoolworkGroups } from './schoolwork.ts'
 import { openRoutine } from './pageNavigation.ts'
@@ -51,7 +52,6 @@ function updatedGoalProgress(progress: GoalProgress, doneDelta: number, pendingD
   return { ...progress, done, pending, full: done + pending >= progress.target }
 }
 
-const CONFETTI_COLORS = ['#FF9E7A', '#FFD166', '#7ED9A6', '#7AB8FF', '#B39DFF', '#FF8FA3']
 
 const LB_PERIOD_STORAGE = 'kinwall.leaderboardPeriod'
 const LB_PERIODS: LeaderboardPeriod[] = ['today', 'week', 'month']
@@ -141,26 +141,6 @@ function Leaderboard({ away }: { away: Set<string> }) {
   )
 }
 
-export function Confetti() {
-  const pieces = useMemo(() => Array.from({ length: 14 }, () => ({
-    dx: (Math.random() - 0.5) * 160,
-    dy: (Math.random() - 0.8) * 140,
-    rot: Math.random() * 360,
-    color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-    delay: Math.random() * 60,
-  })), [])
-  return (
-    <>
-      {pieces.map((p, i) => (
-        <span key={i} className="confetti-piece" style={{
-          ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, ['--rot' as string]: `${p.rot}deg`,
-          background: p.color, animationDelay: `${p.delay}ms`,
-        }} />
-      ))}
-    </>
-  )
-}
-
 function ProgressRing({ pct, m, label }: { pct: number; m: FaceMember; label: string }) {
   const color = m.color
   const r = 27, c = 2 * Math.PI * r
@@ -227,7 +207,7 @@ function ChoreCard({ chore, editing, late, onToggle, onEdit, onNotDone }: { chor
       <div className="chore-info">
         <SchoolworkBadge kind={chore.schoolKind} />
         <div className={`chore-title ${chore.completed ? 'done' : ''}`}>{chore.title}</div>
-        <div className="chore-pts">{[startsAt, handoff, by && t('Done by {name}', { name: by }), oneOf, t('{n} pts', { n: chore.points }), schedule, checklist].filter(Boolean).join(' · ')}{notDoneLink && !act && !timer && <> · {notDoneLink}</>}</div>
+        <div className="chore-pts">{[startsAt, handoff, by && t('Done by {name}', { name: by }), oneOf, t('{n} pts', { n: chore.points }), schedule, checklist].filter(Boolean).join(' · ')}{notDoneLink && <> · {notDoneLink}</>}</div>
         {goalText && <div className="chore-pts">{goalText}</div>}
         {goalBlocked && <div className="chore-waiting">{goalProgress!.done >= goalProgress!.target ? t('Goal reached') : t('Waiting for OK')}</div>}
         {goalProgress && goalProgress.pending > 0 && <div className="chore-waiting">{t('{n} waiting for OK this interval', { n: goalProgress.pending })}</div>}
@@ -257,16 +237,17 @@ function ChoreCard({ chore, editing, late, onToggle, onEdit, onNotDone }: { chor
   </div>
   if (act || timer) {
     // Two controls: play or start the timer (the card) and done (the check). Right-click still edits.
+    // The play button lies under the words (styles.css), so Not done can sit in the details line like any chore's.
     return (
       <>
         <div className={`chore-card ${chore.completed ? 'done' : ''}`} onContextMenu={editOnRightClick}>
           <button className="chore-play" aria-label={act ? [t('Play {activity} for {chore}', { activity: act.name ?? t('activity'), chore: chore.title }), actLabel, actProgress && t('{progress} played', { progress: actProgress })].filter(Boolean).join(', ') : [t('Start a {time} timer for {chore}', { time: durationLabel(timer), chore: chore.title }), startsAt && t('starts at {time}', { time: startsAt })].filter(Boolean).join(', ')}
-            onClick={() => { if (act) play(); else startChoreTimer(chore, members.find(m => m.id === player)?.name) }}>{info}</button>
+            onClick={() => { if (act) play(); else startChoreTimer(chore, members.find(m => m.id === player)?.name) }} />
+          {info}
           <button className="chore-check-btn" role="checkbox" aria-checked={pending ? 'mixed' : chore.completed}
             aria-label={[t('{title} done', { title: chore.title }), by && t('by {name}', { name: by }), tn(chore.points, '{n} point', '{n} points'), ...said].filter(Boolean).join(', ')} onClick={handleClick}>{check}</button>
           {burst && <Confetti />}
         </div>
-        {notDoneLink}
         {parentDevice && !chore.sourceId && <button className="btn btn-secondary focus-reveal" onClick={onEdit}>{t('Edit {title}', { title: chore.title })}</button>}
       </>
     )

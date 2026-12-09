@@ -1,3 +1,11 @@
+import m0170 from '../migrations/0170_reward_drops.sql';
+import m0169 from '../migrations/0169_reward_stock.sql';
+import m0168 from '../migrations/0168_countdown_gates.sql';
+import m0167 from '../migrations/0167_holiday_shop.sql';
+import m0166 from '../migrations/0166_birthday_welcome_receipts.sql';
+import m0165 from '../migrations/0165_birthday_welcome.sql';
+import m0164 from '../migrations/0164_countdown_messages.sql';
+import m0163 from '../migrations/0163_countdown.sql';
 import m0162 from '../migrations/0162_ready_to_cook.sql';
 import m0161 from '../migrations/0161_meal_kits.sql';
 import m0160 from '../migrations/0160_recipe_types.sql';
@@ -327,4 +335,12 @@ export const MIGRATIONS: Migration[] = [
   { name: '0160_recipe_types.sql', sql: m0160 },
   { name: '0161_meal_kits.sql', sql: m0161 },
   { name: '0162_ready_to_cook.sql', sql: m0162 },
+  { name: '0163_countdown.sql', sql: m0163 },
+  { name: '0164_countdown_messages.sql', sql: m0164 },
+  { name: '0165_birthday_welcome.sql', sql: m0165 },
+  { name: '0166_birthday_welcome_receipts.sql', sql: m0166 },
+  { name: '0167_holiday_shop.sql', sql: m0167 },
+  { name: '0168_countdown_gates.sql', sql: m0168 },
+  { name: '0169_reward_stock.sql', sql: m0169 },
+  { name: '0170_reward_drops.sql', sql: m0170 },
 ];

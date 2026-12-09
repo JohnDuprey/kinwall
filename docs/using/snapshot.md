@@ -2,6 +2,12 @@
 
 Tap a family member's avatar in the header (on a phone, tap the family button, then the person) to see **their day** at a glance. Switch to **Week** at the top for the next 7 days.
 
+## Birthday welcome
+
+On your birthday, the first time you open Kinwall on a device that belongs to you, a birthday welcome shows your avatar, name and a short message. On a shared family display it appears when you open your day by tapping your avatar. A grown-up's full-access phone or computer shows only its owner's welcome, so opening a kid's day there saves the welcome for the kid. **Thanks!**, Close, Back or Escape dismisses it and keeps you where you were heading. It does not close on a timer.
+
+The welcome shows once per person on their birthday across online devices, using the family's timezone. February 29 birthdays are celebrated on February 28 in other years, as in the calendar and snapshot. There is no age, sound, points or notification. The brief confetti burst stays off with reduced motion or low-stimulation mode. Grown-ups can [customize the message](../settings/family.md#birthday-message) in Family settings. Your birthday greeting remains in your day after the welcome closes. If the server cannot be reached, the welcome waits until the connection is back. Until you dismiss it, the device that showed it keeps it: it comes back after a reload, a language change or if the day was closed before it appeared.
+
 ## Day
 
 * **Greeting**: "Good morning, Maya" (afternoon from 12:00, evening from 17:00, household time). On their birthday it's "Happy birthday, Maya! 🎉". The first time a device opens someone's day, it adds "☀️ Here's your day".

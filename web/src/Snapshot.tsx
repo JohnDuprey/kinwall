@@ -1,10 +1,11 @@
+import BirthdayWelcome from './BirthdayWelcome.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { isAudiobook, readingPercent } from './reading.ts'
 import { rewardsOn } from './types.ts'
 import type { ChoreDay, Member, ReadingData, TempCheck as TempCheckData, TempCheckInput, TrackerEntry, Snapshot, SnapshotBirthday, SnapshotChore, SnapshotEvent, SnapshotItem, WeatherDay } from './types.ts'
-import { Confetti } from './Chores.tsx'
+import { Confetti } from './Confetti.tsx'
 import GetStuffDone from './GetStuffDone.tsx'
 import { earnedText, waitsForOk } from './choreDay.ts'
 import { checkInFocus, checkInLabel, checkInState } from './checkIn.ts'
@@ -12,6 +13,7 @@ import { feelingOptions, GOAL_MAX, SLEEP, tempCheckDone, toggleFeeling } from '.
 import { CheckIcon } from './icons.tsx'
 import GoalFollowUp from './GoalFollowUp.tsx'
 import TakeNow from './TakeNow.tsx'
+import CountdownGift from './CountdownGift.tsx'
 import BatteryCard from './Battery.tsx'
 import { batteryOn } from './battery.ts'
 import Sheet from './Sheet.tsx'
@@ -126,6 +128,8 @@ export default function SnapshotSheet({ member, onClose, toCheckIn }: { member: 
 
   return (
     <Sheet title={range === 'day' ? t("{name}'s day", { name: member.name }) : t("{name}'s week", { name: member.name })} onClose={onClose}>
+      <BirthdayWelcome openedMember={member} />
+      <CountdownGift member={member} />
       <div className="snap-hero">
         <Face m={member} className="snap-avatar" aria-hidden="true" />
         <div>
@@ -404,7 +408,7 @@ function birthdayLine(b: SnapshotBirthday, you?: string) {
 }
 export function BirthdayRow({ b, you, close }: { b: SnapshotBirthday; you: string; close: () => void }) {
   const text = <><span className="snap-time snap-emoji" aria-hidden="true">🎂</span><span className="snap-main"><span className="snap-title">{birthdayLine(b, you)}</span></span></>
-  return <li>{b.eventId ? <button className="snap-row" onClick={() => go(`#/calendar?event=${encodeURIComponent(b.eventId!)}&at=${b.date}`, close)}>{text}</button> : <div className="snap-row">{text}</div>}</li>
+  return <li>{b.eventId ? <button className="snap-row snap-birthday" onClick={() => go(`#/calendar?event=${encodeURIComponent(b.eventId!)}&at=${b.date}`, close)}>{text}</button> : <div className="snap-row snap-birthday">{text}</div>}</li>
 }
 
 function DayView({ snap, tz, close, onToggle, books }: { snap: Snapshot; tz: string; close: () => void; onToggle: (c: SnapshotChore) => void; books: TrackerEntry<ReadingData>[] }) {
