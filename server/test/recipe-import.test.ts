@@ -40,6 +40,14 @@ test('recipe import: ingredient lines parse into amount, unit and name', () => {
     ['250 grams (g) Rice', { name: 'Rice', quantity: 250, unit: 'grams' }],
     ['1 cup (cup) Milk', { name: 'Milk', quantity: 1, unit: 'cup' }],
     ['1 can (Diced) Tomatoes', { name: '(Diced) Tomatoes', quantity: 1, unit: 'can' }],
+    // Only fluid ounces are a unit of two words; other words starting with "fl" belong to the name.
+    ['8 flour tortillas', { name: 'flour tortillas', quantity: 8, unit: null }],
+    ['2 flank steaks', { name: 'flank steaks', quantity: 2, unit: null }],
+    ['1 cup (flaked) Coconut', { name: '(flaked) Coconut', quantity: 1, unit: 'cup' }],
+    ['4 fl. oz. Cream', { name: 'Cream', quantity: 4, unit: 'fl. oz' }],
+    ['4 fl.oz. Milk', { name: 'Milk', quantity: 4, unit: 'fl.oz' }],
+    ['4 floz Milk', { name: 'Milk', quantity: 4, unit: 'floz' }],
+    ['4 fluid ounces Milk', { name: 'Milk', quantity: 4, unit: 'fluid ounces' }],
   ];
   for (const [line, expected] of cases) assert.deepEqual(parseIngredientLine(line), expected, line);
 });
