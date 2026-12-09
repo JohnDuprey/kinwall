@@ -109,8 +109,10 @@ function CountdownCard({ cd, people, onManage, onApprove }: { cd: Countdown | nu
             return (
               <li key={m.id} className={`rw-cd-person ${waiting ? 'waiting' : 'done'} ${needsOk && ask?.asked ? 'asking' : ''}`}>
                 <Face m={m} className="stickers-avatar" aria-hidden="true" />
-                <span>{m.name}</span>
-                <span className="snap-meta">{needsOk && ask?.asked ? t('🙋 Asking to open') : waiting === 0 ? t('✓ All opened') : doneToday ? tn(waiting, '{n} missed day waiting', '{n} missed days waiting') : tn(waiting, '{n} to open', '{n} to open')}</span>
+                <span className="rw-cd-who">
+                  <span className="rw-cd-name">{m.name}</span>
+                  <span className="snap-meta">{needsOk && ask?.asked ? t('🙋 Asking to open') : waiting === 0 ? t('✓ All opened') : doneToday ? tn(waiting, '{n} missed day waiting', '{n} missed days waiting') : tn(waiting, '{n} to open', '{n} to open')}</span>
+                </span>
                 {needsOk && <button type="button" className="btn btn-primary rw-cd-ok" onClick={() => onApprove(m)} aria-label={t('OK for {name} to open their present', { name: m.name })}>{t('OK to open')}</button>}
               </li>
             )

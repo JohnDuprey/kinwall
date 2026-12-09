@@ -4469,19 +4469,22 @@ html:root[data-cast] {
 .rw-everyone { font-size: 1.1rem; display: inline-grid; place-items: center; }
 .rw-cd { display: flex; flex-direction: column; gap: 12px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin: 4px 0 16px; }
 .rw-cd-off { flex-direction: row; align-items: center; flex-wrap: wrap; }
-.rw-cd-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.rw-cd-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
+.rw-cd-head { display: flex; align-items: center; gap: 12px; } /* Change days stays top right, even on a phone */
+.rw-cd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .rw-cd-text strong { font-size: 1.15rem; }
-.rw-cd-manage { flex: none; }
+.rw-cd-manage { flex: none; min-height: 44px; padding: 6px 16px; }
 .rw-cd-label { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); margin-right: 6px; }
 .rw-cd-today { margin: 0; font-size: 1.05rem; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .rw-cd-msg { font-weight: 400; color: var(--text-dim); }
-.rw-cd-people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.rw-cd-person { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--bg-alt); font-weight: 600; }
+.rw-cd-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px; } /* one even row per kid on a phone */
+.rw-cd-person { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px 6px 6px; border-radius: 999px; background: var(--bg-alt); font-weight: 600; }
+.rw-cd-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.rw-cd-name { font-size: 1.05rem; }
 .rw-cd-person.waiting { box-shadow: inset 0 0 0 2px var(--accent); }
 .rw-cd-person.asking { background: var(--accent-tint); }
-.rw-cd-ok { flex: none; min-height: 44px; padding: 4px 14px; font-size: .9rem; margin-left: 4px; }
+.rw-cd-ok { flex: none; min-height: 44px; padding: 4px 16px; font-size: .9rem; }
 .rw-cd-coming { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rw-cd-coming .rw-cd-label { flex-basis: 100%; } /* its own line, the days below */
 .rw-cd-chip { padding: 4px 12px; border-radius: 999px; background: var(--bg-alt); font-weight: 600; font-size: .95rem; }
 .rw-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--gap); }
 .rw-person { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 14px; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); color: var(--text); text-decoration: none; }
