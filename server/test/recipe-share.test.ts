@@ -359,10 +359,10 @@ test('recipe share: a stored source that is not a web address is left off, never
 test('recipe share: amounts read like the app (fractions, plural units); a basic says how much it makes', async () => {
   const { json, request } = fixture();
   const recipe = await json('/api/recipes', 'POST', { name: 'Pie crust', kind: 'basic', makes: '2 crusts', defaultServings: 8,
-    ingredients: [{ name: 'Flour', quantity: 2.5, unit: 'cup' }, { name: 'Sugar', quantity: 1 / 3, unit: 'cup' }, { name: 'Water', quantity: 2, unit: 'tablespoon' }, { name: 'Butter', quantity: 8, unit: 'oz' }] });
+    ingredients: [{ name: 'Flour', quantity: 2.5, unit: 'cup' }, { name: 'Sugar', quantity: 1 / 3, unit: 'cup' }, { name: 'Water', quantity: 2, unit: 'tablespoon' }, { name: 'Butter', quantity: 8, unit: 'oz' }, { name: 'Zucker', quantity: 2, unit: 'EL' }, { name: 'Salz', quantity: 2, unit: 'Prise' }] });
   const share = await json(`/api/recipes/${recipe.id}/share`, 'POST');
   const html = await (await request(`/r/${share.token}`, 'GET', undefined, '')).text();
-  for (const line of ['2½ cups Flour', '⅓ cup Sugar', '2 tablespoons Water', '8 oz Butter']) assert.ok(html.includes(`<li>${line}</li>`), line);
+  for (const line of ['2½ cups Flour', '⅓ cup Sugar', '2 tablespoons Water', '8 oz Butter', '2 EL Zucker', '2 Prisen Salz']) assert.ok(html.includes(`<li>${line}</li>`), line);
   assert.match(html, /<p class="facts">Makes 2 crusts<\/p>/);
   // The data for other apps keeps the plain numbers.
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]);
