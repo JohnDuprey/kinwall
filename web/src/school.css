@@ -114,6 +114,7 @@ button.school-plan-day { background: none; border: none; font: inherit; font-wei
 @media (max-width: 600px) {
   .school-row { flex-direction: column; }
   .school-approve { align-self: stretch; }
+  .school-view .meals-heading .meal-actions { width: auto; } /* just Set up on a phone (adding is the + button): at the right, its own size */
 }
 .school-stepper .stepper-value, .field .school-stepper .stepper-value { width: 3.5em; }
 .school-stepper span { min-width: 0; }

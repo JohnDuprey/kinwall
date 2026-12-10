@@ -32,7 +32,7 @@ A parent taps **Set up**. Each kid's settings fold away under their name, with a
 
 ## Schoolwork
 
-A parent taps **Add schoolwork** for a lesson, homework, a test or a project:
+A parent taps **Add schoolwork** (on a phone, **＋** then **Add schoolwork**) for a lesson, homework, a test or a project:
 
 * **What**, its **subject** and **kind**, and **who it's for** (one kid or several: each gets their own to tick).
 * **Repeat**: the same choices as a chore, from **Once** (homework due Friday) to **Weekly** on school days (a new lesson starts on Monday to Friday), **Custom…** (every 2 weeks, monthly, ending on a day or after a number of times) and **A few times a week or month…**.
@@ -99,7 +99,7 @@ Grades and Records refresh when another device changes school data. You can pick
 
 ## Log time
 
-Tap **Log time**, pick a subject, tap every kid who took part, set how long, and save. You can also add what you did ("Fractions with pizza slices") and notes, add a **photo** (it goes in the portfolio, not the family photos) and pick an earlier day.
+Tap **Log time** (on a phone, **＋**; a parent then picks **Log time**), pick a subject, tap every kid who took part, set how long, and save. You can also add what you did ("Fractions with pizza slices") and notes, add a **photo** (it goes in the portfolio, not the family photos) and pick an earlier day.
 
 One save for several kids adds the time to each kid's total, and shows once in the list with everyone's faces. A parent taps an entry to change it for everyone on it, or to delete it.
 

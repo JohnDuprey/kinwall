@@ -9,7 +9,7 @@ import { SCHOOL_KINDS as KINDS, schoolKindLabel as kindLabel } from './schoolwor
 // their school settings say to check waits for a grown-up and doesn't count until approved.
 import { Fragment, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useMediaQuery } from './useIsPhone.ts'
+import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { preparePhoto } from './photos.ts'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -79,6 +79,9 @@ export default function School() {
   const [setup, setSetup] = useState(false)
   const [view, setView] = useState<'today' | 'week' | 'log' | 'grades' | 'records'>('today')
   const narrow = useMediaQuery('(max-width:900px)') // Week: a list by day on a phone or portrait tablet, the grid when seven days fit
+  const isPhone = useIsPhone(), sideways = useMediaQuery(SHORT_LANDSCAPE)
+  const phone = isPhone || sideways // the add buttons move to the + button
+  const [addOpen, setAddOpen] = useState(false)
   const [work, setWork] = useState<ChoreDay | 'new' | null>(null)
   const [marking, setMarking] = useState<string | null>(null) // the day a grown-up is marking (no school, a half day)
   // Schoolwork is chores with a subject: the shown week's days, and today, each with what's done.
@@ -161,14 +164,23 @@ export default function School() {
     try { await api.deleteSchoolLog(g.first.id, true); changed(); setEditing(null) } catch (e) { toast(err(e, t('Could not delete.')), true) }
   }
 
+  const canAddWork = who.parent && inSchool.length > 0 && view !== 'log'
   return <div className="meals-view outings-view school-view scroll-y">
     <div className="meals-heading"><div><h1>{t('School')}</h1><p className="field-hint">{t('Each kid’s lessons and homework, and the time they spend learning.')}</p></div>
       <div className="meal-actions">
         {who.parent && <button className="btn btn-secondary" onClick={() => setSetup(true)}>{t('Set up')}</button>}
-        {who.parent && inSchool.length > 0 && view !== 'log' && <button className="btn btn-secondary" onClick={() => setWork('new')}><PlusIcon /> {t('Add schoolwork')}</button>}
-        {inSchool.length > 0 && <button className="btn btn-primary" onClick={() => setLogging(true)}><PlusIcon /> {t('Log time')}</button>}
+        {!phone && canAddWork && <button className="btn btn-secondary" onClick={() => setWork('new')}><PlusIcon /> {t('Add schoolwork')}</button>}
+        {!phone && inSchool.length > 0 && <button className="btn btn-primary" onClick={() => setLogging(true)}><PlusIcon /> {t('Log time')}</button>}
       </div>
     </div>
+    {/* A phone: one + button. With schoolwork to add as well, it asks which (like Chores' Add chore). */}
+    {phone && inSchool.length > 0 && <button className="fab" onClick={() => canAddWork ? setAddOpen(true) : setLogging(true)} aria-haspopup="dialog" aria-label={canAddWork ? t('Add') : t('Log time')}><PlusIcon /></button>}
+    {addOpen && <Sheet title={t('Add')} onClose={() => setAddOpen(false)}>
+      <div className="sheet-links">
+        <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setLogging(true) }}><span className="pick-lead" aria-hidden="true">⏱️</span><span>{t('Log time')}</span><ChevronRight /></button>
+        <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setWork('new') }}><span className="pick-lead" aria-hidden="true">📚</span><span>{t('Add schoolwork')}</span><ChevronRight /></button>
+      </div>
+    </Sheet>}
 
     {!inSchool.length ? <div className="state-card">
       <p>{who.parent ? t('Pick which kids are in school, and whether they’re homeschooled or go to a school.') : t('A grown-up can pick which kids are in school.')}</p>
