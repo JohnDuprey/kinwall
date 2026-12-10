@@ -20,10 +20,11 @@ import { emit } from '../bus.ts';
 import { notifyChoreApproval } from '../notify.ts';
 import { actorOf, ownerBlock, requestKey } from '../auth.ts';
 import { ErrorSchema } from '../schemas.ts';
-import { stored, words } from '../i18n.ts';
+import { familyLang, stored, words } from '../i18n.ts';
 import { readFeatures, readSettings } from './settings.ts';
 import { todayInTz } from './members.ts';
 import { classifyDay, lastDayOf, loadSchoolDays, schoolDaysLeft } from '../school-days.ts';
+import { lunchAskAt, lunchCutoff, readLunch, setLunch, shiftDay } from '../school-lunch.ts';
 
 export const schoolRoutes = createRouter();
 
@@ -59,6 +60,8 @@ export const SchoolKidSchema = z
     yearGoalHours: z.number().int().nullable().openapi({ description: 'Hours a school year aims for (records).' }), yearGoalDays: z.number().int().nullable().openapi({ description: 'School days a year aims for (a day counts with approved time logged).' }),
     dailyGoalMinutes: z.number().int().nullable().openapi({ description: 'Minutes a school day aims for.' }),
     yearStart: z.string().openapi({ description: 'When their school year starts, "MM-DD" (default 08-15, mid-August); it runs to the day before it comes round again.' }),
+    lunch: z.enum(['school', 'packed', 'ask']).openapi({ description: 'school: school lunch (the default). packed: a packed lunch every school day. ask: asked after school whether they want school lunch or packed tomorrow (no answer: school lunch).' }),
+    packsOwnLunch: z.boolean().openapi({ description: "The chore to pack their lunch is theirs, not the family's lunch packer's (settings.school.lunchPackerId)." }),
   })
   .openapi('SchoolKid');
 const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 08:15.');
@@ -68,6 +71,7 @@ const KidInputSchema = z.object({
   calendarIds: z.array(z.string()).max(10).optional(), halfDayEnd: HHMM.nullable().optional(), halfFromSchoolTime: HHMM.nullable().optional(), lastDay: DAY.nullable().optional(), schoolContactId: z.string().nullable().optional(), teacherName: z.string().trim().max(80).nullable().optional(), teacherEmail: z.string().trim().email().max(200).nullable().optional().or(z.literal('')), teacherLink: z.string().trim().max(500).regex(/^https?:\/\//i, 'A link starting with http:// or https://').nullable().optional().or(z.literal('')), contactIds: z.array(z.string()).max(20).optional(), terms: z.number().int().min(1).max(12).optional(),
   yearGoalHours: z.number().int().min(1).max(5000).nullable().optional(), yearGoalDays: z.number().int().min(1).max(366).nullable().optional(), dailyGoalMinutes: z.number().int().min(1).max(1440).nullable().optional(),
   yearStart: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'Use a date like 08-24.').refine((v) => { const [m, d] = v.split('-').map(Number); return d <= new Date(Date.UTC(2001, m, 0)).getUTCDate(); }, 'That day isn’t in that month.').optional(),
+  lunch: z.enum(['school', 'packed', 'ask']).optional(), packsOwnLunch: z.boolean().optional(),
 });
 export const SchoolGradeSchema = z.object({ id: z.string(), memberId: z.string().nullable(), formerMember: z.string().nullable().default(null), year: z.number().int(), term: z.number().int(), subjectId: z.string(), grade: z.string(), updatedAt: z.string() })
   .openapi('SchoolGrade', { description: 'A report card grade. year: the school year\'s first calendar year (2026 = 2026-27). Parents only.' });
@@ -113,12 +117,12 @@ const off = async (c: Ctx) => !(await readFeatures(c.env.DB)).school;
 const isParent = async (c: Ctx) => (await requestKey(c))?.scope !== 'display';
 
 type SubjectRow = { id: string; name: string; emoji: string | null; color: string; sort: number; archived: number; goal_hours: number | null };
-type KidRow = { member_id: string; mode: 'home' | 'enrolled'; grade: string | null; approve_logs: number; day_start: string | null; day_end: string | null; to_school_by: string | null; to_school_time: string | null; from_school_by: string | null; from_school_time: string | null; school_days: string; calendar_ids: string; half_day_end: string | null; half_from_school_time: string | null; last_day: string | null; school_contact_id: string | null; teacher_name: string | null; teacher_email: string | null; teacher_link: string | null; contact_ids: string; terms: number; year_goal_hours: number | null; year_goal_days: number | null; daily_goal_minutes: number | null; year_start: string };
+type KidRow = { member_id: string; mode: 'home' | 'enrolled'; grade: string | null; approve_logs: number; day_start: string | null; day_end: string | null; to_school_by: string | null; to_school_time: string | null; from_school_by: string | null; from_school_time: string | null; school_days: string; calendar_ids: string; half_day_end: string | null; half_from_school_time: string | null; last_day: string | null; school_contact_id: string | null; teacher_name: string | null; teacher_email: string | null; teacher_link: string | null; contact_ids: string; terms: number; year_goal_hours: number | null; year_goal_days: number | null; daily_goal_minutes: number | null; year_start: string; lunch?: 'school' | 'packed' | 'ask'; packs_own_lunch?: number };
 type GradeRow = { id: string; member_id: string | null; former_member?: string | null; year: number; term: number; subject_id: string; grade: string; updated_at: string };
 const json = <T,>(v: string, fallback: T): T => { try { return JSON.parse(v) as T } catch { return fallback } };
 type LogRow = { id: string; group_id: string; member_id: string | null; former_member?: string | null; subject_id: string | null; date: string; minutes: number; title: string | null; notes: string | null; pending: number; created_by: string | null; created_at: string; updated_at: string; chore_id?: string | null; chore_date?: string | null; photo_id?: string | null };
 const toSubject = (r: SubjectRow) => ({ id: r.id, name: r.name, emoji: r.emoji, color: r.color, sort: r.sort, archived: !!r.archived, goalHours: r.goal_hours ?? null });
-const toKid = (r: KidRow) => ({ memberId: r.member_id, mode: r.mode, grade: r.grade, approveLogs: !!r.approve_logs, dayStart: r.day_start, dayEnd: r.day_end, toSchoolBy: r.to_school_by ?? null, toSchoolTime: r.to_school_time ?? null, fromSchoolBy: r.from_school_by ?? null, fromSchoolTime: r.from_school_time ?? null, schoolDays: json<number[]>(r.school_days, [1, 2, 3, 4, 5]), calendarIds: json<string[]>(r.calendar_ids, []), halfDayEnd: r.half_day_end ?? null, halfFromSchoolTime: r.half_from_school_time ?? null, lastDay: r.last_day ?? null, schoolContactId: r.school_contact_id ?? null, teacherName: r.teacher_name ?? null, teacherEmail: r.teacher_email ?? null, teacherLink: r.teacher_link ?? null, contactIds: json<string[]>(r.contact_ids, []), terms: r.terms, yearGoalHours: r.year_goal_hours ?? null, yearGoalDays: r.year_goal_days ?? null, dailyGoalMinutes: r.daily_goal_minutes ?? null, yearStart: r.year_start ?? DEFAULT_YEAR_START });
+const toKid = (r: KidRow) => ({ memberId: r.member_id, mode: r.mode, grade: r.grade, approveLogs: !!r.approve_logs, dayStart: r.day_start, dayEnd: r.day_end, toSchoolBy: r.to_school_by ?? null, toSchoolTime: r.to_school_time ?? null, fromSchoolBy: r.from_school_by ?? null, fromSchoolTime: r.from_school_time ?? null, schoolDays: json<number[]>(r.school_days, [1, 2, 3, 4, 5]), calendarIds: json<string[]>(r.calendar_ids, []), halfDayEnd: r.half_day_end ?? null, halfFromSchoolTime: r.half_from_school_time ?? null, lastDay: r.last_day ?? null, schoolContactId: r.school_contact_id ?? null, teacherName: r.teacher_name ?? null, teacherEmail: r.teacher_email ?? null, teacherLink: r.teacher_link ?? null, contactIds: json<string[]>(r.contact_ids, []), terms: r.terms, yearGoalHours: r.year_goal_hours ?? null, yearGoalDays: r.year_goal_days ?? null, dailyGoalMinutes: r.daily_goal_minutes ?? null, yearStart: r.year_start ?? DEFAULT_YEAR_START, lunch: r.lunch ?? 'school', packsOwnLunch: !!r.packs_own_lunch });
 export const toGrade = (r: GradeRow) => ({ id: r.id, memberId: r.member_id, formerMember: r.former_member ?? null, year: r.year, term: r.term, subjectId: r.subject_id, grade: r.grade, updatedAt: r.updated_at });
 export const toSchoolLog = (r: LogRow) => ({ id: r.id, groupId: r.group_id, memberId: r.member_id, formerMember: r.former_member ?? null, subjectId: r.subject_id, date: r.date, minutes: r.minutes, title: r.title, notes: r.notes, pending: !!r.pending, createdBy: r.created_by, createdAt: r.created_at, updatedAt: r.updated_at, choreId: r.chore_id ?? null, choreDate: r.chore_date ?? null, photoId: r.photo_id ?? null });
 
@@ -281,7 +285,7 @@ schoolRoutes.openapi(
     // Only the fields sent change; a new kid starts with the table's defaults.
     const cols: [string, unknown][] = [['mode', input.mode], ['grade', input.grade === undefined ? undefined : input.grade || null], ['approve_logs', input.approveLogs === undefined ? undefined : input.approveLogs ? 1 : 0],
       ['day_start', input.dayStart], ['day_end', input.dayEnd], ['to_school_by', input.toSchoolBy], ['to_school_time', input.toSchoolTime], ['from_school_by', input.fromSchoolBy], ['from_school_time', input.fromSchoolTime], ['school_days', input.schoolDays && JSON.stringify([...new Set(input.schoolDays)].sort())], ['calendar_ids', input.calendarIds && JSON.stringify([...new Set(input.calendarIds)])], ['half_day_end', input.halfDayEnd], ['half_from_school_time', input.halfFromSchoolTime], ['last_day', input.lastDay], ['school_contact_id', input.schoolContactId], ['teacher_name', input.teacherName === undefined ? undefined : input.teacherName || null], ['teacher_email', input.teacherEmail === undefined ? undefined : input.teacherEmail || null], ['teacher_link', input.teacherLink === undefined ? undefined : input.teacherLink || null],
-      ['contact_ids', input.contactIds && JSON.stringify([...new Set(input.contactIds)])], ['terms', input.terms], ['year_goal_hours', input.yearGoalHours], ['year_goal_days', input.yearGoalDays], ['daily_goal_minutes', input.dailyGoalMinutes], ['year_start', input.yearStart]];
+      ['contact_ids', input.contactIds && JSON.stringify([...new Set(input.contactIds)])], ['terms', input.terms], ['year_goal_hours', input.yearGoalHours], ['year_goal_days', input.yearGoalDays], ['daily_goal_minutes', input.dailyGoalMinutes], ['year_start', input.yearStart], ['lunch', input.lunch], ['packs_own_lunch', input.packsOwnLunch === undefined ? undefined : input.packsOwnLunch ? 1 : 0]];
     const set = cols.filter(([, v]) => v !== undefined);
     const now = new Date().toISOString();
     const before = await db.prepare('SELECT * FROM school_kids WHERE member_id = ?').bind(id).first<KidRow>();
@@ -496,6 +500,72 @@ schoolRoutes.openapi(
     await (kind ? db.prepare('INSERT INTO school_day_marks (member_id, date, kind) VALUES (?, ?, ?) ON CONFLICT(member_id, date) DO UPDATE SET kind = excluded.kind').bind(id, date, kind) : db.prepare('DELETE FROM school_day_marks WHERE member_id = ? AND date = ?').bind(id, date)).run();
     emit(c, 'school.changed', { id, kind: 'day', date });
     return c.json({ ok: true }, 200);
+  },
+);
+
+// ---- Lunch (school-lunch.ts) ------------------------------------------------------------------
+
+export const SchoolLunchSchema = z.object({
+  date: z.string(),
+  kids: z.array(z.object({
+    memberId: z.string(), lunch: z.enum(['school', 'packed', 'ask']).openapi({ description: 'Their lunch setting.' }),
+    choice: z.enum(['school', 'packed']).openapi({ description: "What they're having: packed when they're on the day's packed lunch in Meals, else school lunch." }),
+    day: z.enum(['school', 'half', 'off', 'weekend', 'summer']), menu: z.array(z.string()).openapi({ description: "The day's school lunch, from Meals." }),
+    askFrom: z.string().openapi({ description: 'From when the day before they\'re asked, "HH:MM" (lunch "ask").' }),
+    locked: z.boolean().openapi({ description: "Past the cutoff that morning (the bus or drop-off, else school starts, else 8 AM): only a grown-up can change it." }),
+  })),
+}).openapi('SchoolLunch');
+const lunchOff = async (c: Ctx) => !(await readFeatures(c.env.DB)).meals;
+const LUNCH_OFF = { error: 'School lunch needs Meals: turn it on in Settings → General → Features' };
+const clock = (tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+
+async function lunchFor(db: KinwallDb, date: string, memberId?: string) {
+  const kids = (await readKids(db)).filter((k) => k.mode === 'enrolled' && (!memberId || k.memberId === memberId));
+  const [{ kids: days, settings, tz }, lunch] = await Promise.all([loadSchoolDays(db, shiftDay(date, -1), date, kids.map((k) => k.memberId)), readLunch(db, date)]);
+  const today = todayInTz(tz), now = clock(tz);
+  return {
+    tz, today,
+    kids: kids.map((k) => {
+      const d = days.get(k.memberId);
+      return {
+        memberId: k.memberId, lunch: k.lunch, choice: lunch.packed.has(k.memberId) ? 'packed' as const : 'school' as const,
+        day: d ? classifyDay(d, date, settings.rules, tz).kind : 'school' as const, menu: lunch.menu(k.memberId),
+        askFrom: lunchAskAt(k, d ? classifyDay(d, shiftDay(date, -1), settings.rules, tz).kind : 'school'),
+        locked: date < today || (date === today && now >= lunchCutoff(k)),
+      };
+    }),
+  };
+}
+
+schoolRoutes.openapi(
+  createRoute({ method: 'get', path: '/api/school/lunch', tags: ['School'], summary: "Each kid who goes to a school: their lunch on `date` (default tomorrow), school lunch or packed, and the school lunch from Meals", security: [{ Bearer: [] }], request: { query: z.object({ date: DAY.optional() }) }, responses: { 200: res('lunch', SchoolLunchSchema), 404: errors[404] } }),
+  async (c) => {
+    if (await off(c)) return c.json(OFF, 404);
+    if (await lunchOff(c)) return c.json(LUNCH_OFF, 404);
+    const db = c.env.DB;
+    const date = c.req.valid('query').date ?? shiftDay(await today(db), 1);
+    return c.json({ date, kids: (await lunchFor(db, date)).kids }, 200);
+  },
+);
+
+schoolRoutes.openapi(
+  createRoute({ method: 'put', path: '/api/school/lunch/{id}/{date}', tags: ['School'], summary: "Pick school lunch or a packed lunch for a kid on a day. A kid's device picks only for its kid, and a wall or kid's device only until that morning's cutoff. id is the member's", security: [{ Bearer: [] }], request: { params: z.object({ id: z.string(), date: DAY }), body: body(z.object({ choice: z.enum(['school', 'packed']) })) }, responses: { 200: res('lunch', SchoolLunchSchema), ...errors } }),
+  async (c) => {
+    if (await off(c)) return c.json(OFF, 404);
+    if (await lunchOff(c)) return c.json(LUNCH_OFF, 404);
+    const { id, date } = c.req.valid('param');
+    const blocked = await ownerBlock(c, id);
+    if (blocked) return c.json({ error: blocked }, 403);
+    const db = c.env.DB;
+    const before = await lunchFor(db, date, id);
+    const kid = before.kids[0];
+    if (!kid) return c.json({ error: stored('error', 'Only kids who go to a school have school lunch.') }, 404);
+    if (kid.locked && !(await isParent(c))) return c.json({ error: stored('error', "It's too late to change this lunch. Ask a grown-up.") }, 403);
+    await setLunch(db, id, date, c.req.valid('json').choice, before.today, await familyLang(db));
+    emit(c, 'meal.changed', { date });
+    emit(c, 'chore.changed', { date });
+    emit(c, 'school.changed', { id, kind: 'lunch', date });
+    return c.json({ date, kids: (await lunchFor(db, date)).kids }, 200);
   },
 );
 

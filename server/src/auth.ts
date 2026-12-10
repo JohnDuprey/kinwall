@@ -240,9 +240,11 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'GET', pattern: /^\/api\/upkeep\/(jobs|things)(\/[^/]+)?$|^\/api\/upkeep\/(areas|log)$/ },
   { method: 'POST', pattern: /^\/api\/upkeep\/jobs\/[^/]+\/done$/ },
   { method: 'DELETE', pattern: /^\/api\/upkeep\/log\/[^/]+$/ },
-  // School: walls and kids' devices read subjects, kids, logs and the summary, and log time (a kid's
-  // device only for its kid; routes/school.ts holds it for approval when the kid's settings say so).
-  { method: 'GET', pattern: /^\/api\/school\/(subjects|kids|logs|summary|days)$/ },
+  // School: walls and kids' devices read subjects, kids, logs and the summary, log time and pick
+  // tomorrow's lunch (a kid's device only for its kid; routes/school.ts holds logged time for
+  // approval when the kid's settings say so, and refuses a lunch change after that morning's cutoff).
+  { method: 'GET', pattern: /^\/api\/school\/(subjects|kids|logs|summary|days|lunch)$/ },
+  { method: 'PUT', pattern: /^\/api\/school\/lunch\/[^/]+\/\d{4}-\d{2}-\d{2}$/ },
   { method: 'POST', pattern: /^\/api\/school\/logs$/ },
 
   { method: 'POST', pattern: /^\/api\/device-keys$/ }, // an app's widgets / watch key (everyday access only)

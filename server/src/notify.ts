@@ -1,6 +1,7 @@
 import { schoolworkVisibleSql } from './schoolwork.ts';
 import { classifyDay, loadSchoolDays, schoolworkOff } from './school-days.ts';
 import { dueTravel, travelLegs, type TravelReminder } from './school-reminders.ts';
+import { lunchAskAt, readLunch, setLunch, shiftDay } from './school-lunch.ts';
 import { loadAway,effectiveChore } from './away.ts';
 import { revokeAndroidGateways } from './android-push-gateway.ts';
 import { runEventLiveActivities } from './event-live-activities.ts';
@@ -1249,18 +1250,20 @@ async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h
   const people = new Map(peopleRes.results.map(m => [m.id, m]));
   const grownUps = peopleRes.results.filter(m => m.grown_up).map(m => m.id);
   const fam = await familyLang(db);
+  const packed = (await readFeatures(db)).meals ? (await readLunch(db, todayInTz(tz, now))).packed : new Set<string>();
   for (const leg of due) {
     const at = atOf(leg);
+    const lunch = leg.leg === 'to' && leg.kidIds.some(id => packed.has(id));
     const time = formatTime(at.toISOString(), { tz, h12 });
     const text = (lang: Lang) => {
       const { t } = words(lang);
       const names = new Intl.ListFormat(lang, { type: 'conjunction' }).format(leg.kidIds.map(id => people.get(id)?.name.split(' ')[0] ?? ''));
       if (leg.by === 'bus') return leg.leg === 'to'
-        ? { title: t('🚌 Bus at {time}', { time }), body: t('Time to get {names} to the bus stop.', { names }) }
+        ? { title: t('🚌 Bus at {time}', { time }), body: lunch ? t('Time to get {names} to the bus stop. Lunch packed?', { names }) : t('Time to get {names} to the bus stop.', { names }) }
         : leg.half ? { title: t('🚌 Early release: bus drop-off at {time}', { time }), body: t('{names} will be home early today.', { names }) }
         : { title: t('🚌 Bus drop-off at {time}', { time }), body: t('{names} will be home soon.', { names }) };
       return leg.leg === 'to'
-        ? { title: t('School drop-off at {time}', { time }), body: t('Take {names} to school.', { names }) }
+        ? { title: t('School drop-off at {time}', { time }), body: lunch ? t('Take {names} to school. Lunch packed?', { names }) : t('Take {names} to school.', { names }) }
         : leg.half ? { title: t('Early release: pickup at {time}', { time }), body: t('Pick up {names} from school.', { names }) }
         : { title: t('School pickup at {time}', { time }), body: t('Pick up {names} from school.', { names }) };
     };
@@ -1308,6 +1311,34 @@ async function startSchoolActivity(env: Env, db: KinwallDb, now: Date, leg: Trav
     });
     if (res.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id = ? AND token = ?').bind(t.id, t.token).run();
     if (res.ok || res.gone) await markSent(db, sentKey, now);
+  }
+}
+
+// School lunch (school-lunch.ts): once a kid's school is out, when tomorrow is a school day, a kid
+// asked about lunch gets "School lunch or packed tomorrow?" on their own devices, and a kid who always
+// has a packed lunch is put on tomorrow's. Once per kid and day; a kid away tomorrow is skipped. Held
+// at night (the caller skips the tick), so a late school end still asks once it's over.
+async function runSchoolLunch(env: Env, db: KinwallDb, now: Date, tz: string): Promise<void> {
+  const kids = (await db.prepare("SELECT member_id, lunch, day_end, half_day_end FROM school_kids WHERE mode = 'enrolled' AND lunch IN ('ask', 'packed')").all<{ member_id: string; lunch: 'ask' | 'packed'; day_end: string | null; half_day_end: string | null }>()).results;
+  if (!kids.length) return;
+  const today = todayInTz(tz, now), tomorrow = shiftDay(today, 1);
+  const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  const [{ kids: days, settings }, away, lunch] = await Promise.all([loadSchoolDays(db, today, tomorrow, kids.map(k => k.member_id)), loadAway(db, tomorrow, tomorrow), readLunch(db, tomorrow)]);
+  const fam = await familyLang(db);
+  for (const k of kids) {
+    const d = days.get(k.member_id);
+    if (!d || away.isAway(k.member_id, tomorrow)) continue;
+    const next = classifyDay(d, tomorrow, settings.rules, tz).kind;
+    if (next !== 'school' && next !== 'half') continue;
+    if (hhmm < lunchAskAt({ dayEnd: k.day_end, halfDayEnd: k.half_day_end }, classifyDay(d, today, settings.rules, tz).kind)) continue;
+    const key = `school-lunch:${k.member_id}:${tomorrow}`;
+    if (!(await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(key, now.toISOString()).run()).meta.changes) continue;
+    if (k.lunch === 'packed') { if (!lunch.packed.has(k.member_id)) await setLunch(db, k.member_id, tomorrow, 'packed', today, fam); continue; }
+    const menu = new Intl.ListFormat(fam, { type: 'conjunction' }).format(lunch.menu(k.member_id));
+    for (const sub of (await ownSubs(db, k.member_id)).filter(x => subPrefs(x).schoolReminders)) await sendToSub(env, db, sub, (lang) => {
+      const { t } = words(lang);
+      return { title: t('🥪 Lunch tomorrow?'), body: menu ? t('School lunch is {meal}. School lunch or packed?', { meal: menu }) : t('School lunch or packed?'), url: '/#/school', tag: key };
+    });
   }
 }
 
@@ -1531,6 +1562,7 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   }
   await part('medicine live activities', () => runMedicineLiveActivities(env, now));
   if (features.school) await part('school travel', () => runSchoolTravel(env, env.DB, now, tz, h12)); // not held: the bus comes at its time
+  if (features.school && features.meals && !hold) await part('school lunch', () => runSchoolLunch(env, env.DB, now, tz)); // held at night
   if (features.outings && !hold) await part('outing reminders', () => runOutings(env, env.DB, now, tz, h12)); // held at night: sent once it's over
   if (features.upkeep && !hold) await part('home upkeep', () => runUpkeep(env, env.DB, now, tz, _execCtx)); // held at night too
   if (!hold) await part('calendar reconnect', () => runCalendarReconnect(env, env.DB, now)); // held at night: the Board's banner shows it meanwhile

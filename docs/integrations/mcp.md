@@ -117,6 +117,7 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `get_upkeep_job` | One upkeep job by ID or title: its schedule, steps, supplies and who does it. |
 | `list_upkeep_history` | Every Done, newest first ("When did we last change the furnace filter?"): filter by `job`, `thing`, `member`, `year` or `search`. Costs only through an admin sign-in. |
 | `get_school_grades` | A kid's [School](../using/school.md) report card grades by term and subject for a school year (`year`: its first calendar year; default the current one). Full access only. |
+| `get_school_lunch` | What each kid who goes to a [school](../using/school.md#lunch) has for lunch on `date` (default tomorrow): school lunch with the menu from Meals, or a packed lunch, and their lunch setting. Needs Meals on. |
 | `get_school_summary` | [School](../using/school.md) time by kid and subject between `from` and `to` (default the last 7 days); `kid` by name or ID for one kid. Time waiting for a parent's approval isn't counted. |
 | `list_upkeep_things` | The things home upkeep tracks, with their room, brand, model, part notes and warranty (admin), and the areas. |
 | `list_polls` | [Family polls](../using/polls.md), open ones first (`status` to pick open or closed): each choice with the member IDs who voted for it, the winner once closed, and the meal planned from it. |
@@ -195,6 +196,7 @@ Every tool carries MCP annotations (read-only / destructive / idempotent / open-
 | `create_upkeep_job` | Adds an upkeep job (admin): `repeatKind` `after` (`every` + `unit`), `on` (`onMonths` + `onDay`) or `once` (`dueOn`), `thing`, `member` and `area` by name, `headsUpDays`, `steps`, `supplies`, `chorePoints` for a kid. |
 | `update_upkeep_job` | Changes an upkeep job (by ID or title): any field of `create_upkeep_job`; `archived: true` puts it away. Admin. |
 | `log_upkeep_done` | Marks an upkeep job done: `doneOn` (default today), `member`, `cost` in dollars, `reading` with `readingUnit` (`mi`, `km`, `h`), `notes`. Moves its next due date. Cost, reading and notes need an admin sign-in. |
+| `set_school_lunch` | Picks `school` or `packed` lunch for a `kid` (name or ID) who goes to a [school](../using/school.md#lunch) on `date` (default tomorrow). A packed lunch shows in Meals and gives whoever packs a chore. A kid's own sign-in picks only for that kid, until that morning's cutoff. |
 | `log_school` | Logs [school](../using/school.md) time for one kid or several (`kids`, names or IDs of kids in school): `minutes`, `subject` by name or ID, `date` (default today), `title`, `notes`. One entry per kid. |
 | `create_upkeep_thing` | Adds a thing for home upkeep (admin): name, room, brand, model, serial, part notes, bought on, price, warranty end, manual link, notes. |
 | `update_upkeep_thing` | Changes a thing (by ID or name); `archived: true` is "Sold or gone". Admin. |

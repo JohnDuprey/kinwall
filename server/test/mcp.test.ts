@@ -179,6 +179,7 @@ test('mcp: tools/list returns the tools', async () => {
     'get_recipe',
     'get_restaurant',
     'get_school_grades',
+    'get_school_lunch',
     'get_school_summary',
     'get_snapshot',
     'get_upkeep_job',
@@ -254,6 +255,7 @@ test('mcp: tools/list returns the tools', async () => {
     'set_medication_pharmacy',
     'set_medication_refill_contact',
     'set_night_screen',
+    'set_school_lunch',
     'set_step_done',
     'set_store_aisle_order',
     'suggest_meals_from_pantry',
@@ -783,6 +785,10 @@ test('mcp: every tool declares an output schema, and real results pass it', asyn
   const test = (await call('create_chore', { title: 'Spelling test', member: 'ava', dueDate: today, subject: 'reading', schoolKind: 'test' })).chore;
   assert.deepEqual([test.schoolSubjectId, test.schoolKind, test.points], ['ss-reading', 'test', 0]);
   assert.deepEqual(school.rows.map((r: any) => [r.subjectId, r.minutes]), [['ss-math', 45]]);
+  // School lunch: a kid who goes to a school picks a packed lunch, which the read shows.
+  await rest(`/api/school/kids/${avaId}`, { method: 'PUT', body: JSON.stringify({ mode: 'enrolled' }) });
+  assert.equal((await call('set_school_lunch', { kid: 'ava', choice: 'packed', date: '2030-01-08' })).kids[0].choice, 'packed');
+  assert.equal((await call('get_school_lunch', { date: '2030-01-08' })).kids[0].choice, 'packed');
   const note = (await call('add_note', { target: `event:${ev.id}`, body: 'Bring flowers', member: 'ava' })).note;
   assert.equal(note.body, 'Bring flowers');
   await call('add_note', { target: `list_item:${item.id}`, body: 'Oat, please' });

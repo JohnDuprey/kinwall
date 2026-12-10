@@ -31,6 +31,7 @@ import Sheet from './Sheet.tsx'
 import GetStarted from './GetStarted.tsx'
 import GetStuffDone from './GetStuffDone.tsx'
 import { usePollSlot } from './Polls.tsx'
+import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
 import { boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit } from './boardFit.ts'
@@ -344,6 +345,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const meds = useDueDoses()
   const medsSlot = useTakeNowSlot(meds)
   const pollSlot = usePollSlot()
+  const lunchSlot = useSchoolLunchSlot()
   const lateSlot = useLateChoresSlot(data && f.chores ? boardChores(data.overdueChores ?? [], selectedMemberId, focusMemberId, focusShowsShared) : [])
   useEffect(() => {
     const el = scrollRef.current
@@ -590,10 +592,11 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
     // Who's away and a trip that's close (tripGlance.tsx): after the day's own things.
     ...(todayTiles ? travel : []),
     pollHost(shown) === 'today' && pollSlot.item,
+    pollHost(shown) === 'today' && lunchSlot.item,
   ].filter(Boolean) as SlotItem[]
   // Without Today, an open poll goes to the foot of Coming up, else a slim strip above the cards; the
   // other tiles stay in the tile row.
-  const pollAlone = pollHost(shown) !== 'today' && pollSlot.item ? [pollSlot.item] : []
+  const pollAlone = pollHost(shown) !== 'today' ? [pollSlot.item, lunchSlot.item].filter(x => x !== null) as SlotItem[] : []
 
   // Groceries, and Shopping while a Shopping list has something on it (one list opens it, several the
   // Lists page), and reward requests: a tile each, or a chip on the toolbar.
@@ -625,7 +628,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
       <GetStarted />
       {pollHost(shown) === 'strip' && pollAlone.length > 0 && <div className="board-polls"><TodaySlot fixed={false} items={pollAlone} /></div>}
       {slotStrip && <div className="board-polls"><StatusStrip items={stripItems} /></div>}
-      {medsSlot.sheets}{pollSlot.sheets}{lateSlot.sheets}
+      {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
       <BoardGrid columns={cast && fixed && custom?.columns.length === 2 ? custom.columns : undefined}
         compact={new Set(cast && short ? tidbitAreas.filter((_, i) => tidbits[i] && tidbits[i]?.kind !== 'trivia') : [])}
         style={custom ? custom.style : boardAreas(shown, short)}>

@@ -64,7 +64,7 @@ test('school: subjects and kids are for parents; a wall reads them', async () =>
 
   const put = await t.req(`/api/school/kids/${t.maya.id}`, 'PUT', { mode: 'enrolled', grade: '3rd', approveLogs: false });
   assert.equal(put.status, 200);
-  assert.deepEqual(put.json, { memberId: t.maya.id, mode: 'enrolled', grade: '3rd', approveLogs: false, dayStart: null, dayEnd: null, schoolDays: [1, 2, 3, 4, 5], calendarIds: [], halfDayEnd: null, halfFromSchoolTime: null, lastDay: null, schoolContactId: null, teacherName: null, teacherEmail: null, teacherLink: null, contactIds: [], terms: 3, yearGoalHours: null, yearGoalDays: null, dailyGoalMinutes: null, yearStart: '08-15', toSchoolBy: null, toSchoolTime: null, fromSchoolBy: null, fromSchoolTime: null });
+  assert.deepEqual(put.json, { memberId: t.maya.id, mode: 'enrolled', grade: '3rd', approveLogs: false, dayStart: null, dayEnd: null, schoolDays: [1, 2, 3, 4, 5], calendarIds: [], halfDayEnd: null, halfFromSchoolTime: null, lastDay: null, schoolContactId: null, teacherName: null, teacherEmail: null, teacherLink: null, contactIds: [], terms: 3, yearGoalHours: null, yearGoalDays: null, dailyGoalMinutes: null, yearStart: '08-15', toSchoolBy: null, toSchoolTime: null, fromSchoolBy: null, fromSchoolTime: null, lunch: 'school', packsOwnLunch: false });
   assert.equal((await t.req(`/api/school/kids/${t.leo.id}`, 'PUT', { mode: 'home' }, t.wallKey)).status, 403);
   assert.equal((await t.req('/api/school/kids/nobody', 'PUT', { mode: 'home' })).status, 404);
   assert.deepEqual((await t.req('/api/school/kids', 'GET', undefined, t.wallKey)).json.map((k: any) => k.memberId), [t.maya.id]);

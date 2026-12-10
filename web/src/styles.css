@@ -3003,6 +3003,9 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 .board-chore-tile-stack > .board-tile { flex: 1; }
 .board-slot-row, .board-slot-full, .board-poll-btn { box-sizing: border-box; width: 100%; border: 0; border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font: inherit; text-align: left; text-decoration: none; }
 .board-slot-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; font-weight: 800; }
+/* Tomorrow's lunch sheet from the Board (SchoolLunchSlot.tsx): each kid's face and name over their choice. */
+.school-lunch-kid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 12px 0; }
+.school-lunch-who { display: flex; align-items: center; gap: 10px; font-size: 1.1em; }
 .board-slot-full, .board-poll-btn { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; }
 .board-slot-row.attn, .board-slot-full.attn { box-shadow: inset 0 0 0 2px var(--accent); }
 .board-polls .board-slot-row { border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }

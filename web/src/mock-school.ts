@@ -9,6 +9,7 @@ import { DEFAULT_YEAR_START, onDay, schoolYearOf, schoolYearRange, weekOf } from
 import type { Chore, SchoolDay, SchoolDayKind, SchoolGrade, SchoolKid, SchoolLog, SchoolSubject } from './types.ts'
 
 const today = dateKey(new Date())
+const packed: Record<string, string[]> = {} // who has a packed lunch, by day
 const copy = <T,>(x: T): T => structuredClone(x)
 const stamp = (d: string, h: number) => `${d}T${String(h).padStart(2, '0')}:00:00.000Z`
 
@@ -19,7 +20,7 @@ let subjects: SchoolSubject[] = ([
 
 const kidBase = { dayStart: null, dayEnd: null, schoolDays: [1, 2, 3, 4, 5], calendarIds: [] as string[], halfDayEnd: null, halfFromSchoolTime: null, lastDay: null, schoolContactId: null, teacherName: null, teacherEmail: null, teacherLink: null, contactIds: [], terms: 3, yearGoalHours: null, yearGoalDays: null, dailyGoalMinutes: null, yearStart: DEFAULT_YEAR_START, toSchoolBy: null, toSchoolTime: null, fromSchoolBy: null, fromSchoolTime: null }
 let kids: SchoolKid[] = [
-  { ...kidBase, memberId: 'm3', mode: 'enrolled', grade: '3rd', approveLogs: false, dayStart: '08:15', dayEnd: '15:05', calendarIds: ['c2'], halfDayEnd: '12:05', halfFromSchoolTime: '12:15', lastDay: `${schoolYearOf(today, '08-24') + 1}-06-11`, schoolContactId: 'contact-school', teacherName: 'Ms. Okafor', teacherEmail: 'okafor@example.org', teacherLink: 'https://www.classdojo.com/', contactIds: [], yearStart: '08-24', toSchoolBy: 'bus', toSchoolTime: '07:35', fromSchoolBy: 'm1', fromSchoolTime: '15:05' },
+  { ...kidBase, memberId: 'm3', mode: 'enrolled', grade: '3rd', approveLogs: false, dayStart: '08:15', dayEnd: '15:05', calendarIds: ['c2'], halfDayEnd: '12:05', halfFromSchoolTime: '12:15', lastDay: `${schoolYearOf(today, '08-24') + 1}-06-11`, schoolContactId: 'contact-school', teacherName: 'Ms. Okafor', teacherEmail: 'okafor@example.org', teacherLink: 'https://www.classdojo.com/', contactIds: [], yearStart: '08-24', toSchoolBy: 'bus', toSchoolTime: '07:35', fromSchoolBy: 'm1', fromSchoolTime: '15:05', lunch: 'ask' },
   { ...kidBase, memberId: 'm4', mode: 'home', grade: '1st', approveLogs: true, yearGoalHours: 600, yearGoalDays: 180, dailyGoalMinutes: 180 },
 ]
 // Maya's first-term report card (grownups only; the demo is a parent's device unless kinwall.demoKid says otherwise).
@@ -93,6 +94,15 @@ export async function mockSchoolRequest(path: string, options: RequestInit) {
     if (!s) throw new ApiError(404, 'subject not found')
     if (method === 'PATCH') { Object.assign(s, body); return copy(s) }
     subjects = subjects.filter(x => x.id !== id); logs.forEach(l => { if (l.subjectId === id) l.subjectId = null }); return { ok: true }
+  }
+  if (what === 'lunch') {
+    // Like the server (school-lunch.ts), minus Meals: who has a packed lunch each day, and the demo's school lunch.
+    const date = method === 'PUT' ? action : q.get('date') ?? addDayKeys(today, 1)
+    if (method === 'PUT') packed[date] = body.choice === 'packed' ? [...new Set([...(packed[date] ?? []), id])] : (packed[date] ?? []).filter(x => x !== id)
+    const { mockMealRequest } = await import('./mock-meals.ts')
+    const menu = ((await mockMealRequest(`api/meals?from=${date}&to=${date}`, {})) as { slot: string; title: string }[]).filter(m => m.slot === 'lunch').map(m => m.title)
+    const days = (await schoolDays(date, date)).days
+    return { date, kids: kids.filter(k => k.mode === 'enrolled').map(k => ({ memberId: k.memberId, lunch: k.lunch ?? 'school', choice: packed[date]?.includes(k.memberId) ? 'packed' : 'school', day: days.find(d => d.memberId === k.memberId)?.kind ?? 'school', menu, askFrom: k.dayEnd ?? '15:00', locked: date < today })) }
   }
   if (what === 'days') {
     // A grown-up's mark for a kid's day: PUT /api/school/days/{memberId}/{date}.

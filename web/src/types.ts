@@ -132,14 +132,17 @@ export interface SchoolKid {
   calendarIds: string[]; schoolContactId?: string | null; teacherName?: string | null; contactIds: string[]; terms: number // the school's and district's calendars, the school (Contacts) and their teacher, other contacts, report card terms a year
   halfDayEnd?: string | null; halfFromSchoolTime?: string | null // a half day (early release): school ends, and the bus or pickup home
   lastDay?: string | null // the last day of school ("YYYY-MM-DD") when their calendars don't say
+  lunch?: 'school' | 'packed' | 'ask'; packsOwnLunch?: boolean // school lunch, packed every school day, or asked the day before; the packing chore is theirs
 }
+/** Each kid who goes to a school: their lunch on a day (GET /api/school/lunch), which lives in Meals. */
+export interface SchoolLunch { date: string; kids: { memberId: string; lunch: 'school' | 'packed' | 'ask'; choice: 'school' | 'packed'; day: SchoolDayKind; menu: string[]; askFrom: string; locked: boolean }[] }
 /** A kid's day (server: school-days.ts): school, a half day, or none. */
 export type SchoolDayKind = 'school' | 'half' | 'off' | 'weekend' | 'summer'
 export interface SchoolDay { memberId: string; date: string; kind: SchoolDayKind; reason: string | null; last: boolean; marked: boolean }
 export interface SchoolDays { days: SchoolDay[]; left: { memberId: string; lastDay: string; left: number }[] }
 export type SchoolDayRule = { words: string; kind: 'off' | 'half' | 'last' }
 /** settings.school: the day rules, and how long before the bus or a pickup its reminder goes out (null: none). */
-export interface SchoolSettings { rules: SchoolDayRule[]; busMinutes: number | null; pickupMinutes: number | null }
+export interface SchoolSettings { rules: SchoolDayRule[]; busMinutes: number | null; pickupMinutes: number | null; lunchPackerId?: string | null } // lunchPackerId: who packs lunches (null: anyone)
 export type SchoolKidInput = Partial<Omit<SchoolKid, 'memberId' | 'mode'>> & { mode: SchoolMode }
 /** A report card grade (parents only). year: the school year's first calendar year (2026 = 2026–27). */
 export interface SchoolGrade { id: string; memberId: string | null; formerMember?: string | null; year: number; term: number; subjectId: string; grade: string; updatedAt: string }

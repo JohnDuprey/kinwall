@@ -1,3 +1,4 @@
+import m0171 from '../migrations/0171_school_lunch.sql';
 import m0170 from '../migrations/0170_reward_drops.sql';
 import m0169 from '../migrations/0169_reward_stock.sql';
 import m0168 from '../migrations/0168_countdown_gates.sql';
@@ -343,4 +344,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0168_countdown_gates.sql', sql: m0168 },
   { name: '0169_reward_stock.sql', sql: m0169 },
   { name: '0170_reward_drops.sql', sql: m0170 },
+  { name: '0171_school_lunch.sql', sql: m0171 },
 ];

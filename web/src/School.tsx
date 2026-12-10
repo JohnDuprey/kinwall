@@ -32,7 +32,7 @@ import PickField, { Choose } from './PickField.tsx'
 import { formatTime } from './timeFormat.ts'
 import type { Contact, ContactCategory } from './contact-types.ts'
 import { ContactForm } from './Contacts.tsx'
-import type { CalendarEntry, ChoreDay, EventInstance, Member, SchoolDay, SchoolDayKind, SchoolDayRule, SchoolDays, SchoolGrade, SchoolRecords, SchoolKid, SchoolKind, SchoolLog, SchoolMode, SchoolSettings, SchoolSubject } from './types.ts'
+import type { CalendarEntry, ChoreDay, EventInstance, Member, SchoolDay, SchoolDayKind, SchoolDayRule, SchoolDays, SchoolGrade, SchoolRecords, SchoolKid, SchoolKind, SchoolLog, SchoolLunch, SchoolMode, SchoolSettings, SchoolSubject } from './types.ts'
 import './meals.css'
 import './outings.css'
 import './school.css'
@@ -84,7 +84,9 @@ export default function School() {
   // Schoolwork is chores with a subject: the shown week's days, and today, each with what's done.
   const [days, setDays] = useState<Record<string, ChoreDay[]>>({})
   // Today's school day: each linked school calendar's events, the lunch, and the school and teachers.
-  const [dayInfo, setDayInfo] = useState<{ events: Record<string, EventInstance[]>; lunch: string[]; contacts: Contact[]; school: SchoolDays }>({ events: {}, lunch: [], contacts: [], school: { days: [], left: [] } })
+  const [dayInfo, setDayInfo] = useState<{ events: Record<string, EventInstance[]>; lunch: SchoolLunch['kids']; contacts: Contact[]; school: SchoolDays }>({ events: {}, lunch: [], contacts: [], school: { days: [], left: [] } })
+  // Tomorrow's lunch: school lunch or packed, for kids who are asked (or have a packed one).
+  const [tomorrowLunch, setTomorrowLunch] = useState<SchoolLunch | null>(null)
   const kidsKey = JSON.stringify(data?.kids.map(k => [k.calendarIds, k.schoolContactId, k.contactIds, k.mode, k.lastDay, k.schoolDays, k.yearStart]) ?? [])
   useEffect(() => {
     if (!data) return
@@ -95,10 +97,11 @@ export default function School() {
     const from = new Date(`${first}T00:00:00`), to = new Date(`${last}T23:59:59`)
     Promise.all([
       Promise.all(cals.map(c => api.getEvents(from.toISOString(), to.toISOString(), undefined, c).then(es => [c, es] as const).catch(() => [c, []] as const))),
-      data.kids.some(k => k.mode === 'enrolled') && settings.features.meals ? api.getMeals(who.today, who.today).then(ms => ms.filter(m => m.slot === 'lunch').map(m => m.title)).catch(() => []) : Promise.resolve([]),
+      data.kids.some(k => k.mode === 'enrolled') && settings.features.meals ? api.getSchoolLunch(who.today).then(l => l.kids).catch(() => []) : Promise.resolve([]),
       data.kids.some(k => k.contactIds.length || k.schoolContactId) && settings.features.contacts !== false ? api.getContacts().catch(() => []) : Promise.resolve([]),
       api.getSchoolDays(first, last).catch(() => ({ days: [], left: [] })),
     ]).then(([events, lunch, contacts, school]) => { if (!canceled) setDayInfo({ events: Object.fromEntries(events), lunch, contacts, school }) })
+    if (data.kids.some(k => k.mode === 'enrolled') && settings.features.meals) api.getSchoolLunch(addDayKeys(who.today, 1)).then(l => { if (!canceled) setTomorrowLunch(l) }).catch(() => {})
     return () => { canceled = true }
   }, [kidsKey, who.today, week.from, week.to, refreshTick, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- kidsKey stands for data.kids
   useEffect(() => {
@@ -149,6 +152,10 @@ export default function School() {
       changed()
     } catch (e) { toast(err(e, t('Could not save.')), true) }
   }
+  const pickLunch = async (memberId: string, choice: 'school' | 'packed') => {
+    if (!tomorrowLunch) return
+    try { setTomorrowLunch(await api.setSchoolLunch(memberId, tomorrowLunch.date, choice)); toast(choice === 'packed' ? t('Saved: packed lunch tomorrow') : t('Saved: school lunch tomorrow')) } catch (e) { toast(err(e, t('Could not save.')), true) }
+  }
   const remove = async (g: LogGroup) => {
     if (!(await dialog.confirm({ title: t('Delete “{title}”?', { title: entryTitle(g.first, subject(g.first.subjectId)) }), body: tn(g.logs.length, 'The time comes off this kid’s total.', 'The time comes off all {n} kids’ totals.'), confirmLabel: t('Delete'), danger: true }))) return
     try { await api.deleteSchoolLog(g.first.id, true); changed(); setEditing(null) } catch (e) { toast(err(e, t('Could not delete.')), true) }
@@ -188,16 +195,25 @@ export default function School() {
         const events = kidEvents(k, who.today)
         const school = k.schoolContactId ? dayInfo.contacts.find(c => c.id === k.schoolContactId) : undefined
         const people = k.contactIds.filter(cid => cid !== k.schoolContactId).map(cid => dayInfo.contacts.find(c => c.id === cid)).filter((c): c is Contact => !!c)
+        const lunch = dayInfo.lunch.find(x => x.memberId === m.id)
+        const next = tomorrowLunch?.kids.find(x => x.memberId === m.id)
+        const ask = next && (next.day === 'school' || next.day === 'half') && (next.lunch !== 'school' || next.choice === 'packed') ? next : null
+        const canPick = who.parent || !who.kidId || who.kidId === m.id
         return <div key={m.id} className="school-total">
           <div className="school-total-head"><Face m={m} /><strong>{m.name}</strong><span className="field-hint">{modeLine(k)}</span><span className="school-total-time">{k.dailyGoalMinutes ? t('{time} of {goal}', { time: hoursMinutes(logged), goal: hoursMinutes(k.dailyGoalMinutes) }) : logged ? hoursMinutes(logged) : t('Nothing yet')}</span></div>
           {(today || left) && <DayNote day={today} left={left} />}
-          {(schoolDay && (k.dayStart && k.dayEnd || k.toSchoolBy || k.fromSchoolBy) || events.length > 0 || (schoolDay && dayInfo.lunch.length > 0) || people.length > 0 || school || k.teacherName) && <ul className="school-day">
+          {(schoolDay && (k.dayStart && k.dayEnd || k.toSchoolBy || k.fromSchoolBy) || events.length > 0 || (schoolDay && !!lunch && (lunch.choice === 'packed' || lunch.menu.length > 0)) || !!ask || people.length > 0 || school || k.teacherName) && <ul className="school-day">
             {schoolDay && <Leg by={k.toSchoolBy} time={k.toSchoolTime} members={members} bus={time => t('Bus at {time}', { time })} grownUp={(name, time) => t('{name} drops off at {time}', { name, time })} />}
             {schoolDay && k.dayStart && (half ? k.halfDayEnd : k.dayEnd) && <li><span aria-hidden="true">🕗</span> {t('School {start} to {end}', { start: formatTime(k.dayStart), end: formatTime((half ? k.halfDayEnd : k.dayEnd)!) })}</li>}
             {schoolDay && (!half || k.halfFromSchoolTime) && <Leg by={k.fromSchoolBy} time={half ? k.halfFromSchoolTime : k.fromSchoolTime} members={members} bus={time => t('Bus home at {time}', { time })} grownUp={(name, time) => t('{name} picks up at {time}', { name, time })} />}
             {schoolDay && half && k.fromSchoolBy && !k.halfFromSchoolTime && <li><span aria-hidden="true">⚠️</span> {t('Early release: check the time home. Set it in Set up.')}</li>}
             {events.map(e => <li key={e.id + (e.occurrenceStart ?? '')}><span aria-hidden="true">📅</span> {e.title}</li>)}
-            {schoolDay && dayInfo.lunch.map((l, i) => <li key={i}><span aria-hidden="true">🍽️</span> {t('Lunch: {meal}', { meal: l })}</li>)}
+            {schoolDay && lunch?.choice === 'packed' && <li><span aria-hidden="true">🥪</span> {t('Packed lunch')}</li>}
+            {schoolDay && lunch?.choice !== 'packed' && lunch?.menu.map((l, i) => <li key={i}><span aria-hidden="true">🍽️</span> {t('Lunch: {meal}', { meal: l })}</li>)}
+            {ask && <li className="school-lunch-ask"><span aria-hidden="true">🥪</span> {canPick && !(ask.locked && !who.parent)
+              ? <><span id={`school-lunch-${m.id}`}>{ask.menu.length ? t('Lunch tomorrow ({meal}):', { meal: ask.menu.join(', ') }) : t('Lunch tomorrow:')}</span>
+                <Segmented aria-labelledby={`school-lunch-${m.id}`} label={t('Lunch tomorrow')} value={ask.choice} onChange={choice => void pickLunch(m.id, choice)} options={[{ key: 'school', label: t('School lunch') }, { key: 'packed', label: t('Packed') }]} /></>
+              : ask.choice === 'packed' ? t('Packed lunch tomorrow') : t('School lunch tomorrow')}</li>}
             {(school || k.teacherName) && <li><span aria-hidden="true">{k.teacherName ? '🧑‍🏫' : '🏫'}</span> {k.teacherName && school ? t('{teacher}, {school}', { teacher: k.teacherName, school: school.name }) : k.teacherName ? t('Teacher: {name}', { name: k.teacherName }) : school!.name}{school && <Phone c={school} />}</li>}
             {k.teacherName && (k.teacherEmail || k.teacherLink) && <li><span aria-hidden="true">💬</span> {t('Reach {name}:', { name: k.teacherName })}{' '}
               {k.teacherEmail && <a href={`mailto:${k.teacherEmail}`}>{k.teacherEmail}</a>}{k.teacherEmail && k.teacherLink && ' · '}
@@ -434,7 +450,7 @@ const RULE_KINDS = [{ key: 'off', label: msg('No school') }, { key: 'half', labe
 const LEAD_MINUTES = [5, 10, 15, 20, 30, 45, 60]
 /** The family's day rules (settings.school): words in a school calendar's event that make it a day off, a half day or the last day; and reminder times. */
 function DayRules() {
-  const { settings, reloadCore, toast } = useApp()
+  const { settings, members, reloadCore, toast } = useApp()
   const id = useId()
   const school: SchoolSettings = settings.school ?? { rules: [], busMinutes: 10, pickupMinutes: 15 }
   const [words, setWords] = useState('')
@@ -452,12 +468,10 @@ function DayRules() {
     <form className="school-rule-add" onSubmit={e => { e.preventDefault(); add() }}>
       <div className="field"><label htmlFor={`${id}-words`}>{t('Add words')}</label>
         <input id={`${id}-words`} type="text" placeholder={t('Words, like Snow Day')} maxLength={60} value={words} onChange={e => setWords(e.target.value)} /></div>
-      <div className="meal-form-row school-half-row">
-        <div className="field"><label htmlFor={`${id}-means`}>{t('What they mean')}</label>
-          <Choose hideLabel label={t('What they mean')} id={`${id}-means`} value={kind} onChange={next => setKind(next as SchoolDayRule['kind'])}
-            options={RULE_KINDS.map(rk => ({ value: rk.key, label: tm(rk.label) }))} /></div>
-        <div className="field"><button type="submit" className="btn btn-secondary" disabled={!words.trim()}><PlusIcon /> {t('Add')}</button></div>
-      </div>
+      <div className="field"><label htmlFor={`${id}-means`}>{t('What they mean')}</label>
+        <Choose hideLabel label={t('What they mean')} id={`${id}-means`} value={kind} onChange={next => setKind(next as SchoolDayRule['kind'])}
+          options={RULE_KINDS.map(rk => ({ value: rk.key, label: tm(rk.label) }))} /></div>
+      <button type="submit" className="btn btn-secondary school-rule-submit" disabled={!words.trim()}><PlusIcon /> {t('Add')}</button>
     </form>
     <h3>{t('Bus and pickup reminders')}</h3>
     <div className="meal-form-row school-half-row">
@@ -475,6 +489,13 @@ function DayRules() {
           ]} /></div>
     </div>
     <p className="field-hint">{t('Kids on the same bus at the same time get one reminder. The bus reminder goes to grown-ups and the kids’ own devices; a pickup goes to the grown-up doing it. On iPhone, the Kinwall app can show a countdown on the Lock Screen.')}</p>
+    {settings.features.meals && <>
+      <h3>{t('Packed lunches')}</h3>
+      <div className="field"><label htmlFor={`${id}-packer`}>{t('Who packs lunches')}</label>
+        <Choose hideLabel label={t('Who packs lunches')} id={`${id}-packer`} value={school.lunchPackerId ?? ''} onChange={next => void save({ lunchPackerId: next || null })} sheet
+          options={[{ value: '', label: t('Anyone') }, ...members.filter(g => g.grownUp).map(g => ({ value: g.id, label: g.name }))]} />
+        <p className="field-hint">{t('They get a chore the night before to pack the lunches, except for kids who pack their own.')}</p></div>
+    </>}
   </>
 }
 
@@ -945,6 +966,13 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
             <div className="chip-row" role="group" aria-labelledby={`${id}-${m.id}-days`}>{weekOrder.map(d => <button key={d} type="button" className={`chip ${k.schoolDays.includes(d) ? 'active' : ''}`} aria-pressed={k.schoolDays.includes(d)}
               onClick={() => void run(api.putSchoolKid(m.id, { mode: k.mode, schoolDays: k.schoolDays.includes(d) ? k.schoolDays.filter(x => x !== d) : [...k.schoolDays, d] }))}>{formatDate(new Date(2023, 0, 1 + d), { weekday: 'short' })}</button>)}</div>
           </div>
+          {settings.features.meals && <>
+            <div className="field"><label id={`${id}-${m.id}-lunch`}>{t('Lunch')}</label>
+              <Segmented aria-labelledby={`${id}-${m.id}-lunch`} label={t('Lunch')} value={k.lunch ?? 'school'} onChange={lunch => void run(api.putSchoolKid(m.id, { mode: k.mode, lunch }))}
+                options={[{ key: 'school', label: t('School lunch') }, { key: 'packed', label: t('Packed') }, { key: 'ask', label: t('Ask the day before') }]} />
+              <p className="field-hint">{k.lunch === 'ask' ? t('Once school is out, {name} is asked: school lunch or packed tomorrow? No answer means school lunch.', { name: m.name }) : t('A packed lunch shows in Meals in place of the school lunch, and whoever packs it gets a chore.')}</p></div>
+            {(k.lunch ?? 'school') !== 'school' && <Switch checked={!!k.packsOwnLunch} onChange={next => void run(api.putSchoolKid(m.id, { mode: k.mode, packsOwnLunch: next }))} label={t('{name} packs their own lunch', { name: m.name })} />}
+          </>}
         </>}
         {k && <div className="field"><label id={`${id}-${m.id}-ys`}>{t('School year starts')}</label>
           <div className="meal-form-row" role="group" aria-labelledby={`${id}-${m.id}-ys`}>

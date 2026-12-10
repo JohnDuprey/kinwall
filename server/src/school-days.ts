@@ -36,7 +36,7 @@ export const DEFAULT_DAY_RULES = defaultDayRules();
 
 /** The settings row 'school', filled in from the defaults (the day rules in the family's language). */
 export function parseSchoolSettings(raw: string | null | undefined, lang: Lang = 'en'): SchoolSettings {
-  const defaults: SchoolSettings = { rules: defaultDayRules(lang), busMinutes: 10, pickupMinutes: 15 };
+  const defaults: SchoolSettings = { rules: defaultDayRules(lang), busMinutes: 10, pickupMinutes: 15, lunchPackerId: null };
   try {
     const parsed = SchoolSettingsSchema.safeParse({ ...defaults, ...JSON.parse(raw || '{}') });
     return parsed.success ? parsed.data : defaults;

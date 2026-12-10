@@ -262,8 +262,9 @@ export const SchoolSettingsSchema = z
     rules: z.array(z.object({ words: z.string().trim().min(1).max(60), kind: z.enum(['off', 'half', 'last']) })).max(60),
     busMinutes: z.number().int().min(1).max(120).nullable(),
     pickupMinutes: z.number().int().min(1).max(120).nullable(),
+    lunchPackerId: z.string().nullable().optional().openapi({ description: "Who packs lunches (a member's id): the packing chore is theirs, except for kids who pack their own. null: anyone." }),
   })
-  .openapi('SchoolSettings', { description: "School's day rules (an event whose title holds the words makes its days a day off, a half day or the last day) and reminder lead times before the bus and a grown-up's pickup or drop-off (null: no reminder)." });
+  .openapi('SchoolSettings', { description: "School's day rules (an event whose title holds the words makes its days a day off, a half day or the last day), reminder lead times before the bus and a grown-up's pickup or drop-off (null: no reminder), and who packs lunches." });
 
 export const TidbitSettingsSchema = z
   .object({
@@ -1190,7 +1191,7 @@ export const PushSubscriptionPrefsSchema = z
     choreNudgeAnyone: z.boolean().optional().openapi({ description: 'Include Anyone chores in this device’s daily chore reminder; off by default. Does not filter the household feed.' }),
     newChores: z.boolean().optional().openapi({ description: 'Push when a new active chore is assigned to a followed member or Anyone, including library assignments. Off by default. Excludes the person and device that created it.' }),
     listUpdates: z.boolean(),
-    schoolReminders: z.boolean().default(true).openapi({ description: "School: before the bus and a grown-up's drop-off or pickup, on school days." }),
+    schoolReminders: z.boolean().default(true).openapi({ description: "School: before the bus and a grown-up's drop-off or pickup, on school days, and on a kid's own device the question about tomorrow's lunch." }),
     outingReminders: z.boolean().default(true).openapi({ description: 'Outings: heads-ups for ⭐ outings, ticket dates and last chances.' }),
     upkeepReminders: z.boolean().default(true).openapi({ description: 'Home upkeep: jobs coming up, due and late, and warranties ending.' }),
     medicationNames: z.boolean().openapi({ description: 'Medicine names and doses in medication reminders on this device (off: "Time for Leo\'s medicine" only; push text shows on lock screens).' }),
