@@ -2,6 +2,7 @@
 // asked about lunch sees "🥪 Lunch tomorrow?" in Today at a glance (or the poll strip), and taps it
 // to pick school lunch or packed. A kid's own device shows only their own; a wall shows each kid.
 // Gone once that morning's cutoff passes, on a day off tomorrow, or with School or Meals off.
+// "Hide for today" in the sheet takes it off this device's Board until the next day's question.
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -13,12 +14,16 @@ import { todayKeyInTz } from './date.ts'
 import { t } from './i18n.ts'
 import type { SchoolLunch } from './types.ts'
 
+const HIDDEN = 'kinwall.schoolLunchHidden' // the day whose question this device hid
+const hiddenDay = () => { try { return localStorage.getItem(HIDDEN) } catch { return null } }
+
 const clock = (tz: string) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date())
 
 export function useSchoolLunchSlot() {
   const { settings, members, meMemberId, parentDevice, refreshTick, toast } = useApp()
   const [lunch, setLunch] = useState<SchoolLunch | null>(null)
   const [open, setOpen] = useState(false)
+  const [hidden, setHidden] = useState(hiddenDay)
   const tz = settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const tomorrow = addDayKeys(todayKeyInTz(tz), 1)
   const on = !!settings.features.school && !!settings.features.meals
@@ -31,11 +36,12 @@ export function useSchoolLunchSlot() {
   // A kid's own device: only them. Everyone else (a wall, a grown-up): every kid who's asked.
   const kidId = !parentDevice && meMemberId && members.find(m => m.id === meMemberId)?.grownUp === false ? meMemberId : null
   const now = clock(tz)
-  const asked = ((on && lunch?.kids) || []).filter(k => k.lunch === 'ask' && (k.day === 'school' || k.day === 'half') && !k.locked && now >= k.askFrom && (!kidId || k.memberId === kidId))
+  const asked = ((on && hidden !== tomorrow && lunch?.kids) || []).filter(k => k.lunch === 'ask' && (k.day === 'school' || k.day === 'half') && !k.locked && now >= k.askFrom && (!kidId || k.memberId === kidId))
   const pick = async (memberId: string, choice: 'school' | 'packed') => {
     try { setLunch(await api.setSchoolLunch(memberId, tomorrow, choice)); toast(choice === 'packed' ? t('Saved: packed lunch tomorrow') : t('Saved: school lunch tomorrow')) } catch (e) { toast(e instanceof Error ? e.message : t('Could not save.'), true) }
   }
-  const sheets = open && asked.length > 0 && <Sheet title={t('Lunch tomorrow')} onClose={() => setOpen(false)}>
+  const hide = () => { try { localStorage.setItem(HIDDEN, tomorrow) } catch { /* private mode: hidden until a reload */ } setHidden(tomorrow); setOpen(false) }
+  const sheets = open && asked.length > 0 && <Sheet title={t('Lunch tomorrow')} onClose={() => setOpen(false)} actions={<button type="button" className="btn btn-secondary" onClick={hide}>{t('Hide for today')}</button>}>
     {asked[0].menu.length > 0 && <p className="field-hint">{t('School lunch is {meal}.', { meal: asked[0].menu.join(', ') })}</p>}
     {asked.map(k => {
       const m = members.find(x => x.id === k.memberId)
