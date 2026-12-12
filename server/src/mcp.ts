@@ -13,6 +13,7 @@ import { suggestTags, suggestNewTags, type SuggestionRecipe } from './recipe-tag
 // `app.request()` with the caller's own Authorization header forwarded unchanged - so auth,
 // scope enforcement (display vs admin), bus events/webhooks and rev bumps all happen exactly as
 // they would for a real HTTP request. No route logic is duplicated here.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context } from 'hono';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -51,7 +52,28 @@ import { visitFromEvent, type EventFacts } from './visit-from-event.ts';
 
 type App = OpenAPIHono<{ Bindings: Env }>;
 
+// Who is calling. Tool definitions are built once per app and shared by every request (see
+// toolDefs), so they hold these stand-ins, and call() swaps in the request's own key and bindings
+// from `caller`. Outside a request there is no caller, and a tool fails rather than run as anyone.
+const caller = new AsyncLocalStorage<{ env: Env; auth: string }>();
+const CALLER_AUTH = '\0mcp-caller';
+function currentCaller() {
+  const current = caller.getStore();
+  if (!current) throw new Error('MCP tool ran outside a request');
+  return current;
+}
+const callerEnv = new Proxy({} as Env, {
+  get: (_, key) => Reflect.get(currentCaller().env, key),
+  has: (_, key) => Reflect.has(currentCaller().env, key),
+  ownKeys: () => Reflect.ownKeys(currentCaller().env),
+  getOwnPropertyDescriptor: (_, key) => {
+    const desc = Reflect.getOwnPropertyDescriptor(currentCaller().env, key);
+    return desc && { ...desc, configurable: true };
+  },
+});
+
 async function call(app: App, env: Env, auth: string, method: string, path: string, body?: unknown) {
+  if (auth === CALLER_AUTH) ({ env, auth } = currentCaller());
   const init: RequestInit = { method, headers: { Authorization: auth, 'X-Kinwall-Source': 'mcp', 'Accept-Language': 'en' } }; // an assistant reads it: English (i18n.ts)
   if (body !== undefined) {
     init.headers = { ...init.headers, 'Content-Type': 'application/json' };
@@ -3380,16 +3402,72 @@ export async function handleMcp(c: Context<{ Bindings: Env }>, app: App): Promis
       { src: `${origin}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
     ],
   });
-  registerTools(server, app, c.env, auth);
+  // Building every tool (~200, each with its zod schemas) costs more CPU than a Cloudflare Free
+  // plan allows a whole request, so the definitions are built once per app and a request registers
+  // only what it needs: the tool it calls, or any one tool so the server still offers tools. The
+  // tools/list result is kept too, since no tool depends on the caller or settings.
+  const defs = toolDefs(app);
+  const rpc = await peekRpc(c.req.raw);
+  const listing = rpc?.method === 'tools/list';
+  const names = !rpc || (listing && !cachedToolsJson) ? [...defs.tools.keys()]
+    : rpc.method === 'tools/call' && typeof rpc.tool === 'string' && defs.tools.has(rpc.tool) ? [rpc.tool]
+    : [defs.tools.keys().next().value!];
+  for (const name of names) defs.tools.get(name)!(server);
+  toolsRegistered += names.length;
+  for (const prompt of defs.prompts) prompt(server);
   // enableJsonResponse: plain JSON responses (no SSE stream) - simplest thing that works for a
   // stateless, request/response tool server; a client is free to ask for SSE and still gets it
   // for server-initiated messages mid-request, this only affects the final response framing.
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
-  const res = await transport.handleRequest(c.req.raw);
+  const res = await caller.run({ env: c.env, auth }, () => transport.handleRequest(c.req.raw));
   if (!res.headers.get('Content-Type')?.includes('application/json')) return res;
   const body = await res.text();
-  return new Response(body.includes('"outputSchema"') ? JSON.stringify(looseToolList(JSON.parse(body))) : body, res);
+  const msg = listing ? JSON.parse(body) : undefined;
+  if (!msg?.result?.tools) return new Response(body.includes('"outputSchema"') ? JSON.stringify(looseToolList(JSON.parse(body))) : body, res);
+  if (names.length === defs.tools.size) cachedToolsJson = JSON.stringify(looseToolList(msg).result.tools);
+  // Spliced in as text: re-serializing ~850 KB of schemas costs CPU of its own.
+  const { result, ...envelope } = msg;
+  return new Response(`${JSON.stringify(envelope).slice(0, -1)},"result":${JSON.stringify({ ...result, tools: [] }).replace('"tools":[]', () => `"tools":${cachedToolsJson}`)}}`, res);
+}
+
+// The tools/list result, built on the first list and kept: no tool depends on the caller or settings.
+let cachedToolsJson: string | undefined;
+
+// Each definition registers itself on a request's server with the arguments registerTools gave it.
+type Register = (server: McpServer) => void;
+type ToolDefs = { tools: Map<string, Register>; prompts: Register[] };
+const defsByApp = new WeakMap<App, ToolDefs>();
+let toolsRegistered = 0;
+/** How many tools /mcp has registered since the process started: tests check a call registers only what it needs. */
+export const mcpToolsRegistered = () => toolsRegistered;
+
+/** Every tool and prompt, built once per app with stand-ins for the caller (see `caller`). */
+function toolDefs(app: App): ToolDefs {
+  let defs = defsByApp.get(app);
+  if (!defs) {
+    const built: ToolDefs = { tools: new Map(), prompts: [] };
+    const later = (method: 'registerTool' | 'registerPrompt', args: unknown[]): Register => server => void Reflect.apply(server[method], server, args);
+    const recorder = {
+      registerTool: (...args: unknown[]) => void built.tools.set(args[0] as string, later('registerTool', args)),
+      registerPrompt: (...args: unknown[]) => void built.prompts.push(later('registerPrompt', args)),
+    } as unknown as McpServer;
+    registerTools(recorder, app, callerEnv, CALLER_AUTH);
+    defsByApp.set(app, defs = built);
+  }
+  return defs;
+}
+
+/** The JSON-RPC method (and tool name, for a call) of a single-message POST; undefined otherwise. */
+async function peekRpc(req: Request): Promise<{ method: unknown; tool: unknown } | undefined> {
+  if (req.method !== 'POST') return undefined;
+  try {
+    const msg = await req.clone().json() as { method?: unknown; params?: { name?: unknown } };
+    if (!msg || Array.isArray(msg) || typeof msg !== 'object') return undefined;
+    return { method: msg.method, tool: msg.params?.name };
+  } catch {
+    return undefined;
+  }
 }
 
 // The SDK publishes output schemas with additionalProperties: false, so a client that cached
