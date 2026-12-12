@@ -2,21 +2,80 @@
 
 The full list of changes in every version is in the [changelog](https://github.com/JohnDuprey/kinwall/blob/main/CHANGELOG.md), and each version is on the [releases page](https://github.com/JohnDuprey/kinwall/releases). Self-hosting? See [Updating](self-hosting/updating.md) for how to move to a new version.
 
-## Coming in the next version
+## 1.5.0
+
+A home for school, a holiday countdown kids open one day at a time, and trips the whole family
+plans together. Meals gets a place for food that's ready to cook, and Kinwall now speaks French
+and German, with Spanish on most screens.
 
 ### Highlights
 
-* **School**: a new place for what each kid learns, for kids who are homeschooled and kids who
-  go to a school. Log time by subject for one kid or several at once; add lessons, homework, tests
-  and projects that kids tick off like chores (with the same repeat options, and optional points);
-  see each kid's school day with their bus or pickup, school hours, the school's and district's
-  calendars, lunch and teacher. Days off, early release and the last day of school come from those
-  calendars (or a grown-up marks one), with early release times and a countdown to summer; bus and
-  pickup reminders go out once for kids on the same bus, with a Lock Screen countdown on iPhone.
-  Grown-ups get report card grades, records of a school year against hour and day
-  goals, a photo portfolio and a printable year-end report. Time a kid logs can wait for a
-  grown-up's OK. School starts off: turn it on in Settings → General → Features. See
-  [School](using/school.md).
+* **School**: one place for what each kid learns, whether they're homeschooled or go to a school.
+  Log time by subject, and add lessons, homework and tests that kids tick off like chores. See each
+  kid's school day with their bus or pickup, hours, lunch and teacher. Days off and early release
+  come from the school's calendar, bus reminders go out on time (with a Lock Screen countdown on
+  iPhone), and kids can say school lunch or packed the night before. Grown-ups get grades, hour
+  goals, a photo portfolio and a printable year-end report. Turn it on in Settings → General →
+  Features. See [School](using/school.md).
+* **Holiday countdown**: kids open one present a day, with points or a small gift behind each
+  day, in wrapping paper of their own color. Grown-ups choose when today's opens (after a set
+  time, once chores are done, or with a grown-up's OK), and a holiday shop of special rewards
+  opens with the countdown. See [Rewards](using/rewards.md#holiday-countdown).
+* **Trips and away days**: dream up trips together, vote on where to stay, plan the drive and each
+  day, and keep a surprise trip hidden from the kids. Away days pause someone's chores while
+  they're gone, or hand them to someone at home, without breaking their streak. See
+  [Trips](using/trips.md) and [Away days](using/away.md).
+* **Ready to cook**: meal kits, food you prepped ahead, frozen meals and leftovers sit together in
+  Meals with a date to use them by, so you know what to cook first. Mark a planned meal to prep
+  the day before, and the Board says **Prep today**. See [Meals](using/meals.md#ready-to-cook).
+* **Recipes**: your own tags (with suggestions you approve), main dish, side and dessert types, a
+  full-screen reader for cooking, and printing, including from the iPhone and Android apps. See
+  [Meals](using/meals.md).
+* **French, Spanish and German**: pick the language for each device, or for each person, in
+  Settings. Spanish covers most screens so far. Recipe imports read German amounts and units
+  too.
+* **The week, side by side**: Meals shows the week as day columns (day by day on phones), and the
+  Calendar draws events that last a day or more as one bar across their days.
+
+### Everything else
+
+* **Board**: the Today card fills spare room with chores and schoolwork, and a birthday welcome
+  greets whoever's birthday it is, with a message a grown-up can write. Pictures far from the
+  frame's shape fill it and pan. A fixed board that overflows fills its cards again, and row
+  arrows and timer buttons line up on phones.
+* **Calendar**: long events stay readable on every screen, different events in the all-day row
+  stay separate, and days with a clock change are handled correctly.
+* **Chores**: hand out a library chore to several people at once, or to just one of them.
+  Schoolwork is marked as schoolwork in chores and approvals, grouped under one heading per person.
+  Phone actions are simpler, and the Chores tab shows skipped days and lets you choose **Not done**
+  there.
+* **Lists**: confetti when you finish a task, and add buttons on phones.
+* **Meals and recipes**: recipe filters moved into a sheet, search suggests recipe names, meal kit
+  ingredients are grouped, Use it up is a compact strip, and imports guess a recipe's type and keep
+  "flour tortillas" in one piece. Phone headers and the planner take less room.
+* **Rewards**: a reward can have a stock for the whole family ("3 left") and can be scheduled to
+  drop into the shop later. Grown-ups open Rewards on an overview of everyone, and **Manage
+  rewards** is a floating button. A countdown day can give points as well as a gift.
+* **School**: set up starts with the kid's school, lets you add a new school or contact on the
+  spot, shares one school's schedule among its kids, and folds each kid's settings. Schoolwork
+  stays off the Chores tab, and a `*` in a day rule matches any letters.
+* **Devices**: pair a tablet or phone to anyone in the family, and choose whether it shows only
+  their things or the whole family.
+* **Everywhere**: toasts show above sheets, text stays its size after turning a phone or tablet,
+  and many small layout fixes on phones.
+* **Phone apps (1.5.0)**: print the recipe you're looking at, see and change a recipe's type
+  before adding it from the share sheet, and a bus icon on the school bus Live Activity. The apps
+  stay signed in more reliably and include security updates.
+
+### Upgrading
+
+See [Updating](self-hosting/updating.md). The database updates itself on first start. School and
+Trips start off; turn them on in **Settings → General → Features**.
+
+Self-hosted servers no longer stop at 200 photos or 100 MB. Photos and upkeep files can use the
+disk you have; set `STORAGE_LIMIT_BYTES` to cap them (see
+[Configuration](self-hosting/configuration.md)). For developers: `GET /api/photos/quota` no
+longer has `maxCount`, `maxBytes` can be `null`, and it adds `usedBytes`.
 
 ## 1.4.0
 
