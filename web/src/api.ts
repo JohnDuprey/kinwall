@@ -12,6 +12,7 @@ import { mediaTokenStale } from './mediaToken.ts'
 import { mock, mockPlugins } from './mock.ts'
 import { SECURITY_PAGE } from './securityActivity.ts'
 import { libraryQuery } from './library.ts'
+import { readCache } from './readCache.ts'
 import { applyChoreOps, applyListOps, cacheGet, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
 import type { PasskeyAuthenticator } from './webauthn.ts'
@@ -47,6 +48,7 @@ export function getKey(): string | null {
 }
 export function setKey(key: string) {
   localStorage.setItem(KEY_STORAGE, key)
+  reads.clear()
   forgetMediaToken()
   refreshMediaToken()
   tellAppSignedIn()
@@ -65,6 +67,7 @@ export async function checkKey(key: string): Promise<'ok' | 'rejected' | 'unreac
  * `signOut`: the person chose to sign out or unpair. */
 export function clearKey(reason: 'signOut' | 'rejected' = 'signOut'): Promise<void> {
   localStorage.removeItem(KEY_STORAGE)
+  reads.clear()
   forgetMediaToken()
   tellAppSignedOut(reason)
   // Offline copies go with the key (and at start-up with no key: see below). A rejected key
@@ -227,10 +230,25 @@ export function useOffline(): { offline: boolean; pending: number } {
   return { offline, pending: MOCK ? 0 : pendingOps(outboxTag()).length }
 }
 
+// Copies kept in memory for speed (readCache.ts): a screen visited a moment ago draws at once.
+const reads = readCache()
+const freshenedListeners = new Set<() => void>()
+let freshenedTimer: ReturnType<typeof setTimeout> | undefined
+/** A screen was drawn from a kept copy and the server's answer turned out different: read again. */
+export const onFreshened = (l: () => void) => { freshenedListeners.add(l); return () => { freshenedListeners.delete(l) } }
+function freshened() {
+  // Several reads that come back together refresh the screen once.
+  freshenedTimer ??= setTimeout(() => { freshenedTimer = undefined; freshenedListeners.forEach(l => l()) }, 100)
+}
+
 async function cachedGet<T>(path: string): Promise<T> {
   const k = apiUrl(path)
+  const kept = reads.peek(k)
+  if (kept && !kept.check) return kept.value as T
+  const gen = reads.gen()
   const fresh = send<T>(path, {})
-  fresh.then(v => cachePut(k, v)).catch(() => {})
+  fresh.then(v => { cachePut(k, v); if (reads.put(k, v, gen) && kept) freshened() }).catch(() => {})
+  if (kept) return kept.value as T // shown now, checked meanwhile
   const stale = cacheGet<T>(k)
   return new Promise<T>((resolve, reject) => {
     const fallback = (e: unknown) => stale.then(v => (v !== undefined ? resolve(v) : reject(e)), () => reject(e))
@@ -256,6 +274,7 @@ export function syncNow() {
 /** Queues a change (shown at once, sent in order, kept across reloads) and starts sending it. */
 function queue(method: Op['method'], path: string, body?: unknown): Op {
   const op: Op = { tag: outboxTag(), method, path, body }
+  reads.changed()
   enqueue(op).then(syncNow, syncNow)
   return op
 }
@@ -315,6 +334,10 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
   }
   const { useAdmin, ...init } = opts
   const key = useAdmin ? (getAdminKey() ?? getKey()) : getKey()
+  // A change (or an attempt at one): no screen may draw from a copy read before it, whether it
+  // went through or not.
+  const change = !!init.method && init.method !== 'GET'
+  if (change) reads.changed()
   let res: Response
   try {
     res = await fetch(apiUrl(path), {
@@ -327,11 +350,13 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
       },
     })
   } catch {
+    if (change) reads.changed()
     // No response at all: no network (or the server is unreachable). Status 0 tells callers apart.
     setOffline(true)
     throw new ApiError(0, tm(OFFLINE_MESSAGE))
   }
   setOffline(false)
+  if (change) reads.changed() // reads that started while it was on its way may predate it
   if (!res.ok) {
     let msg = res.statusText
     // Most routes send SPEC's { error: string }, but zod validation failures come back as
@@ -1146,6 +1171,7 @@ export function usePoll(intervalMs = 30000, nightIntervalMs = intervalMs, live =
         const changed = changedAreas(last.current, { rev, revs })
         last.current = { rev, revs }
         if (!changed.any) return
+        reads.unsure() // changed on another device (or by the server): check every kept copy
         setTick(t => t + 1)
         setAreaTicks(t => ({ events: t.events + +changed.events, lists: t.lists + +changed.lists, chores: t.chores + +changed.chores }))
       } catch (e) {
@@ -1157,9 +1183,14 @@ export function usePoll(intervalMs = 30000, nightIntervalMs = intervalMs, live =
     const id = setInterval(check, every)
     const onMedia = () => setTick(t => t + 1) // image URLs drawn before the media token arrived (mediaUrl)
     mediaListeners.add(onMedia)
+    // A screen drawn from a kept copy that turned out out of date reads again (cachedGet).
+    const offFreshened = onFreshened(() => {
+      setTick(t => t + 1)
+      setAreaTicks(t => ({ events: t.events + 1, lists: t.lists + 1, chores: t.chores + 1 }))
+    })
     const onVis = () => { if (document.visibilityState === 'visible') check() }
     document.addEventListener('visibilitychange', onVis)
-    return () => { canceled = true; clearInterval(id); mediaListeners.delete(onMedia); document.removeEventListener('visibilitychange', onVis) }
+    return () => { canceled = true; clearInterval(id); mediaListeners.delete(onMedia); offFreshened(); document.removeEventListener('visibilitychange', onVis) }
   }, [every, live])
 
   return { tick, areaTicks, unauthorized, nightScreen }
