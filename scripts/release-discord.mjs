@@ -51,8 +51,9 @@ if (isMain) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) { console.error('usage: release-discord.mjs vX.Y.Z [--dry-run]'); process.exit(2) }
   const releaseUrl = `https://github.com/${process.env.GITHUB_REPOSITORY || 'JohnDuprey/kinwall'}/releases/tag/v${version}`
   const body = plain(highlights(readFileSync('docs/whats-new.md', 'utf8'), version))
+  if (!body) console.error(`::warning::docs/whats-new.md has no "## ${version}" section; posting a bare notice.`)
   const description = cap(body || `Kinwall ${version} is out.`) + `\n\nFull notes: ${releaseUrl}`
-  const payload = { embeds: [{ title: `Kinwall ${version} is out`, url: releaseUrl, description, color: 0x123857 }] }
+  const payload = { embeds: [{ title: `Kinwall ${version} is out`, url: releaseUrl, description, color: 0x123857 }], allowed_mentions: { parse: [] } }
   if (flag === '--dry-run') { console.log(JSON.stringify(payload, null, 2)); process.exit(0) }
   const hook = process.env.DISCORD_RELEASE_WEBHOOK
   if (!hook) { console.log('DISCORD_RELEASE_WEBHOOK is not set; skipping the Discord post.'); process.exit(0) }
