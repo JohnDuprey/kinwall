@@ -132,6 +132,16 @@ In the Kinwall app for iPhone, a running timer is also a Live Activity on the Lo
 
 The screen stays on while you cook. Kinwall remembers which step you were on for each recipe on this device, so the button says **Resume cooking · step 4** next time, for up to 12 hours; **Start over** goes back to step 1, and reaching the last step or **Done** forgets it. A wall screen doesn't go back to Home after two idle minutes while you cook, and if the page reloads (an update, or the app restarting after the screen slept), cooking mode opens again on your step.
 
+### Amounts in the steps
+
+With **Show amounts in recipe steps** on ([Settings → Meals](../settings/family.md#amounts-in-recipe-steps), off unless a parent turns it on), the steps say how much of each ingredient to add, for the servings picked with **−** and **+**. They follow the servings in the recipe view, in cooking mode and in the printable recipe.
+
+* An amount the step gives ("⅓ cup soy sauce") is scaled and shown in a tinted pill: for twice the servings it reads **⅔ cup** soy sauce. "4 garlic cloves" for half the servings reads **2** garlic cloves, and the word that's counted follows the new number ("1 onion", "2 onions").
+* When a step only names an ingredient ("Heat the oil", "Serve with rice"), its amount from the ingredient list follows its first mention in an outlined pill: "Serve with rice **3 cups**". It's added once, where the recipe first names it, and never when a step already gives an amount for it.
+* Times, temperatures and sizes stay as written ("20 minutes", "400°F", "2-inch pieces"), and so does an amount for each piece ("2 tbsp on each tortilla"), a share ("half the cilantro", "the rest of the sauce"), a word two ingredients share ("the oil" with both olive and sesame oil) and an amount that doesn't scale (see [Scaling servings](#scaling-servings)).
+
+Only what Kinwall can read with confidence changes; everything else is exactly as written, so a number without a pill is the recipe's own.
+
 In the recipe editor, a recipe with structured steps edits them as a list: each step has its text and its bullets (one per line), **Move up**, **Move down** and **Remove step**, and **Add step** adds one at the end. **Remove photo** drops a step's photo. A recipe with plain instructions keeps the one **Instructions** box, with **Preview steps** under it showing how the recipe view and cooking mode will split it. Each ingredient shows its name, quantity and unit; **More** opens the rest (made from a basic, preparation, quantity note and category), and what's set there shows on its line.
 
 Amounts read the way a recipe prints them: "½ cup", "1½ cups", "2 ounces". Units that are abbreviations (oz, tsp, tbsp, lb, g) stay as they are.

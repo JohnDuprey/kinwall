@@ -7,6 +7,8 @@ import { servingsLabel } from './meal-date.ts'
 import type { Recipe, RecipeStep } from './meal-types.ts'
 import { IngredientList } from './RecipeSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
+import { StepText } from './StepText.tsx'
+import { useStepAmounts } from './useStepAmounts.ts'
 import { holdAwake } from './wakeLock.ts'
 import { start, TimerList, useNow, useTimers } from './Timers.tsx'
 import { clock, isRunning, phase, soonestFirst, untilNext } from './timers.ts'
@@ -34,6 +36,7 @@ export default function CookingMode({ recipe, steps, servings, library = [], onC
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const step = steps[index], last = index === steps.length - 1
+  const amounts = useStepAmounts(recipe, steps, servings)
 
   const go = (to: number) => {
     const i = Math.max(0, Math.min(steps.length - 1, to))
@@ -127,8 +130,8 @@ export default function CookingMode({ recipe, steps, servings, library = [], onC
               })}</div>}
             </div>}
             {!step.imageUrl && ingredients}
-            {step.text && <p className="cook-step-text">{step.text}</p>}
-            {step.bullets.length > 0 && <ul className="cook-bullets">{step.bullets.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+            {step.text && <p className="cook-step-text"><StepText text={step.text} pieces={amounts?.[index].text} /></p>}
+            {step.bullets.length > 0 && <ul className="cook-bullets">{step.bullets.map((b, i) => <li key={i}><StepText text={b} pieces={amounts?.[index].bullets[i]} /></li>)}</ul>}
           </div>
         </div>
       </div>

@@ -181,6 +181,7 @@ const settings: Settings = {
   defaultEventMinutes: 60,
   defaultReminderMinutes: [30],
   mealTimes: { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' },
+  stepAmounts: false,
   lateCompletionCredit: 50,
   streakGraceDays: 1,
   clearCheckedAfterDays: 7,

@@ -520,3 +520,12 @@ span.menu-star { width: 44px; text-align: center; }
 .recipe-search-field > input { flex: 1; min-width: 0; }
 .recipe-search-field .item-suggest-name { font-weight: 600; }
 .recipe-search-field mark { background: none; color: inherit; font-weight: 900; }
+
+/* Amounts in recipe steps (Settings → Meals → Show amounts in recipe steps, StepText.tsx): a step's own
+   amount, scaled to the servings picked, is a tinted pill; one added from the ingredient list is an
+   outlined pill after the ingredient's name. Shape and weight mark them, not color alone. */
+.step-amount { font-weight: 800; color: var(--accent-text); background: var(--accent-tint); border-radius: 6px; padding: 0 0.3em; white-space: nowrap; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.step-amount-added { background: transparent; border: 1.5px solid var(--accent-soft); }
+@media print {
+  .step-amount, .step-amount-added { color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; }
+}

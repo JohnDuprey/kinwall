@@ -121,6 +121,15 @@ before their cook-by dates. Prepped food defaults to 4 days and frozen food to 9
 Wall screens and children's devices can read the API setting; only a parent can change it.
 The field is `mealKitDays` in `GET` / `PATCH /api/settings`; older settings without it use 7.
 
+### Amounts in recipe steps
+
+Under **Meals**, a parent can turn on **Show amounts in recipe steps** (off unless you turn it on). Then
+each recipe's steps say how much of each ingredient to add, for the servings picked in the recipe
+view: in the recipe's steps, in [cooking mode](../using/meals.md#start-cooking) and in the printable
+recipe. See [Amounts in the steps](../using/meals.md#amounts-in-the-steps).
+
+The field is `stepAmounts` in `GET` / `PATCH /api/settings` (`false` unless turned on).
+
 ## Shopping
 
 When the Lists feature is on, a parent's device sets a default store for each type of shopping list: **Default grocery store** for Groceries lists and **Default store for other shopping lists**. Each picks from that type's stores (the ones its items and catalog use), or **None**. With a default, **Shop** on a list of that type starts the trip there right away, without asking **Where are you shopping?**; you can still switch stores during the trip. The default store is also first in that type's store pickers. New items aren't planned for it; their **Store** stays empty unless you pick one. You can also set it with the ★ next to a store in [Stores & departments](../using/lists.md#stores--departments). Renaming the store there updates the setting, and removing it clears it. API: `defaultGroceryStore` and `defaultShoppingStore` in `GET` / `PATCH /api/settings` (a store name, or `null` for none); `GET /api/lists/stores` lists each type's stores.

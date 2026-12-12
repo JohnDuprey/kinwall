@@ -6703,5 +6703,7 @@
   "Set a number for things you only have so many of, like gifts you bought.": "Leg eine Anzahl fest, wenn es nur so viele gibt, zum Beispiel bei gekauften Geschenken.",
   "This many": "So viele",
   "Until then kids see it as Coming, with the date, and can save for it. When it drops, they get a notification.": "Bis dahin sehen Kinder es mit Datum unter „Kommt bald“ und können darauf sparen. Sobald es da ist, bekommen sie eine Mitteilung.",
-  "When it drops": "Wann es kommt"
+  "When it drops": "Wann es kommt",
+  "Show amounts in recipe steps": "Mengen in den Rezeptschritten anzeigen",
+  "Each step says how much of each ingredient to add, for the servings you picked.": "Jeder Schritt sagt, wie viel von jeder Zutat hineinkommt, für die gewählten Portionen."
 }
