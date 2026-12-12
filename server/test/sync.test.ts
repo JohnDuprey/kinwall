@@ -35,8 +35,17 @@ function makeApp(env: Env, key = ADMIN_KEY) {
     const headers = new Headers(init.headers);
     if (!headers.has('Authorization') && !p.includes('key=')) headers.set('Authorization', `Bearer ${key}`);
     if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-    return app.request(p, { ...init, headers }, env);
+    return app.request(p, { ...init, headers }, env, bg as unknown as ExecutionContext);
   };
+}
+
+// Background work (publish, webhook POSTs, the first sync after adding a calendar) goes through
+// waitUntil; settle() awaits all of it, including work that work started, so a test can assert
+// both that a webhook was sent and that none was.
+const pending: Promise<unknown>[] = [];
+const bg = { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} };
+async function settle() {
+  while (pending.length) await Promise.all(pending.splice(0));
 }
 
 // One fixed-content ICS feed - stable UID/DTSTART/DTEND/SUMMARY across calls, like a normal
@@ -93,12 +102,12 @@ test('sync: chunked tick keeps the same event id across two ticks', async () => 
   try {
     const cal = await (await request('/api/calendars', { method: 'POST', body: JSON.stringify({ kind: 'ics', name: 'Feed', url: 'https://example.test/feed.ics' }) })).json() as any;
 
-    const r1 = await syncCalendarTick(env, cal.id);
+    const r1 = await syncCalendarTick(env, cal.id, bg);
     assert.equal(r1.ok, true);
     const first = await (await request(`/api/events?${NEAR}&calendarId=${cal.id}`)).json() as any[];
     assert.equal(first.length, 1);
 
-    const r2 = await syncCalendarTick(env, cal.id);
+    const r2 = await syncCalendarTick(env, cal.id, bg);
     assert.equal(r2.ok, true);
     const second = await (await request(`/api/events?${NEAR}&calendarId=${cal.id}`)).json() as any[];
     assert.equal(second.length, 1);
@@ -224,8 +233,7 @@ test('sync: a provider calendar that became read-only is marked not writable (an
 
 // Hosted Kinwall is billed per row written, so a sync must only write what changed.
 // total_changes() counts every row the connection has inserted, updated or deleted.
-const flush = () => new Promise((r) => setImmediate(r)); // let fire-and-forget publish() finish
-const writes = async (env: Env) => { await flush(); return ((await env.DB.prepare('SELECT total_changes() AS n').first()) as any).n as number; };
+const writes = async (env: Env) => { await settle(); return ((await env.DB.prepare('SELECT total_changes() AS n').first()) as any).n as number; };
 const rev = async (env: Env) => Number(((await env.DB.prepare("SELECT value FROM settings WHERE key = 'rev'").first()) as any)?.value ?? 0);
 
 function sliceEvents(n: number, base = Date.parse('2026-10-01T00:00:00Z')) {
@@ -333,15 +341,15 @@ test('sync: a changed ICS feed and a full sync write only the difference, and re
   globalThis.fetch = (async () => new Response(feed, { status: 200 })) as typeof fetch;
   try {
     const cal = await (await request('/api/calendars', { method: 'POST', body: JSON.stringify({ kind: 'ics', name: 'Feed', url: 'https://example.test/feed.ics' }) })).json() as any;
-    await syncCalendarTick(env, cal.id);
-    await flush();
+    await syncCalendarTick(env, cal.id, bg);
+    await settle();
 
     // Changed feed: one event renamed. ICS ids hash title + time (feeds may regenerate UIDs), so
     // that's 1 insert + 1 delete, plus 1 calendars bookkeeping row and the rev and area rev bumps; A and C untouched.
     feed = makeFeed(['A', 'B2', 'C']);
     let w = await writes(env);
     let r = await rev(env);
-    await syncCalendarTick(env, cal.id);
+    await syncCalendarTick(env, cal.id, bg);
     assert.equal((await writes(env)) - w, 5 + 2); // two changed sources advance the planning review counter
     assert.equal((await rev(env)) - r, 1);
 
@@ -355,7 +363,7 @@ test('sync: a changed ICS feed and a full sync write only the difference, and re
 
     // Unchanged feed on a tick: fingerprint matches, bookkeeping only, no rev bump.
     w = await writes(env);
-    await syncCalendarTick(env, cal.id);
+    await syncCalendarTick(env, cal.id, bg);
     assert.equal((await writes(env)) - w, 1);
     assert.equal(await rev(env), r);
 
@@ -375,8 +383,6 @@ test('sync: a changed ICS feed and a full sync write only the difference, and re
 // writes, no rev bump and no webhook, since Home Assistant up to 1.7.0 refetched everything on
 // every webhook (hosted 2026-09-30: ~26k rows read every 10 minutes). Each provider kind, with
 // free and busy events, recurring instances, all-day and timed, and events outside the slice.
-const settle = () => new Promise((r) => setTimeout(r, 30)); // fire-and-forget publish + webhook POST
-
 async function idleTicks(kind: 'google' | 'microsoft' | 'ics', serve: (url: string) => Response | undefined) {
   const env = makeEnv();
   const request = makeApp(env);
@@ -403,7 +409,7 @@ async function idleTicks(kind: 'google' | 'microsoft' | 'ics', serve: (url: stri
         .bind(kind, await encryptConfig(env, 'c1', {}))
         .run();
     }
-    const res = await syncCalendarTick(env, calId);
+    const res = await syncCalendarTick(env, calId, bg);
     assert.equal(res.ok, true, JSON.stringify(res));
     await settle();
     const stored = await env.DB.prepare('SELECT COUNT(*) AS n FROM events WHERE calendar_id = ?').bind(calId).first<{ n: number }>();
@@ -413,7 +419,7 @@ async function idleTicks(kind: 'google' | 'microsoft' | 'ics', serve: (url: stri
     const w = await writes(env);
     const r = await rev(env);
     hooks.length = 0;
-    assert.equal((await syncCalendarTick(env, calId)).ok, true);
+    assert.equal((await syncCalendarTick(env, calId, bg)).ok, true);
     await settle();
     assert.equal((await writes(env)) - w, 1, 'only the calendars bookkeeping row');
     assert.equal(await rev(env), r, 'rev stays put');
@@ -530,15 +536,15 @@ test('sync: a tick that keeps failing the same way announces the error once', as
     const cal = (await (await request('/api/calendars', { method: 'POST', body: JSON.stringify({ kind: 'ics', name: 'Feed', url: 'https://example.test/feed.ics' }) })).json()) as any;
     await settle();
     hooks.length = 0;
-    assert.equal((await syncCalendarTick(env, cal.id)).ok, false);
+    assert.equal((await syncCalendarTick(env, cal.id, bg)).ok, false);
     await settle();
     assert.deepEqual(hooks, ['calendar.synced']);
     const r = await rev(env);
-    assert.equal((await syncCalendarTick(env, cal.id)).ok, false);
+    assert.equal((await syncCalendarTick(env, cal.id, bg)).ok, false);
     await settle();
     assert.deepEqual(hooks, ['calendar.synced'], 'the same error again is not news');
     assert.equal(await rev(env), r + 1, "the second in a row refreshes screens: parents' Home warns now");
-    assert.equal((await syncCalendarTick(env, cal.id)).ok, false);
+    assert.equal((await syncCalendarTick(env, cal.id, bg)).ok, false);
     await settle();
     assert.deepEqual(hooks, ['calendar.synced']);
     assert.equal(await rev(env), r + 1, 'the third is quiet');
@@ -557,12 +563,12 @@ test('sync: failed syncs in a row are counted, and a good one resets the count',
   try {
     const cal = await (await request('/api/calendars', { method: 'POST', body: JSON.stringify({ kind: 'ics', name: 'Feed', url: 'https://example.test/feed.ics' }) })).json() as any;
     const failures = async () => ((await (await request('/api/calendars')).json()) as any[]).find((c) => c.id === cal.id).syncFailures;
-    assert.equal((await syncCalendarTick(env, cal.id)).ok, false);
+    assert.equal((await syncCalendarTick(env, cal.id, bg)).ok, false);
     assert.equal(await failures(), 1, 'one blip');
-    assert.equal((await syncCalendarTick(env, cal.id)).ok, false);
+    assert.equal((await syncCalendarTick(env, cal.id, bg)).ok, false);
     assert.equal(await failures(), 2, 'twice in a row: Home warns');
     down = false;
-    assert.equal((await syncCalendarTick(env, cal.id)).ok, true);
+    assert.equal((await syncCalendarTick(env, cal.id, bg)).ok, true);
     assert.equal(await failures(), 0);
   } finally {
     globalThis.fetch = realFetch;
