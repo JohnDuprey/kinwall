@@ -522,6 +522,14 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
 .allday-bar-content { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
 .allday-bar-body { flex: 1; min-width: 0; }
 .allday-bar-body .event-title-text { min-width: 0; }
+.calendar-event-stack { position: absolute; z-index: 3; width: calc(100% - 4px); border: 0; padding: 0; background: var(--bg); color: var(--text); font: inherit; border-radius: 6px; display: grid; grid-template-rows: 24px 24px 44px; gap: 2px; cursor: pointer; }
+.calendar-stack-event { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; border: 0; border-radius: 6px; padding: 0 5px; font: inherit; font-size: 0.75rem; font-weight: 800; text-align: start; }
+.calendar-stack-event .event-title-text { min-width: 0; }
+.calendar-stack-more.btn { min-width: 0; min-height: 44px; padding: 4px; font-size: 0.75rem; }
+.calendar-stack-list { display: grid; gap: 6px; }
+.calendar-member-dots { display: inline-flex; flex: none; gap: 2px; align-items: center; }
+.calendar-member-dots > span:not(.calendar-member-count) { width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; }
+.calendar-member-count { font-size: 0.6875rem; font-weight: 800; }
 .allday-bar-body .event-avatars, .allday-bar-body .event-avatars-more { flex: none; }
 .allday-bar-times { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-top: 2px; font-weight: 600; }
 .allday-from, .allday-until { white-space: normal; overflow-wrap: anywhere; }
@@ -529,6 +537,7 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
 
 
 .timegrid {
+  isolation: isolate;
   display: grid;
   position: relative;
 }
@@ -1703,7 +1712,14 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .list-actions .btn { flex: none; min-height: 44px; padding: 8px 18px; }
 .list-actions .list-shop-btn.on-trip { flex: 0 1 auto; min-width: 0; }
 .list-shop-label { min-width: 0; text-align: left; overflow-wrap: anywhere; } /* wraps: the store is the point */
-.list-shop-sub { font-weight: 700; opacity: 0.85; }
+.list-actions-on-trip { align-items: flex-start; }
+.list-trip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.list-trip-status { flex-basis: 100%; color: var(--text-dim); font-size: 0.8125rem; font-weight: 700; overflow-wrap: anywhere; }
+.lists-shell-phone .list-detail-trip-dock { padding-bottom: 0; }
+.list-detail-trip-dock .list-items { padding-bottom: 8px; }
+.list-trip-dock { display: flex; flex: none; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.list-trip-dock .list-checkout-btn { flex: 1; min-width: 0; width: auto; }
+.lists-content > .list-detail-trip-dock .list-undo-toast { bottom: calc(var(--tab-h) + var(--safe-b) + 92px); }
 .list-view-summary { flex-shrink: 0; margin-top: -6px; }
 
 /* ---------- Get stuff done (GetStuffDone.tsx): one checklist, full screen, on cooking mode's shell (.cook-mode in meals.css) ---------- */
@@ -3376,7 +3392,42 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .lib-borrow-actions { display: flex; gap: 8px; justify-content: flex-end; margin: -4px 0 16px; }
 .lib-borrow-actions .btn { flex: none; }
 .lib-overdue { color: var(--danger); font-weight: 700; }
-.board-book-due a { color: inherit; text-decoration: none; display: block; padding: 4px 0; }
+.board-book-due a { color: inherit; text-decoration: none; }
+/* Today and Coming up share row insets. Keep a gutter for the event color mark even in rows
+   without one, so adding a goal, birthday or library return does not shift the text column. */
+.board-timeline.snap-list { --board-row-block: 8px; --board-row-inline: 10px; --board-row-gap: 8px; gap: 4px; }
+:root[data-density="compact"] .board-timeline.snap-list { --board-row-block: 6px; }
+.board-timeline.snap-list > li > :is(.snap-row, .board-book-link),
+.board-timeline > .board-goal-line {
+  padding: var(--board-row-block) var(--board-row-inline);
+  gap: var(--board-row-gap);
+  min-height: 44px;
+}
+.board-timeline.snap-list > li > .board-earlier,
+.board-timeline > .board-goal-line {
+  padding-inline-start: calc(var(--board-row-inline) + 5px + var(--board-row-gap));
+}
+.board-timeline > li > .board-book-link { display: flex; align-items: center; }
+.board-coming .board-timeline > li > .board-book-link { background: var(--bg-alt); border-radius: 14px; }
+.board-timeline.snap-list > li > :is(.board-book-link, .snap-birthday) { gap: 0; }
+.board-timeline :is(.snap-birthday .snap-time, .board-book-link > [aria-hidden]) {
+  flex: 0 0 calc(5px + var(--board-row-gap));
+  font-size: 0.75rem;
+  text-align: start;
+}
+.board-timeline .board-book-link > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.board-timeline > .board-goal-line .board-avatar { order: 1; margin-inline-start: auto; }
+.board-timeline .board-chore-line .snap-main { align-self: center; }
+.board-today .board-timeline > li { position: relative; }
+.board-today .board-timeline > li + li::before {
+  content: ""; position: absolute; pointer-events: none;
+  inset: -2px var(--board-row-inline) auto; border-top: 1px solid var(--border);
+}
+.board-today .board-timeline > li > .snap-row,
+.board-today .board-timeline > .board-goal-line { background: transparent; }
+.board-today .board-timeline > li > .board-action-due { background: var(--accent-tint); }
+.board-today .board-action-due .snap-meta { color: var(--text); font-weight: 800; }
+
 .lib-reader-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .lib-detail-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .lib-detail-series { font-weight: 600; }

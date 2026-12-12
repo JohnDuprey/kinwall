@@ -2208,15 +2208,25 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     </button>
   )
 
+  const phoneTripDock = isPhone && !!activeTrip && tripChecked.length > 0
+  const tripCheckout = (
+    <button className="btn btn-primary list-checkout-btn" onClick={() => checkoutTrip()}>
+      {t('{label} ({n})', { label: tm(TRIP_DONE_LABEL), n: tripChecked.length })}
+    </button>
+  )
+
   return (
-    <div className={`list-detail ${isPhone ? 'list-detail-phone' : ''}`}>
+    <div className={`list-detail ${isPhone ? 'list-detail-phone' : ''}${phoneTripDock ? ' list-detail-trip-dock' : ''}`}>
       {confetti}
       <div className="list-detail-header">
         {isPhone && <button className="icon-btn" onClick={onBack} aria-label={t('Back to lists')}><ChevronLeft width={20} height={20} /></button>}
         <div className="list-detail-emoji" aria-hidden="true">{list.emoji || '📝'}</div>
         <div className="list-detail-title">
           <h2 className="list-detail-name">{list.name}</h2>
-          <div className="list-detail-sub">{tm(TYPE_LABEL[listType(list)])} · <CountLine list={list} /></div>
+          {!activeTrip && <div className="list-detail-sub">
+            {list.name !== tm(TYPE_LABEL[listType(list)]) && <>{tm(TYPE_LABEL[listType(list)])} · </>}
+            <CountLine list={list} />
+          </div>}
           {lastDoneLine(list, members) && <div className="list-detail-sub list-last-done">{lastDoneLine(list, members)}</div>}
           {taskLink && <TaskSyncLine link={taskLink} />}
         </div>
@@ -2236,15 +2246,16 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
 
       {/* Shopping lists: Add (the Add item sheet), scan, Shop (or the trip and End), and View once there's something to view. */}
       {list.kind === 'shopping' && (
-        <div className="list-actions">
+        <div className={`list-actions${activeTrip ? ' list-actions-on-trip' : ''}`}>
           {!isPhone && <button className={`btn ${activeTrip ? 'btn-secondary' : 'btn-primary'} list-add-btn`} onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add an item')}><PlusIcon width={18} height={18} />{t('Add')}</button>}
           {scanBtn}
-          {activeTrip ? <>
+          {activeTrip ? <div className="list-trip-actions">
             <button className="btn btn-primary list-shop-btn on-trip" onClick={enterShop} aria-label={t('Shopping at {store}, {n} left. Resume shopping', { store: storeLabel ?? '', n: tripLeft })}>
-              <CartIcon width={18} height={18} /><span className="list-shop-label">{storeLabel}<span className="list-shop-sub"> · {t('{n} left', { n: tripLeft })}</span></span>
+              <CartIcon width={18} height={18} /><span className="list-shop-label">{t('Resume shopping')}</span>
             </button>
             <button className="btn btn-secondary list-end-btn" onClick={endTrip} aria-label={t('End shopping at {store}', { store: storeLabel ?? '' })}>{t('End')}</button>
-          </> : (
+            <div className="list-trip-status">{t('Shopping at {store}, {n} left', { store: storeLabel ?? '', n: tripLeft })}</div>
+          </div> : (
             <button className="btn btn-secondary list-shop-btn" onClick={startShop} aria-haspopup={tripStores.length > 1 ? 'dialog' : undefined}>
               <CartIcon width={18} height={18} />{t('Shop')}
             </button>
@@ -2261,7 +2272,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
           {isPhone && <>{scanBtn}{items.length > 0 && viewButton}</>}
         </div>
       )}
-      {isPhone && <button className="fab" onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add item')}><PlusIcon /></button>}
+      {isPhone && !phoneTripDock && <button className="fab" onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add item')}><PlusIcon /></button>}
       {doing && <GetStuffDone listId={listId} onClose={() => { setGsd(null); load() }} />}
       {!activeTrip && viewSummary && items.length > 0 && (
         <button className="filter-summary list-view-summary" onClick={() => setViewing(true)} aria-label={t('View: {summary}. Change view', { summary: viewSummary })}>{viewSummary}</button>
@@ -2325,12 +2336,8 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
         )}
 
         {/* Mid-shop: checked items stay crossed off in place; one tap clears (or resets) them all. */}
-        {activeTrip ? tripChecked.length > 0 && (
-          <div className="list-checkout-bar">
-            <button className="btn btn-primary list-checkout-btn" onClick={() => checkoutTrip()}>
-              {t('{label} ({n})', { label: tm(TRIP_DONE_LABEL), n: tripChecked.length })}
-            </button>
-          </div>
+        {activeTrip ? !phoneTripDock && tripChecked.length > 0 && (
+          <div className="list-checkout-bar">{tripCheckout}</div>
         ) : keep && checked.length > 0 && (
           <div className="list-checkout-bar">
             <button className="btn btn-primary list-checkout-btn" onClick={() => startCheckout(checked, list.kind)}>
@@ -2340,6 +2347,10 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
         )}
       </div>
 
+      {phoneTripDock && <div className="list-trip-dock">
+        <button className="btn btn-secondary shop-add-btn" onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add an item')}><PlusIcon width={18} height={18} /></button>
+        {tripCheckout}
+      </div>}
       {!shopping && storeSheet}
       {leftoversSheet}
       {checkout && (

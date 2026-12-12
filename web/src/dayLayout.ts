@@ -81,6 +81,36 @@ export function layoutDay(evs: EventInstance[], tz: string, minMinutes = 20, day
   ]
 }
 
+/** Busy clusters with at least three concurrent events become a stack on multi-day grids.
+ * Include neighboring busy events if the stack would cover their blocks. Free windows keep
+ * their own lane, so a delivery window does not group a whole afternoon of appointments. */
+export function compactTimedGroups(layout: ReturnType<typeof layoutDay>, stackMinutes: number) {
+  const busy = layout.filter(item => !item.free)
+  const groups: { start: number; events: EventInstance[]; freeEvents: EventInstance[] }[] = []
+  for (let i = 0; i < busy.length;) {
+    const first = busy[i++]
+    if (first.totalCols < 3) continue
+    const items = [first]
+    let clusterEnd = first.e
+    while (i < busy.length && busy[i].s < clusterEnd) {
+      items.push(busy[i])
+      clusterEnd = Math.max(clusterEnd, busy[i++].e)
+    }
+    // A long overlap still needs its original time blocks. A short stack cannot represent hours
+    // of busy time, and hiding that cluster would move later appointments to the wrong hour.
+    if (clusterEnd > first.s + stackMinutes) continue
+    // A nearby event joins only if the stack would cover its start. Its duration does not extend
+    // the stack or bury a later event that could be visible on the grid.
+    while (i < busy.length && busy[i].s < first.s + stackMinutes) items.push(busy[i++])
+    groups.push({
+      start: first.s,
+      events: items.map(item => item.ev),
+      freeEvents: layout.filter(item => item.free && item.s < first.s + stackMinutes && item.e > first.s).map(item => item.ev),
+    })
+  }
+  return groups
+}
+
 /** One event shown once. Two instances are the same event when they share an id and start (a
  * repeat in the feed), or when they come from different calendars with the same title (ignoring
  * case and spacing), start, end and all-day flag: the same meeting synced from two connected

@@ -38,7 +38,7 @@ import { PriorityBadge } from './PriorityBadge.tsx'
 import { isSingleEmoji } from './emoji.ts'
 import { calendarGoal } from './tempCheck.ts'
 import { leadBy, leadIcon, leadOf, leadText } from './leadTime.ts'
-import { allDayBarTimes, allDayEventRange, dedupeEvents, eventTimeOnDate, eventPeople, gridTop, hourPx, isAllDayOnDate, isLongTimed, isTimedOnDate, layoutAllDayRow, layoutDay, type AllDayBar, newEventDay, newEventStart, repeatChoice, repeatRule, timedEventRange, wallHourPx, type RepeatChoice } from './dayLayout.ts'
+import { allDayBarTimes, allDayEventRange, dedupeEvents, eventTimeOnDate, eventPeople, gridTop, hourPx, isAllDayOnDate, isLongTimed, isTimedOnDate, layoutAllDayRow, layoutDay, compactTimedGroups, type AllDayBar, newEventDay, newEventStart, repeatChoice, repeatRule, timedEventRange, wallHourPx, type RepeatChoice } from './dayLayout.ts'
 import NewscastView from './Newscast.tsx'
 import { CALENDAR_VIEWS, HOME_VIEWS, dayOrigin, isCalendarView, isHomeView, lastCalendarView, linkedCalendarView, monthDayLabel, rememberCalendarView, viewHint, viewLabel, type CalendarView, type ViewMode } from './calendarViews.ts'
 import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
@@ -662,7 +662,7 @@ function eventLabel(ev: EventInstance, tz: string, members: ChipMember[], catego
  * `ink` is the best-contrast text color for that background (any member/category/custom color
  * can be very light or very dark) - for stripes it's picked across all assigned colors, with the
  * title's translucent pill (see EventTitle) as an extra safety net. */
-function eventVisual(ev: EventInstance, members: ChipMember[], categories: ChipCategory[], stripeWidth: number): { background: string; avatars: ChipMember[]; ink: string; emoji: string | null; pill: boolean; solid: string } {
+function eventVisual(ev: EventInstance, members: ChipMember[], categories: ChipCategory[], stripeWidth: number, quiet = false): { background: string; avatars: ChipMember[]; ink: string; emoji: string | null; pill: boolean; solid: string } {
   const assigned = eventPeople(ev, members)
   const category = ev.categoryId ? categories.find(c => c.id === ev.categoryId) : undefined
   if (category) {
@@ -676,6 +676,7 @@ function eventVisual(ev: EventInstance, members: ChipMember[], categories: ChipC
     // The avatar too, not just the color: who it's for must not depend on telling colors apart.
     return { background: color, avatars: assigned, ink: inkFor(color), emoji: null, pill: false, solid: color }
   }
+  if (quiet) return { background: ev.color, avatars: assigned, ink: inkFor(ev.color), emoji: null, pill: false, solid: ev.color }
   const stops = assigned.map((m, i) => `${m.color} ${i * stripeWidth}px ${(i + 1) * stripeWidth}px`).join(', ')
   return { background: `repeating-linear-gradient(135deg, ${stops})`, avatars: assigned, ink: inkFor(assigned.map(m => m.color)), emoji: null, pill: true, solid: assigned[0].color }
 }
@@ -701,11 +702,18 @@ function CategoryMark({ mark }: { mark: string }) {
 /** Title text (truncating), optionally prefixed with a category emoji, plus - for striped
  * multi-member or categorized events - an inline avatar row and a translucent backing pill so
  * text stays readable over the stripes/category color. */
-function EventTitle({ title, avatars, emoji, pill, hidden, free, meal, maxFaces = Infinity }: { title: string; avatars: ChipMember[]; emoji?: string | null; pill?: boolean; hidden?: boolean; free?: boolean; meal?: EventInstance['meal']; maxFaces?: number }) {
+function EventTitle({ title, avatars, emoji, pill, hidden, free, meal, maxFaces = Infinity, memberDots = false }: { title: string; avatars: ChipMember[]; emoji?: string | null; pill?: boolean; hidden?: boolean; free?: boolean; meal?: EventInstance['meal']; maxFaces?: number; memberDots?: boolean }) {
   // A planned meal's 🍽 (✓ once cooked or ordered) stands in for a 🍽 category emoji rather than doubling it.
   if (meal && emoji?.startsWith('🍽')) emoji = null
   const text = <>{hidden && <HiddenMark />}{free && <FreeMark />}{meal && <><span className="event-emoji">{mealEventStatus(meal).compact}</span> </>}{emoji ? <><CategoryMark mark={emoji} /> {title}</> : title}</>
   if (avatars.length === 0) return <span className="event-title-text">{text}</span>
+  if (memberDots && avatars.length > 1) return <>
+    <span className="event-title-text">{text}</span>
+    <span className="calendar-member-dots" aria-hidden="true">
+      {avatars.slice(0, 3).map(member => <span key={member.id} style={{ background: member.color }} />)}
+      {avatars.length > 3 && <span className="calendar-member-count">+{avatars.length - 3}</span>}
+    </span>
+  </>
   return (
     <>
       <span className={`event-title-text ${pill ? 'event-title-pill' : ''}`}>{text}</span>
@@ -725,7 +733,7 @@ const evClass = (ev: EventInstance) => (ev.hidden ? ' ev-hidden' : '') + (ev.bus
 function AllDayEventBar({ bar, dayKeys, tz, members, categories, onTap }: { bar: AllDayBar; dayKeys: string[]; tz: string; members: ChipMember[]; categories: ChipCategory[]; onTap: () => void }) {
   const { ev, from, to, lane, continuesBefore, continuesAfter } = bar
   const times = allDayBarTimes(ev, dayKeys, tz)
-  const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 7)
+  const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 7, true)
   return (
     <button type="button" className={`allday-chip${evClass(ev)}${continuesBefore ? ' continues-before' : ''}${continuesAfter ? ' continues-after' : ''}`}
       style={{ ...evFill(background, ink, solid), gridColumn: `${from + 2} / ${to + 3}`, gridRow: lane + 1 }}
@@ -783,6 +791,9 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
   }, [])
   const HOUR_PX = wall && space > 0 ? wallHourPx(space, baseHourPx) : baseHourPx
   useGridAutoScroll(scrollRef, nowMinutes, isCurrentWeek, days[0].getTime(), HOUR_PX, space)
+
+  const [moreEvents, setMoreEvents] = useState<{ date: string; events: EventInstance[] } | null>(null)
+  const stackHeight = 96 // two 24px event rows, a 44px button and two 2px gaps
 
   const dayKeys = days.map(dateKey)
   const longTimed = events.filter(e => isLongTimed(e, tz))
@@ -847,8 +858,10 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
         </div>
         {days.map((d, i) => {
           const laidOut = layoutDay(timedByDay[i], tz, minMinutes, dayKeys[i])
+          const groups = days.length > 1 ? compactTimedGroups(laidOut, stackHeight * 60 / HOUR_PX) : []
+          const grouped = new Set(groups.flatMap(group => group.events))
           return (
-            <div key={i} className={`day-col ${dateKey(d) === todayStr ? 'today' : ''}`}
+            <div key={i} className={`day-col${dateKey(d) === todayStr ? ' today' : ''}`}
               onClick={e => {
                 const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect()
                 const minutes = Math.max(0, Math.round(((e.clientY - rect.top) / HOUR_PX) * 60 / 15) * 15)
@@ -858,28 +871,59 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
               }}>
               {Array.from({ length: 24 }, (_, h) => <div className="hour-line" key={h} />)}
               {dateKey(d) === todayStr && <div className="now-line" style={{ top: (nowMinutes / 60) * HOUR_PX }}><span className="now-dot" /></div>}
-              {longTimed.map(ev => <LeaveMarker key={`${ev.id}|${ev.start}`} ev={ev} tz={tz} dayKey={dayKeys[i]} hourPx={HOUR_PX} left="2px" width="calc(100% - 4px)" color={eventVisual(ev, members, categories, 10).solid} />)}
+              {longTimed.map(ev => <LeaveMarker key={`${ev.id}|${ev.start}`} ev={ev} tz={tz} dayKey={dayKeys[i]} hourPx={HOUR_PX} left="2px" width="calc(100% - 4px)" color={eventVisual(ev, members, categories, 10, true).solid} />)}
               {laidOut.map(({ ev, s, e, left, width, covered }) => {
-                const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 10)
+                const { background, avatars, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 10, true)
                 const time = `${eventTimeOnDate(ev, dayKeys[i], tz)}${ev.meal ? timedMealText(ev.meal, days.length === 1) : ''}`
                 // Too short for a second line (under about 48px): "Title · 4:00 PM" on one.
                 const oneLine = ((e - s) / 60) * HOUR_PX < 48
                 return (
                   <Fragment key={ev.id}>
                     <LeaveMarker ev={ev} tz={tz} dayKey={dayKeys[i]} hourPx={HOUR_PX} left={left} width={width} color={solid} />
-                    <div className={`timed-event${evClass(ev)}${covered ? ' ev-covered' : ''}${oneLine ? ' ev-one-line' : ''}`}
+                    {!grouped.has(ev) && <div className={`timed-event${evClass(ev)}${covered ? ' ev-covered' : ''}${oneLine ? ' ev-one-line' : ''}`}
                       style={{ top: (s / 60) * HOUR_PX, height: Math.max(((e - s) / 60) * HOUR_PX - 2, 24), left, width, ...evFill(background, ink, solid) }}
                       {...pressable(() => onTap(ev))} aria-label={eventLabel(ev, tz, members, categories, dayKeys[i])}>
                       <div className="event-title-row"><EventTitle title={oneLine ? `${ev.title} · ${time}` : ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} maxFaces={2} /></div>
                       {!oneLine && <span className={`ev-time${pill ? ' event-title-pill' : ''}`}>{time}</span>}
-                    </div>
+                    </div>}
                   </Fragment>
                 )
               })}
+              {groups.map(group => (
+                <button key={group.start} className="calendar-event-stack" aria-haspopup="dialog"
+                  style={{ top: (group.start / 60) * HOUR_PX, left: 2 }}
+                  onClick={click => { click.stopPropagation(); setMoreEvents({ date: dayKeys[i], events: [...group.events, ...group.freeEvents] }) }}>
+                  {group.events.slice(0, 2).map(ev => {
+                    const { background, avatars, ink, solid } = eventVisual(ev, members, categories, 10, true)
+                    return <span key={`${ev.id}|${ev.start}`} className={`calendar-stack-event${evClass(ev)}`} style={evFill(background, ink, solid)}>
+                      <EventTitle memberDots title={ev.title} avatars={avatars.length > 1 ? avatars : []} hidden={!!ev.hidden} meal={ev.meal} />
+                    </span>
+                  })}
+                  <span className="btn btn-secondary calendar-stack-more">
+                    {t('+{n} more', { n: group.events.length + group.freeEvents.length - 2 })}
+                  </span>
+                </button>
+              ))}
             </div>
           )
         })}
       </div>
+      {moreEvents && <Sheet title={t('Overlapping events')} onClose={() => setMoreEvents(null)}>
+        <div className="calendar-stack-list">
+          {moreEvents.events.map(ev => {
+            const { avatars, emoji } = eventVisual(ev, members, categories, 10, true)
+            return <button key={`${ev.id}|${ev.start}`} className="sheet-link"
+              aria-label={eventLabel(ev, tz, members, categories, moreEvents.date)}
+              onClick={() => { setMoreEvents(null); onTap(ev) }}>
+              <span>
+                <span className="event-title-row"><EventTitle title={ev.title} avatars={avatars} emoji={emoji} hidden={!!ev.hidden} meal={ev.meal} maxFaces={2} /></span>
+                <small>{eventTimeOnDate(ev, moreEvents.date, tz)}{ev.busy === false && ` · ${t('Free')}`}</small>
+                {leadOf(ev) && <small>{leadText(ev, at => formatTime(at, tz))}</small>}
+              </span>
+            </button>
+          })}
+        </div>
+      </Sheet>}
     </div>
   )
 }

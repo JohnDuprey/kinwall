@@ -2,7 +2,7 @@
 // which events count for Now / Next and leave-by (leadTime.ts blocksTime).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dedupeEvents, eventPeople, FREE_EDGE, gridTop, hourPx, isTimedOnDate, layoutDay, newEventDay, newEventStart, repeatChoice, repeatRule, wallHourPx } from '../src/dayLayout.ts'
+import { dedupeEvents, eventPeople, FREE_EDGE, gridTop, hourPx, isTimedOnDate, layoutDay, compactTimedGroups, newEventDay, newEventStart, repeatChoice, repeatRule, wallHourPx } from '../src/dayLayout.ts'
 import { blocksTime } from '../src/leadTime.ts'
 import type { EventInstance } from '../src/types.ts'
 
@@ -161,4 +161,27 @@ test('midnight boundary keeps a visit ending a few seconds into the next day', (
   const visit = ev('seconds', '2026-10-02T19:30:00Z', '2026-10-03T00:00:30Z')
   assert.equal(isTimedOnDate(visit, '2026-10-03', 'UTC'), true)
   assert.deepEqual(layoutDay([visit], 'UTC', 20, '2026-10-03').map(p => [p.s, p.e]), [[0, 20]])
+})
+
+test('crowded timed groups reserve space for two rows and the more button', () => {
+  const at = (hour: string) => `2026-10-07T${hour}:00Z`
+  const items = [
+    ev('first', at('16:00'), at('16:30')),
+    ev('second', at('16:00'), at('16:30')),
+    ev('third', at('16:00'), at('16:30')),
+    ev('nearby', at('17:00'), at('18:15')),
+    ev('later', at('18:00'), at('19:00')),
+    ev('free', at('09:00'), at('20:00'), false),
+  ]
+  const groups = compactTimedGroups(layoutDay(items, 'UTC'), 95)
+  assert.deepEqual(groups.map(g => [g.start, g.events.map(e => e.id)]), [[960, ['first', 'second', 'third', 'nearby']]])
+  assert.deepEqual(groups[0].freeEvents.map(e => e.id), ['free'])
+  assert.deepEqual(compactTimedGroups(layoutDay(items.filter(e => e.id !== 'third'), 'UTC'), 95), [])
+})
+
+test('crowded multi-hour events do not hide a later appointment in an earlier stack', () => {
+  const at = (hour: string) => `2026-10-07T${hour}:00Z`
+  const long = ['a', 'b', 'c'].map(id => ev(id, at('08:00'), at('15:00')))
+  const dentist = ev('dentist', at('13:00'), at('13:30'))
+  assert.deepEqual(compactTimedGroups(layoutDay([...long, dentist], 'UTC'), 96), [])
 })

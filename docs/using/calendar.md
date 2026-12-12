@@ -32,6 +32,8 @@ The bars keep member avatars and endpoint times, wrapping onto a second line whe
 
 The Day, Week and 3 Day grids open at 7 AM, or on today an hour before now (with now always on screen). A screen 1280 pixels wide or more, and a [cast screen](../settings/this-display.md), shrinks the hour rows so 7 AM to 9 PM fits without scrolling, as far as it can while staying readable. An event too short for two lines shows its time after its title ("Team Meeting · 4:30 PM"), and the line for now runs under the events, marked by a dot at the left edge.
 
+In **Week** and **3 Day**, crowded time slots show two event names and a **+N more** button that opens the group. Shared events use a solid color with avatars in the time grid. Compact previews use member colors, and the group sheet shows the avatars and event times.
+
 Every device opens Home on **Board**. A display can be locked to any view (Settings → General → This screen → [Lock view](../settings/this-display.md#this-screen)), which hides the tabs: locked to Board or Newscast, it has no Calendar button; locked to Day, Week, Month or Schedule, Calendar takes Home's place in the navigation and is where the screen goes back to when idle.
 
 Links: `#/home` opens Home, `#/calendar` opens Calendar in its last view, and `#/calendar/day`, `/week`, `/month` or `/schedule` open that view.
@@ -58,6 +60,8 @@ Screen readers hear it too ("meal: Cooked").
 In every view, an event shared by several people shows once, with each person's avatar on it. The same event can also come in from two connected calendars (say a meeting on both the family calendar and a work calendar). Kinwall treats two events as the same when they're on different calendars and have the same title (ignoring capitals and extra spaces), start, end and all-day setting. They show as one, with everyone from both, and tapping it opens the first one. Two events with the same title and time on one calendar stay separate, so each can still be opened and changed. They also keep separate bars in the all-day row. If one copy was renamed, both show.
 
 ## Board view
+
+The **Today** card uses simple rows for routine events and highlights events with a leave-by or prep time still ahead today.
 
 ![Board view in dark mode](../screenshots/ipad-board-dark.png)
 
@@ -247,7 +251,7 @@ To bring one back:
 
 * **Category set**: the category color, with the category emoji before the title. Member avatars still show.
 * **One member**: that member's color.
-* **Two or more members**: diagonal stripes in each member's color, with their avatars.
+* **Two or more members**: avatars show who’s included. The time grid uses a solid color, while Month uses diagonal stripes in each member’s color.
 * **No member**: the calendar's color.
 
 Who an event is for never depends on telling colors apart: the avatars always show too.

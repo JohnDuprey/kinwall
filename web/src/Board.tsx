@@ -11,7 +11,7 @@ import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import type { Board as BoardData, Milestone, EventInstance, List, Member, OnlineTidbits, Redemption, SnapshotEvent, TimedChore } from './types.ts'
 import { rewardsOn } from './types.ts'
-import { zonedParts } from './date.ts'
+import { zonedDayKey, zonedParts } from './date.ts'
 import { LoadError } from './a11y.tsx'
 import { dedupeEvents } from './dayLayout.ts'
 import { formatTime } from './timeFormat.ts'
@@ -36,7 +36,7 @@ import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
 import { boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
-import { leadOf, leadText } from './leadTime.ts'
+import { leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { onMinute } from './minuteTick.ts'
 import { clockTimeZone } from './timezone.ts'
 import { Face } from './Face'
@@ -452,7 +452,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const later = [...new Set([...events.map(e => e.date), ...data.birthdays.map(b => b.date), ...booksDue.map(b => b.date)])].filter(d => d > today).sort()
   // A borrowed library book due back that day (overdue ones stay on today); opens the library.
   const bookRows = (d: string) => booksDue.filter(b => b.date === d).map(b => (
-    <li key={`book:${b.id}`} className={`board-book-due ${b.overdue ? 'lib-overdue' : ''}`}><a href="#/trackers/library"><span aria-hidden="true">📚</span> {b.overdue ? t('Return {title} to {from} (overdue)', { title: b.title, from: b.borrowedFrom }) : t('Return {title} to {from}', { title: b.title, from: b.borrowedFrom })}</a></li>
+    <li key={`book:${b.id}`} className={`board-book-due ${b.overdue ? 'lib-overdue' : ''}`}><a className="board-book-link" href="#/trackers/library"><span aria-hidden="true">📚</span><span>{b.overdue ? t('Return {title} to {from} (overdue)', { title: b.title, from: b.borrowedFrom }) : t('Return {title} to {from}', { title: b.title, from: b.borrowedFrom })}</span></a></li>
   ))
 
   // Due soon and reward requests follow who's shown, like the chores below (a kid's device: only theirs).
@@ -713,14 +713,14 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
             const rows = withTimedChores(todays.shown, startOf, timed)
             // Room left on a wall or tablet goes to today's other chores and schoolwork (FitBody: only what fits).
             const others = boardChores(data.otherChores ?? [], selectedMemberId, focusMemberId, focusShowsShared)
-            if (!bdays.length && !rows.length && !todays.earlier.length && !books.length && !(fixed && others.length)) return <>{goals.length > 0 && <ul className="snap-list">{goals}</ul>}<p className="snap-empty">{t('Nothing on the calendar today.')}</p></>
+            if (!bdays.length && !rows.length && !todays.earlier.length && !books.length && !(fixed && others.length)) return <>{goals.length > 0 && <ul className="snap-list board-timeline">{goals}</ul>}<p className="snap-empty">{t('Nothing on the calendar today.')}</p></>
             return (
-              <ul className="snap-list">
+              <ul className="snap-list board-timeline">
                 {goals}
                 {bdays.map(b => <BirthdayRow key={`${b.memberId ?? b.eventId}`} b={b} you="" close={noop} />)}
                 {books}
                 {rows.map(r => 'event' in r
-                  ? <EventLine key={`${r.event.id}:${r.event.start}`} e={r.event} tz={tz} byId={byId} onTap={onTap} />
+                  ? <EventLine key={`${r.event.id}:${r.event.start}`} e={r.event} tz={tz} byId={byId} onTap={onTap} boardNow={now} />
                   : <ChoreLine key={`chore:${r.chore.id}`} c={r.chore} who={byId.get(r.chore.memberId ?? selectedMemberId ?? '')} />)}
                 {todays.earlier.length > 0 && <li><button className="snap-row board-earlier" aria-haspopup="dialog" onClick={() => setEarlierOpen(true)}>
                   {tn(todays.earlier.length, '{n} event earlier today', '{n} events earlier today')}<span aria-hidden="true"> ›</span>
@@ -748,7 +748,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
                   <span>{label}</span>
                   {wd && <span className="snap-day-weather"><span aria-hidden="true">{wd.emoji}</span><span className="sr-only">{wd.text}, </span> {wd.high}°/{wd.low}°</span>}
                 </h4>
-                <ul className="snap-list">
+                <ul className="snap-list board-timeline">
                   {data.birthdays.filter(b => b.date === d).map(b => <BirthdayRow key={`${b.memberId ?? b.eventId}`} b={b} you="" close={noop} />)}
                   {bookRows(d)}
                   {events.filter(e => e.date === d).map(e => <EventLine key={`${e.id}:${e.start}`} e={e} tz={tz} byId={byId} onTap={onTap} />)}
@@ -910,24 +910,29 @@ function TidbitCard({ tidbit, area, title, heading, density }: { tidbit: Tidbit;
 }
 
 /** One event: a bar in the member's color (stripes for several), time, title, avatars. */
-function EventLine({ e, tz, byId, onTap, past }: { e: SnapshotEvent; tz: string; byId: Map<string, Member>; onTap: (e: EventInstance) => void; past?: boolean }) {
+function EventLine({ e, tz, byId, onTap, past, boardNow }: { e: SnapshotEvent; tz: string; byId: Map<string, Member>; onTap: (e: EventInstance) => void; past?: boolean; boardNow?: Date }) {
   const who = e.memberIds.map(id => byId.get(id)).filter((m): m is Member => !!m)
   const bar = who.length > 1
     ? `linear-gradient(${who.map((m, i) => `${m.color} ${(i * 100) / who.length}% ${((i + 1) * 100) / who.length}%`).join(', ')})`
     : who[0]?.color ?? e.color
   const when = e.allDay ? t('All day') : formatTime(e.start, tz)
+  const lead = leadOf(e)
+  const actionTime = boardNow && lead && zonedDayKey(lead.at, tz) !== zonedDayKey(boardNow.toISOString(), tz)
+    ? null
+    : leadText(e, time => formatTime(time, tz))
+  const actionDue = boardNow && lead && upcomingLeadToday(lead, boardNow, tz)
   // Its category's emoji, as on Calendar, so a category-colored event there (⚽ Sports, green) reads
   // as the same one here, where its bar is in the person's color.
   const emoji = useApp().categories.find(c => c.id === e.categoryId)?.emoji
   return (
     <li>
-      <button className={`snap-row board-event ${past ? 'past' : ''}${e.busy === false ? ' ev-free-row' : ''}`} onClick={() => onTap(e)}
-        aria-label={[`${when} ${e.title}`, e.busy === false && t('free'), new Intl.ListFormat(intlLocale()).format(who.map(m => m.name)), past && t('finished')].filter(Boolean).join(', ')}>
+      <button className={`snap-row board-event ${past ? 'past' : ''}${actionDue ? ' board-action-due' : ''}${e.busy === false ? ' ev-free-row' : ''}`} onClick={() => onTap(e)}
+        aria-label={[`${when} ${e.title}`, e.busy === false && t('free'), actionTime, new Intl.ListFormat(intlLocale()).format(who.map(m => m.name)), past && t('finished')].filter(Boolean).join(', ')}>
         <span className="board-bar" style={{ background: bar }} aria-hidden="true" />
         <span className="snap-main" aria-hidden="true">
           <span className="board-when">{when}</span>
           <span className="snap-title">{e.busy === false && <span className="ev-free-mark">{t('Free ·')}</span>}{emoji && !e.title.startsWith(emoji) && `${emoji} `}{e.title}</span>
-          {(leadOf(e) || e.location) && <span className="snap-meta">{[leadText(e, t => formatTime(t, tz)), e.location && `📍 ${e.location.split('\n')[0]}`].filter(Boolean).join(' · ')}</span>}
+          {(actionTime || e.location) && <span className="snap-meta">{[actionTime, e.location && `📍 ${e.location.split('\n')[0]}`].filter(Boolean).join(' · ')}</span>}
         </span>
         {who.length > 0 && <span className="board-avatars" aria-hidden="true">{who.map(m => <Avatar key={m.id} m={m} />)}</span>}
       </button>
