@@ -15,11 +15,15 @@ Open the UI, enter the setup code from the server log, and you're in. For a popu
 ## Checks
 
 ```bash
+scripts/check.sh                             # everything below, plus the commit-message check
 cd server && npm test && npm run typecheck   # node:test against app.request() with the SQLite adapter
-cd web && npm run build && npm run lint      # tsc -b + vite build; oxlint
+cd web && npm test && npm run lint           # node:test for web logic; oxlint
+cd web && npm run build && npm run build:demo   # tsc -b + vite build, normal and demo
 ```
 
-CI (`.github/workflows/ci.yml`) runs the server typecheck and tests, plus the web build, on every push and pull request.
+CI (`.github/workflows/ci.yml`) runs the same checks on every push and pull request: the server
+typecheck and tests in one job, and the web translations check, lint, tests and both builds in a
+second job that runs at the same time.
 
 When the web app imports a pure module from `server/src`, include that module in the Dockerfile's
 web build stage too. Run `docker build -t kinwall:local .` to check the isolated build context;
@@ -49,7 +53,7 @@ for an unsupported value. Its loader map has no inherited property names.
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | push, PR | Server typecheck and tests, web build, commit message check. |
+| `ci.yml` | push, PR | Server typecheck and tests; web translations check, lint, tests, build and demo build; commit message check. |
 | `release-please.yml` | push to `main` | Keeps the release PR up to date; on a release, calls the three tag workflows below. |
 | `docker.yml` | push to `main`, `v*` tags, a release | Multi-arch image to `ghcr.io/<owner>/kinwall`. |
 | `cloudflare.yml` | `v*` tags, a release, manual | Workers deploy (when `CLOUDFLARE_DEPLOY=true`). |
