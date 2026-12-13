@@ -19,6 +19,8 @@ import { RecipeTagField, type RecipeTagChange } from './RecipeTags.tsx'
 import PickField, { Choose, type PickOption } from './PickField.tsx'
 import RecipeShare from './RecipeShare.tsx'
 import RecipeReader from './RecipeReader.tsx'
+import { StepText } from './StepText.tsx'
+import { useStepAmounts } from './useStepAmounts.ts'
 import { holdAwake } from './wakeLock.ts'
 import { Face } from './Face'
 import { t, tn } from './i18n.ts'
@@ -73,7 +75,8 @@ export function IngredientList({ recipe, servings, onBasic, makeIt }: { recipe: 
 
 /** The steps (structured, or typed ones split the way cooking mode splits them) as numbered cards to cook along with: tapping one marks it done (only while this
  * view is open), Reset clears them. A step's photo sits beside it when there's room, above it when not. */
-function StepCards({ recipe, steps }: { recipe: Recipe; steps: RecipeStep[] }) {
+function StepCards({ recipe, steps, servings }: { recipe: Recipe; steps: RecipeStep[]; servings: number }) {
+  const amounts = useStepAmounts(recipe, steps, servings)
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
   const toggle = (i: number) => setDone(d => { const next = new Set(d); if (!next.delete(i)) next.add(i); return next })
   return <>
@@ -87,8 +90,8 @@ function StepCards({ recipe, steps }: { recipe: Recipe; steps: RecipeStep[] }) {
           {step.imageUrl && <RecipePhoto id={recipe.id} step={{ n: i + 1, v: recipe.updatedAt }} className="recipe-step-photo" />}
           <div className="recipe-step-body">
             {step.title && <h4 className="recipe-step-title">{step.title}</h4>}
-            {step.text && <p>{step.text}</p>}
-            {step.bullets.length > 0 && <ul>{step.bullets.map((b, j) => <li key={j}>{b}</li>)}</ul>}
+            {step.text && <p><StepText text={step.text} pieces={amounts?.[i].text} /></p>}
+            {step.bullets.length > 0 && <ul>{step.bullets.map((b, j) => <li key={j}><StepText text={b} pieces={amounts?.[i].bullets[j]} /></li>)}</ul>}
           </div>
         </div>
       </li>)}
@@ -215,7 +218,7 @@ export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagCha
       </div>}
     </div>
     <IngredientList recipe={recipe} servings={servings} onBasic={openBasic} />
-    {cookSteps.length > 0 && <StepCards key={`steps:${recipe.id}`} recipe={recipe} steps={cookSteps} />}
+    {cookSteps.length > 0 && <StepCards key={`steps:${recipe.id}`} recipe={recipe} steps={cookSteps} servings={servings} />}
     {recipe.preparationNotes && <><h3>{t('Preparation notes')}</h3><p className="meal-prose">{recipe.preparationNotes}</p></>}
     {recipe.sourceUrl && <div className="sheet-links"><SourceLink url={recipe.sourceUrl} pdfPath={`api/recipes/${encodeURIComponent(recipe.id)}/source.pdf`} title={recipe.name} /></div>}
   </Sheet>

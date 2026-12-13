@@ -101,6 +101,7 @@ export async function readSettings(db: KinwallDb) {
     features: parseFeatures(map.get('features')),
     mealKitDays: Number(map.get('mealKitDays') ?? 7),
     mealTimes: parseMealTimes(map.get('mealTimes')),
+    stepAmounts: map.get('stepAmounts') === 'true', // amounts in recipe steps: off until a grown-up turns it on
     aiHealthAccess: map.get('aiHealthAccess') === 'true', // off until a parent turns it on, for every family
     // Medication reminders (routes/medications.ts): off until a parent turns it on, and part of the Health tracker.
     medications: map.get('medications') === 'true' && parseFeatures(map.get('features')).trackersHealth,

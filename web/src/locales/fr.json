@@ -6660,5 +6660,7 @@
   "ZIP code": "Code postal",
   "Zoom": "Zoom",
   "Zoom in": "Agrandir",
-  "Zoom out": "Réduire le zoom"
+  "Zoom out": "Réduire le zoom",
+  "Show amounts in recipe steps": "Afficher les quantités dans les étapes",
+  "Each step says how much of each ingredient to add, for the servings you picked.": "Chaque étape indique la quantité de chaque ingrédient à ajouter, pour le nombre de portions choisi."
 }

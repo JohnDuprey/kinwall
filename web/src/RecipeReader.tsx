@@ -3,6 +3,8 @@ import Sheet from './Sheet.tsx'
 import { PrinterIcon } from './icons.tsx'
 import { IngredientList } from './RecipeSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
+import { StepText } from './StepText.tsx'
+import { useStepAmounts } from './useStepAmounts.ts'
 import { recipeReaderContent } from './recipe-reader.ts'
 import { recipeTime, servingsLabel, urlHost } from './meal-date.ts'
 import type { Recipe } from './meal-types.ts'
@@ -16,6 +18,7 @@ export default function RecipeReader({ recipe, servings, printOnOpen = false, on
   recipe: Recipe; servings: number; printOnOpen?: boolean; onClose: () => void
 }) {
   const shown = recipeReaderContent(recipe)
+  const amounts = useStepAmounts(shown, shown.steps, servings)
   const [printing, setPrinting] = useState(printOnOpen)
   const root = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -54,8 +57,8 @@ export default function RecipeReader({ recipe, servings, printOnOpen = false, on
           {shown.steps.map((step, i) => <li key={i}>
             {step.title && <h3>{step.title}</h3>}
             {step.imageUrl && <RecipePhoto id={shown.id} step={{ n: i + 1, v: shown.updatedAt }} className="recipe-reader-step-photo" alt={t('Step {n}', { n: i + 1 })} loading="eager" />}
-            {step.text && <p>{step.text}</p>}
-            {step.bullets.length > 0 && <ul>{step.bullets.map((bullet, j) => <li key={j}>{bullet}</li>)}</ul>}
+            {step.text && <p><StepText text={step.text} pieces={amounts?.[i].text} /></p>}
+            {step.bullets.length > 0 && <ul>{step.bullets.map((bullet, j) => <li key={j}><StepText text={bullet} pieces={amounts?.[i].bullets[j]} /></li>)}</ul>}
           </li>)}
         </ol></>}
         {shown.sourceUrl && <p className="recipe-reader-source"><a href={shown.sourceUrl} target="_blank" rel="noopener noreferrer">{t('Source: {source}', { source: urlHost(shown.sourceUrl) })}</a></p>}

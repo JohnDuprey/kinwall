@@ -60,3 +60,14 @@ test('settings: new events last an hour unless the family picks another listed l
   assert.equal((await req({ defaultEventMinutes: 61 })).status, 400);
   assert.equal(((await (await req()).json()) as any).defaultEventMinutes, 90);
 });
+
+test('settings: amounts in recipe steps are off until a grown-up turns them on', async () => {
+  const req = makeRequest();
+  assert.equal(((await (await req()).json()) as any).stepAmounts, false);
+  const on = await req({ stepAmounts: true });
+  assert.equal(on.status, 200);
+  assert.equal(((await on.json()) as any).stepAmounts, true);
+  assert.equal(((await (await req()).json()) as any).stepAmounts, true);
+  assert.equal(((await (await req({ stepAmounts: false })).json()) as any).stepAmounts, false);
+  assert.equal((await req({ stepAmounts: 'yes' })).status, 400);
+});

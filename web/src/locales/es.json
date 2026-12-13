@@ -5342,5 +5342,7 @@
   "Optional. Leave empty for the default greeting. This message appears each birthday until you change it.": "Opcional. Déjalo vacío para usar el saludo predeterminado. Este mensaje aparece en cada cumpleaños hasta que lo cambies.",
   "Preview": "Vista previa",
   "Thanks!": "¡Gracias!",
-  "this person": "esta persona"
+  "this person": "esta persona",
+  "Show amounts in recipe steps": "Mostrar las cantidades en los pasos",
+  "Each step says how much of each ingredient to add, for the servings you picked.": "Cada paso indica cuánto añadir de cada ingrediente, según las porciones elegidas."
 }

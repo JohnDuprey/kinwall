@@ -748,6 +748,8 @@ function MealSettingsSection({ settings, onSaved, toast, readOnly = false }: { s
           options={Array.from({ length: 14 }, (_, i) => ({ value: String(i + 1), label: tn(i + 1, '{n} day', '{n} days') }))}
           onChange={value => { void api.updateSettings({ mealKitDays: Number(value) }).then(onSaved).catch(e => toast(e instanceof ApiError ? e.message : t('Could not save settings'), true)) }} />
       </div>
+      <Switch checked={!!settings.stepAmounts} disabled={readOnly} id="step-amounts-label" label={t('Show amounts in recipe steps')} hint={t('Each step says how much of each ingredient to add, for the servings you picked.')}
+        onChange={() => { void api.updateSettings({ stepAmounts: !settings.stepAmounts }).then(onSaved).catch(e => toast(e instanceof ApiError ? e.message : t('Could not save settings'), true)) }} />
     </Section>
   )
 }

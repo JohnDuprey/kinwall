@@ -397,6 +397,7 @@ export const SettingsSchema = z
     defaultShoppingStore: z.string().nullable().openapi({ description: 'The same for Shopping lists (hardware store, department store...).' }),
     mealKitDays: z.number().int().min(1).max(14).default(7),
     mealTimes: MealTimesSchema, // when each meal slot usually is; a meal without its own time uses it for its calendar event
+    stepAmounts: z.boolean().openapi({ description: "Recipe steps show each ingredient's amount for the servings picked (off unless turned on): the step's own amounts scaled, and the amount added where a step only names the ingredient." }),
     aiHealthAccess: z.boolean(), // false (default): MCP and connected apps' OAuth tokens never see or change the Health tracker
     medications: z.boolean().openapi({ description: 'Medication reminders (off by default). Off: the medication routes answer 404; the data is kept.' }),
     medicationNamesOnWalls: z.boolean().openapi({ description: 'Show medicine names and doses on shared wall screens (off by default: "Meds").' }),
@@ -466,6 +467,7 @@ export const SettingsPatchSchema = z
     defaultShoppingStore: z.string().trim().max(60).nullable().optional(),
     mealKitDays: z.number().int().min(1).max(14).optional(),
     mealTimes: MealTimesSchema.optional(),
+    stepAmounts: z.boolean().optional(),
     aiHealthAccess: z.boolean().optional(), // the family's own devices only: a connected app gets 403
     medications: z.boolean().optional(), // likewise
     medicationNamesOnWalls: z.boolean().optional(), // likewise
