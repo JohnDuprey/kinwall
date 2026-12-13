@@ -41,21 +41,26 @@ export function evaluateRoutine(policy: RoutinePolicy, chores: RoutineChore[], t
   const cap = policy.bonusDailyCapMinutes === undefined ? 60 : policy.bonusDailyCapMinutes;
   const capRemaining = cap === null ? null : Math.max(0, cap - bonus.grants.filter(g => g.source === 'reward').reduce((n, g) => n + g.minutes, 0));
   const placeAt = locked ? now.getTime() : chainEnd ?? now.getTime();
-  const usableNow = policy.enabled && bonus.banked.length > 0 && (remaining.length === 0 || !!policy.bonusBeforeChores) && placeAt < latest.getTime() && (capRemaining === null || capRemaining >= bonus.banked[0]);
+  // Use starts the oldest saved reward that fits whole: before the latest and within today's cap.
+  const fits = (minutes: number) => placeAt + minutes * MINUTE <= latest.getTime() && (capRemaining === null || capRemaining >= minutes);
+  const usableIndex = policy.enabled && (remaining.length === 0 || !!policy.bonusBeforeChores) ? bonus.banked.findIndex(fits) : -1;
+  const usableNow = usableIndex >= 0;
   return { ...policy, requiredOneTimeChoreNames: policy.requiredOneTimeChoreNames ?? [], requiredChoreIds: policy.requiredChoreIds ?? null, appMode: policy.appMode ?? 'selected', allowedWebsitesOnly: policy.allowedWebsitesOnly ?? false, allowedWebDomains: policy.allowedWebDomains ?? [], schoolLinkDomains: policy.schoolLinkDomains ?? policy.allowedWebDomains ?? [], start: policy.start ?? '00:00', daySchedules: policy.daySchedules ?? Array(7).fill(null), effectiveStart: schedule.start, effectiveCutoff: schedule.cutoff, date, timezone, locked,
     reason: !policy.enabled ? 'off' : beforeStart ? 'scheduled' : !baseLocked ? 'ready' : !locked ? 'bonus' : afterCutoff ? 'bedtime' : 'routine',
     remaining, total: required.length, validUntil: (policy.enabled && chainEnd !== null ? new Date(chainEnd) : beforeStart ? start : cutoff).toISOString(), checkedAt: now.toISOString(),
     bonusLatest: policy.bonusLatest ?? null, bonusBeforeChores: !!policy.bonusBeforeChores, bonusDailyCapMinutes: cap,
     bonus: { active: bonus.grants.some(g => Date.parse(g.startsAt) <= now.getTime() && now.getTime() < Date.parse(g.endsAt)), until: !locked && chainEnd !== null ? new Date(chainEnd).toISOString() : null,
-      grantedMinutesToday: bonus.grants.reduce((n, g) => n + g.minutes, 0), bankedMinutes: bonus.banked.reduce((n, m) => n + m, 0), usableNow, capRemaining, latest: latest.toISOString(), midnight: midnight.toISOString(),
+      grantedMinutesToday: bonus.grants.reduce((n, g) => n + g.minutes, 0), bankedMinutes: bonus.banked.reduce((n, m) => n + m, 0), usableNow, nextMinutes: bonus.banked[Math.max(0, usableIndex)] ?? null, capRemaining, latest: latest.toISOString(), midnight: midnight.toISOString(), usableIndex,
       grants: bonus.grants.map(({ id, source, startsAt, endsAt, minutes }) => ({ id, source, startsAt, endsAt, minutes })) } };
 }
 export type RoutineDecision = ReturnType<typeof evaluateRoutine>;
-/** Where new Free time goes: after the current chain when Free time is on, else from now. Reward
- * time stops at the policy's latest, a parent's at midnight; null when none is left today. */
+/** Where new Free time goes: after the current chain when Free time is on, else from now. A
+ * reward must fit whole before the policy's latest; a grown-up's time is cut at midnight. null when
+ * it can't be placed. `minutes` is what was actually placed. */
 export function placeGrant(decision: RoutineDecision, minutes: number, source: BonusGrant['source'], now = new Date()) {
   const startsAt = decision.locked || !decision.bonus.until ? now.getTime() : Date.parse(decision.bonus.until);
   const stop = Date.parse(source === 'reward' ? decision.bonus.latest : decision.bonus.midnight);
-  if (startsAt >= stop) return null;
-  return { startsAt: new Date(startsAt).toISOString(), endsAt: new Date(Math.min(startsAt + minutes * MINUTE, stop)).toISOString() };
+  if (startsAt >= stop || (source === 'reward' && startsAt + minutes * MINUTE > stop)) return null;
+  const endsAt = Math.min(startsAt + minutes * MINUTE, stop);
+  return { startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), minutes: Math.round((endsAt - startsAt) / MINUTE) };
 }

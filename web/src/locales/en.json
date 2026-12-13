@@ -6040,6 +6040,7 @@
   "Them": "Them",
   "Theme": "Theme",
   "There is no calendar to add it to. Add one in Settings → Calendars.": "There is no calendar to add it to. Add one in Settings → Calendars.",
+  "There isn’t time left today for all {n} minutes. Free time rewards end at {time}.": "There isn’t time left today for all {n} minutes. Free time rewards end at {time}.",
   "These are things that happened together, not proof that one causes the other.": "These are things that happened together, not proof that one causes the other.",
   "These are things you make yourself.": "These are things you make yourself.",
   "These are tied to {title}’s old dates. Saving changes only the trip; check each of these yourself afterward.": "These are tied to {title}’s old dates. Saving changes only the trip; check each of these yourself afterward.",

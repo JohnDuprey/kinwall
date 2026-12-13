@@ -280,7 +280,7 @@ function RewardsPanel({ member }: { member: Member }) {
           <h3 id="reward-free-heading" className="snap-heading">{t('Saved Free time')}</h3>
           <ul className="snap-list">{savedFree.map(h => <HistoryRow key={h.id} h={h} />)}</ul>
           {routine?.bonus?.usableNow
-            ? <button className="btn btn-primary reward-use" onClick={startFree}>{t('Use {n} min now', { n: savedFree[savedFree.length - 1].freeMinutes! })}</button>
+            ? <button className="btn btn-primary reward-use" onClick={startFree}>{t('Use {n} min now', { n: routine.bonus.nextMinutes ?? savedFree[savedFree.length - 1].freeMinutes! })}</button>
             : routine && <p className="snap-meta">{freeTimeBlocker(routine)}</p>}
         </section>
       )}

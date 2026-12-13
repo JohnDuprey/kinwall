@@ -19,7 +19,7 @@ test('bonus: without grants the decision is unchanged', () => {
   const d = evaluateRoutine(policy, [done], tz, at('15:00'));
   assert.equal(d.reason, 'ready');
   assert.equal(d.validUntil, iso('19:30'));
-  assert.deepEqual({ ...d.bonus, latest: undefined }, { active: false, until: iso('19:30'), grantedMinutesToday: 0, bankedMinutes: 0, usableNow: false, capRemaining: 60, latest: undefined, midnight: '2026-10-23T00:00:00.000Z', grants: [] });
+  assert.deepEqual({ ...d.bonus, latest: undefined }, { active: false, until: iso('19:30'), grantedMinutesToday: 0, bankedMinutes: 0, usableNow: false, nextMinutes: null, capRemaining: 60, latest: undefined, midnight: '2026-10-23T00:00:00.000Z', usableIndex: -1, grants: [] });
   assert.equal(d.bonus.latest, iso('20:30'), 'rewards can go an hour past the cutoff by default');
 });
 
@@ -50,14 +50,14 @@ test('bonus: a chain that crosses the cutoff keeps Free time going and is ready 
 
 test('bonus: placing extends an unlocked chain, starts now when locked, and stops at the hard stop', () => {
   const ready = evaluateRoutine(policy, [done], tz, at('19:00'));
-  assert.deepEqual(placeGrant(ready, 30, 'reward', at('19:00')), { startsAt: iso('19:30'), endsAt: iso('20:00') });
-  assert.deepEqual(placeGrant(ready, 90, 'reward', at('19:00')), { startsAt: iso('19:30'), endsAt: iso('20:30') }, 'reward time stops at the latest');
+  assert.deepEqual(placeGrant(ready, 30, 'reward', at('19:00')), { startsAt: iso('19:30'), endsAt: iso('20:00'), minutes: 30 });
+  assert.equal(placeGrant(ready, 90, 'reward', at('19:00')), null, 'a reward that does not fit whole before the latest is not started');
   const bedtime = evaluateRoutine(policy, [done], tz, at('21:00'));
   assert.equal(placeGrant(bedtime, 30, 'reward', at('21:00')), null, 'past the latest a reward has no time left');
-  assert.deepEqual(placeGrant(bedtime, 30, 'parent', at('21:00')), { startsAt: iso('21:00'), endsAt: iso('21:30') });
-  assert.deepEqual(placeGrant(bedtime, 240, 'parent', at('23:00')), { startsAt: iso('23:00'), endsAt: '2026-10-23T00:00:00.000Z' }, 'parent time stops at midnight');
+  assert.deepEqual(placeGrant(bedtime, 30, 'parent', at('21:00')), { startsAt: iso('21:00'), endsAt: iso('21:30'), minutes: 30 });
+  assert.deepEqual(placeGrant(bedtime, 240, 'parent', at('23:00')), { startsAt: iso('23:00'), endsAt: '2026-10-23T00:00:00.000Z', minutes: 60 }, 'parent time stops at midnight and counts what was placed');
   const routine = evaluateRoutine(policy, [todo], tz, at('15:00'));
-  assert.deepEqual(placeGrant(routine, 15, 'parent', at('15:00')), { startsAt: iso('15:00'), endsAt: iso('15:15') });
+  assert.deepEqual(placeGrant(routine, 15, 'parent', at('15:00')), { startsAt: iso('15:00'), endsAt: iso('15:15'), minutes: 15 });
 });
 
 test('bonus: banked reward minutes are usable only after chores (unless allowed), before the latest and within the cap', () => {
@@ -65,12 +65,16 @@ test('bonus: banked reward minutes are usable only after chores (unless allowed)
   assert.equal(evaluateRoutine(policy, [done], tz, at('19:00'), banked).bonus.usableNow, true);
   assert.equal(evaluateRoutine(policy, [done], tz, at('20:00'), banked).bonus.usableNow, true, 'after the cutoff, until the latest');
   assert.equal(evaluateRoutine(policy, [done], tz, at('20:30'), banked).bonus.usableNow, false);
+  assert.equal(evaluateRoutine(policy, [done], tz, at('20:25'), { grants: [], banked: [60] }).bonus.usableNow, false, '60 minutes do not fit before a 20:30 latest');
+  assert.equal(evaluateRoutine(policy, [done], tz, at('20:00'), { grants: [], banked: [30] }).bonus.usableNow, true, '30 minutes fit exactly');
   assert.equal(evaluateRoutine(policy, [todo], tz, at('15:00'), banked).bonus.usableNow, false);
   assert.equal(evaluateRoutine({ ...policy, bonusBeforeChores: true }, [todo], tz, at('15:00'), banked).bonus.usableNow, true);
   assert.equal(evaluateRoutine({ ...policy, bonusLatest: '19:30' }, [done], tz, at('19:40'), banked).bonus.usableNow, false, 'a latest at the cutoff means no later');
   assert.equal(evaluateRoutine({ ...policy, bonusLatest: '22:00' }, [done], tz, at('21:00'), banked).bonus.latest, iso('22:00'));
   const used = { grants: [grant('a', 'reward', '19:30', '20:15', 45)], banked: [30] };
   assert.equal(evaluateRoutine(policy, [done], tz, at('19:00'), used).bonus.usableNow, false, 'only 15 minutes of the cap left');
+  const skip = evaluateRoutine(policy, [done], tz, at('19:00'), { grants: [], banked: [90, 30] }).bonus;
+  assert.deepEqual([skip.usableNow, skip.usableIndex, skip.nextMinutes], [true, 1, 30], 'a reward bigger than the cap does not block a smaller one saved after it');
   assert.equal(evaluateRoutine({ ...policy, bonusDailyCapMinutes: null }, [done], tz, at('19:00'), used).bonus.capRemaining, null);
   assert.equal(evaluateRoutine({ ...policy, enabled: false }, [done], tz, at('19:00'), banked).bonus.usableNow, false);
 });
@@ -116,8 +120,8 @@ test('bonus API: parents grant and revoke, children use their own saved Free tim
   assert.equal((await req(`/api/routine-mode/${leo.id}/bonus/${id}`, 'k', 'DELETE')).status, 404);
   const revoked = await req(`${path}/bonus/${id}`, 'k', 'DELETE');
   assert.equal(revoked.status, 200);
-  assert.equal(revoked.json.locked, true);
-  assert.equal(revoked.json.bonus.grants.length, 1, 'the revoked grant is gone; the later one stays where it was');
+  assert.deepEqual([revoked.json.locked, revoked.json.validUntil], [false, iso('15:15')], 'the later window moved up to now');
+  assert.equal(revoked.json.bonus.grants.length, 1, 'the revoked grant is gone');
 
   // A Free time reward: no approval by default, banked until used.
   const reward = (await req('/api/rewards', 'k', 'POST', { title: 'Extra screen time', emoji: '📱', cost: 20, freeMinutes: 30 })).json;
@@ -189,4 +193,93 @@ test('bonus: only Free time reward events wake that child\'s routine devices', a
   assert.equal(routineRefreshQuery(db, 'reward.approved', { memberId: 'm' }), null);
   assert.notEqual(routineRefreshQuery(db, 'reward.approved', { memberId: 'm', routineMemberId: 'm' }), null);
   assert.notEqual(routineRefreshQuery(db, 'reward.given', { routineMemberId: 'm' }), null);
+});
+
+async function apiSetup(t: { after(fn: () => void): void }, nowAt: string) {
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['Date'], now: at(nowAt) });
+  t.after(() => mock.timers.reset());
+  const db = openDb(':memory:');
+  applyMigrations(db, join(import.meta.dirname, '..', 'migrations'));
+  db.prepare("INSERT INTO settings (key, value) VALUES ('timezone', 'UTC')").run();
+  const env = { DB: db, ADMIN_API_KEY: 'k', PUBLIC_URL: 'http://localhost', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } as any;
+  const app = createApp();
+  const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} };
+  const req = async (path: string, key = 'k', method = 'GET', body?: unknown) => {
+    const res = await app.request(path, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, env, ctx as never);
+    return { status: res.status, json: await res.json() as any };
+  };
+  const maya = (await req('/api/members', 'k', 'POST', { name: 'Maya', color: '#557799' })).json;
+  const mayaKey = (await createApiKey(db, 'Maya iPad', 'display', { owner: maya.id, deviceKind: 'kid' })).key;
+  const path = `/api/routine-mode/${maya.id}`;
+  assert.equal((await req(path, 'k', 'PUT', policy)).status, 200);
+  return { req, maya, mayaKey, path, tick: (hm: string) => mock.timers.setTime(at(hm).getTime()) };
+}
+
+test('bonus API: a grown-up grant unlocks before chores are done and after the cutoff', async (t) => {
+  const { req, maya, path } = await apiSetup(t, '15:00');
+  await req('/api/chores', 'k', 'POST', { title: 'Read', memberId: maya.id, rrule: 'FREQ=DAILY' });
+  const before = (await req(`${path}/bonus`, 'k', 'POST', { minutes: 30 })).json;
+  assert.deepEqual([before.locked, before.reason, before.validUntil], [false, 'bonus', iso('15:30')]);
+  const { req: req2, path: path2 } = await apiSetup(t, '21:00');
+  const after = (await req2(`${path2}/bonus`, 'k', 'POST', { minutes: 45 })).json;
+  assert.deepEqual([after.locked, after.reason, after.validUntil], [false, 'bonus', iso('21:45')]);
+});
+
+test('bonus API: ending a window moves chained later windows up, so there is no locked gap', async (t) => {
+  const { req, maya, path, tick } = await apiSetup(t, '15:00');
+  await req('/api/chores', 'k', 'POST', { title: 'Read', memberId: maya.id, rrule: 'FREQ=DAILY' });
+  const first = (await req(`${path}/bonus`, 'k', 'POST', { minutes: 30 })).json.bonus.grants[0];
+  assert.equal((await req(`${path}/bonus`, 'k', 'POST', { minutes: 15 })).json.validUntil, iso('15:45'));
+  tick('15:10');
+  const ended = (await req(`${path}/bonus/${first.id}`, 'k', 'DELETE')).json;
+  assert.deepEqual([ended.locked, ended.reason, ended.validUntil], [false, 'bonus', iso('15:25')]);
+  assert.deepEqual(ended.bonus.grants.map((g: any) => [g.startsAt, g.endsAt]), [[iso('15:10'), iso('15:25')]]);
+});
+
+test('bonus API: Free time rewards longer than the daily limit are refused, and saved ones are started, not marked given', async (t) => {
+  const { req, maya, mayaKey, path } = await apiSetup(t, '15:00');
+  const chore = (await req('/api/chores', 'k', 'POST', { title: 'Job', memberId: maya.id, points: 200, dueDate: '2026-10-22' })).json;
+  await req(`/api/chores/${chore.id}/complete`, 'k', 'POST', { date: '2026-10-22' });
+  const long = (await req('/api/rewards', 'k', 'POST', { title: 'Movie marathon', cost: 10, freeMinutes: 90 })).json;
+  assert.equal((await req(`/api/rewards/${long.id}/redeem`, mayaKey, 'POST', { memberId: maya.id })).status, 409, 'over the default 60-minute limit');
+  const short = (await req('/api/rewards', 'k', 'POST', { title: 'Screen time', cost: 10, freeMinutes: 30 })).json;
+  const saved = (await req(`/api/rewards/${short.id}/redeem`, mayaKey, 'POST', { memberId: maya.id })).json.redemption;
+  assert.equal((await req(`/api/rewards/redemptions/${saved.id}/given`, 'k', 'POST')).status, 409);
+  const used = (await req(`${path}/bonus/use`, mayaKey, 'POST', {})).json;
+  assert.equal(used.bonus.grants[0].minutes, 30);
+  assert.equal((await req(`/api/rewards/redemptions?memberId=${maya.id}`, 'k')).json[0].status, 'given');
+});
+
+test('bonus API: Use is refused when the whole reward does not fit before the latest', async (t) => {
+  const { req, maya, mayaKey, path } = await apiSetup(t, '20:25');
+  const reward = (await req('/api/rewards', 'k', 'POST', { title: 'Hour', cost: 1, freeMinutes: 60 })).json;
+  {
+    const chore = (await req('/api/chores', 'k', 'POST', { title: 'Job', memberId: maya.id, points: 5, dueDate: '2026-10-21' })).json;
+    await req(`/api/chores/${chore.id}/complete`, 'k', 'POST', { date: '2026-10-21' });
+  }
+  assert.equal((await req(`/api/rewards/${reward.id}/redeem`, mayaKey, 'POST', { memberId: maya.id })).status, 201);
+  const state = (await req(path, mayaKey)).json;
+  assert.deepEqual([state.bonus.usableNow, state.bonus.nextMinutes, state.bonus.bankedMinutes], [false, 60, 60]);
+  assert.equal((await req(`${path}/bonus/use`, mayaKey, 'POST', {})).status, 409);
+});
+
+
+test("bonus API: Use skips an oversized saved reward after the daily cap is lowered", async (t) => {
+  const { req, maya, mayaKey, path, tick } = await apiSetup(t, "19:30");
+  await req(path, "k", "PUT", { ...policy, bonusDailyCapMinutes: 120 });
+  const chore = (await req("/api/chores", "k", "POST", { title: "Job", memberId: maya.id, points: 200, dueDate: "2026-10-21" })).json;
+  await req(`/api/chores/${chore.id}/complete`, "k", "POST", { date: "2026-10-21" });
+  const saved: string[] = [];
+  for (const minutes of [90, 30]) {
+    const reward = (await req("/api/rewards", "k", "POST", { title: `${minutes} minutes`, cost: 10, freeMinutes: minutes })).json;
+    saved.push((await req(`/api/rewards/${reward.id}/redeem`, mayaKey, "POST", { memberId: maya.id })).json.redemption.id);
+    tick("19:31");
+  }
+  await req(path, "k", "PUT", { ...policy, bonusDailyCapMinutes: 60 });
+  const state = (await req(`${path}/bonus/use`, mayaKey, "POST", {})).json;
+  assert.deepEqual([state.bonus.grants[0].minutes, state.bonus.capRemaining, state.bonus.bankedMinutes], [30, 30, 90]);
+  const history = (await req(`/api/rewards/redemptions?memberId=${maya.id}`)).json;
+  assert.equal(history.find((r: any) => r.id === saved[0]).status, "approved");
+  assert.equal(history.find((r: any) => r.id === saved[1]).status, "given");
 });

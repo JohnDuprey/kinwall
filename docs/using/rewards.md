@@ -124,16 +124,22 @@ such as "📺 15 min screen time" or "🌙 30 more minutes tonight".
 * Once it's approved, the minutes are **saved**. They don't start until the kid taps **Use now**
   (on their Rewards page under **Saved Free time**, or on their Free time page), so buying time at
   breakfast doesn't waste it. Saved minutes stay saved, across days, until they're used.
-* **Use now** starts the oldest saved reward. The minutes start straight away when apps are
+* **Use now** starts the oldest saved reward that fits within today’s limit and before the latest
+  reward time. The minutes start straight away when apps are
   paused, or right after the Free time they already have, so time is never doubled up. They pass
   whether or not the kid is using the device, and they work on all of that child's devices.
 * When **Use now** isn't possible, the page says why: chores aren't done yet, it's too late today,
-  or today's limit of reward minutes is used up. Those limits are set per child in
+  today's limit of reward minutes is used up, or the whole reward cannot fit before the latest time.
+  Those limits are set per child in
   [routine mode settings](routine-mode.md#bonus-free-time).
 * A Free time reward goes to one person, so it can't be split.
 * On a parent's device, a saved Free time reward shows in **Reward requests** with **Start now**
-  (starts that child's oldest saved minutes) instead of **Given**. **Cancel** gives the points back
+  (starts that child's oldest saved reward that fits) instead of **Given**. **Cancel** gives the points back
   for minutes not used yet. Minutes already started aren't refunded.
+
+A reward longer than the child’s daily Free time limit cannot be redeemed. Increase the limit or
+choose a shorter reward. Saved rewards always start whole; they are never shortened to fit.
+The API also refuses marking saved Free time as given: start it with `bonus/use` instead.
 
 API: `freeMinutes` on a reward (5 to 240; `null` = an ordinary reward) and `kind` (`item` or
 `freeTime`); a redemption has `freeMinutes` too. Splitting one is `400`. MCP: `freeMinutes` on

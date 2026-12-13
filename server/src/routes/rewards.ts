@@ -272,7 +272,7 @@ rewardsRoutes.openapi(
       402: json(z.object({ error: z.string(), balance: z.number(), cost: z.number() }), "not enough points (for a split, cost is that person's share)"),
       403: err("chores or rewards are turned off, the reward isn't for this member (or someone chipping in), or this device belongs to someone else"),
       404: err('reward or member not found'),
-      409: err("the reward's limit for today / this week is used up"),
+      409: err("the reward's limit for today / this week is used up, or a Free time reward is longer than the child's daily Free time limit"),
     },
   }),
   async (c) => {
@@ -301,6 +301,11 @@ rewardsRoutes.openapi(
     if (await used()) return c.json({ error: usedMsg }, 409);
     // The asker's share first.
     const shares = asked ? [...asked].sort((a, b) => Number(b.memberId === memberId) - Number(a.memberId === memberId)) : null;
+    if (reward.free_minutes) {
+      const cap = await db.prepare('SELECT bonus_daily_cap FROM routine_mode WHERE member_id = ?').bind(memberId).first<{ bonus_daily_cap: number | null }>();
+      const most = cap ? cap.bonus_daily_cap : 60;
+      if (most !== null && reward.free_minutes > most) return c.json({ error: stored('error', 'That is more Free time than can be used in one day ({n} minutes).', { n: most }) }, 409);
+    }
     if (shares && reward.free_minutes) return c.json({ error: stored('error', "Free time goes to one person, so it can't be split.") }, 400);
     if (shares) {
       const bad = splitProblem(shares, memberId, reward.cost);
@@ -567,13 +572,15 @@ rewardsRoutes.openapi(
     method: 'post',
     path: '/api/rewards/redemptions/{id}/given',
     tags: ['Rewards'],
-    summary: 'Mark an approved redemption as given (delivered). Parent devices only.',
+    summary: 'Mark an approved redemption as given (delivered). Parent devices only. A saved Free time reward is refused (409): start it with POST /api/routine-mode/{memberId}/bonus/use.',
     security: [{ Bearer: [] }],
     request: { params: decideParams },
     responses: { 200: RedemptionOut, 404: err('not found'), 409: err('not approved') },
   }),
   async (c) => {
     const { id } = c.req.valid('param');
+    // Saved Free time is given by starting it (POST /api/routine-mode/{memberId}/bonus/use), so its minutes aren't lost.
+    if ((await c.env.DB.prepare("SELECT 1 FROM reward_redemptions WHERE id = ? AND status = 'approved' AND free_minutes IS NOT NULL").bind(id).first())) return c.json({ error: stored('error', 'Saved Free time is given by starting it. Use Start now instead.') }, 409);
     const r = await transition(c, id, ['approved'], 'given', 'given_at = ?', [new Date().toISOString()], stored('error', 'Only an approved reward can be marked given'));
     if (!r.row) return c.json({ error: r.error }, r.status);
     emit(c, 'reward.given', { id, rewardId: r.row.reward_id, memberId: r.row.member_id, title: r.row.title, emoji: r.row.emoji, cost: r.row.cost });

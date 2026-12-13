@@ -45,32 +45,42 @@ export async function mockRoutine(memberId: string, policy?: RoutinePolicy): Pro
   const cap = p.bonusDailyCapMinutes === undefined ? 60 : p.bonusDailyCapMinutes
   const capRemaining = cap === null ? null : Math.max(0, cap - own.filter(g => g.source === 'reward').reduce((n, g) => n + g.minutes, 0))
   const placeAt = locked ? +now : chainEnd ?? +now
-  const usableNow = p.enabled && saved.length > 0 && (!remaining.length || !!p.bonusBeforeChores) && placeAt < +latest && (capRemaining === null || capRemaining >= saved[0])
+  const usableIndex = p.enabled && (!remaining.length || !!p.bonusBeforeChores) ? saved.findIndex(m => placeAt + m * 60_000 <= +latest && (capRemaining === null || capRemaining >= m)) : -1, usableNow = usableIndex >= 0
   return { ...p, availableChores: await mock.getRoutineChores(memberId), effectiveStart: schedule.start, effectiveCutoff: schedule.cutoff, date, timezone, locked, reason: !p.enabled ? 'off' : before ? 'scheduled' : !baseLocked ? 'ready' : !locked ? 'bonus' : late ? 'bedtime' : 'routine', total: required.length, remaining, validUntil: (p.enabled && chainEnd !== null ? new Date(chainEnd) : before ? start : cutoff).toISOString(), checkedAt: now.toISOString(),
-    bonus: { active: own.some(g => Date.parse(g.startsAt) <= +now && +now < Date.parse(g.endsAt)), until: !locked && chainEnd !== null ? new Date(chainEnd).toISOString() : null, grantedMinutesToday: own.reduce((n, g) => n + g.minutes, 0), bankedMinutes: saved.reduce((n, m) => n + m, 0), usableNow, capRemaining, latest: latest.toISOString(), grants: own } }
+    bonus: { active: own.some(g => Date.parse(g.startsAt) <= +now && +now < Date.parse(g.endsAt)), until: !locked && chainEnd !== null ? new Date(chainEnd).toISOString() : null, grantedMinutesToday: own.reduce((n, g) => n + g.minutes, 0), bankedMinutes: saved.reduce((n, m) => n + m, 0), usableNow, nextMinutes: saved[Math.max(0, usableIndex)] ?? null, capRemaining, latest: latest.toISOString(), grants: own } }
 }
 const dateKeyOf = (iso: string, timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date(iso))
 const place = (state: RoutineState, minutes: number, stop: number) => {
   const startsAt = state.locked || !state.bonus?.until ? Date.now() : Date.parse(state.bonus.until)
   if (startsAt >= stop) throw new Error('There is no Free time left to give today.')
-  return { startsAt: new Date(startsAt).toISOString(), endsAt: new Date(Math.min(startsAt + minutes * 60_000, stop)).toISOString() }
+  const endsAt = Math.min(startsAt + minutes * 60_000, stop)
+  return { startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), minutes: Math.round((endsAt - startsAt) / 60_000) }
 }
 export async function mockGrantFreeTime(memberId: string, minutes: number) {
   const state = await mockRoutine(memberId)
   if (!state.enabled) throw new Error('Routine mode is off for this child.')
   const midnight = new Date(); midnight.setHours(24, 0, 0, 0)
-  grants.set(memberId, [...(grants.get(memberId) ?? []), { id: `demo-${Date.now()}`, source: 'parent', minutes, ...place(state, minutes, +midnight) }])
+  grants.set(memberId, [...(grants.get(memberId) ?? []), { id: `demo-${Date.now()}`, source: 'parent', ...place(state, minutes, +midnight) }])
   return mockRoutine(memberId)
 }
 export async function mockEndFreeTime(memberId: string, grantId: string) {
-  const now = new Date().toISOString()
-  grants.set(memberId, (grants.get(memberId) ?? []).flatMap(g => g.id !== grantId ? [g] : g.startsAt < now ? [{ ...g, endsAt: now }] : []))
+  const now = Date.now(), list = [...(grants.get(memberId) ?? [])].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+  const ended = list.find(g => g.id === grantId)
+  if (!ended) throw new Error('not found')
+  // As the server: later windows chained to this one move up to start when it ended.
+  const end = Date.parse(ended.endsAt), freed = end - Math.max(Date.parse(ended.startsAt), Math.min(now, end))
+  let chain = end
+  grants.set(memberId, list.filter(g => g.id !== grantId).map(g => {
+    if (freed <= 0 || Date.parse(g.startsAt) < end || Date.parse(g.startsAt) > chain) return g
+    chain = Math.max(chain, Date.parse(g.endsAt))
+    return { ...g, startsAt: new Date(Date.parse(g.startsAt) - freed).toISOString(), endsAt: new Date(Date.parse(g.endsAt) - freed).toISOString() }
+  }))
   return mockRoutine(memberId)
 }
 export async function mockUseFreeTime(memberId: string) {
-  const state = await mockRoutine(memberId), next = mock.savedFreeTime(memberId)[0]
+  const state = await mockRoutine(memberId), next = mock.savedFreeTime(memberId).find(r => r.freeMinutes === state.bonus?.nextMinutes)
   if (!next || !state.bonus?.usableNow) throw new Error("Saved Free time can't be used right now.")
-  grants.set(memberId, [...(grants.get(memberId) ?? []), { id: `demo-${Date.now()}`, source: 'reward', minutes: next.freeMinutes!, ...place(state, next.freeMinutes!, Date.parse(state.bonus.latest)) }])
+  grants.set(memberId, [...(grants.get(memberId) ?? []), { id: `demo-${Date.now()}`, source: 'reward', ...place(state, next.freeMinutes!, Date.parse(state.bonus.latest)) }])
   mock.startSavedFreeTime(next.id)
   return mockRoutine(memberId)
 }

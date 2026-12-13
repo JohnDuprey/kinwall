@@ -183,7 +183,8 @@ Free time can be added on top of what chores earn, two ways. Both work on all of
   **+15 min**, **+30 min** or **+60 min** under **Give … more Free time**. It starts now when apps
   are paused, even before chores are done or after bedtime, or right after the Free time the child
   already has. It always ends by midnight. Today's windows are listed with **End now**, which stops
-  one straight away. The child's devices get a notification, which also brings the new time across
+  one straight away. Later windows joined to it move earlier, so Free time continues without a gap.
+  The child's devices get a notification, which also brings the new time across
   quickly. REST: `POST /api/routine-mode/{memberId}/bonus { minutes }`; MCP: `grant_free_time`.
 * **From a [Free time reward](rewards.md#free-time-rewards).** The kid buys minutes with points,
   and they're saved until the kid taps **Use now**.
@@ -195,7 +196,7 @@ own grants ignore them):
 |---|---|---|
 | **Reward Free time can last until** | Empty: one hour after free time ends | The latest reward minutes can run. Set it to the free time end to keep rewards before bedtime. |
 | **Can be used before chores are done** | Off | Off: rewards add to Free time chores have earned. On: a kid can use them before chores are done. |
-| **Most reward minutes a day** | 60 | How many reward minutes a child can start in one day. Empty: no limit. Saved minutes over the limit wait for another day. |
+| **Most reward minutes a day** | 60 | How many reward minutes a child can start in one day. Empty: no limit. A whole reward must fit within the remaining limit and before the latest time; otherwise it stays saved. |
 
 While bonus time is the only reason apps are open, the Free time page says **Bonus Free time until
 4:10 PM**, and the decision's `reason` is `bonus`. When bonus time runs past the end time, "Free

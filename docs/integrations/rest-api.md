@@ -413,7 +413,7 @@ and `total`. Deleted, archived or reassigned selections are ignored when evaluat
 
 Bonus Free time (see [routine mode](../using/routine-mode.md#bonus-free-time)):
 
-- Decisions include `bonus: {active, until, grantedMinutesToday, bankedMinutes, usableNow,
+- Decisions include `bonus: {active, until, grantedMinutesToday, bankedMinutes, usableNow, nextMinutes,
   capRemaining, latest, grants: [{id, source: "parent" | "reward", startsAt, endsAt, minutes}]}`.
   `reason` is `bonus` while apps are open only because of bonus time. `locked` and `validUntil` keep
   their meaning (`validUntil` is the end of the current Free time, bonus included), so clients that
@@ -424,10 +424,17 @@ Bonus Free time (see [routine mode](../using/routine-mode.md#bonus-free-time)):
   at the end of the current Free time; ends by the household midnight. Returns the new decision;
   `409` when routine mode is off or no time is left today. Notifies the child's devices.
 - `DELETE /api/routine-mode/{memberId}/bonus/{grantId}`: parent only. Ends a window now (one not
-  started yet is dropped). Started reward minutes aren't refunded.
+  started yet is dropped). Later windows chained to it shift earlier by the removed duration.
+  Started reward minutes aren't refunded.
 - `POST /api/routine-mode/{memberId}/bonus/use`: the child's own device or a parent. Starts the
-  oldest saved Free time reward (an approved redemption with `freeMinutes`) and marks it given.
+  oldest saved Free time reward that fits whole before `bonus.latest` and within
+  `bonus.capRemaining` (an approved redemption with `freeMinutes`) and marks it given.
   `409` when `bonus.usableNow` is false.
+
+Free time reward redemption returns `409` if its minutes exceed the child’s daily cap.
+`POST /api/rewards/redemptions/{id}/given` refuses saved Free time (`409`); use
+`POST /api/routine-mode/{memberId}/bonus/use` to deliver its minutes. `bonus.nextMinutes` is
+the amount Use will start, or the oldest saved amount when none can currently start.
 
 Grants are per child and per household day (migration 0173 adds an empty table and new nullable
 columns; nothing existing changes). Free time reward events (`reward.redeemed`, `reward.approved`,

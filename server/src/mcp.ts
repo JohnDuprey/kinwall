@@ -1534,7 +1534,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     (r) => `Declined ${r.title}; the points are back.`,
     { note: z.string().max(200).optional().describe('e.g. "Let\'s do it at the weekend".') },
   );
-  decide('mark_reward_given', 'Mark reward given', 'Full access: mark an approved reward as given (delivered).', 'given', (r) => `Marked ${r.title} as given.`);
+  decide('mark_reward_given', 'Mark reward given', 'Full access: mark an approved reward as given (delivered). Not for saved Free time rewards: start those with use_free_time.', 'given', (r) => `Marked ${r.title} as given.`);
 
   // Bonus Free time (routine mode): read it, give it, take it back, or start saved Free time rewards.
   const freeTime = (name: string, title: string, description: string, inputSchema: z.ZodRawShape, run: (memberId: string, input: Record<string, unknown>) => Promise<{ status: number; json: unknown }>) =>

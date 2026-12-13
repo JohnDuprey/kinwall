@@ -61,7 +61,7 @@ const PolicyInput = Policy.refine(p => p.start < p.cutoff, { message: stored('er
 const Params = z.object({ memberId: z.string() });
 const BonusGrantSchema = z.object({ id: z.string(), source: z.enum(['parent', 'reward']), startsAt: z.string(), endsAt: z.string(), minutes: z.number() });
 export const BonusSchema = z.object({ active: z.boolean().openapi({ description: 'Now is inside a bonus window.' }), until: z.string().nullable().openapi({ description: 'When the current Free time ends (bonus included); null while locked.' }),
-  grantedMinutesToday: z.number(), bankedMinutes: z.number().openapi({ description: 'Free time reward minutes bought and not used yet.' }), usableNow: z.boolean().openapi({ description: 'Saved minutes can start now (policy, cap and latest allow it).' }),
+  grantedMinutesToday: z.number(), bankedMinutes: z.number().openapi({ description: 'Free time reward minutes bought and not used yet.' }), usableNow: z.boolean().openapi({ description: 'A saved Free time reward can start now: the oldest one that fits whole before the latest and within the daily cap.' }), nextMinutes: z.number().nullable().openapi({ description: 'Minutes of the saved reward Use would start (the oldest saved one when none can start now).' }),
   capRemaining: z.number().nullable(), latest: z.string().openapi({ description: 'When Free time rewards stop today (ISO).' }), grants: z.array(BonusGrantSchema) }).openapi('RoutineBonus');
 const State = Policy.extend({ enrolled: z.boolean(), enrollmentRevision: z.number().int().min(0), appChoicesAfterRevision: z.number().int().min(0), availableChores: z.array(z.object({ id: z.string(), title: z.string(), oneTime: z.boolean() })), effectiveStart: z.string(), effectiveCutoff: z.string(), date: z.string(), timezone: z.string(), locked: z.boolean(), reason: z.string(), total: z.number(),
   remaining: z.array(z.object({ id: z.string(), title: z.string(), completed: z.boolean(), pending: z.boolean() })), validUntil: z.string(), checkedAt: z.string(),
@@ -89,7 +89,7 @@ async function decide(c: Context<{ Bindings: Env }>, memberId: string) {
   // Older child apps infer future schedule-only grants from an empty ID list. Name rules
   // still require a fresh server decision; parent reads retain the exact editable selection.
   const deviceRequiredIds = key?.scope === 'display' && selection.requiredOneTimeChoreNames.length ? null : decision.requiredChoreIds;
-  const { midnight: _midnight, ...bonus } = decision.bonus;
+  const { midnight: _midnight, usableIndex: _usable, ...bonus } = decision.bonus;
   return { decision, banked: bankedRows, body: { ...decision, bonus, requiredChoreIds: deviceRequiredIds, enrolled: enrollment?.enrolled !== 0, enrollmentRevision: enrollment?.revision ?? 0, appChoicesAfterRevision: enrollment?.choices_after_revision ?? 0, availableChores: active.filter(chore => !oneTimeRoutineChore(chore) || !chore.approved_once).map(chore => ({ id: chore.id, title: chore.title, oneTime: oneTimeRoutineChore(chore) })) } };
 }
 const isChild = (c: Context<{ Bindings: Env }>, memberId: string) => c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first();
@@ -136,18 +136,32 @@ routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode
   const place = placeGrant(decision, minutes, 'parent');
   if (!place) return c.json({ error: stored('error', 'There is no Free time left to give today.') }, 409);
   const id = crypto.randomUUID();
-  await c.env.DB.prepare("INSERT INTO routine_bonus_grants (id, member_id, date, minutes, source, starts_at, ends_at, granted_by, created_at) VALUES (?, ?, ?, ?, 'parent', ?, ?, ?, ?)").bind(id, memberId, decision.date, minutes, place.startsAt, place.endsAt, key.id ?? null, new Date().toISOString()).run();
+  await c.env.DB.prepare("INSERT INTO routine_bonus_grants (id, member_id, date, minutes, source, starts_at, ends_at, granted_by, created_at) VALUES (?, ?, ?, ?, 'parent', ?, ?, ?, ?)").bind(id, memberId, decision.date, place.minutes, place.startsAt, place.endsAt, key.id ?? null, new Date().toISOString()).run();
   emit(c, 'settings.changed', { routineMemberId: memberId });
   // A visible alert too: iOS drops some silent pushes, and opening Kinwall fetches straight away.
   notifyChoreApproval(c.env, execCtx(c), { owner: memberId }, `bonus:${id}`, { text: lang => { const { t } = words(lang); return { title: t('{n} more minutes of Free time', { n: minutes }), body: t('A grown-up gave you more Free time.') }; }, url: '/#/routine', memberIds: [memberId] });
   return c.json((await decide(c, memberId)).body, 200);
 });
-routineModeRoutes.openapi(createRoute({ method: 'delete', path: '/api/routine-mode/{memberId}/bonus/{grantId}', tags: ['Chores'], summary: 'Parent: end a bonus Free time window now (or drop one that has not started). Used reward time is not refunded.', security: [{ Bearer: [] }], request: { params: BonusParams }, responses: BonusOut }), async c => {
+routineModeRoutes.openapi(createRoute({ method: 'delete', path: '/api/routine-mode/{memberId}/bonus/{grantId}', tags: ['Chores'], summary: 'Parent: end a bonus Free time window now (or drop one that has not started). Later windows chained to it move up to start when it ended. Used reward time is not refunded.', security: [{ Bearer: [] }], request: { params: BonusParams }, responses: BonusOut }), async c => {
   const { memberId, grantId } = c.req.valid('param');
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change Free time.') }, 403);
   const now = new Date().toISOString();
-  const res = await c.env.DB.prepare('UPDATE routine_bonus_grants SET revoked_at = ?, ends_at = min(ends_at, ?) WHERE id = ? AND member_id = ? AND revoked_at IS NULL').bind(now, now, grantId, memberId).run();
-  if (!res.meta.changes) return c.json({ error: 'not found' }, 404);
+  const ended = await c.env.DB.prepare('SELECT date, starts_at, ends_at FROM routine_bonus_grants WHERE id = ? AND member_id = ? AND revoked_at IS NULL').bind(grantId, memberId).first<{ date: string; starts_at: string; ends_at: string }>();
+  if (!ended) return c.json({ error: 'not found' }, 404);
+  // Later windows chained to this one move up to start when it ended, so there's no locked gap.
+  const freed = Date.parse(ended.ends_at) - Math.max(Date.parse(ended.starts_at), Date.parse(now) < Date.parse(ended.ends_at) ? Date.parse(now) : Date.parse(ended.ends_at));
+  const { results: later } = await c.env.DB.prepare(ROUTINE_BONUS_SQL).bind(memberId, ended.date).all<{ id: string; starts_at: string; ends_at: string }>();
+  const moves: { id: string; startsAt: string; endsAt: string }[] = [];
+  let chain = Date.parse(ended.ends_at);
+  for (const g of later.filter(g => g.id !== grantId && Date.parse(g.starts_at) >= Date.parse(ended.ends_at))) {
+    if (freed <= 0 || Date.parse(g.starts_at) > chain) break;
+    chain = Math.max(chain, Date.parse(g.ends_at));
+    moves.push({ id: g.id, startsAt: new Date(Date.parse(g.starts_at) - freed).toISOString(), endsAt: new Date(Date.parse(g.ends_at) - freed).toISOString() });
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE routine_bonus_grants SET revoked_at = ?, ends_at = min(ends_at, max(starts_at, ?)) WHERE id = ? AND revoked_at IS NULL').bind(now, now, grantId),
+    ...moves.map(m => c.env.DB.prepare('UPDATE routine_bonus_grants SET starts_at = ?, ends_at = ? WHERE id = ? AND revoked_at IS NULL').bind(m.startsAt, m.endsAt, m.id)),
+  ]);
   emit(c, 'settings.changed', { routineMemberId: memberId });
   return c.json((await decide(c, memberId)).body, 200);
 });
@@ -155,14 +169,15 @@ routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode
   const { memberId } = c.req.valid('param');
   if ((await requestKey(c))?.scope !== 'admin' && await deviceOwner(c) !== memberId) return c.json({ error: stored('error', 'This device can only use its own Free time.') }, 403);
   if (!await isChild(c, memberId)) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
-  const { decision, banked: [minutes] } = await decide(c, memberId);
-  const place = minutes && decision.bonus.usableNow ? placeGrant(decision, minutes.free_minutes, 'reward') : null;
+  const { decision, banked } = await decide(c, memberId);
+  const minutes = decision.bonus.usableNow ? banked[decision.bonus.usableIndex] : undefined;
+  const place = minutes ? placeGrant(decision, minutes.free_minutes, 'reward') : null;
   if (!minutes || !place) return c.json({ error: stored('error', "Saved Free time can't be used right now.") }, 409);
   const now = new Date().toISOString(), id = crypto.randomUUID();
   // Grant + given together, only while the reward is still saved, so two taps can't use it twice.
   await c.env.DB.batch([
     c.env.DB.prepare("INSERT INTO routine_bonus_grants (id, member_id, date, minutes, source, redemption_id, starts_at, ends_at, granted_by, created_at) SELECT ?, ?, ?, ?, 'reward', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM reward_redemptions WHERE id = ? AND status = 'approved') ON CONFLICT DO NOTHING")
-      .bind(id, memberId, decision.date, minutes.free_minutes, minutes.id, place.startsAt, place.endsAt, (await requestKey(c))?.id ?? null, now, minutes.id),
+      .bind(id, memberId, decision.date, place.minutes, minutes.id, place.startsAt, place.endsAt, (await requestKey(c))?.id ?? null, now, minutes.id),
     c.env.DB.prepare("UPDATE reward_redemptions SET status = 'given', given_at = ? WHERE id = ? AND status = 'approved' AND EXISTS (SELECT 1 FROM routine_bonus_grants WHERE id = ?)").bind(now, minutes.id, id),
   ]);
   const row = await c.env.DB.prepare('SELECT * FROM reward_redemptions WHERE id = ? AND given_at = ?').bind(minutes.id, now).first<{ reward_id: string | null; title: string; emoji: string | null; cost: number }>();
