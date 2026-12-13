@@ -29,6 +29,12 @@ export const IDLE_CEILING_MS = 10 * 60 * 1000
  * only up to IDLE_CEILING_MS, so one abandoned tap can't leave the kitchen screen on a form. */
 export const idleWaitsForTyping = (wall: boolean, idleFor: number) => !wall || idleFor < IDLE_CEILING_MS
 
+/** Whether an idle reset waits: while a text field has focus (`typing`) or an open sheet has
+ * unsaved changes (`unsaved`, Sheet's dirty), so stepping away mid-event doesn't lose it; with the
+ * same 10-minute ceiling on a wall screen as typing (idleWaitsForTyping). */
+export const idleWaits = (o: { wall: boolean; idleFor: number; typing: boolean; unsaved: boolean }) =>
+  (o.typing || o.unsaved) && idleWaitsForTyping(o.wall, o.idleFor)
+
 /** Default for "Keep the screen on" and "Back to the calendar when idle" when this device hasn't
  * set them: on for wall screens and kids' devices, off for a parent's own phone or computer. */
 export const wallDefaultsOn = (parentDevice: boolean, device: { wallScreen?: boolean; cast?: boolean }) => !parentDevice || !!device.wallScreen || !!device.cast
