@@ -11,8 +11,9 @@ first. This file adds how work gets done.
 - `scripts/check.sh` runs every check below; run it before pushing. A test run that prints no
   summary line means the tests didn't load, and the script treats that as a failure.
 - Land finished work on `main` (rebase onto `origin/main`, re-run the checks, push), then
-  `scripts/finish-feature.sh <name>` removes the worktree and branch once everything is on `main`
-  (`--all` cleans up every landed one).
+  `scripts/finish-feature.sh <name>` removes the worktree and branch once everything is on `main`,
+  squash merges included (`--all` cleans up every landed one). It skips a worktree that still has
+  uncommitted or untracked files.
 - One feature per branch, in files that don't overlap with other work in progress.
 
 ## Finding your way around
