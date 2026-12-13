@@ -130,3 +130,14 @@ test('stepAmounts: a counted word that isn\'t English stays as written', () => {
   assert.equal(one('Coupez 1 poireau en rondelles et faites-le revenir dans le beurre.', [ing('poireau', 1, 'count')], 2),
     'Coupez [2] poireau en rondelles et faites-le revenir dans le beurre.')
 })
+
+test('stepAmounts: a number just before a mention skips only that mention, not the ones after it', () => {
+  const list = [ing('butter', 2, 'tbsp'), ing('onion', 1, 'count'), ing('cilantro', 0.5, 'cup')]
+  const steps = (...texts: string[]) => stepAmounts(texts.map(text => ({ text, bullets: [] })), list, 2).map(s => show(s.text))
+  assert.deepEqual(steps('Heat oven to 350 and melt the butter.', 'Brush with the butter.'), ['Heat oven to 350 and melt the butter.', 'Brush with the butter [+4 tbsp].'])
+  assert.deepEqual(steps('Step 2: chop the onion.', 'Fry the onion.'), ['Step 2: chop the onion.', 'Fry the onion [+2].'])
+  assert.deepEqual(steps('Cook 3 minutes, add the onion.', 'Stir the onion.'), ['Cook 3 minutes, add the onion.', 'Stir the onion [+2].'])
+  // A share still uses it up, with or without a number nearby.
+  assert.deepEqual(steps('Simmer 10 minutes.', 'Stir in half the cilantro.', 'Garnish with the cilantro.'), ['Simmer 10 minutes.', 'Stir in half the cilantro.', 'Garnish with the cilantro.'])
+  assert.deepEqual(steps('Add the remaining butter.', 'Brush with the butter.'), ['Add the remaining butter.', 'Brush with the butter.'])
+})

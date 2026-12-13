@@ -131,7 +131,10 @@ function mentions(text: string, ingredients: Ingredient[], spans: [number, numbe
       const end = words[whole ? i + n - 1 : i].end
       if (text[words[i].start - 1] === '-' || text[end] === '-' || text.slice(words[i].start, end).includes('-')) continue // part of a longer word ("green-onion pieces")
       const before = words.slice(Math.max(0, i - 4), i)
-      if (before.some(w => SHARE.has(w.key) || SHARE.has(w.key + 'e') || /^\d/.test(w.key))) { skip.add(ingredient); break } // a share of it: leave it, and the mentions after it
+      // A share of it: leave it, and the mentions after it. A number just before ("350 and melt the butter")
+      // leaves only this mention.
+      if (before.some(w => SHARE.has(w.key) || SHARE.has(w.key + 'e'))) { skip.add(ingredient); break }
+      if (before.some(w => /^\d/.test(w.key))) break
       // After a word that goes with the name ("lemon juice", "lime wedges"), not in the middle of it.
       const next = words.find(w => w.start > end)
       const joined = next && text.slice(end, next.start) === ' ' && /^\p{Ll}/u.test(text.slice(next.start, next.end)) && !/(ly|ed|ing)$/.test(text.slice(next.start, next.end)) && !LINKING.has(text.slice(next.start, next.end))
