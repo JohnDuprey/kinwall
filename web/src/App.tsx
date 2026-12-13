@@ -61,8 +61,8 @@ import { Face, FacePic } from './Face'
 import { useBackClose } from './backStack.ts'
 import { rich } from './rich.tsx'
 
-// Shared import functions let native web views prepare their screens after startup too;
-// they cannot rely on a service worker for offline navigation.
+// Shared import functions let every browser and native web view prepare its screens after startup;
+// web views cannot rely on a service worker for offline navigation.
 const screenLoaders = {
   RoutineMode: () => import('./RoutineMode.tsx'),
   Lists: () => import('./Lists.tsx'),
@@ -1178,8 +1178,10 @@ function ScreenLoading() {
 }
 
 export default function App() {
+  // Fetch every screen's code once things settle, so the first visit to Lists or Meals doesn't wait
+  // on a download (and the native app's web view has them for offline). Not with Data Saver on.
   useEffect(() => {
-    if (!inNativeApp()) return
+    if (!inNativeApp() && (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return
     const timer = setTimeout(() => { void Promise.all(Object.values(screenLoaders).map(load => load().catch(() => {}))) }, 3000)
     return () => clearTimeout(timer)
   }, [])
