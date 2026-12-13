@@ -16,7 +16,7 @@ You can also add to it from an AI assistant connected to Kinwall ("Add 'permissi
 
 ## Sort it out later
 
-<img src="../screenshots/phone-inbox-sort.png" width="300" alt="Sorting Permission slip for Friday on a phone: made into a task on Weekend To-Dos, due Friday, Nov 20, with Not needed, Later and Add task" />
+<img src="../screenshots/phone-inbox-sort.png" width="300" alt="Sorting Permission slip for Friday on a phone: made into a task on Weekend To-Dos, due Friday, with Not needed, Later and Add task" />
 
 Tap a thought to sort it. What you wrote stays at the top, and you pick what it becomes:
 

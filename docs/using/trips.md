@@ -6,6 +6,8 @@ Look for the suitcase in navigation to open **Trips**. It's off until a grown-up
 
 ## The Trips tab
 
+![The Trips tab on the wall iPad: City weekend under way, Weekend at Grandma's and Alex's work trip ready, and a Summer road trip being planned with a stay vote open](../screenshots/ipad-trips.png)
+
 Three sections:
 
 * **Ideas**: trips with the status Idea. Everyone can mark an idea 👀 **Interested** or ⭐ **Really want to go**, like an outing, so grown-ups see what the kids are excited about.
@@ -29,6 +31,8 @@ Each trip has a status a grown-up picks in **Add trip** or **Edit trip**:
 **🧳 Underway** and **📸 Past** come from the dates, not the status. Booked and Chosen are badges on each place to stay and each leg, never the trip's status.
 
 ## A trip's page
+
+<img src="../screenshots/phone-trip.png" width="300" alt="The Summer road trip on a phone: dates, where, everyone going, the next flight, and what still needs a decision, like the vote on where to stay" />
 
 A trip opens on one page with, from the top:
 
