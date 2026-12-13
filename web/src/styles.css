@@ -2671,6 +2671,13 @@ a.activity-card:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) { .timer-alarm { animation: none; } }
 .header-offline { color: var(--text-dim); }
 .header-offline .bell-badge { background: var(--text-dim); color: var(--card); } /* a count, not an alarm */
+/* "Last updated 2:15 PM" beside the cloud where there's room (tablets in landscape, walls); phones and
+   narrow tablets keep the icon, and the time is in its name and its tap message. */
+.header-offline-age { display: none; }
+@media (min-width: 1000px) {
+  .header:not(.header-phone) .header-right .icon-btn.header-offline.has-age { width: auto; padding: 0 14px 0 10px; gap: 6px; border-radius: 999px; display: inline-flex; align-items: center; }
+  .header:not(.header-phone) .header-offline.has-age .header-offline-age { display: inline; font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
+}
 /* Offline: a list item changed here and not on the server yet. Deliberately quiet. */
 .list-item-row.pending .list-item-check { border-style: dashed; }
 .bell-badge {

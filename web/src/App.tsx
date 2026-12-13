@@ -54,6 +54,7 @@ import { helpersLast, shownIds } from './family.ts'
 import { dateKey } from './date.ts'
 import { nightFieldsFor, nightSources } from './saverSources.ts'
 import { onMinute } from './minuteTick.ts'
+import { lastUpdatedText } from './dataAge.ts'
 import { shellIsNewer, shellUrl } from './appUpdate.ts'
 import { clockTimeZone } from './timezone.ts'
 import { Brand } from './Brand.tsx'
@@ -1027,7 +1028,7 @@ function Header({ settings, members, selectedMemberId, isAdmin, wall }: {
       <header className="header header-phone" data-icons={icons}>
         <FamilyButton name={settings.familyName || t('Our Family')} members={members} selectedMemberId={selectedMemberId} />
         <div className="header-right">
-          <OfflineIcon />
+          <OfflineIcon now={now} />
           <TimerButton />
           {isAdmin && settings.features.inbox !== false && <Suspense fallback={null}><InboxButton /></Suspense>}
           <NotificationBell isAdmin={isAdmin} />
@@ -1051,7 +1052,7 @@ function Header({ settings, members, selectedMemberId, isAdmin, wall }: {
       </div>
       <div className="header-right">
         <MemberAvatars members={members} selectedMemberId={selectedMemberId} />
-        <OfflineIcon />
+        <OfflineIcon now={now} />
         <TimerButton />
         {isAdmin && settings.features.inbox !== false && <Suspense fallback={null}><InboxButton /></Suspense>}
         <NotificationBell isAdmin={isAdmin} />
@@ -1139,18 +1140,26 @@ function NightScreenButton() {
   )
 }
 
-/** Header icon, only while offline; a count of changes waiting to sync. Tap says what that means. */
-function OfflineIcon() {
-  const { offline, pending } = useOffline()
+/** Header icon, only while offline; a count of changes waiting to sync, and when what's on screen
+ * was last updated (written out beside the icon on tablets and walls, so a wall left offline for
+ * hours says so). Tap says what that means. `now` moves on each minute (Header's clock). */
+function OfflineIcon({ now }: { now: Date }) {
+  const { offline, pending, lastUpdated } = useOffline()
   const { toast } = useApp()
   if (!offline) return null
-  const label = pending ? tn(pending, 'Offline: {n} change will sync', 'Offline: {n} changes will sync') : t('Offline: changes will sync')
+  const updated = lastUpdatedText(lastUpdated, now)
+  const status = pending ? tn(pending, 'Offline: {n} change will sync', 'Offline: {n} changes will sync') : t('Offline: changes will sync')
+  const label = updated ? `${status}. ${updated}` : status
   return (
-    <button className="icon-btn header-bell header-offline" title={label} aria-label={label}
-      onClick={() => toast(pending
-        ? tn(pending, "You're offline. {n} change will sync when you're back online.", "You're offline. {n} changes will sync when you're back online.")
-        : t("You're offline. List and chore changes sync when you're back online."))}>
+    <button className={`icon-btn header-bell header-offline${updated ? ' has-age' : ''}`} title={label} aria-label={label}
+      onClick={() => {
+        const message = pending
+          ? tn(pending, "You're offline. {n} change will sync when you're back online.", "You're offline. {n} changes will sync when you're back online.")
+          : t("You're offline. List and chore changes sync when you're back online.")
+        toast(updated ? `${message} ${updated}.` : message)
+      }}>
       <CloudOffIcon width={22} height={22} />
+      {updated && <span className="header-offline-age" aria-hidden="true">{updated}</span>}
       {pending > 0 && <span className="bell-badge" aria-hidden="true">{pending > 9 ? '9+' : pending}</span>}
     </button>
   )

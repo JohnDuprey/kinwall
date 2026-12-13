@@ -15,8 +15,9 @@ import { SECURITY_PAGE } from './securityActivity.ts'
 import { libraryQuery } from './library.ts'
 import { readyToCook } from './meal-kits.ts'
 import { readCache } from './readCache.ts'
+import { dataAge } from './dataAge.ts'
 import { saveState, saveStateChangesIn, type SaveState } from './saveState.ts'
-import { applyChoreOps, applyListOps, cacheGet, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
+import { applyChoreOps, applyListOps, cacheEntry, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
 import type { PasskeyAuthenticator } from './webauthn.ts'
 import type { BasicChoices, ReadyInput, MealKitDetail, Meal, MealInput, OrderItem, ParsedMenuItem, Recipe, RecipeTag, RecipeImport, RecipeInput, RecipePreviewResult, RecipeShare, Restaurant, RestaurantInput, ShoppingProjection } from './meal-types.ts'
@@ -230,9 +231,18 @@ function setOffline(v: boolean) {
 }
 const outboxTag = () => apiUrl('api/')
 
-/** { offline, pending }: offline once a request fails for want of a network (or the browser says
- * so) until one gets through; pending = queued changes not yet on the server. */
-export function useOffline(): { offline: boolean; pending: number } {
+// How old what's on screen is, for "Last updated 2:15 PM" while offline (dataAge.ts).
+const ages = dataAge()
+function shownKept(at: number | undefined) {
+  const before = ages.lastUpdated()
+  ages.shown(at)
+  if (ages.lastUpdated() !== before) offlineListeners.forEach(l => l())
+}
+
+/** { offline, pending, lastUpdated }: offline once a request fails for want of a network (or the
+ * browser says so) until one gets through; pending = queued changes not yet on the server;
+ * lastUpdated = when the oldest data on screen came from the server (ms), null when not known. */
+export function useOffline(): { offline: boolean; pending: number; lastUpdated: number | null } {
   const [, rerender] = useState(0)
   useEffect(() => {
     const on = () => rerender(n => n + 1)
@@ -240,7 +250,7 @@ export function useOffline(): { offline: boolean; pending: number } {
     const off = onOutboxChange(on)
     return () => { offlineListeners.delete(on); off() }
   }, [])
-  return { offline, pending: MOCK ? 0 : pendingOps(outboxTag()).length }
+  return { offline, pending: MOCK ? 0 : pendingOps(outboxTag()).length, lastUpdated: MOCK ? null : ages.lastUpdated() }
 }
 
 // Copies kept in memory for speed (readCache.ts): a screen visited a moment ago draws at once.
@@ -262,11 +272,14 @@ async function cachedGet<T>(path: string): Promise<T> {
   const fresh = send<T>(path, {})
   fresh.then(v => { cachePut(k, v); if (reads.put(k, v, gen) && kept) freshened() }).catch(() => {})
   if (kept) return kept.value as T // shown now, checked meanwhile
-  const stale = cacheGet<T>(k)
+  const stale = cacheEntry<T>(k)
   return new Promise<T>((resolve, reject) => {
-    const fallback = (e: unknown) => stale.then(v => (v !== undefined ? resolve(v) : reject(e)), () => reject(e))
-    fresh.then(resolve, e => (e instanceof ApiError && e.status === 0 ? fallback(e) : reject(e)))
-    setTimeout(() => stale.then(v => { if (v !== undefined) resolve(v) }, () => {}), SLOW_MS)
+    let settled = false
+    // The kept copy, noting how old it is; the first answer wins (a fresh one that beat it is current).
+    const useKept = (c: { v: T; at?: number }) => { if (!settled) { settled = true; shownKept(c.at); resolve(c.v) } }
+    const fallback = (e: unknown) => stale.then(c => (c?.v !== undefined ? useKept(c) : reject(e)), () => reject(e))
+    fresh.then(v => { settled = true; resolve(v) }, e => (e instanceof ApiError && e.status === 0 ? fallback(e) : reject(e)))
+    setTimeout(() => stale.then(c => { if (c?.v !== undefined) useKept(c) }, () => {}), SLOW_MS)
   })
 }
 
@@ -368,6 +381,7 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
     setOffline(true)
     throw new ApiError(0, tm(OFFLINE_MESSAGE))
   }
+  ages.reached(Date.now())
   setOffline(false)
   if (change) reads.changed() // reads that started while it was on its way may predate it
   if (!res.ok) {

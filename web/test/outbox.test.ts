@@ -174,3 +174,11 @@ test('applyChoreOps: repeated ongoing ticks keep the definition and distinct ret
   assert.deepEqual(outbox.applyChoreOps(out, '2026-09-27', [undo]).map(c => c.id), ['wash', 'wash:two'])
   assert.deepEqual(chores, [{ id: 'wash', completed: false, completedBy: null, ongoing: true }])
 })
+
+test('outbox: a kept copy remembers when it was read, so an offline screen can say how old it is', async () => {
+  await outbox.clearOffline()
+  await outbox.cachePut('https://home.example/api/board', { b: 1 }, 1_700_000_000_000)
+  assert.deepEqual(await outbox.cacheEntry('https://home.example/api/board'), { v: { b: 1 }, at: 1_700_000_000_000 })
+  assert.deepEqual(await outbox.cacheGet('https://home.example/api/board'), { b: 1 })
+  assert.equal(await outbox.cacheEntry('https://home.example/api/none'), undefined)
+})

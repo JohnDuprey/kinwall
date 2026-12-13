@@ -394,7 +394,9 @@ For a phone in a store with poor or no signal. Design note; user docs in `docs/u
   `notes`, `notifications`, `leaderboard`, `appearance`, `restaurants`, `outings`, `outing-categories`, `outing-feeds`; never admin-key calls, trackers, keys or accounts) are
   network-first with a 4 s timeout, falling back to the last good response in IndexedDB. Stored per
   server by full URL; IndexedDB is per origin, and a hosted family has its own subdomain. Sign-out
-  clears it (and Cache Storage), and so does start-up without a key.
+  clears it (and Cache Storage), and so does start-up without a key. Each copy keeps when it was
+  read (`at`); while offline the header's cloud says "Last updated …" from the oldest copy shown
+  or the server's last answer, whichever is older (`dataAge.ts`).
 - **Outbox** (`web/src/outbox.ts`): list item add/edit/tick/delete and chore complete/uncomplete
   are always queued (online too: one code path), shown at once, and replayed oldest first on
   `online`, `visibilitychange`, key change, and every 15 s while any wait. Replays are idempotent:
