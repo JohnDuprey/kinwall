@@ -7,7 +7,8 @@ first. This file adds how work gets done.
 ## How to work here
 
 - `scripts/new-feature.sh <name>` makes a worktree `../kinwall-<name>` on a fresh branch from
-  `main`, with its own `npm ci` (never symlink `node_modules` between worktrees).
+  `main`, with its own `npm ci` (never symlink `node_modules` between worktrees). Several can run
+  at once; a failed one removes what it made, so the same name can be tried again.
 - `scripts/check.sh` runs every check below; run it before pushing. A test run that prints no
   summary line means the tests didn't load, and the script treats that as a failure.
 - Land finished work on `main` (rebase onto `origin/main`, re-run the checks, push), then
