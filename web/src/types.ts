@@ -603,6 +603,8 @@ export interface Reward {
   sort: number
   createdAt: string
   used?: number // with ?memberId=: how much of the limit they've used this day/week
+  freeMinutes?: number | null // a Free time reward: routine-mode minutes it buys, saved until used
+  kind?: 'item' | 'freeTime'
 }
 /** Bonus points a parent gave outside a chore (reason 'bonus' in the points ledger). */
 export interface PointAward { id: string; memberId: string; points: number; note: string | null; date: string; at: string }
@@ -626,6 +628,7 @@ export interface Redemption {
   requestedAt: string
   decidedAt: string | null
   givenAt: string | null
+  freeMinutes?: number | null // Free time reward: approved = saved, given = started
 }
 
 export interface StickerPack {

@@ -17,3 +17,12 @@ test('partial times and website edits remain drafts instead of saving invalid po
   f.set('start', '07:30'); f.set('allowedWebDomains', 'clever.'); assert.throws(() => routineFormPolicy(f), /valid website/)
   f.set('allowedWebDomains', ''); assert.throws(() => routineFormPolicy(f), /at least one/)
 })
+test('bonus Free time fields save only when the form shows them; blank means the default', () => {
+  const f = fields()
+  assert.equal('bonusLatest' in routineFormPolicy(f), false)
+  f.set('bonusLatest', ''); f.set('bonusDailyCap', '')
+  assert.deepEqual((({ bonusLatest, bonusBeforeChores, bonusDailyCapMinutes }) => ({ bonusLatest, bonusBeforeChores, bonusDailyCapMinutes }))(routineFormPolicy(f)), { bonusLatest: null, bonusBeforeChores: false, bonusDailyCapMinutes: null })
+  f.set('bonusLatest', '21:00'); f.set('bonusBeforeChores', 'on'); f.set('bonusDailyCap', '45')
+  assert.deepEqual((({ bonusLatest, bonusBeforeChores, bonusDailyCapMinutes }) => ({ bonusLatest, bonusBeforeChores, bonusDailyCapMinutes }))(routineFormPolicy(f)), { bonusLatest: '21:00', bonusBeforeChores: true, bonusDailyCapMinutes: 45 })
+  f.set('bonusDailyCap', '2'); assert.throws(() => routineFormPolicy(f), /daily limit/)
+})

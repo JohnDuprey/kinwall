@@ -4643,6 +4643,9 @@ html:root[data-cast] {
 .routine-card progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .routine-list { padding: 0; list-style: none; margin: 0; display: grid; gap: 12px; }
 .routine-list li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; }
+/* Bonus Free time: a parent's +15 / +30 / +60 min, and End now on a window. */
+.routine-give { display: flex; flex-wrap: wrap; gap: 8px; }
+.routine-give .btn, .routine-card .routine-end { flex: none; }
 @media (max-width: 480px) { .routine-card { padding: 18px; } }
 
 .routine-school-links { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -48,6 +48,7 @@ On a parent's device, open Rewards and tap the **✏️** button in the corner, 
 | **Points** | What it costs: **−** and **+** (5 at a time), or type a whole number, 1 or more. |
 | **For** | **Everyone**, or just the people you pick. Others don't see it. |
 | **Needs a parent's OK** | **Yes** (the default) or **No**, the same menu as a chore's. With **Yes**, redeeming on a wall screen or kid's device waits for a parent (see below). With **No**, it's approved as soon as it's redeemed. |
+| **Type** | **A treat** (the default), or **Free time**: minutes of [routine mode](routine-mode.md#bonus-free-time) Free time (15, 30 or 60, or any amount from 5 to 240 with **−** and **+**). See [Free time rewards](#free-time-rewards). |
 | **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day** or **a week**, for each person. "📺 15 min screen time, up to 3 a day." |
 
 **How many** sets a stock for the whole family, for things you only have so many of, like gifts you
@@ -113,6 +114,37 @@ Requests wait in two places, and deciding in either one is enough:
 
 Rewards that don't need an OK also show here as approved, so you can mark them given.
 
+## Free time rewards
+
+A **Free time** reward buys minutes of [routine mode](routine-mode.md#bonus-free-time) Free time,
+such as "📺 15 min screen time" or "🌙 30 more minutes tonight".
+
+* A new Free time reward doesn't need a parent's OK: the points are the gate. Set **Needs a
+  parent's OK** to **Yes** for one that should wait for you.
+* Once it's approved, the minutes are **saved**. They don't start until the kid taps **Use now**
+  (on their Rewards page under **Saved Free time**, or on their Free time page), so buying time at
+  breakfast doesn't waste it. Saved minutes stay saved, across days, until they're used.
+* **Use now** starts the oldest saved reward that fits within today’s limit and before the latest
+  reward time. The minutes start straight away when apps are
+  paused, or right after the Free time they already have, so time is never doubled up. They pass
+  whether or not the kid is using the device, and they work on all of that child's devices.
+* When **Use now** isn't possible, the page says why: chores aren't done yet, it's too late today,
+  today's limit of reward minutes is used up, or the whole reward cannot fit before the latest time.
+  Those limits are set per child in
+  [routine mode settings](routine-mode.md#bonus-free-time).
+* A Free time reward goes to one person, so it can't be split.
+* On a parent's device, a saved Free time reward shows in **Reward requests** with **Start now**
+  (starts that child's oldest saved reward that fits) instead of **Given**. **Cancel** gives the points back
+  for minutes not used yet. Minutes already started aren't refunded.
+
+A reward longer than the child’s daily Free time limit cannot be redeemed. Increase the limit or
+choose a shorter reward. Saved rewards always start whole; they are never shortened to fit.
+The API also refuses marking saved Free time as given: start it with `bonus/use` instead.
+
+API: `freeMinutes` on a reward (5 to 240; `null` = an ordinary reward) and `kind` (`item` or
+`freeTime`); a redemption has `freeMinutes` too. Splitting one is `400`. MCP: `freeMinutes` on
+`create_reward` and `update_reward`, and `use_free_time`. Exports include it.
+
 ## Saving for a goal
 
 Tap **Save for this** on a reward to make it that person's goal. To stop, tap **Stop saving** under the goal at the top of Rewards (or tap **Saving for this** on the reward again). Kids can set their own goal on their own device.
@@ -127,7 +159,7 @@ The Rewards screen shows the goal at the top with a progress bar. When the **Boa
 * `GET /api/rewards/redemptions?memberId=&status=pending,approved&limit=` (`memberId` includes splits they chip in to; a member's own device gets only that member's requests, with any decline note; asking for someone else's is `403`. A shared wall sees everyone's except declined ones, which it never gets, note or not. Parents see everything); `POST /api/rewards/redemptions/{id}/cancel` (a pending one, from the member's own device or a parent's; refunds and removes it, `{ ok, balance }`); parents only: `POST /api/rewards/redemptions/{id}/approve` (for a split, takes the shares not taken yet; `402` when someone no longer has theirs), `/decline {note?}` (from waiting or approved, refunds) and `/given` (from approved).
 * `PUT /api/members/{id}/reward-goal {rewardId}` (`null` clears it). `GET /api/members` includes `rewardGoal`.
 * Webhooks: `reward.redeemed` (with `status`, and `shares` for a split), `reward.approved`, `reward.declined`, `reward.given` and `reward.changed`. See [Webhooks](../integrations/webhooks.md#events).
-* MCP: `list_rewards`, `create_reward`, `update_reward`, `redeem_reward`, `list_reward_requests`, `approve_reward`, `decline_reward`, `mark_reward_given`. See [MCP server](../integrations/mcp.md).
+* MCP: `list_rewards`, `create_reward`, `update_reward`, `redeem_reward`, `list_reward_requests`, `approve_reward`, `decline_reward`, `mark_reward_given`, and for Free time rewards `use_free_time`. See [MCP server](../integrations/mcp.md).
 
 ## Reward milestones
 

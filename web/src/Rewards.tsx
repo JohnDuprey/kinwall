@@ -25,6 +25,8 @@ import type { Countdown, HolidayShop } from './countdown.ts'
 import { EditIcon, MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { rich } from './rich.tsx'
+import { freeTimeBlocker } from './freeTime.ts'
+import type { RoutineState } from './routineMode.ts'
 
 const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `${r.emoji} ${r.title}` : r.title)
 /** A translated sentence with its {placeholders} filled by elements (a bold name, a link). */
@@ -36,7 +38,9 @@ const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6
 const dropText = (iso: string) => formatDate(new Date(iso), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const usedUp = (r: Reward) => allGone(r) || (!!r.limit && (r.used ?? 0) >= r.limit.count)
 
+const FREE_MINUTES = [15, 30, 60]
 const STATUS_TEXT: Record<RedemptionStatus, string> = { pending: msg('Waiting for OK'), approved: msg('Approved!'), given: msg('Given'), declined: msg('Not this time') }
+const FREE_STATUS_TEXT: Partial<Record<RedemptionStatus, string>> = { approved: msg('Saved'), given: msg('Used') }
 
 /** One tap on an empty Rewards screen adds one of these (a parent can edit it after), titled in
  * the screen's language. */
@@ -194,12 +198,25 @@ function RewardsPanel({ member }: { member: Member }) {
   ].filter(g => g.items.length)
   // Parents see every request in the queue above, so theirs isn't repeated.
   const waiting = parentDevice ? [] : history.filter(h => h.status === 'pending')
-  const handOver = parentDevice ? [] : history.filter(h => h.status === 'approved') // said yes (or needed no OK): a grown-up hands it over
+  const handOver = parentDevice ? [] : history.filter(h => h.status === 'approved' && !h.freeMinutes) // said yes (or needed no OK): a grown-up hands it over
+  const savedFree = history.filter(h => h.status === 'approved' && h.freeMinutes && h.memberId === member.id) // Free time: saved until Use now
+  const [routine, setRoutine] = useState<RoutineState | null>(null)
+  useEffect(() => { if (savedFree.length && !member.grownUp) api.getRoutineMode(member.id).then(setRoutine).catch(() => setRoutine(null)) }, [member.id, savedFree.length, refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const startFree = async () => {
+    try {
+      const next = await api.useFreeTime(member.id)
+      setRoutine(next)
+      const said = next.bonus?.until ? t('Free time until {time}.', { time: formatDate(new Date(next.bonus.until), { hour: 'numeric', minute: '2-digit' }, next.timezone) }) : t('Free time started.')
+      toast(said)
+      announce(said)
+      load()
+    } catch (e) { toast(e instanceof ApiError ? e.message : t("Couldn't start Free time."), true) }
+  }
   const past = history.filter(h => h.status === 'given' || (h.status === 'declined' && (parentDevice || ownDevice)))
 
   // Others this reward is for, who could chip in.
   const helpers = (r: Reward) => members.filter(m => m.id !== member.id && m.balance > 0 && (!r.memberIds.length || r.memberIds.includes(m.id)))
-  const canSplit = (r: Reward) => balance > 0 && helpers(r).length > 0 && helpers(r).reduce((n, m) => n + m.balance, balance) >= r.cost
+  const canSplit = (r: Reward) => !r.freeMinutes && balance > 0 && helpers(r).length > 0 && helpers(r).reduce((n, m) => n + m.balance, balance) >= r.cost
   const card = (r: Reward) => {
     const short = r.cost - balance
     const isGoal = goalId === r.id
@@ -209,6 +226,7 @@ function RewardsPanel({ member }: { member: Member }) {
         <span className="sticker-pack-name">{r.title}</span>
         <span className="reward-meta">
           {tn(r.cost, '{n} point', '{n} points')}
+          {!!r.freeMinutes && <> · {t('{n} min of Free time', { n: r.freeMinutes })}</>}
           {r.stock != null && r.stock > 0 && <> · {tn(r.stock, '{n} left', '{n} left')}</>}
           {r.limit && !usedUp(r) && <> · {r.limit.period === 'day' ? t('{used} of {n} today', { used: r.used ?? 0, n: r.limit.count }) : t('{used} of {n} this week', { used: r.used ?? 0, n: r.limit.count })}</>}
         </span>
@@ -254,6 +272,16 @@ function RewardsPanel({ member }: { member: Member }) {
         <section className="reward-history" aria-labelledby="reward-waiting-heading">
           <h3 id="reward-waiting-heading" className="snap-heading">{t('Waiting for a grown-up')}</h3>
           <ul className="snap-list">{waiting.map(h => <HistoryRow key={h.id} h={h} onCancel={ownDevice && h.memberId === member.id ? () => cancelRequest(h) : undefined} />)}</ul>
+        </section>
+      )}
+
+      {savedFree.length > 0 && (
+        <section className="reward-history" aria-labelledby="reward-free-heading">
+          <h3 id="reward-free-heading" className="snap-heading">{t('Saved Free time')}</h3>
+          <ul className="snap-list">{savedFree.map(h => <HistoryRow key={h.id} h={h} />)}</ul>
+          {routine?.bonus?.usableNow
+            ? <button className="btn btn-primary reward-use" onClick={startFree}>{t('Use {n} min now', { n: routine.bonus.nextMinutes ?? savedFree[savedFree.length - 1].freeMinutes! })}</button>
+            : routine && <p className="snap-meta">{freeTimeBlocker(routine)}</p>}
         </section>
       )}
 
@@ -327,7 +355,7 @@ function HistoryRow({ h, onCancel }: { h: Redemption; onCancel?: () => void }) {
         <span className="snap-title">{h.title}</span>
         <span className="snap-meta">{formatDate(new Date(h.requestedAt), DAY)} · {cost}</span>
       </span>
-      <span className={`reward-status ${h.status}`}>{tm(STATUS_TEXT[h.status])}{h.status === 'declined' && h.note ? `: ${h.note}` : ''}</span>
+      <span className={`reward-status ${h.status}`}>{tm((h.freeMinutes && FREE_STATUS_TEXT[h.status]) || STATUS_TEXT[h.status])}{h.status === 'declined' && h.note ? `: ${h.note}` : ''}</span>
       {onCancel && <button className="btn btn-secondary reward-cancel" onClick={onCancel} aria-label={t('Cancel the request for {title}', { title: h.title })}>{t('Cancel request')}</button>}
     </li>
   )
@@ -523,6 +551,8 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
   const [cost, setCost] = useState(reward?.cost ?? 20)
   const [memberIds, setMemberIds] = useState<string[]>(reward?.memberIds ?? [])
   const [needsApproval, setNeedsApproval] = useState(reward?.needsApproval ?? true)
+  const [freeTime, setFreeTime] = useState(!!reward?.freeMinutes)
+  const [minutes, setMinutes] = useState(reward?.freeMinutes ?? 30)
   const [holiday, setHoliday] = useState(reward?.holiday ?? false)
   const [shop, setShop] = useState<HolidayShop | null>(null)
   useEffect(() => { api.getHolidayShop().then(setShop).catch(() => { /* the hint stays general */ }) }, [])
@@ -536,7 +566,7 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
   const valid = !!title.trim() && isSingleEmoji(emoji) && cost > 0
 
   const save = async (extra: Partial<Reward> = {}) => {
-    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, stock: stocked ? Math.max(0, stock) : null, dropsAt: later && dropAt ? new Date(dropAt).toISOString() : null, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, ...extra }
+    const body: Partial<Reward> = { title: title.trim(), emoji, cost, memberIds, needsApproval, holiday, stock: stocked ? Math.max(0, stock) : null, dropsAt: later && dropAt ? new Date(dropAt).toISOString() : null, limit: limited ? { count: Math.min(20, Math.max(1, count)), period } : null, freeMinutes: freeTime ? minutes : null, ...extra }
     try {
       if (reward) await api.updateReward(reward.id, body)
       else await api.createReward(body)
@@ -572,6 +602,18 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
       <div className="field">
         <label>{t('Points')}</label>
         <PointsStepper value={cost} min={1} max={10000} step={5} onChange={setCost} label={t('Points it costs')} />
+      </div>
+      <div className="field">
+        <label id="reward-kind-label">{t('Type')}</label>
+        {/* A new Free time reward needs no OK by default: the points are the gate. */}
+        <Segmented label={t('Type')} value={freeTime ? 'free' : 'item'} onChange={v => { setFreeTime(v === 'free'); if (!reward) setNeedsApproval(v !== 'free') }} options={[{ key: 'item', label: t('A treat') }, { key: 'free', label: t('Free time') }]} />
+        {freeTime && <>
+          <div className="chip-row" role="group" aria-label={t('Minutes of Free time')}>
+            {FREE_MINUTES.map(n => <button key={n} className={`chip ${minutes === n ? 'active' : ''}`} aria-pressed={minutes === n} onClick={() => setMinutes(n)}>{t('{n} min', { n })}</button>)}
+          </div>
+          <PointsStepper value={minutes} min={5} max={240} step={5} onChange={setMinutes} label={t('Minutes of Free time')} unit={t('min')} />
+        </>}
+        <p className="field-hint">{freeTime ? t('Unlocks apps in routine mode. Kids save the minutes and start them by tapping Use now. Set how late they can last in Settings, under routine mode.') : t('Something you give or do together.')}</p>
       </div>
       <div className="field">
         <label id="reward-for-label">{t('For')}</label>

@@ -9,7 +9,7 @@ import { POINT_TOTALS_SQL } from '../src/stickers.ts';
 import { PENDING_SQL } from '../src/routes/chores.ts';
 import { PERIOD_POINTS_SQL } from '../src/routes/members.ts';
 import { NEWSCAST_SQL } from '../src/routes/newscast.ts';
-import { ROUTINE_CHORES_SQL, ROUTINE_SELECTED_SQL } from '../src/routes/routine-mode.ts';
+import { ROUTINE_BANKED_SQL, ROUTINE_BONUS_SQL, ROUTINE_CHORES_SQL, ROUTINE_SELECTED_SQL } from '../src/routes/routine-mode.ts';
 import { UNSEALED_NOTES_SQL } from '../src/notify.ts';
 import { UNSHELVED_READING_SQL } from '../src/shelve.ts';
 import { CURRENT_ANNOUNCEMENTS_SQL } from '../src/announcements.ts';
@@ -55,6 +55,9 @@ test("routine mode (polled by a child's iPhone) reads only that child's live cho
   assert.doesNotMatch(p, /SCAN (c|cc|done|chores|chore_completions)\b/, p);
   // Archived chores still in the saved selection: looked up by id, never by scanning the child's history.
   assert.match(plan(ROUTINE_SELECTED_SQL), /SEARCH c USING INDEX sqlite_autoindex_chores_1 \(id=\?\)/);
+  // Bonus Free time: today's grants and saved Free time rewards, by index only.
+  assert.match(plan(ROUTINE_BONUS_SQL), /SEARCH routine_bonus_grants USING INDEX routine_bonus_member_date/);
+  assert.match(plan(ROUTINE_BANKED_SQL), /SEARCH reward_redemptions USING INDEX idx_reward_redemptions_banked/);
 });
 
 // These run once per server instance (each start): only rows still to fix are read.

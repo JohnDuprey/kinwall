@@ -320,6 +320,17 @@ export function ApprovalQueue({ onChanged = () => {}, only }: { onChanged?: () =
       fetchItems()
     }
   }
+  // A saved Free time reward starts on the child's devices (their oldest saved one), not "given" by hand.
+  const startFree = async (r: Redemption) => {
+    try {
+      await api.useFreeTime(r.memberId)
+      const said = t("{name}'s Free time started.", { name: name(r) })
+      toast(said)
+      announce(said)
+      fetchItems()
+      reloadCore()
+    } catch (e) { toast(e instanceof ApiError || e instanceof Error ? e.message : t('Could not update reward'), true) }
+  }
   const sendRewardBack = () => {
     const r = notThisTime!
     setNotThisTime(null)
@@ -390,7 +401,7 @@ export function ApprovalQueue({ onChanged = () => {}, only }: { onChanged?: () =
                 <span className="approve-emoji" aria-hidden="true">{r.emoji ?? '🎁'}</span>
                 <div className="approve-info">
                   <div className="approve-title">{r.title}</div>
-                  <div className="approve-sub">{[r.shares ? t('Split: {shares}', { shares: shareText(r.shares, id => name({ memberId: id })) }) : name(r), whenR(r), t('{n} pts', { n: r.cost }), r.status === 'approved' && t('approved, not given yet')].filter(Boolean).join(' · ')}</div>
+                  <div className="approve-sub">{[r.shares ? t('Split: {shares}', { shares: shareText(r.shares, id => name({ memberId: id })) }) : name(r), whenR(r), t('{n} pts', { n: r.cost }), r.status === 'approved' && (r.freeMinutes ? t('{n} min of Free time saved', { n: r.freeMinutes }) : t('approved, not given yet'))].filter(Boolean).join(' · ')}</div>
                 </div>
                 <div className="approve-actions">
                   {r.status === 'pending' ? <>
@@ -398,7 +409,9 @@ export function ApprovalQueue({ onChanged = () => {}, only }: { onChanged?: () =
                     <button className="btn btn-primary" onClick={() => decide(r, 'approve', t('Approved: {title} for {name}', { title: r.title, name: name(r) }))} aria-label={t('Approve {title} for {name}', { title: r.title, name: name(r) })}>{t('Approve')}</button>
                   </> : <>
                     <button className="btn btn-secondary" onClick={() => { setNote(''); setNotThisTime(r) }} aria-label={t('Cancel {title} for {name} and give the points back', { title: r.title, name: name(r) })}>{t('Cancel')}</button>
-                    <button className="btn btn-primary" onClick={() => decide(r, 'given', t('Given: {title} to {name}', { title: r.title, name: name(r) }))} aria-label={t('{title} given to {name}', { title: r.title, name: name(r) })}>{t('Given')}</button>
+                    {r.freeMinutes
+                      ? <button className="btn btn-primary" onClick={() => startFree(r)} aria-label={t("Start {name}'s saved Free time now", { name: name(r) })}>{t('Start now')}</button>
+                      : <button className="btn btn-primary" onClick={() => decide(r, 'given', t('Given: {title} to {name}', { title: r.title, name: name(r) }))} aria-label={t('{title} given to {name}', { title: r.title, name: name(r) })}>{t('Given')}</button>}
                   </>}
                 </div>
               </li>

@@ -29,6 +29,7 @@ import { ReadyInputSchema, MealKitDetailSchema, MealKitDoneSchema, RecipeSchema,
 import { NewscastSchema } from './routes/newscast.ts';
 import { PollSchema } from './routes/polls.ts';
 import { CountdownSchema } from './routes/countdown.ts';
+import { BonusSchema } from './routes/routine-mode.ts';
 import { registerTravelTools, TRAVEL_TOOL_OUTPUT, TRAVEL_TOOL_HINTS } from './travel-mcp.ts';
 import { OutingCategorySchema, OutingCalendarInputSchema, OutingIdeasSchema, OutingPatchSchema, OutingSchema } from './routes/outings.ts';
 import { ShareResultSchema } from './routes/share.ts';
@@ -280,6 +281,7 @@ function listKind(kind: 'groceries' | 'shopping' | 'todo' | 'reusable' | 'pantry
   if (kind === 'shopping') return explicit ? { kind, catalog: 'shopping' } : { kind };
   return { kind };
 }
+const FREE_TIME = { member: z.string(), locked: z.boolean(), reason: z.string(), validUntil: z.string(), bonus: BonusSchema };
 const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   ...TRAVEL_TOOL_OUTPUT,
   add_ready_item: MealKitDetailSchema.shape, list_meal_kits: { kits: z.array(MealKitDetailSchema) }, mark_meal_kit_done: { ok: z.boolean() },
@@ -326,6 +328,7 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   approve_reward: { redemption: RedemptionSchema },
   decline_reward: { redemption: RedemptionSchema },
   mark_reward_given: { redemption: RedemptionSchema },
+  get_free_time: FREE_TIME, grant_free_time: FREE_TIME, revoke_free_time: FREE_TIME, use_free_time: FREE_TIME,
   get_leaderboard: { period: z.string(), leaderboard: z.array(LeaderboardEntrySchema) },
   get_points: { member: z.string(), ...PointsSchema.shape },
   award_points: { award: PointAwardSchema, balance: z.number() },
@@ -414,6 +417,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   get_countdown: READ, set_countdown: SET,
   list_reward_milestones: READ, create_reward_milestone: WRITE, update_reward_milestone: SET, mark_milestone_given: SET,
   list_rewards: READ, create_reward: WRITE, update_reward: SET, redeem_reward: WRITE, list_reward_requests: READ, approve_reward: SET, decline_reward: SET, mark_reward_given: SET,
+  get_free_time: READ, grant_free_time: WRITE, revoke_free_time: SET, use_free_time: WRITE,
   add_member: WRITE, update_member: SET,
   get_expiring_food: READ, suggest_meals_from_pantry: READ,
   create_list: WRITE, update_list: SET, add_list_items: WRITE, update_list_item: SET, set_store_aisle_order: SET, list_remembered_items: READ, update_remembered_item: WRITE, set_list_item_done: SET, set_step_done: SET, move_list_items: SET, update_category: SET, add_note: WRITE, update_note: SET,
@@ -1412,6 +1416,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     members: jsonList(z.array(z.string())).optional().describe('Who can redeem it, by name or id; empty or omitted = everyone.'),
     needsApproval: z.boolean().optional().describe("Redeeming waits for a parent's OK (default true). A parent's own redeem is approved at once."),
     limit: RewardLimitSchema.optional().describe('Up to count (1-20) per member per day or week, e.g. { count: 3, period: "day" }; null = no limit (default).'),
+    freeMinutes: z.number().int().min(5).max(240).nullable().optional().describe("Free time reward: minutes of routine-mode Free time it buys (e.g. 15, 30, 60), saved until the child uses them; null = an ordinary reward. Free time rewards don't need approval unless needsApproval is true, and can't be split."),
   };
 
   tool(
@@ -1529,7 +1534,29 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     (r) => `Declined ${r.title}; the points are back.`,
     { note: z.string().max(200).optional().describe('e.g. "Let\'s do it at the weekend".') },
   );
-  decide('mark_reward_given', 'Mark reward given', 'Full access: mark an approved reward as given (delivered).', 'given', (r) => `Marked ${r.title} as given.`);
+  decide('mark_reward_given', 'Mark reward given', 'Full access: mark an approved reward as given (delivered). Not for saved Free time rewards: start those with use_free_time.', 'given', (r) => `Marked ${r.title} as given.`);
+
+  // Bonus Free time (routine mode): read it, give it, take it back, or start saved Free time rewards.
+  const freeTime = (name: string, title: string, description: string, inputSchema: z.ZodRawShape, run: (memberId: string, input: Record<string, unknown>) => Promise<{ status: number; json: unknown }>) =>
+    tool(name, { title, description, inputSchema: { member: z.string().describe('Child name or id.'), ...inputSchema } }, async ({ member, ...input }) => {
+      let memberId: string;
+      try {
+        memberId = await resolveMember(app, env, auth, String(member));
+      } catch (err) {
+        return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
+      }
+      const res = await run(memberId, input);
+      if (res.status >= 400) return errorResult(res.json, `failed: ${title.toLowerCase()}`);
+      const d = res.json as { locked: boolean; reason: string; validUntil: string; bonus: z.infer<typeof BonusSchema> };
+      const state = d.locked ? 'Locked' : d.bonus.until ? `Free time until ${d.bonus.until}` : 'Free time';
+      const saved = d.bonus.bankedMinutes ? ` ${d.bonus.bankedMinutes} min saved${d.bonus.usableNow ? ', usable now' : ''}.` : '';
+      return okResult(`${state} (${d.reason}).${saved}`, { member: memberId, locked: d.locked, reason: d.reason, validUntil: d.validUntil, bonus: d.bonus });
+    });
+  const routinePath = (memberId: string, rest = '') => `/api/routine-mode/${encodeURIComponent(memberId)}${rest}`;
+  freeTime('get_free_time', 'Get Free time', "A child's routine-mode Free time now: locked or not and why (reason bonus = only because of bonus time), when it ends, today's bonus windows, and saved Free time reward minutes.", {}, (id) => call(app, env, auth, 'GET', routinePath(id)));
+  freeTime('grant_free_time', 'Give Free time', 'Full access: give a child bonus Free time (5-240 minutes) on all their devices. Starts now, or after the Free time they already have; ends by midnight.', { minutes: z.number().int().min(5).max(240) }, (id, input) => call(app, env, auth, 'POST', routinePath(id, '/bonus'), input));
+  freeTime('revoke_free_time', 'End Free time', "Full access: end one bonus Free time window now (grantId from get_free_time). Used Free time reward points aren't given back.", { grantId: z.string() }, (id, input) => call(app, env, auth, 'DELETE', routinePath(id, `/bonus/${encodeURIComponent(String(input.grantId))}`)));
+  freeTime('use_free_time', 'Use saved Free time', "Full access: start a child's oldest saved Free time reward now (or after the Free time they have). Refused when it can't be used right now (chores not done, too late, or over the daily limit).", {}, (id) => call(app, env, auth, 'POST', routinePath(id, '/bonus/use'), {}));
 
   tool(
     'get_leaderboard',
