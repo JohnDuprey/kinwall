@@ -1156,7 +1156,8 @@ function OfflineIcon() {
   )
 }
 
-/** Small pill while a change is being saved, then a brief "Saved". Also marks <html> so primary
+/** Small pill while a change is being saved, then a brief "Saved", or "Not saved" when it didn't go
+ * through (the screen's own message says why; this says that it happened). Also marks <html> so primary
  * buttons can't be tapped again mid-save (no double submits on a slow connection). */
 function SaveIndicator() {
   const state = useSaveState()
@@ -1164,7 +1165,9 @@ function SaveIndicator() {
   // Always mounted: a live region is only read reliably when it exists before its text changes.
   return (
     <div className={state === 'idle' ? 'sr-only' : `save-indicator ${state}`} role="status" aria-live="polite">
-      {state === 'saving' ? <><span className="spinner" aria-hidden="true" />{t('Saving…')}</> : state === 'saved' ? <>✓ {t('Saved')}</> : null}
+      {state === 'saving' ? <><span className="spinner" aria-hidden="true" />{t('Saving…')}</>
+        : state === 'saved' ? <>✓ {t('Saved')}</>
+        : state === 'failed' ? <><span aria-hidden="true">✕</span> {t('Not saved')}</> : null}
     </div>
   )
 }

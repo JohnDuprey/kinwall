@@ -15,6 +15,7 @@ import { SECURITY_PAGE } from './securityActivity.ts'
 import { libraryQuery } from './library.ts'
 import { readyToCook } from './meal-kits.ts'
 import { readCache } from './readCache.ts'
+import { saveState, saveStateChangesIn, type SaveState } from './saveState.ts'
 import { applyChoreOps, applyListOps, cacheGet, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
 import type { PasskeyAuthenticator } from './webauthn.ts'
@@ -167,37 +168,45 @@ function apiUrl(path: string): string {
   return new URL(path, document.baseURI).toString()
 }
 
-// In-flight changes (non-GET requests) drive the "Saving… / Saved" indicator. Background polling
-// is all GET, and the pairing screen's poll isn't a change, so neither shows as saving.
+// In-flight changes (non-GET requests) drive the "Saving… / Saved / Not saved" pill (saveState.ts).
+// Background polling is all GET, and the pairing screen's poll isn't a change, so neither shows.
 let savesInFlight = 0
 let lastSavedAt = 0
+let lastFailedAt = 0
 const saveListeners = new Set<() => void>()
 const notifySaves = () => saveListeners.forEach(l => l())
-function trackSave<T>(p: Promise<T>): Promise<T> {
+/** `failures: false` for replays of queued changes: one that doesn't go through stays queued (and
+ * one the server refuses is reported by onSynced), so it isn't "Not saved". */
+function trackSave<T>(p: Promise<T>, failures = true): Promise<T> {
   savesInFlight++
   notifySaves()
-  return p.then(v => { lastSavedAt = Date.now(); return v }).finally(() => { savesInFlight--; notifySaves() })
+  return p.then(
+    v => { lastSavedAt = Date.now(); return v },
+    e => { if (failures) lastFailedAt = Date.now(); throw e },
+  ).finally(() => { savesInFlight--; notifySaves() })
 }
 
-/** 'saving' while any change is in flight, then 'saved' for a moment after a successful one. */
-export function useSaveState(): 'idle' | 'saving' | 'saved' {
+const saveTimes = () => ({ inFlight: savesInFlight, savedAt: lastSavedAt, failedAt: lastFailedAt, now: Date.now() })
+
+/** 'saving' while any change is in flight, then 'saved' for a moment after a successful one, or
+ * 'failed' for a little longer when the last one didn't go through. */
+export function useSaveState(): SaveState {
   const [, rerender] = useState(0)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    // "Saved" hides 1.5s after the last save, including one made just before this mounted (the
-    // setup wizard's last step, then the app): without that timer it would stay up for good.
-    const hideSaved = () => {
+    // "Saved" and "Not saved" go on their own, including after a save made just before this mounted
+    // (the setup wizard's last step, then the app): without that timer they would stay up for good.
+    const hideLater = () => {
       clearTimeout(timer)
-      const left = 1500 - (Date.now() - lastSavedAt)
-      if (savesInFlight === 0 && left > 0) timer = setTimeout(() => rerender(n => n + 1), left)
+      const left = saveStateChangesIn(saveTimes())
+      if (left !== null) timer = setTimeout(() => rerender(n => n + 1), left)
     }
-    const onChange = () => { rerender(n => n + 1); hideSaved() }
-    hideSaved()
+    const onChange = () => { rerender(n => n + 1); hideLater() }
+    hideLater()
     saveListeners.add(onChange)
     return () => { saveListeners.delete(onChange); clearTimeout(timer) }
   }, [])
-  if (savesInFlight > 0) return 'saving'
-  return Date.now() - lastSavedAt < 1500 ? 'saved' : 'idle'
+  return saveState(saveTimes())
 }
 
 // ---- offline --------------------------------------------------------------------------------
@@ -271,7 +280,7 @@ export function syncNow() {
   if (MOCK || !getKey() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
   flush(outboxTag(), op => {
     const init = { method: op.method, body: op.body === undefined ? undefined : JSON.stringify(op.body) }
-    return offline ? send(op.path, init) : trackSave(send(op.path, init)) // no "Saving…" flashes while retrying offline
+    return offline ? send(op.path, init) : trackSave(send(op.path, init), false) // no "Saving…" flashes while retrying offline
   }).then(r => { if (r.sent || r.dropped.length) syncListeners.forEach(l => l(r)) }, () => {})
 }
 

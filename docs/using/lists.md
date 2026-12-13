@@ -268,7 +268,7 @@ Kinwall keeps working in a store with one bar of signal or none:
 * **Tick items off, add items, edit them or delete them.** Changes show at once and wait on the phone, even if you close Kinwall or the phone restarts. While you're offline, a crossed-out cloud appears in the header next to the bell, with the number of changes waiting. Tap it for a reminder of what that means. Items changed on this phone and not synced yet have a dashed circle.
 * **They sync on their own** when the connection returns: as soon as the phone is back online, when you switch back to Kinwall, and every 15 seconds while changes are waiting. The cloud disappears once everything is on the server.
 * **Chore ticks** work the same way on the Chores tab.
-* **Everything else needs a connection.** Creating or editing lists, steps, reordering, **Clear checked**, events and settings say "You're offline. This will work when you're back online." instead of failing. Nothing is lost: try again once you're back.
+* **Everything else needs a connection.** Creating or editing lists, steps, reordering, **Clear checked**, events and settings say "You're offline. This will work when you're back online." instead of failing, and the pill at the top of the screen says **✕ Not saved** for a few seconds. Nothing is lost: try again once you're back.
 
 **Done shopping** and **Clear checked** need a connection too; if it can't reach the server, Kinwall says so and your ticked items stay ticked.
 

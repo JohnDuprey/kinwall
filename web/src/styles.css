@@ -2153,6 +2153,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   font-size: 0.875rem; font-weight: 700; pointer-events: none;
 }
 .save-indicator.saved { color: var(--accent-text); }
+.save-indicator.failed { color: var(--danger); } /* with ✕ and the words, never the color alone */
 @media (max-width: 600px) { .save-indicator { top: calc(var(--safe-t) + 76px); } }
 /* When the iPhone/iPad app hides its status bar: no gap under it, just clear of the notch or island. */
 :root[data-native="ios"][data-status-bar="hidden"] .header-phone { padding-top: calc(var(--safe-t) + 4px); }
