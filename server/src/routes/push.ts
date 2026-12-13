@@ -376,6 +376,9 @@ async function feedFilter(c: Parameters<typeof deviceOwner>[0]): Promise<{ sql: 
   const self = [key?.id ?? '', mine];
   if (key?.scope !== 'display') return { sql: `${PRIVACY_MINE}${NOT_MINE}`, binds: [mine, ...self], hideLate: false };
   const kid = await deviceOwner(c);
+  // A helper's own device (family.ts): rows naming them or a kid they look after, never the family's.
+  const helper = kid ? await c.env.DB.prepare('SELECT looks_after FROM members WHERE id = ? AND helper = 1').bind(kid).first<{ looks_after: string }>() : null;
+  if (kid && helper) return { sql: ` AND EXISTS (SELECT 1 FROM json_each(member_ids) WHERE value = ? OR value IN (SELECT value FROM json_each(?))) AND kind != 'summary' AND NOT (kind = 'privacy' AND url IS NULL)${PRIVACY_MINE}${NOT_MINE}`, binds: [kid, helper.looks_after, mine, ...self], hideLate: true };
   if (kid) return { sql: ` AND (json_array_length(member_ids) = 0 OR EXISTS (SELECT 1 FROM json_each(member_ids) WHERE value = ?)) AND kind != 'summary' AND NOT (kind = 'privacy' AND url IS NULL)${PRIVACY_MINE}${NOT_MINE}`, binds: [kid, mine, ...self], hideLate: true };
   const grownUpsOnly = "kind = 'message' AND json_array_length(member_ids) > 0 AND NOT EXISTS (SELECT 1 FROM json_each(member_ids) j JOIN members m ON m.id = j.value WHERE m.grown_up = 0)";
   return { sql: ` AND NOT (${grownUpsOnly})${PRIVACY_MINE}${NOT_MINE}`, binds: [mine, ...self], hideLate: true };

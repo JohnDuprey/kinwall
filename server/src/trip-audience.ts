@@ -3,6 +3,7 @@
 import type { Context } from 'hono';
 import type { Env } from './env.ts';
 import { requestKey, isConnectedApp } from './auth.ts';
+import { FAMILY_GROWN_UP_SQL } from './family.ts';
 
 type C = Context<{ Bindings: Env }>;
 /** A grown-up's own device or full access; never a wall, a kid's device or a connected app. */
@@ -12,10 +13,10 @@ export async function grownUpViewer(c: C): Promise<boolean> {
   if (k?.scope === 'admin') return true;
   if (!k?.owner || k.owner === 'shared') return false;
   return !!(
-    await c.env.DB.prepare('SELECT grown_up FROM members WHERE id=?')
+    await c.env.DB.prepare(`SELECT 1 AS yes FROM members WHERE id = ? AND ${FAMILY_GROWN_UP_SQL}`)
       .bind(k.owner)
-      .first<{ grown_up: number }>()
-  )?.grown_up;
+      .first<{ yes: number }>()
+  )?.yes; // a helper is stored as a grown-up, but grown-ups-only trips are the family's (family.ts)
 }
 type Audience = { audience?: string; audienceMemberIds?: string[]; connectedApps?: boolean };
 /** Full access sees every trip; walls only everyone trips, connected apps also ones that allow them; a member's own

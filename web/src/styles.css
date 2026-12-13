@@ -968,6 +968,8 @@ button.month-cell .month-daynum { flex: none; }
 .switch:not(.on) .knob { background: var(--control-edge); box-shadow: none; }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.helper-chips { margin-top: 8px; align-items: center; }
+.helper-chips-label { margin: 0 4px 0 0; }
 .chip {
   padding: 10px 16px;
   border-radius: 999px;

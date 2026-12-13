@@ -35,6 +35,7 @@ import type { DateChangePreview, MarkKind, TripAudience, Trip, TripInput, TripSt
 import './meals.css'
 import './outings.css'
 import './trips.css'
+import { familyOf } from './family.ts'
 
 export type TripPart = 'stops' | 'stays' | 'travel' | 'plan' | 'care' | 'lists' | 'packing' | 'calendar' | 'details'
 const PARTS: TripPart[] = ['stops', 'stays', 'travel', 'plan', 'care', 'lists', 'packing', 'calendar', 'details']
@@ -265,7 +266,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
   const clock = tripClock(trip, now, who.tz)
   const phase = tripPhase(trip, clock.today)
   const plan = dayPlan(trip)
-  const going = trip.memberIds.length === members.length && members.length > 1 ? t('Everyone going') : trip.memberIds.length ? tn(trip.memberIds.length, '{n} going', '{n} going') : t('Nobody picked yet')
+  const going = trip.memberIds.length === familyOf(members).length && familyOf(members).length > 1 ? t('Everyone going') : trip.memberIds.length ? tn(trip.memberIds.length, '{n} going', '{n} going') : t('Nobody picked yet')
   const more = async (action: string) => {
     if (action === 'cancel') void save(rev => api.updateTrip(trip.id, { revision: rev, ...toggledAt('canceledAt', trip.canceledAt) }), trip.canceledAt ? t('Back on: {title}', { title: trip.title }) : t('Not this time: {title}', { title: trip.title }))
     if (action === 'archive') void save(rev => api.updateTrip(trip.id, { revision: rev, ...toggledAt('archivedAt', trip.archivedAt) }), trip.archivedAt ? t('Back on the list: {title}', { title: trip.title }) : t('Put away: {title}', { title: trip.title }))
@@ -491,7 +492,7 @@ function TripEditSheet({ trip, onClose, onSaved, save, tz }: { trip: Trip | null
   const id = useId()
   const [d, setD] = useState<TripInput & { title: string }>(() => ({
     title: trip?.title ?? '', emoji: trip?.emoji ?? null, startDate: trip?.startDate ?? null, endDate: trip?.endDate ?? null, dateNote: trip?.dateNote ?? null,
-    location: trip?.location ?? null, description: trip?.description ?? null, memberIds: trip?.memberIds ?? members.map(m => m.id), status: trip?.status ?? 'idea', audience: trip?.audience ?? 'everyone', audienceMemberIds: trip?.audienceMemberIds ?? [], connectedApps: trip?.connectedApps ?? false,
+    location: trip?.location ?? null, description: trip?.description ?? null, memberIds: trip?.memberIds ?? familyOf(members).map(m => m.id), // a new trip starts with the family, not helpers status: trip?.status ?? 'idea', audience: trip?.audience ?? 'everyone', audienceMemberIds: trip?.audienceMemberIds ?? [], connectedApps: trip?.connectedApps ?? false,
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

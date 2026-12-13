@@ -44,6 +44,8 @@ import { CALENDAR_VIEWS, HOME_VIEWS, dayOrigin, isCalendarView, isHomeView, last
 import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
 import { DAY, LONG_DAY, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
 import { InlineFaces, ChipFace } from './Face'
+import { familyOf, showsFor } from './family.ts'
+import { HelperChips } from './MemberPicker.tsx'
 
 const WeeklyPlanner = lazy(() => import('./WeeklyPlanner.tsx'))
 
@@ -108,7 +110,7 @@ const clearQuery = () => history.replaceState(history.state, '', hashPath(locati
  * Back and Show hidden. */
 export default function CalendarView({ place }: { place: 'home' | 'calendar' }) {
   const dialog = useDialog()
-  const { settings, members, categories, selectedMemberId, setSelectedMemberId, focusMemberId, focusShowsShared, meMemberId, parentDevice, toast, reloadCore, refreshTick } = useApp()
+  const { settings, members, categories, selectedMemberId, setSelectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, meMemberId, parentDevice, toast, reloadCore, refreshTick } = useApp()
   const device = useDeviceAppearance()
   const isPhone = useIsPhone()
   // Where the Board puts one or two count tiles as chips (boardFit.ts tileChips); a phone's toolbar has no room.
@@ -311,10 +313,10 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
 
   const shows = useMemo(
     () => (e: EventInstance) =>
-      (!selectedMemberId || e.memberIds.includes(selectedMemberId) || (!!focusMemberId && focusShowsShared && e.memberIds.length === 0)) &&
+      (!selectedMemberId || showsFor(e.memberIds, shownMemberIds, !!focusMemberId && focusShowsShared)) &&
       (activeCategoryFilter.length === 0 || activeCategoryFilter.includes(e.categoryId ?? NO_CATEGORY)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedMemberId, focusMemberId, focusShowsShared, activeCategoryFilter.join()],
+    [selectedMemberId, shownMemberIds, focusMemberId, focusShowsShared, activeCategoryFilter.join()],
   )
   // Notes turned off (Settings → Features): no note counts on event blocks either.
   const notesOn = settings.features.notes
@@ -1104,7 +1106,7 @@ function locationHref(location: string): string | null {
 }
 
 function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, onClose, onEdit, onDelete, onToggleMember, onSaveScopedMembers, onSaveTravel, parent, onHide, onUnhide, onHideLike }: {
-  event: EventInstance; members: { id: string; name: string; color: string; avatar: string }[]; categories: Category[]; calendars: CalendarEntry[]; canEdit: boolean; tz: string
+  event: EventInstance; members: { id: string; name: string; color: string; avatar: string; helper?: boolean }[]; categories: Category[]; calendars: CalendarEntry[]; canEdit: boolean; tz: string
   onClose: () => void; onEdit: () => void; onDelete: () => void; onToggleMember: (memberId: string) => void
   onSaveScopedMembers: (id: string, memberIds: string[], scope: 'occurrence' | 'series') => void
   onSaveTravel: (travelMinutes: number | null, remindBeforeLeave: boolean) => void
@@ -1173,12 +1175,13 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         {members.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div className="chip-row">
-              {members.map(m => (
+              {familyOf(members).map(m => (
                 <button key={m.id} className={`chip ${chipMemberIds.includes(m.id) ? 'active' : ''}`} aria-pressed={chipMemberIds.includes(m.id)} style={{ ['--chip-color' as string]: m.color }} onClick={() => toggleChip(m.id)} disabled={!canEdit}>
                   <ChipFace m={m} /> {m.name}
                 </button>
               ))}
             </div>
+            <HelperChips members={members} selected={chipMemberIds} onToggle={toggleChip} disabled={!canEdit} />
             {pendingMemberIds === null && scopeLabel && (
               <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{scopeLabel}</div>
             )}
@@ -1400,7 +1403,7 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
   event: EventInstance | null; prefill?: Partial<EventInstance>; calendars: CalendarEntry[]; offerNewLocal: boolean
   /** Opened from a share (a flyer or invite): Save to Outings sits beside Add event, with what the flyer said. */
   shared?: OutingExtras
-  members: { id: string; name: string; color: string; avatar: string }[]; categories: Category[]
+  members: { id: string; name: string; color: string; avatar: string; helper?: boolean }[]; categories: Category[]
   onClose: () => void
   onSave: (body: Partial<EventInstance>, id: string | null, seriesCategory?: { categoryId: string | null; scope: 'occurrence' | 'series' }) => void
 }) {
@@ -1592,12 +1595,14 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
       <div className="field">
         <label>{t('Who')}</label>
         <div className="chip-row">
-          {members.map(m => (
+          {familyOf(members).map(m => (
             <button key={m.id} className={`chip ${memberIds.includes(m.id) ? 'active' : ''}`} aria-pressed={memberIds.includes(m.id)} style={{ ['--chip-color' as string]: m.color }} onClick={() => toggleMember(m.id)}>
               <ChipFace m={m} /> {m.name}
             </button>
           ))}
         </div>
+        <HelperChips members={members} selected={memberIds} onToggle={toggleMember} />
+        {members.some(m => m.helper) && !memberIds.length && <p className="field-hint">{t('Nobody picked: it’s for the family. Helpers see it only when you pick them.')}</p>}
       </div>
       {/* Most events need only a title, a time and who: the rest folds away, saying what's set. */}
       <details className="settings-disclosure event-more">

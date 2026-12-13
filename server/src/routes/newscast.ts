@@ -289,7 +289,7 @@ newscastRoutes.openapi(
 
 /** Who is posting or reacting: a person's own device is always them (asking for anyone else is
  * refused); a wall screen or an unclaimed sign-in says who. */
-async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 'reacts'): Promise<Member | { status: 400 | 403; error: string }> {
+async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 'reacts'): Promise<(Member & { helper?: number }) | { status: 400 | 403; error: string }> {
   const own = await ownDevice(c);
   const db = c.env.DB;
   if (own && asked && asked !== own) {
@@ -298,7 +298,7 @@ async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 're
   }
   const id = asked ?? own;
   if (!id) return { status: 400, error: verb === 'posts' ? "Pick who's posting." : "Pick who's reacting." };
-  const m = await db.prepare('SELECT id, name, grown_up, birthday FROM members WHERE id = ?').bind(id).first<Member>();
+  const m = await db.prepare('SELECT id, name, grown_up, helper, birthday FROM members WHERE id = ?').bind(id).first<Member & { helper: number }>();
   return m ?? { status: 400, error: 'memberId: member not found' };
 }
 
@@ -335,7 +335,7 @@ newscastRoutes.openapi(
     if ('error' in who) return c.json({ error: who.error }, who.status);
     const paused = parseIds((await db.prepare("SELECT value FROM settings WHERE key = 'newscastPostingPaused'").first<{ value: string }>())?.value);
     if (paused.includes(who.id)) return c.json({ error: `${who.name} is taking a break from posting for now. A parent can turn it back on in Settings.` }, 403);
-    if (body.audience === 'grownups' && !who.grown_up) return c.json({ error: 'Only grown-ups can post to grown-ups only.' }, 400);
+    if (body.audience === 'grownups' && (!who.grown_up || who.helper)) return c.json({ error: 'Only grown-ups can post to grown-ups only.' }, 400);
     if (body.photoId && !(await db.prepare('SELECT id FROM photos WHERE id = ? AND family = 1').bind(body.photoId).first())) return c.json({ error: 'photoId: photo not found' }, 400);
     const row: PostRow = { id: crypto.randomUUID(), member_id: who.id, text: body.text, emoji: body.emoji ?? null, photo_id: body.photoId ?? null, audience: body.audience, status: 'live', created_at: new Date().toISOString() };
     await db

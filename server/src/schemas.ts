@@ -186,6 +186,8 @@ export const MemberSchema = z
     grownUp: z.boolean().openapi({ description: "A parent or other adult. Their chores never wait for a parent's OK (needsApproval is always false)." }),
     needsApproval: z.boolean().openapi({ description: "Their chores need a parent's OK by default (a chore's own setting wins). Always false for a grown-up." }),
     seesFamily: z.boolean().openapi({ description: "Their own everyday devices (a paired device or everyday-access sign-in that belongs to them) show the whole family's calendar, chores and lists instead of only theirs. They still act only for themselves. Full-access devices always show everyone." }),
+    helper: z.boolean().default(false).openapi({ description: "Helps the family (a nanny, a sitter, a housekeeper) but isn't part of it: never in \"everyone\" (no one picked), never sees grown-ups-only things, no points or rewards, and only everyday-access devices. Always a grown-up." }),
+    looksAfter: z.array(z.string()).default([]).openapi({ description: "A helper's kids: member ids whose events, chores, lists, meals and school runs also show on the helper's own devices, and whose event and school reminders reach them. Always empty for anyone else." }),
     transitionReminders: TransitionRemindersSchema,
     rewardGoal: z
       .object({ rewardId: z.string(), title: z.string(), emoji: z.string().nullable(), cost: z.number() })
@@ -210,7 +212,9 @@ export const MemberInputSchema = z
     sort: z.number().optional(),
     grownUp: z.boolean().optional().openapi({ description: 'Default false. true also turns needsApproval off.' }),
     needsApproval: z.boolean().optional().openapi({ description: 'Ignored for a grown-up (stays false).' }),
-    seesFamily: z.boolean().optional().openapi({ description: "Default true for a grown-up, false for a kid. Changing grownUp without it moves to the new side's default." }),
+    seesFamily: z.boolean().optional().openapi({ description: "Default true for a grown-up, false for a kid or a helper. Changing grownUp without it moves to the new side's default." }),
+    helper: z.boolean().optional().openapi({ description: "Default false. true also makes them a grown-up, turns needsApproval off and starts seesFamily off; false keeps them a grown-up. grownUp false turns it off. Not for connected apps, nor for someone who signs in with full access." }),
+    looksAfter: z.array(z.string()).optional().openapi({ description: "A helper's kids (member ids). Only kids in the family are kept; ignored for anyone who isn't a helper. Not for connected apps." }),
     transitionReminders: TransitionRemindersSchema.optional(),
     tempCheck: TempCheckSettingsSchema.optional(),
     language: LanguageSchema.nullable().optional().openapi({ description: "Default null (follow the device, then the family's language)." }),

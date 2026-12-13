@@ -42,6 +42,7 @@ import { isSealed, seal, unseal, type EncryptionEnv } from './crypto.ts';
 import { formatTime, hour12For } from './timeFormat.ts';
 import { eventRowsFrom, eventRowsStmts, hiddenInstanceKeys, instanceKey } from './routes/events.ts';
 import { readOutings } from './routes/outings.ts';
+import { FAMILY_GROWN_UP_SQL, helpersFor } from './family.ts';
 import { dueReminders, type OutingReminder } from './outing-reminders.ts';
 import { publish } from './bus.ts';
 import { clearOldChecked } from './checked-cleanup.ts';
@@ -135,6 +136,8 @@ type PushSubRow = {
   gateway_credential?: string | null;
   delivery_owner?: string | null;
   delivery_scope?: string | null;
+  /** A helper's own device: the helper's id (loadSubs, subMatch). */
+  helper?: string;
 };
 /** A push's words, or how to write them in a device's language (i18n.ts perLang for many devices). */
 type PushPayload = { title: string; body: string; url?: string; tag?: string };
@@ -155,9 +158,11 @@ function subPrefs(row: PushSubRow): typeof DEFAULT_PUSH_PREFS {
 // row), each with the language its text goes out in. A kid's own device (a display key owned by a
 // member, auth.ts deviceOwner) follows only that kid, whatever its row says: routes/push.ts saves
 // it that way, and this covers rows saved before it did.
+// A helper's own device (family.ts) follows them and the kids they look after, and never "everyone":
+// `helper` is set to the helper's id, and subMatch holds to it.
 export async function loadSubs(db: KinwallDb, where = '', ...binds: unknown[]): Promise<PushSubRow[]> {
   const stmt = db.prepare(`SELECT s.*, k.owner AS delivery_owner, k.scope AS delivery_scope, CASE WHEN k.scope = 'display' AND k.owner IS NOT NULL AND k.owner <> 'shared' THEN k.owner END AS kid,
-      o.language AS owner_lang, (SELECT value FROM settings WHERE key = 'language') AS family_lang
+      o.helper AS owner_helper, o.looks_after AS owner_looks_after, o.language AS owner_lang, (SELECT value FROM settings WHERE key = 'language') AS family_lang
       FROM push_subscriptions s LEFT JOIN api_keys k ON k.id = COALESCE(s.api_key_id,
         (SELECT id FROM api_keys WHERE oauth_grant_id = s.oauth_grant_id ORDER BY created_at DESC, rowid DESC LIMIT 1))
       LEFT JOIN members o ON o.id = k.owner
@@ -167,9 +172,10 @@ export async function loadSubs(db: KinwallDb, where = '', ...binds: unknown[]): 
             (SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id = s.oauth_grant_id
               AND r.used_at IS NULL AND r.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')))))`);
   const { results } = await (binds.length ? stmt.bind(...binds) : stmt)
-    .all<Omit<PushSubRow, 'lang'> & { kid: string | null; owner_lang: string | null; family_lang: string | null }>();
-  return results.map(({ kid, owner_lang, family_lang, ...s }) => {
+    .all<Omit<PushSubRow, 'lang'> & { kid: string | null; owner_helper: number | null; owner_looks_after: string | null; owner_lang: string | null; family_lang: string | null }>();
+  return results.map(({ kid, owner_helper, owner_looks_after, owner_lang, family_lang, ...s }) => {
     const lang: Lang = isLang(owner_lang) ? owner_lang : isLang(family_lang) ? family_lang : 'en';
+    if (kid && owner_helper) return { ...s, member_ids: JSON.stringify([kid, ...parseMemberIds(owner_looks_after)]), helper: kid, lang };
     return kid ? { ...s, member_ids: JSON.stringify([kid]), lang } : { ...s, lang };
   });
 }
@@ -201,12 +207,20 @@ export function memberMatch(deviceMemberIds: string[], targetMemberIds: string[]
   return deviceMemberIds.some((id) => targetMemberIds.includes(id));
 }
 
+/** Does push subscription `sub` get something for `target`'s members (memberMatch)? A helper's own
+ * device (loadSubs) never gets things for everyone (no members), and with `own` only their own, not
+ * their kids' (a chore is the kid's to do). */
+export function subMatch(sub: Pick<PushSubRow, 'member_ids' | 'helper'>, target: string[] | undefined | null, own = false): boolean {
+  if (!sub.helper) return memberMatch(parseMemberIds(sub.member_ids), target);
+  return !!target?.length && (own ? [sub.helper] : parseMemberIds(sub.member_ids)).some((id) => target.includes(id));
+}
+
 /** Pushes one message to every device following any of `memberIds` (none: every device), dropping
  * subscriptions the push service says are gone. How many devices got it. */
 export async function pushToMembers(env: Env, memberIds: string[] | undefined, payload: PushText): Promise<number> {
   let sent = 0;
   for (const row of await loadSubs(env.DB)) {
-    if (!memberMatch(parseMemberIds(row.member_ids), memberIds)) continue;
+    if (!subMatch(row, memberIds)) continue;
     const result = await sendPush(env, env.DB, row, inLang(payload, row.lang));
     if (result.ok) {
       sent++;
@@ -518,7 +532,7 @@ async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string,
     }
 
     for (const sub of eligible) {
-      if (!memberMatch(parseMemberIds(sub.member_ids), cand.memberIds)) continue;
+      if (!subMatch(sub, cand.memberIds)) continue;
       const key = `rem:${sub.id}:${cand.eventId}:${cand.occurrenceKey}:${cand.minutes}`;
       if (await alreadySent(db, key)) continue;
       await sendToSub(env, db, sub, payload);
@@ -606,7 +620,7 @@ async function runTransitionReminders(env: Env, db: KinwallDb, now: Date, tz: st
         const keys = due.map((t) => `tr:${sub.id}:${occ.eventId}:${occ.occurrenceKey}:${t}`);
         const latest = due[due.length - 1];
         const fireMinute = minute(target - latest * 60000);
-        const doubled = memberMatch(parseMemberIds(sub.member_ids), occ.memberIds) && regular.includes(fireMinute);
+        const doubled = subMatch(sub, occ.memberIds) && regular.includes(fireMinute);
         if (!doubled && !(await alreadySent(db, keys[keys.length - 1]))) {
           await sendToSub(env, db, sub, payload);
           if (headline.seen) seen = rememberNudge(seen, headline.seen);
@@ -759,12 +773,12 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
     data ??= await load();
     const { t, tn } = words(sub ? sub.lang : fam);
     const top3 = (titles: string[]) => titles.slice(0, 3).join(', ') + (titles.length > 3 ? ` ${t('+{n} more', { n: titles.length - 3 })}` : '');
-    const deviceMemberIds = sub ? parseMemberIds(sub.member_ids) : [];
+    const match = (ids: string[]) => !sub || subMatch(sub, ids);
     const todaysTitles: string[] = [];
     const todo: string[] = []; // "• Soccer — cleats, water" for today's events with open linked items
     let eventCount = 0;
     for (const { row, memberIds, count } of data.events) {
-      if (!memberMatch(deviceMemberIds, memberIds)) continue;
+      if (!match(memberIds)) continue;
       eventCount += count;
       todaysTitles.push(row.title);
       const items = data.linked.get(row.id);
@@ -777,7 +791,7 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
     if (features.meals && data.meals.length) body += `\n${t('Meals: {list}', { list: top3(data.meals.map(m => `${slots[m.slot] ?? m.slot} · ${m.title}`)) })}`;
     if (todo.length) body += `\n${t("To do for today's events:")}\n${todo.join('\n')}`;
     // List items due today (any list), for this device's members like the chore nudge.
-    const due = features.lists ? data.due.filter(r => memberMatch(deviceMemberIds, r.member_id ? [r.member_id] : [])) : [];
+    const due = features.lists ? data.due.filter(r => match(r.member_id ? [r.member_id] : [])) : [];
     if (due.length) body += `\n${t('Due today: {list}', { list: top3(due.map(mark)) })}`;
     if (sub) await sendToSub(env, db, sub, { title: t('Today'), body, url: '/' });
     else await recordNotification(db, { kind: 'summary', title: t('Today'), body, url: '/', source: 'system', at: now });
@@ -807,12 +821,12 @@ async function runChoreNudge(env: Env, db: KinwallDb, now: Date, tz: string, sub
   for (const sub of targets) {
     const key = sub ? `nudge:${sub.id}:${today}` : `feed:nudge:${today}`;
     if (await alreadySent(db, key)) continue;
-    const deviceMemberIds = sub ? parseMemberIds(sub.member_ids) : [];
-    // "Just one of them" chores go to their people's devices, like their own chores.
+    // "Just one of them" chores go to their people's devices, like their own chores. A helper is
+    // nagged only about their own chores, never their kids' (subMatch `own`).
     const mine = dueToday.filter((c) => c.member_id
-      ? memberMatch(deviceMemberIds, [c.member_id])
-      : eligibleOf(c) ? !sub || memberMatch(deviceMemberIds, eligibleOf(c)!)
-      : !sub || subPrefs(sub).choreNudgeAnyone === true);
+      ? !sub || subMatch(sub, [c.member_id], true)
+      : eligibleOf(c) ? !sub || subMatch(sub, eligibleOf(c)!, true)
+      : !sub || (!sub.helper && subPrefs(sub).choreNudgeAnyone === true));
     if (mine.length === 0) continue;
     const titles = mine.slice(0, 3).map((c) => c.title).join(', ');
     const { tn } = words(sub ? sub.lang : fam);
@@ -843,7 +857,8 @@ export function notifyListUpdate(env: Env, execCtx: WaitCtx | undefined, listId:
       });
       const { title, body, url } = payload(await familyLang(env.DB));
       await recordNotification(env.DB, { kind: 'list', title, body, url, source: 'system', at: now, by });
-      for (const sub of (await loadSubs(env.DB, ...notBy(by))).filter((s) => subPrefs(s).listUpdates)) await sendToSub(env, env.DB, sub, payload);
+      // Not to helpers: the family's lists aren't theirs (their own items come in the morning summary).
+      for (const sub of (await loadSubs(env.DB, ...notBy(by))).filter((s) => !s.helper && subPrefs(s).listUpdates)) await sendToSub(env, env.DB, sub, payload);
     })(),
   );
 }
@@ -862,7 +877,7 @@ export function notifyChoreCreated(env: Env, execCtx: WaitCtx | undefined, chore
     const { title, body, url } = payload(await familyLang(env.DB));
     await recordNotification(env.DB, { kind: 'chore', title, body, url, memberIds, source: 'system', by });
     for (const sub of await loadSubs(env.DB, ...notBy(by))) {
-      if (subPrefs(sub).newChores && memberMatch(parseMemberIds(sub.member_ids), memberIds)) await sendToSub(env, env.DB, sub, payload);
+      if (subPrefs(sub).newChores && subMatch(sub, memberIds, true)) await sendToSub(env, env.DB, sub, payload);
     }
   })());
 }
@@ -1246,9 +1261,9 @@ async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h
   const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
   const due = dueTravel(legs, hhmm);
   if (!due.length) return;
-  const peopleRes = await db.prepare('SELECT id, name, grown_up, language FROM members').all<{ id: string; name: string; grown_up: number; language: string | null }>();
+  const peopleRes = await db.prepare('SELECT id, name, grown_up, helper, language FROM members').all<{ id: string; name: string; grown_up: number; helper: number; language: string | null }>();
   const people = new Map(peopleRes.results.map(m => [m.id, m]));
-  const grownUps = peopleRes.results.filter(m => m.grown_up).map(m => m.id);
+  const grownUps = peopleRes.results.filter(m => m.grown_up && !m.helper).map(m => m.id);
   const fam = await familyLang(db);
   const packed = (await readFeatures(db)).meals ? (await readLunch(db, todayInTz(tz, now))).packed : new Set<string>();
   for (const leg of due) {
@@ -1278,7 +1293,8 @@ async function runSchoolTravel(env: Env, db: KinwallDb, now: Date, tz: string, h
     const claimed = await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(leg.key, now.toISOString()).run();
     if (!claimed.meta.changes) continue;
     const bus = leg.by === 'bus';
-    const own = bus ? leg.kidIds : [leg.by];
+    // The bus: the kids' own devices, and their helpers' (family.ts).
+    const own = bus ? [...leg.kidIds, ...await helpersFor(db, leg.kidIds)] : [leg.by];
     const subs = await loadSubs(db, "k.owner IN (SELECT value FROM json_each(?1)) OR (k.scope = 'admin' AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0)))", JSON.stringify(own));
     // A grown-up's leg goes to their own devices, or every grown-up's when they have none.
     const mine = bus ? subs : subs.filter(x => x.delivery_owner === leg.by);
@@ -1369,7 +1385,7 @@ async function runOutings(env: Env, db: KinwallDb, now: Date, tz: string, h12: b
 export async function sendOutingReminder(env: Env, db: KinwallDb, r: OutingReminder, now = new Date()): Promise<void> {
   const claimed = await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(r.key, now.toISOString()).run();
   if (!claimed.meta.changes) return;
-  const grownUps = r.grownUps ? (await db.prepare('SELECT id FROM members WHERE grown_up = 1').all<{ id: string }>()).results.map((m) => m.id) : [];
+  const grownUps = r.grownUps ? (await db.prepare(`SELECT id FROM members WHERE ${FAMILY_GROWN_UP_SQL}`).all<{ id: string }>()).results.map((m) => m.id) : [];
   const url = `/#/outings?outing=${encodeURIComponent(r.outingId)}`;
   await recordNotification(db, { kind: 'outing', ...r.text(await familyLang(db)), url, memberIds: [...new Set([...r.memberIds, ...grownUps])], source: 'system', at: now });
   const results = await loadSubs(db,
@@ -1440,7 +1456,7 @@ async function sendUpkeepNote(env: Env, db: KinwallDb, n: UpkeepNote, j: UpkeepJ
   const person = assigned && awayKids.has(assigned) ? null : assigned;
   const grownUps = !person || kids.has(person);
   const url = n.kind === 'warranty' ? `/#/upkeep?thing=${encodeURIComponent(n.thingId)}` : `/#/upkeep?job=${encodeURIComponent(n.jobId)}`;
-  const grownUpIds = grownUps ? (await db.prepare('SELECT id FROM members WHERE grown_up = 1').all<{ id: string }>()).results.map((m) => m.id) : [];
+  const grownUpIds = grownUps ? (await db.prepare(`SELECT id FROM members WHERE ${FAMILY_GROWN_UP_SQL}`).all<{ id: string }>()).results.map((m) => m.id) : [];
   await recordNotification(db, { kind: 'upkeep', ...text(await familyLang(db)), url, memberIds: [...new Set([...(person ? [person] : []), ...grownUpIds])], source: 'system', at: now });
   const subs = await loadSubs(db,
     "k.owner = ?1 OR (?2 AND k.scope = 'admin' AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0)))",
@@ -1471,7 +1487,7 @@ async function runCalendarReconnect(env: Env, db: KinwallDb, now: Date): Promise
     const title = !one ? t('{n} calendars stopped syncing', { n: fresh.length }) : owner ? t("{name}'s calendar stopped syncing", { name: owner }) : t('The {calendar} calendar stopped syncing', { calendar: one.name });
     return { title, body: one ? t('Tap to reconnect it.') : t('Tap to reconnect them.'), url: '/#/settings?tab=calendars', tag: 'calendar-reconnect' };
   });
-  const grownUps = (await db.prepare('SELECT id FROM members WHERE grown_up = 1').all<{ id: string }>()).results.map((m) => m.id);
+  const grownUps = (await db.prepare(`SELECT id FROM members WHERE ${FAMILY_GROWN_UP_SQL}`).all<{ id: string }>()).results.map((m) => m.id);
   await recordNotification(db, { kind: 'reminder', ...payload(await familyLang(db)), memberIds: grownUps, source: 'system', at: now });
   const parents = await loadSubs(db, `${PARENT_SUBS} AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0))`);
   for (const sub of parents) await sendToSub(env, db, sub, payload);
@@ -1496,7 +1512,7 @@ async function runTaskLinkReconnect(env: Env, db: KinwallDb, now: Date): Promise
     const title = one ? t('{list} stopped syncing with {app}', { list: one.name, app: APP_NAME[one.app] }) : tn(fresh.length, '{n} list stopped syncing', '{n} lists stopped syncing');
     return { title, body: one ? t('Tap to reconnect it.') : t('Tap to reconnect them.'), url: '/#/settings?tab=calendars&section=todo-apps', tag: 'task-reconnect' };
   });
-  const grownUps = (await db.prepare('SELECT id FROM members WHERE grown_up = 1').all<{ id: string }>()).results.map((m) => m.id);
+  const grownUps = (await db.prepare(`SELECT id FROM members WHERE ${FAMILY_GROWN_UP_SQL}`).all<{ id: string }>()).results.map((m) => m.id);
   await recordNotification(db, { kind: 'reminder', ...payload(await familyLang(db)), memberIds: grownUps, source: 'system', at: now });
   const parents = await loadSubs(db, `${PARENT_SUBS} AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0))`);
   for (const sub of parents) await sendToSub(env, db, sub, payload);

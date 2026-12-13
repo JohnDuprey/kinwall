@@ -50,6 +50,7 @@ import { LeaveByLiveActivity } from './NowNext.tsx'
 import { MedicationLiveActivity } from './TakeNow.tsx'
 import { formatTime, resolveHour12, setHour12 } from './timeFormat.ts'
 import { intlLocale, lang, msg, pickLang, rememberLang, setCurrency, setLang, t, tc, tn, tm } from './i18n.ts'
+import { helpersLast, shownIds } from './family.ts'
 import { dateKey } from './date.ts'
 import { nightFieldsFor, nightSources } from './saverSources.ts'
 import { onMinute } from './minuteTick.ts'
@@ -1335,6 +1336,8 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   setHour12(resolveHour12(settings?.timeFormat, device.timeFormat, lang() === 'en' ? undefined : intlLocale())) // before anything below formats a time
   setCurrency(settings?.currency) // and a price (restaurants.ts priceLabel)
   const effectiveMemberId = focusMember?.id ?? selectedMemberId
+  const helperDevice = ownerLocks && !!focusMember?.helper // a helper's own device (family.ts)
+  const shownMemberIds = useMemo(() => shownIds(members, effectiveMemberId, helperDevice), [members, effectiveMemberId, helperDevice])
   const setMemberId = focusMember ? () => {} : setSelectedMemberId
   // A wall's picked person lasts until it goes idle (and isn't kept across a reload): while picked,
   // "Who?" prompts act as them (actingAs.ts). Pinned and personal devices keep theirs.
@@ -1492,7 +1495,9 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     <AppContext.Provider value={{
       settings, members, categories, selectedMemberId: effectiveMemberId, setSelectedMemberId: setMemberId,
       actingMemberId: wall ? effectiveMemberId : null,
-      focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
+      // A helper's own device: them and the kids they look after, never things for everyone (family.ts).
+      focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared && !helperDevice, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
+      shownMemberIds, helperDevice,
       refreshTick: pollTick + manualTick,
       reloadCore: () => setManualTick(t => t + 1),
       toast: (msg, persist = false, action) => setToastMsg({ msg, persist, action }),
@@ -1502,7 +1507,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
         <button className="skip-link" onClick={() => document.getElementById('main')?.focus()}>{t('Skip to content')}</button>
         {navMode === 'left' && <Nav tab={navTab} mode={navMode} items={nav} toApprove={toApprove} rewardRequests={rewardRequests} />}
         <div className="main-col">
-          <Header settings={settings} members={focusMember ? [focusMember] : members} selectedMemberId={effectiveMemberId} isAdmin={scope === 'admin'} wall={wall} />
+          <Header settings={settings} members={focusMember ? [focusMember] : helpersLast(members)} selectedMemberId={effectiveMemberId} isAdmin={scope === 'admin'} wall={wall} />
           <main className="content" id="main" tabIndex={-1}>
             <h1 className="sr-only">{tabLabel}</h1>
             <Suspense key={section} fallback={<ScreenLoading />}>

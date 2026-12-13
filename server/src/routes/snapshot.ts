@@ -103,7 +103,7 @@ snapshotRoutes.openapi(
     const tz = settings.timezone ?? hostTimezone();
     const today = todayInTz(tz, now);
     const [membersRes, choresRes, itemsRes, stepsRes, categoriesRes, checkInRes] = await db.batch<unknown>([
-      db.prepare('SELECT id, name, color, avatar, birthday FROM members ORDER BY sort, created_at'),
+      db.prepare('SELECT id, name, color, avatar, birthday, helper FROM members ORDER BY sort, created_at'),
       db.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1 ORDER BY sort, created_at`),
       db
         .prepare(
@@ -116,9 +116,10 @@ snapshotRoutes.openapi(
       db.prepare("SELECT id FROM categories WHERE name LIKE '%birthday%'"),
       db.prepare('SELECT 1 FROM check_ins WHERE member_id = ? AND date = ?').bind(memberId, today),
     ]);
-    const members = membersRes.results as { id: string; name: string; color: string; avatar: string | null; birthday: string | null }[];
+    const members = membersRes.results as { id: string; name: string; color: string; avatar: string | null; birthday: string | null; helper: number }[];
     const member = members.find((m) => m.id === memberId);
     if (!member) return c.json({ error: 'member not found' }, 404);
+    const helper = !!member.helper; // a helper's day has only their own events, not everyone's (family.ts)
 
     const tomorrow = addDays(today, 1);
     const to = range === 'week' ? addDays(today, 6) : today;
@@ -126,7 +127,7 @@ snapshotRoutes.openapi(
     const dates: string[] = [];
     for (let d = today; d <= last; d = addDays(d, 1)) dates.push(d);
 
-    // Events: theirs plus everyone's (untagged). Birthdays-category events go to birthdays instead,
+    // Events: theirs plus everyone's (untagged), except for a helper. Birthdays-category events go to birthdays instead,
     // whoever they're tagged to. Each is listed under its local start day (or today, if it began earlier).
     const birthdayCats = new Set((categoriesRes.results as { id: string }[]).map((r) => r.id));
     const dayOf = (start: string, allDay: boolean) => {
@@ -136,7 +137,7 @@ snapshotRoutes.openapi(
     const all = (await eventInstances(db, localMidnight(today, tz), localMidnight(addDays(last, 1), tz)))
       .map((ev) => ({ ...ev, date: dayOf(ev.start, ev.allDay) }))
       .filter((ev) => ev.date <= last && (!ev.allDay || ev.end.slice(0, 10) > today)); // all-day ends are exclusive
-    const events = all.filter((ev) => !(ev.categoryId && birthdayCats.has(ev.categoryId)) && (ev.memberIds.length === 0 || ev.memberIds.includes(memberId)));
+    const events = all.filter((ev) => !(ev.categoryId && birthdayCats.has(ev.categoryId)) && ((ev.memberIds.length === 0 && !helper) || ev.memberIds.includes(memberId)));
 
     const birthdays = birthdaysInRange(members, all, dates, birthdayCats);
 

@@ -24,6 +24,7 @@ import { todayKeyInTz } from './date.ts'
 import { leaders, planDraft, pollWhen, suggestedWinner, votedCount, votedLabel, voteOf } from './polls.ts'
 import type { Member, Poll, PollInput, PollOption } from './types.ts'
 import type { Meal, MealSlot, Recipe, Restaurant } from './meal-types.ts'
+import { familyOf } from './family.ts'
 
 const CHANGED = 'kinwall:polls'
 /** Tells every poll card and sheet on this screen to read again (the rev poll catches other screens). */
@@ -62,7 +63,8 @@ function Voters({ ids, members }: { ids: string[]; members: Member[] }) {
  * voted, a tap to vote; `row`: "🗳 Where are we eating Friday? · 3 of 4 voted". Several open polls
  * are one "2 polls open" row that opens the Polls sheet. */
 export function usePollSlot() {
-  const { members } = useApp()
+  const { members: allMembers } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const polls = usePolls('open')
   const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
@@ -113,7 +115,8 @@ export function PollsButton() {
 }
 
 export function PollsSheet({ onClose }: { onClose: () => void }) {
-  const { members, parentDevice } = useApp()
+  const { members: allMembers, parentDevice } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const polls = usePolls()
   const [open, setOpen] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -135,7 +138,8 @@ export function PollsSheet({ onClose }: { onClose: () => void }) {
 /** One poll: vote (picking who first on a shared screen), see who picked what, and for parents
  * close it and plan the winner. */
 export function PollSheet({ id, onClose }: { id: string; onClose: () => void }) {
-  const { members, parentDevice, meMemberId, actingMemberId, settings, toast, refreshTick } = useApp()
+  const { members: allMembers, parentDevice, meMemberId, actingMemberId, settings, toast, refreshTick } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const dialog = useDialog()
   const [poll, setPoll] = useState<Poll | null>(null)
   const [missing, setMissing] = useState(false)

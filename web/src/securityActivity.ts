@@ -34,7 +34,7 @@ export const SECURITY_FILTERS = [
   { key: 'devices', label: msg('Devices'), kinds: ['device.paired', 'device.renamed', 'device.owner', 'widgets.added', 'widgets.removed'] },
   { key: 'keys', label: msg('Keys & apps'), kinds: ['key.created', 'key.renamed', 'key.removed', 'app.connected', 'app.disconnected'] },
   { key: 'pin', label: msg('PIN'), kinds: ['pin.set', 'pin.removed'] },
-  { key: 'journal', label: msg('Journal'), kinds: ['journal.privacy', 'member.grown_up'] },
+  { key: 'journal', label: msg('Journal'), kinds: ['journal.privacy', 'member.grown_up', 'member.helper'] },
 ] as const satisfies readonly { key: string; label: string; kinds: readonly string[] }[]
 export type SecurityFilter = (typeof SECURITY_FILTERS)[number]['key']
 

@@ -36,6 +36,7 @@ import { createEvent } from './events.ts';
 import { EventInputSchema } from '../schemas.ts';
 import { shiftGoalDate } from '../chore-goal.ts';
 import { readAwayPeriods } from './away.ts';
+import { FAMILY_GROWN_UP_SQL } from '../family.ts';
 export const travelRoutes = createRouter();
 type C = Context<{ Bindings: Env }>;
 type Row = {
@@ -99,7 +100,7 @@ export async function careAllowed(c: C): Promise<boolean> {
   if(k?.deviceKind==='wall' || k?.deviceKind==='kid' || k?.owner==='shared')return false;
   if (k?.scope === 'admin') return true;
   if (k?.deviceKind !== 'grownup' || !k?.owner || k.owner === 'shared') return false;
-  return !!(await c.env.DB.prepare('SELECT grown_up FROM members WHERE id=?').bind(k.owner).first<{grown_up:number}>())?.grown_up;
+  return !!(await c.env.DB.prepare(`SELECT 1 AS yes FROM members WHERE id=? AND ${FAMILY_GROWN_UP_SQL}`).bind(k.owner).first<{yes:number}>())?.yes; // not a helper (family.ts)
 }
 export const careAad = (tripId: string, id: string) => JSON.stringify(['trip-care',tripId,id]);
 const childTables = {

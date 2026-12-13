@@ -38,6 +38,7 @@ This setting uses server push: it is available in browsers and native apps with 
 * With travel time and **remind before leave**, the first line reads "Leave by … for … · starts …".
 * Tapping the notification opens that event in the calendar.
 * A tick that was missed still fires once, within 10 minutes. Each reminder is sent only once per device.
+* A [helper](../settings/family.md#helpers)'s own devices get reminders only for events that name them or a kid they look after, never for events with nobody picked. School runs work the same way. Chore nags on a helper's devices are only about their own chores, and they don't get list updates or new polls.
 
 ## Energy battery heads-up
 

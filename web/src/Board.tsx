@@ -47,6 +47,7 @@ import { dueLabel } from './upkeep.ts'
 import RoutineHomeIndicator from './RoutineHomeIndicator.tsx'
 import { useHomeRoutine } from './useHomeRoutine.ts'
 import { routineHomeMembers } from './routineHome.ts'
+import { showsFor } from './family.ts'
 
 const REFRESH_MS = 10 * 60_000
 // Auto shows the full Chores and Due soon cards only on a board this big (CSS px); smaller boards get the count tiles.
@@ -295,7 +296,7 @@ function ToolbarChips({ host, tiles }: { host: HTMLElement | null | undefined; t
 /** `show`: the calendar's member/category filter, so a focused display's board matches its calendar.
  *  `chipHost`: a spot on the toolbar for one or two count tiles as chips (boardFit.ts tileChips). */
 export default function Board({ show, onTap, chipHost }: { show: (e: EventInstance) => boolean; onTap: (e: EventInstance) => void; chipHost?: HTMLElement | null }) {
-  const { settings, members, refreshTick, selectedMemberId, focusMemberId, focusShowsShared, parentDevice, meMemberId } = useApp()
+  const { settings, members, refreshTick, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, parentDevice, meMemberId } = useApp()
   const kidDevice = !parentDevice && !!meMemberId && members.find(m => m.id === meMemberId)?.grownUp === false
   const device = useDeviceAppearance()
   const upkeepDue = useUpkeepDue() // Home upkeep jobs late or due soon, shown in Due soon
@@ -346,7 +347,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const medsSlot = useTakeNowSlot(meds)
   const pollSlot = usePollSlot()
   const lunchSlot = useSchoolLunchSlot()
-  const lateSlot = useLateChoresSlot(data && f.chores ? boardChores(data.overdueChores ?? [], selectedMemberId, focusMemberId, focusShowsShared) : [])
+  const lateSlot = useLateChoresSlot(data && f.chores ? boardChores(data.overdueChores ?? [], shownMemberIds, focusMemberId, focusShowsShared) : [])
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
@@ -456,10 +457,10 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   ))
 
   // Due soon and reward requests follow who's shown, like the chores below (a kid's device: only theirs).
-  const items = boardItems(data.items, lists, selectedMemberId, focusMemberId, focusShowsShared)
-  const rewardRequests = boardChores(redemptions, selectedMemberId, focusMemberId, focusShowsShared).length
+  const items = boardItems(data.items, lists, shownMemberIds, focusMemberId, focusShowsShared)
+  const rewardRequests = boardChores(redemptions, shownMemberIds, focusMemberId, focusShowsShared).length
   const full = device.boardLists === 'full' || (device.boardLists !== 'counts' && big)
-  const listTiles = boardListTiles(lists.filter(l => !focusMemberId || l.memberIds.includes(focusMemberId) || (focusShowsShared && !l.memberIds.length)))
+  const listTiles = boardListTiles(lists.filter(l => !focusMemberId || showsFor(l.memberIds, shownMemberIds, focusShowsShared)))
   // Take now shows whenever doses are due, Full lists too: then it's the tiles row's only tile (after the clock on a phone).
   // In a layout, the Chores and Due soon tiles stand in for their cards when those aren't placed.
   const choresTile = f.chores && (layout ? !placed.has('chores') : !full), dueTile = f.lists && (layout ? !placed.has('due') : !full)
@@ -475,7 +476,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   // On the wall or tablet board with today's slot on, the count tiles join it in the strip above the cards (StatusStrip).
   const tilesInStrip = fixed && todayTiles && tiles.length > 0 && !chips
   // Whose chores count: a kid's device (or a picked person) sees only theirs, like the Chores tab.
-  const chores = boardChores(data.chores, selectedMemberId, focusMemberId, focusShowsShared)
+  const chores = boardChores(data.chores, shownMemberIds, focusMemberId, focusShowsShared)
   // Saving for a reward: shown on the person's chores row, or a row of its own when they have no chores today.
   const goalsOnly = !rewards ? [] : members.filter(m => m.rewardGoal && (!selectedMemberId || m.id === selectedMemberId) && !chores.some(c => c.memberId === m.id))
   // What can show at all: a feature that's off, or a quote card with nothing to say, takes its card away.
@@ -493,13 +494,13 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const choresLeft = chores.reduce((n, c) => n + c.remaining, 0)
   // Chores with a start time or a timer are rows of their own on Today (withTimedChores), so its
   // summary counts the rest; the Chores card and tiles still count them all.
-  const timed = boardChores(data.timedChores ?? [], selectedMemberId, focusMemberId, focusShowsShared)
+  const timed = boardChores(data.timedChores ?? [], shownMemberIds, focusMemberId, focusShowsShared)
   const rest = (list: typeof chores, school: boolean) => list.map(c => {
     const own = timed.filter(t => t.memberId === c.memberId && !!t.school === school)
     return { ...c, remaining: c.remaining - own.filter(t => !t.done).length, total: c.total - own.length }
   }).filter(c => c.total > 0)
   // Schoolwork is counted on its own (it opens School); the timed ones are Today's rows like chores.
-  const restWork = rest(boardChores(data.schoolwork ?? [], selectedMemberId, focusMemberId, focusShowsShared), true)
+  const restWork = rest(boardChores(data.schoolwork ?? [], shownMemberIds, focusMemberId, focusShowsShared), true)
   const workLeft = restWork.reduce((n, c) => n + c.remaining, 0)
   const workText = workLeft ? t('{n} left today', { n: workLeft }) : t('All done ✓')
   const restChores = !timed.length ? chores : rest(chores, false)
@@ -507,7 +508,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const overdue = items.filter(i => i.overdue).length
   const dueWeek = items.filter(i => !i.overdue && i.dueDate).length
   // Upkeep jobs follow who's shown like the rest: theirs, and nobody's when shared ones show.
-  const upkeep = upkeepDue.filter(j => !focusMemberId || j.memberId === focusMemberId || (focusShowsShared && !j.memberId))
+  const upkeep = upkeepDue.filter(j => !focusMemberId || showsFor([j.memberId], shownMemberIds, focusShowsShared))
   const dueToday = items.filter(i => i.overdue || i.dueDate === today)
   const dueLater = items.filter(i => !i.overdue && i.dueDate && i.dueDate > today).length
   const dueSummary = [overdue > 0 && t('{n} overdue', { n: overdue }), dueToday.length - overdue > 0 && t('{n} due today', { n: dueToday.length - overdue }), dueLater > 0 && t('{n} later this week', { n: dueLater })].filter(Boolean).join(' · ')
@@ -712,7 +713,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
             const startOf = (e: SnapshotEvent) => { const z = zonedParts(e.start, tz); return e.allDay || `${z.year}-${String(z.month).padStart(2, '0')}-${String(z.day).padStart(2, '0')}` < today ? -1 : z.hour * 60 + z.minute }
             const rows = withTimedChores(todays.shown, startOf, timed)
             // Room left on a wall or tablet goes to today's other chores and schoolwork (FitBody: only what fits).
-            const others = boardChores(data.otherChores ?? [], selectedMemberId, focusMemberId, focusShowsShared)
+            const others = boardChores(data.otherChores ?? [], shownMemberIds, focusMemberId, focusShowsShared)
             if (!bdays.length && !rows.length && !todays.earlier.length && !books.length && !(fixed && others.length)) return <>{goals.length > 0 && <ul className="snap-list board-timeline">{goals}</ul>}<p className="snap-empty">{t('Nothing on the calendar today.')}</p></>
             return (
               <ul className="snap-list board-timeline">

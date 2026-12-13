@@ -16,10 +16,11 @@ import { recordNotification } from '../notify.ts';
 import { pushGrownUps, securityEventStmts } from './security-events.ts';
 import { pictureUrl } from './photos.ts';
 import { holidayShop } from './countdown.ts';
+import { lookAfterIds } from '../family.ts';
 
 export const membersRoutes = createRouter();
 
-type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message?: string | null; sort: number; created_at: string; needs_approval?: number; sees_family?: number; grown_up?: number; transitions: string | null; reward_goal?: string | null; temp_check?: string | null; journal_private?: number | null; journal_private_allowed?: number | null; picture_id?: string | null; language?: string | null };
+type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message?: string | null; sort: number; created_at: string; needs_approval?: number; sees_family?: number; grown_up?: number; helper?: number; looks_after?: string; transitions: string | null; reward_goal?: string | null; temp_check?: string | null; journal_private?: number | null; journal_private_allowed?: number | null; picture_id?: string | null; language?: string | null };
 
 // The stored JSON, or off. Shared with notify.ts (which only acts on `on`).
 export function parseTransitions(raw: string | null): typeof TRANSITIONS_OFF {
@@ -142,7 +143,7 @@ async function toGoals(db: KinwallDb, rows: GoalRewardRow[]): Promise<Map<string
 const goalRewards = async (db: KinwallDb) => toGoals(db, (await db.prepare(GOALS_SQL).all<GoalRewardRow>()).results);
 
 function toApi(row: MemberRow, points: Points, goals: Map<string, Goal> = new Map(), todays: Map<string, string> = new Map()) {
-  return { id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, birthdayMessage: row.birthday_message ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
+  return { id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, birthdayMessage: row.birthday_message ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, helper: !!row.helper, looksAfter: row.helper ? parseMemberIds(row.looks_after) : [], ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
 }
 
 membersRoutes.openapi(
@@ -186,6 +187,7 @@ membersRoutes.openapi(
   }),
   async (c) => {
     const body = c.req.valid('json');
+    const helper = !!body.helper;
     const row: MemberRow = {
       id: crypto.randomUUID(),
       name: body.name,
@@ -197,15 +199,18 @@ membersRoutes.openapi(
       sort: body.sort ?? ((await c.env.DB.prepare('SELECT MAX(sort) AS m FROM members').first<{ m: number | null }>())?.m ?? -1) + 1,
       created_at: new Date().toISOString(),
       // A grown-up's chores never wait for an OK: needsApproval is ignored for them.
-      grown_up: body.grownUp ? 1 : 0,
-      needs_approval: body.needsApproval && !body.grownUp ? 1 : 0,
-      sees_family: (body.seesFamily ?? !!body.grownUp) ? 1 : 0, // a grown-up's devices start on the whole family, a kid's on them
+      // A helper is a grown-up (family.ts) whose devices start on only them.
+      grown_up: body.grownUp || helper ? 1 : 0,
+      needs_approval: body.needsApproval && !body.grownUp && !helper ? 1 : 0,
+      sees_family: (body.seesFamily ?? (!!body.grownUp && !helper)) ? 1 : 0, // a grown-up's devices start on the whole family, a kid's on them
+      helper: helper ? 1 : 0,
+      looks_after: JSON.stringify(helper ? await lookAfterIds(c.env.DB, body.looksAfter ?? []) : []),
       transitions: body.transitionReminders ? JSON.stringify(body.transitionReminders) : null,
       temp_check: body.tempCheck ? JSON.stringify(body.tempCheck) : null,
       language: body.language ?? null,
     };
-    await c.env.DB.prepare('INSERT INTO members (id, name, color, avatar, birthday, sort, created_at, grown_up, needs_approval, sees_family, transitions, temp_check, language, birthday_message) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(row.id, row.name, row.color, row.avatar, row.birthday, row.sort, row.created_at, row.grown_up, row.needs_approval, row.sees_family, row.transitions, row.temp_check, row.language, row.birthday_message)
+    await c.env.DB.prepare('INSERT INTO members (id, name, color, avatar, birthday, sort, created_at, grown_up, needs_approval, sees_family, transitions, temp_check, language, birthday_message, helper, looks_after) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(row.id, row.name, row.color, row.avatar, row.birthday, row.sort, row.created_at, row.grown_up, row.needs_approval, row.sees_family, row.transitions, row.temp_check, row.language, row.birthday_message, row.helper, row.looks_after)
       .run();
     emit(c, 'member.changed', { id: row.id });
     return c.json(toApi(row, NO_POINTS), 201);
@@ -221,6 +226,9 @@ membersRoutes.openapi(
 // that ("I ticked the wrong box") any parent may. Afterwards their journal follows a kid's defaults
 // (not private until a parent allows it), and what they wrote in private as a grown-up opens nowhere
 // until they're a grown-up again, on their own full-access device (journal-privacy.ts privateLevel).
+// Who is a helper (family.ts) changes what their devices show and who "everyone" is: like grown-ups,
+// never a connected app's to change, and never someone who signs in with full access.
+export const APP_HELPER = { error: "Connected apps can't change who is a helper. Do this from a parent's own device." };
 export const APP_GROWN_UP = { error: "Connected apps can't change who is a grown-up. Do this from a parent's own device." };
 /** Why `m` (a grown-up) can't be marked as a kid by this request, or null when it can: it's their
  * own full-access device, or they have no private journal entries or goal-check days written as a
@@ -235,6 +243,10 @@ export async function kidRefusal(c: Context<{ Bindings: Env }>, m: { id: string;
   const name = m.name;
   return has?.journal ? stored('error', '{name} has a private journal, so only {name} can change this, from their own phone or computer.', { name })
     : has?.signin ? stored('error', '{name} signs in with full access, so only {name} can change this, from their own phone or computer.', { name }) : null;
+}
+/** Whether `id` signs in with full access of their own (an API key, a passkey, the app's sign-in). */
+export async function fullAccessOf(db: KinwallDb, id: string): Promise<boolean> {
+  return !!(await db.prepare("SELECT EXISTS (SELECT 1 FROM api_keys WHERE owner = ?1 AND scope = 'admin') OR EXISTS (SELECT 1 FROM passkeys WHERE owner = ?1) OR EXISTS (SELECT 1 FROM oauth_grants WHERE owner = ?1 AND scope = 'admin') AS yes").bind(id).first<{ yes: number }>())?.yes;
 }
 /** For the batch that changes member `id` to `grownUp`. A kid's journal starts at a kid's defaults. */
 export async function grownUpChangeStmts(c: Context<{ Bindings: Env }>, id: string, grownUp: boolean, name: string): Promise<KinwallStatement[]> {
@@ -261,7 +273,7 @@ membersRoutes.openapi(
     method: 'patch',
     path: '/api/members/{id}',
     tags: ['Members'],
-    summary: "Update a family member. Changing grownUp is for the family's own devices (not connected apps); it's logged in Security activity and that person gets a privacy note. A grown-up with a private journal or a full-access sign-in of their own can be marked as a kid only from their own device.",
+    summary: "Update a family member. Changing grownUp, helper or looksAfter is for the family's own devices (not connected apps); it's logged in Security activity and that person gets a privacy note. A grown-up with a private journal or a full-access sign-in of their own can be marked as a kid only from their own device.",
     security: [{ Bearer: [] }],
     request: {
       params: z.object({ id: z.string() }),
@@ -269,7 +281,8 @@ membersRoutes.openapi(
     },
     responses: {
       200: { description: 'ok', content: { 'application/json': { schema: MemberSchema } } },
-      403: { description: "a connected app changing grownUp, or marking a grown-up as a kid from a device that isn't theirs once they have a private journal or a full-access sign-in", content: { 'application/json': { schema: ErrorSchema } } },
+      400: { description: 'marking someone who signs in with full access as a helper', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: "a connected app changing grownUp, helper or looksAfter, or marking a grown-up as a kid from a device that isn't theirs once they have a private journal or a full-access sign-in", content: { 'application/json': { schema: ErrorSchema } } },
       404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
@@ -278,9 +291,16 @@ membersRoutes.openapi(
     const body = c.req.valid('json');
     const existing = await c.env.DB.prepare('SELECT * FROM members WHERE id = ?').bind(id).first<MemberRow>();
     if (!existing) return c.json({ error: 'not found' }, 404);
-    const flipped = body.grownUp !== undefined && body.grownUp !== !!existing.grown_up;
+    // A helper is always a grown-up: marking one as a kid takes the helper away, making one a helper makes them a grown-up.
+    const helper = body.grownUp === false ? false : (body.helper ?? !!existing.helper);
+    const helperFlipped = helper !== !!existing.helper;
+    if (body.helper && !body.grownUp && body.grownUp !== undefined) return c.json({ error: 'A helper is always a grown-up.' }, 400);
+    const grownUp = helper || (body.grownUp ?? !!existing.grown_up);
+    const flipped = grownUp !== !!existing.grown_up;
     if (flipped && (await isConnectedApp(c))) return c.json(APP_GROWN_UP, 403);
-    const refused = flipped && !body.grownUp && (await kidRefusal(c, existing));
+    if ((helperFlipped || body.looksAfter !== undefined) && (await isConnectedApp(c))) return c.json(APP_HELPER, 403);
+    if (helperFlipped && helper && (await fullAccessOf(c.env.DB, id))) return c.json({ error: stored('error', '{name} signs in with full access, so they can’t be a helper. Remove their full-access sign-ins first.', { name: existing.name }) }, 400);
+    const refused = flipped && !grownUp && (await kidRefusal(c, existing));
     if (refused) return c.json({ error: refused }, 403);
     const updated: MemberRow = {
       ...existing,
@@ -290,19 +310,24 @@ membersRoutes.openapi(
       birthday: body.birthday !== undefined ? body.birthday : existing.birthday,
       birthday_message: body.birthdayMessage !== undefined ? body.birthdayMessage?.trim() || null : existing.birthday_message,
       sort: body.sort ?? existing.sort,
-      grown_up: body.grownUp !== undefined ? (body.grownUp ? 1 : 0) : existing.grown_up,
+      grown_up: grownUp ? 1 : 0,
       needs_approval: body.needsApproval !== undefined ? (body.needsApproval ? 1 : 0) : existing.needs_approval,
-      // Marking someone a grown-up or a kid starts them at that side's default unless this says otherwise.
-      sees_family: body.seesFamily !== undefined ? (body.seesFamily ? 1 : 0) : flipped ? (body.grownUp ? 1 : 0) : existing.sees_family,
+      // Marking someone a grown-up, a kid or a helper starts them at that side's default unless this says otherwise.
+      sees_family: body.seesFamily !== undefined ? (body.seesFamily ? 1 : 0) : flipped || helperFlipped ? (grownUp && !helper ? 1 : 0) : existing.sees_family,
+      helper: helper ? 1 : 0,
+      looks_after: JSON.stringify(!helper ? [] : body.looksAfter !== undefined ? await lookAfterIds(c.env.DB, body.looksAfter) : parseMemberIds(existing.looks_after)),
       transitions: body.transitionReminders ? JSON.stringify(body.transitionReminders) : existing.transitions,
       temp_check: body.tempCheck ? JSON.stringify(body.tempCheck) : existing.temp_check,
       language: body.language !== undefined ? body.language : (existing.language ?? null),
     };
     if (updated.grown_up) updated.needs_approval = 0; // a grown-up's chores never wait for an OK
-    const trail = flipped ? await grownUpChangeStmts(c, id, !!updated.grown_up, updated.name) : [];
+    const trail = [
+      ...(flipped ? await grownUpChangeStmts(c, id, !!updated.grown_up, updated.name) : []),
+      ...(helperFlipped ? securityEventStmts(c.env.DB, { kind: 'member.helper', summary: helper ? stored('security', '{name} is now marked as a helper', { name: updated.name }) : stored('security', '{name} is no longer marked as a helper', { name: updated.name }), by: await actorOf(c), about: id }) : []),
+    ];
     await c.env.DB.batch([
-      c.env.DB.prepare('UPDATE members SET name = ?, color = ?, avatar = ?, birthday = ?, sort = ?, grown_up = ?, needs_approval = ?, sees_family = ?, transitions = ?, temp_check = ?, language = ?, birthday_message = ? WHERE id = ?')
-        .bind(updated.name, updated.color, updated.avatar, updated.birthday, updated.sort, updated.grown_up ?? 0, updated.needs_approval ?? 0, updated.sees_family ?? 0, updated.transitions, updated.temp_check ?? null, updated.language ?? null, updated.birthday_message ?? null, id),
+      c.env.DB.prepare('UPDATE members SET name = ?, color = ?, avatar = ?, birthday = ?, sort = ?, grown_up = ?, needs_approval = ?, sees_family = ?, transitions = ?, temp_check = ?, language = ?, birthday_message = ?, helper = ?, looks_after = ? WHERE id = ?')
+        .bind(updated.name, updated.color, updated.avatar, updated.birthday, updated.sort, updated.grown_up ?? 0, updated.needs_approval ?? 0, updated.sees_family ?? 0, updated.transitions, updated.temp_check ?? null, updated.language ?? null, updated.birthday_message ?? null, updated.helper ?? 0, updated.looks_after ?? '[]', id),
       ...trail,
     ]);
     if (flipped) {
@@ -415,7 +440,8 @@ membersRoutes.openapi(
       ...['school_logs', 'school_grades', 'school_report_cards'].map((table) => c.env.DB.prepare(`UPDATE ${table} SET former_member = (SELECT name FROM members WHERE id = ?) WHERE member_id = ?`).bind(id, id)),
       c.env.DB.prepare('DELETE FROM photos WHERE avatar = 1 AND member_id = ?').bind(id), // their profile picture
       c.env.DB.prepare('DELETE FROM members WHERE id = ?').bind(id), ...updates,
-      c.env.DB.prepare('UPDATE meals SET eater_ids = (SELECT json_group_array(value) FROM json_each(meals.eater_ids) WHERE value != ?) WHERE eater_ids LIKE ?').bind(id, `%${id}%`), c.env.DB.prepare("UPDATE api_keys SET owner = 'shared' WHERE owner = ?").bind(id),
+      c.env.DB.prepare('UPDATE meals SET eater_ids = (SELECT json_group_array(value) FROM json_each(meals.eater_ids) WHERE value != ?) WHERE eater_ids LIKE ?').bind(id, `%${id}%`),
+      c.env.DB.prepare('UPDATE members SET looks_after = (SELECT json_group_array(value) FROM json_each(members.looks_after) WHERE value != ?) WHERE looks_after LIKE ?').bind(id, `%${id}%`), c.env.DB.prepare("UPDATE api_keys SET owner = 'shared' WHERE owner = ?").bind(id),
       c.env.DB.prepare("UPDATE oauth_grants SET owner = 'shared' WHERE owner = ?").bind(id), c.env.DB.prepare('UPDATE passkeys SET owner = NULL WHERE owner = ?').bind(id),
       // Who checked off an item (0078's added_by and the rest have an FK; done_by predates it).
       c.env.DB.prepare('UPDATE list_items SET done_by = NULL WHERE done_by = ?').bind(id)]);

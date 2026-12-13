@@ -23,6 +23,7 @@ import PickField, { Choose } from './PickField.tsx'
 import { OrderSheet, OrderSummary, useMealRestaurant } from './Orders.tsx'
 import { ORDER_TYPE_LABEL } from './orders.ts'
 import { Face } from './Face'
+import { everyoneWord } from './family.ts'
 
 /** Where a new meal starts. recipe, restaurant or title (a poll's winner: Polls.tsx) also prefill an existing meal. */
 export type MealDraft = { date: string; slot: MealSlot; recipe?: Recipe; restaurant?: Restaurant; title?: string; readyId?: string }
@@ -178,7 +179,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
             { value: '', label: t('Nobody yet') },
             ...members.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
           ]} /></div>}
-        <MemberPicker members={members} selected={draft.eaterIds} label={t('Who’s eating')} noneLabel={t('Everyone')} onChange={ids => setDraft(d => ({ ...d, eaterIds: ids, servings: ids.length || d.servings }))} />
+        <MemberPicker members={members} selected={draft.eaterIds} label={t('Who’s eating')} noneLabel={everyoneWord(members)} onChange={ids => setDraft(d => ({ ...d, eaterIds: ids, servings: ids.length || d.servings }))} />
         {draft.mealKind === 'dining_out' ? <p className="field-hint meal-eaters-hint">{t('Who’s eating is who gets asked for their order.')}</p>
           : members.length > 0 && draft.servings > 0 && <p className="field-hint meal-eaters-hint">{!draft.eaterIds.length ? (draft.servings === 1 ? t('{servings}: pick who’s eating', { servings: servingsLabel(1) }) : t('{servings}: pick {n} people', { servings: servingsLabel(draft.servings), n: draft.servings })) : draft.eaterIds.length === draft.servings ? t('{n} of {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) }) : t('{n} selected for {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) })}</p>}
         {draft.mealKind === 'dining_out' && !draft.restaurantId && <div className="field"><label htmlFor={`${formId}-url`}>{t('Website (optional)')}</label><input id={`${formId}-url`} type="url" pattern="https?://.*" maxLength={2000} value={draft.sourceUrl ?? ''} onChange={e => update('sourceUrl', e.target.value || null)} /></div>}

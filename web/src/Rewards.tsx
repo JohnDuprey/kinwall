@@ -27,6 +27,7 @@ import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
 import { rich } from './rich.tsx'
 import { freeTimeBlocker } from './freeTime.ts'
 import type { RoutineState } from './routineMode.ts'
+import { everyoneWord, familyOf } from './family.ts'
 
 const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `${r.emoji} ${r.title}` : r.title)
 /** A translated sentence with its {placeholders} filled by elements (a bold name, a link). */
@@ -55,7 +56,8 @@ const SUGGESTIONS: Partial<Reward>[] = [
  * that belongs to one member shows only theirs, whatever the link says. A parent's device opens on
  * Everyone (RewardsOverview.tsx) until a person is picked. */
 export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
-  const { members, selectedMemberId, meMemberId, parentDevice, reloadCore } = useApp()
+  const { members: allMembers, selectedMemberId, meMemberId, parentDevice, reloadCore } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const choices = !parentDevice && meMemberId ? members.filter(m => m.id === meMemberId) : members
   const everyone = parentDevice && !choices.some(m => m.id === fromUrl)
   const memberId = everyone ? null : [fromUrl, selectedMemberId, meMemberId].find(id => choices.some(m => m.id === id)) ?? choices[0]?.id
@@ -346,7 +348,8 @@ export function Meter({ have, need, color }: { have: number; need: number; color
 }
 
 function HistoryRow({ h, onCancel }: { h: Redemption; onCancel?: () => void }) {
-  const { members } = useApp()
+  const { members: allMembers } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const cost = h.shares ? `${tn(h.cost, '{n} point', '{n} points')}: ${shareText(h.shares, id => members.find(m => m.id === id)?.name ?? t('Someone'))}` : tn(h.cost, '{n} point', '{n} points')
   return (
     <li className="reward-history-row">
@@ -417,7 +420,8 @@ function PointsHistorySheet({ member, onClose }: { member: Member; onClose: () =
  * to the cost and nobody past their balance. Anywhere but a parent's device it waits for a grown-up,
  * who takes the others' shares when saying yes. */
 function SplitSheet({ reward: r, member, onClose, onDone }: { reward: Reward; member: Member; onClose: () => void; onDone: (res: { redemption: Redemption; balance: number }) => void }) {
-  const { members, parentDevice, toast } = useApp()
+  const { members: allMembers, parentDevice, toast } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const others = members.filter(m => m.id !== member.id && (!r.memberIds.length || r.memberIds.includes(m.id)))
   const [ids, setIds] = useState(() => [member.id]) // nobody else until they're picked: chipping in is theirs to agree to
   const people = ids.map(id => id === member.id ? member : members.find(m => m.id === id)!)
@@ -484,7 +488,8 @@ function SplitSheet({ reward: r, member, onClose, onDone }: { reward: Reward; me
 
 /** Parents: every reward, archived ones too, to add, edit, archive or restore. */
 function RewardsManageSheet({ onClose }: { onClose: () => void }) {
-  const { members, toast, refreshTick } = useApp()
+  const { members: allMembers, toast, refreshTick } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const [all, setAll] = useState<Reward[]>([])
   const [editing, setEditing] = useState<Reward | 'new' | null>(null)
   const [countdown, setCountdown] = useState(false)
@@ -544,7 +549,8 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
 const REWARD_EMOJI = ['🍿', '🍦', '📺', '🎮', '🌙', '🍕', '🎨', '🏞️', '🧸', '💵']
 
 function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; onClose: () => void; onSaved: () => void }) {
-  const { members, toast } = useApp()
+  const { members: allMembers, toast } = useApp()
+  const members = familyOf(allMembers) // not helpers (family.ts)
   const dialog = useDialog()
   const [title, setTitle] = useState(reward?.title ?? '')
   const [emoji, setEmoji] = useState(reward?.emoji ?? REWARD_EMOJI[0])
@@ -618,7 +624,7 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
       <div className="field">
         <label id="reward-for-label">{t('For')}</label>
         <div className="chip-row" role="group" aria-labelledby="reward-for-label">
-          <button className={`chip ${memberIds.length === 0 ? 'active' : ''}`} aria-pressed={memberIds.length === 0} onClick={() => setMemberIds([])}>🌟 {t('Everyone')}</button>
+          <button className={`chip ${memberIds.length === 0 ? 'active' : ''}`} aria-pressed={memberIds.length === 0} onClick={() => setMemberIds([])}>🌟 {everyoneWord(allMembers)}</button>
           {members.map(m => (
             <button key={m.id} className={`chip ${memberIds.includes(m.id) ? 'active' : ''}`} aria-pressed={memberIds.includes(m.id)} style={{ ['--chip-color' as string]: m.color }} onClick={() => toggleMember(m.id)}><ChipFace m={m} /> {m.name}</button>
           ))}

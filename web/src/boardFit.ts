@@ -2,6 +2,7 @@
 // it's tested in test/boardFit.test.ts.
 
 import { t, tm } from './i18n.ts'
+import { asShown, showsFor, type Shown } from './family.ts'
 
 /** Rows in order, each with its bottom edge (px from the top of the card's body) and whether it's a
  *  heading (a day in Coming up). Returns how many rows to show: all of them when they fit in `space`,
@@ -23,21 +24,22 @@ export function moreLabel(rows: { heading?: boolean }[], shown: number, what?: [
 
 /** The Board's chore rows for who's shown, the same rule as the Chores tab: with someone picked,
  *  only their chores plus Anyone's, which only a device pinned to them (`focusMemberId`) can hide. */
-export function boardChores<T extends { memberId: string | null }>(chores: T[], selectedMemberId: string | null, focusMemberId: string | null, focusShowsShared: boolean): T[] {
-  if (!selectedMemberId) return chores
-  return chores.filter(c => c.memberId === selectedMemberId || (!c.memberId && (!focusMemberId || focusShowsShared)))
+export function boardChores<T extends { memberId: string | null }>(chores: T[], selected: Shown, focusMemberId: string | null, focusShowsShared: boolean): T[] {
+  const shown = asShown(selected)
+  return chores.filter(c => showsFor([c.memberId], shown, !focusMemberId || focusShowsShared))
 }
 
 /** Due soon's items for who's shown, the same rule as the chores: with someone picked, items
  *  assigned to them or unassigned on a list that's theirs, plus unassigned ones on a list for
  *  nobody (which only a device pinned to them can hide). `lists` says whose each list is. */
-export function boardItems<T extends { memberId: string | null; listId: string }>(items: T[], lists: { id: string; memberIds: string[] }[], selectedMemberId: string | null, focusMemberId: string | null, focusShowsShared: boolean): T[] {
-  if (!selectedMemberId) return items
+export function boardItems<T extends { memberId: string | null; listId: string }>(items: T[], lists: { id: string; memberIds: string[] }[], selected: Shown, focusMemberId: string | null, focusShowsShared: boolean): T[] {
+  const shown = asShown(selected)
+  if (!shown.length) return items
   const whose = new Map(lists.map(l => [l.id, l.memberIds]))
   return items.filter(i => {
-    if (i.memberId) return i.memberId === selectedMemberId
+    if (i.memberId) return shown.includes(i.memberId)
     const on = whose.get(i.listId)
-    return !!on && (on.includes(selectedMemberId) || (!on.length && (!focusMemberId || focusShowsShared)))
+    return !!on && showsFor(on, shown, !focusMemberId || focusShowsShared)
   })
 }
 

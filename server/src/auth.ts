@@ -53,11 +53,11 @@ export async function createApiKey(
  * everyday device never opens their private journal (journal-privacy.ts journalOwner), so whoever
  * approves a pairing code never gets a key that does. 'admin' (a parent's device): shared or a
  * grown-up. 'app': a full-access sign-in of the Kinwall app, any member (only a grown-up owner opens
- * a journal: journalOwner). */
+ * a journal: journalOwner). A helper (family.ts) never has full access: 'admin' and 'app' refuse them. */
 export async function validOwner(db: KinwallDb, owner: string, scope: KeyScope | 'app' = 'display'): Promise<string | null> {
   if (owner === 'shared') return owner;
-  const m = await db.prepare('SELECT id, grown_up FROM members WHERE id = ?').bind(owner).first<{ id: string; grown_up: number }>();
-  if (!m) return null;
+  const m = await db.prepare('SELECT id, grown_up, helper FROM members WHERE id = ?').bind(owner).first<{ id: string; grown_up: number; helper: number }>();
+  if (!m || (scope !== 'display' && m.helper)) return null;
   return scope !== 'admin' || m.grown_up ? m.id : null;
 }
 
@@ -81,8 +81,9 @@ export async function deviceKindOwner(db: KinwallDb, scope: KeyScope, kind: Devi
   }
   const owner = ownerIn ?? 'shared';
   if (owner === 'shared') return kind ? { error: 'Pick whose device it is' } : { kind: admin ? null : 'wall', owner };
-  const m = await db.prepare('SELECT id, name, grown_up FROM members WHERE id = ?').bind(owner).first<{ id: string; name: string; grown_up: number }>();
+  const m = await db.prepare('SELECT id, name, grown_up, helper FROM members WHERE id = ?').bind(owner).first<{ id: string; name: string; grown_up: number; helper: number }>();
   if (!m) return { error: 'unknown family member' };
+  if (admin && m.helper) return { error: 'A full-access device can only belong to someone in the family, not a helper' };
   if (admin && !m.grown_up) return { error: 'A full-access device can only belong to a grown-up' };
   const theirs: DeviceKind = m.grown_up ? 'grownup' : 'kid';
   if (kind && kind !== theirs) return { error: kind === 'kid' ? `A kid's device belongs to a kid. ${m.name} is a grown-up.` : `A grown-up's device belongs to a grown-up. ${m.name} isn't marked as one.` };
@@ -122,15 +123,18 @@ export async function deviceOwner(c: Context<{ Bindings: Env }>): Promise<string
   return key?.scope === 'display' && key.owner && key.owner !== 'shared' ? key.owner : null;
 }
 
-/** Whose things this device's view is narrowed to: its owner (deviceOwner), unless a parent lets
- * their devices show the whole family (members.sees_family: on by default for grown-ups, off for
- * kids). Only for what a device shows; what it may do, and whose private things it opens, stay
- * with deviceOwner. */
-export async function viewOwner(c: Context<{ Bindings: Env }>): Promise<string | null> {
+/** Whose things this device's view is narrowed to: its owner (deviceOwner), and for a helper the
+ * kids they look after (family.ts), unless a parent lets their devices show the whole family
+ * (members.sees_family: on by default for grown-ups, off for kids and helpers). Null: everyone. A
+ * helper's narrowed view never takes in things for no one in particular (an Anyone chore, an
+ * untagged event). Only for what a device shows; what it may do, and whose private things it
+ * opens, stay with deviceOwner. */
+export async function viewMembers(c: Context<{ Bindings: Env }>): Promise<{ ids: string[]; helper: boolean } | null> {
   const owner = await deviceOwner(c);
   if (!owner) return null;
-  const m = await c.env.DB.prepare('SELECT sees_family FROM members WHERE id = ?').bind(owner).first<{ sees_family: number }>();
-  return m?.sees_family ? null : owner;
+  const m = await c.env.DB.prepare('SELECT sees_family, helper, looks_after FROM members WHERE id = ?').bind(owner).first<{ sees_family: number; helper: number; looks_after: string | null }>();
+  if (m?.sees_family) return null;
+  return m?.helper ? { ids: [owner, ...parseMemberIds(m.looks_after)], helper: true } : { ids: [owner], helper: false };
 }
 
 /** Whose own device this is: a display key owned by one member (deviceOwner), or a full-access key
@@ -143,8 +147,8 @@ export async function ownDevice(c: Context<{ Bindings: Env }>): Promise<string |
   if (paired) return paired;
   const key = await requestKey(c);
   if (key?.scope !== 'admin' || !key.owner || key.owner === 'shared' || (await isConnectedApp(c))) return null;
-  const m = await c.env.DB.prepare('SELECT grown_up FROM members WHERE id = ?').bind(key.owner).first<{ grown_up: number }>();
-  return m?.grown_up ? key.owner : null;
+  const m = await c.env.DB.prepare('SELECT grown_up, helper FROM members WHERE id = ?').bind(key.owner).first<{ grown_up: number; helper: number }>();
+  return m?.grown_up && !m.helper ? key.owner : null;
 }
 
 /** Who is doing this, for "Added by" / "Checked off by" on lists: a person (their own device,

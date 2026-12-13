@@ -456,7 +456,7 @@ export function ApprovalQueue({ onChanged = () => {}, only }: { onChanged?: () =
 export default function Chores() {
   const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
   const isPhone = narrow || landscape
-  const { members, selectedMemberId, focusMemberId, focusShowsShared, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId } = useApp()
+  const { members, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId } = useApp()
   const dialog = useDialog()
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [chores, setChores] = useState<ChoreDay[]>([])
@@ -679,7 +679,7 @@ export default function Chores() {
   const columns = [...members, { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
   const visibleColumns = selectedMemberId
     // Anyone's chores stay beside the filtered person; only a display pinned to someone can hide them.
-    ? columns.filter(m => m.id === selectedMemberId || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))
+    ? columns.filter(m => shownMemberIds.includes(m.id) || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))
     : columns
   // Columns share the width equally down to a 110px floor (below which a card's contents stop
   // being legible - .chore-card switches to a stacked layout under that via a container query).
@@ -722,8 +722,8 @@ export default function Chores() {
         {strip.map(d => {
           const day = dateKey(d)
           const live = day === key && loadedKey === key && !error
-          const count = live ? countChoreDay(chores, selectedMemberId, !focusMemberId || focusShowsShared)
-            : countsLoaded ? sumChoreCounts(dateCounts.filter(c => c.date === day), selectedMemberId, !focusMemberId || focusShowsShared) : null
+          const count = live ? countChoreDay(chores, shownMemberIds, !focusMemberId || focusShowsShared)
+            : countsLoaded ? sumChoreCounts(dateCounts.filter(c => c.date === day), shownMemberIds, !focusMemberId || focusShowsShared) : null
           const summary = settings.features.chores && count ? choreCountLabel(count) : ''
           return <button key={day} className={`date-chip ${isSameDay(d, selectedDate) ? 'active' : ''}`} aria-pressed={isSameDay(d, selectedDate)} aria-label={summary ? t('{date}: {summary}', { date: formatDate(d, LONG_DAY), summary }) : formatDate(d, LONG_DAY)} onClick={() => setSelectedDate(d)}>
             <div className="wd">{formatDate(d, { weekday: 'short' })}</div>

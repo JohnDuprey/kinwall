@@ -23,7 +23,7 @@ Each contact has a **Who can see it** setting (`visibility` in the API). Parent 
 | Setting | API value | Seen on |
 |---|---|---|
 | Everyone in the family | `household` | Parent devices, every member's own device, and shared wall screens when **Show on wall** is on. |
-| Grown-ups only | `adults` | Parent devices and the own devices of members marked as grown-ups. Never wall screens or kids' devices. |
+| Grown-ups only | `adults` | Parent devices and the own devices of members marked as grown-ups. Never wall screens, kids' devices or [helpers](../settings/family.md#helpers)' devices. |
 | Only the people I choose | `selected_members` | Parent devices and the own devices of the members in `selectedMemberIds`. Never wall screens. |
 | Parent devices only | `private` | Parent devices only. |
 
