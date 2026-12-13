@@ -9,6 +9,7 @@
     "dev:worker": "wrangler dev --config ../wrangler.toml",
     "start": "node src/node.ts",
     "test": "node --test --import ./test/offline.ts",
+    "test:watch": "node --test --import ./test/offline.ts --watch",
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy --config ../wrangler.toml"
   },
