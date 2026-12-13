@@ -1676,7 +1676,7 @@ export const BoardSchema = z
     ),
     // Late chores from the last 7 days, not ticked, oldest first: a one-off's day, or a repeating chore's last time before today (not a goal chore). Tick one off for its `date`.
     overdueChores: z.array(
-      z.object({ id: z.string(), title: z.string(), emoji: z.string().nullable(), memberId: z.string().nullable(), points: z.number(), date: z.string() }),
+      z.object({ id: z.string(), title: z.string(), emoji: z.string().nullable(), memberId: z.string().nullable(), eligibleMemberIds: z.array(z.string()).nullable().openapi({ description: "Eligible people for a shared chore on that date. Null means no shared assignment restriction." }), points: z.number(), date: z.string() }),
     ),
     birthdays: z.array(SnapshotBirthdaySchema),
     meals: z.array(MealSchema),

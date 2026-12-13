@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { announce } from './a11y.tsx'
-import { DAY, formatDate, t, tn } from './i18n.ts'
+import { DAY, formatDate, intlLocale, t, tn } from './i18n.ts'
 import { Face } from './Face'
+import { ChoreCreditPicker } from './ChoreCreditPicker.tsx'
 import Sheet from './Sheet.tsx'
 import { ChevronRight } from './icons.tsx'
 import type { OverdueChore } from './types.ts'
@@ -15,7 +16,8 @@ const dayOf = (date: string) => { const [y, m, d] = date.split('-').map(Number);
 
 /** The count (as a Today slot item: chip, row, full) and the sheet it opens; no item while none are late. */
 export function useLateChoresSlot(late: OverdueChore[]) {
-  const { members, selectedMemberId, settings, toast, reloadCore, parentDevice } = useApp()
+  const { members, meMemberId, settings, toast, reloadCore, parentDevice } = useApp()
+  const [whoFor, setWhoFor] = useState<OverdueChore | null>(null)
   const [open, setOpen] = useState(false)
   const [gone, setGone] = useState<Set<string>>(new Set()) // ticked here, until the Board reloads
   const [busy, setBusy] = useState<string | null>(null)
@@ -28,22 +30,33 @@ export function useLateChoresSlot(late: OverdueChore[]) {
   }, [late])
 
 
-  const done = async (c: OverdueChore) => {
+  const eligible = (c: OverdueChore) => members.filter(m => !c.eligibleMemberIds || c.eligibleMemberIds.includes(m.id))
+  const kid = !parentDevice ? meMemberId : null
+  const canFinish = (c: OverdueChore) => {
+    if (kid) return c.memberId ? c.memberId === kid : eligible(c).some(m => m.id === kid)
+    return !!c.memberId || !c.eligibleMemberIds || eligible(c).length > 0
+  }
+
+  const done = async (c: OverdueChore, memberId?: string) => {
+    if (busy) return
     setBusy(lateKey(c))
     try {
-      // An Anyone chore counts for the person picked on this device, else the device's owner (server).
-      const r = await api.completeChore(c.id, c.date, c.memberId ?? selectedMemberId ?? undefined) as { pending?: boolean }
+      const r = await api.completeChore(c.id, c.date, memberId) as { pending?: boolean }
       setGone(g => new Set(g).add(lateKey(c)))
       const pts = Math.round(c.points * settings.lateCompletionCredit / 100)
       const said = r.pending ? t("{title} done, waiting for a parent's OK", { title: c.title }) : tn(pts, '{title} done, {n} point', '{title} done, {n} points', { title: c.title })
       toast(said); announce(said)
       reloadCore()
     } catch (e) {
-      // Its checklist has open items: open it on its day in Chores, to tick them off there.
-      if (e instanceof ApiError && e.status === 409) { setOpen(false); location.hash = `#/chores?done=${encodeURIComponent(c.id)}&date=${c.date}`; return }
       toast(e instanceof ApiError ? e.message : t('Could not update chore'), true)
     }
     finally { setBusy(null) }
+  }
+
+  const requestDone = (c: OverdueChore) => {
+    if (!canFinish(c) || busy) return
+    if (c.memberId || kid || !members.length) void done(c, c.memberId ?? kid ?? undefined)
+    else setWhoFor(c)
   }
 
   const dismiss = async (c: OverdueChore) => {
@@ -66,28 +79,35 @@ export function useLateChoresSlot(late: OverdueChore[]) {
   }
 
   const sheets = open && shown.length > 0 && (
-    <Sheet title={`⏰ ${t('Late chores')}`} onClose={() => setOpen(false)}>
-      {parentDevice && <p className="field-hint">{t('Not done removes only that missed day from this list. No points are awarded, and future repeats stay scheduled.')}</p>}
-      <ul className="meds-now-list">
-        {shown.map(c => {
-          const m = members.find(x => x.id === c.memberId)
-          const due = t('Was due {day}', { day: formatDate(dayOf(c.date), DAY) })
-          return (
-            <li key={lateKey(c)} className="meds-now-item">
-              <Face m={m ?? { name: t('Anyone'), color: 'var(--bg)', avatar: '⭐', picture: null }} className="board-avatar meds-now-avatar" aria-hidden="true" />
-              <p className="meds-now-what">
-                <strong>{c.emoji ? `${c.emoji} ` : ''}{c.title}</strong>
-                <span>{m?.name ?? t('Anyone')} · {due}</span>
-              </p>
-              <div className="late-chore-actions">
-                {parentDevice && <button type="button" className="btn btn-secondary" disabled={busy !== null} aria-label={t('Dismiss {title} as not done', { title: c.title })} onClick={() => void dismiss(c)}>{t('Not done')}</button>}
-                <button type="button" className="btn btn-primary late-chore-done" disabled={busy !== null} aria-label={t('Mark {title} done', { title: c.title })} onClick={() => done(c)}>{t('Done')}</button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </Sheet>
+    <>
+      <Sheet title={`⏰ ${t('Late chores')}`} onClose={() => setOpen(false)}>
+        {parentDevice && <p className="field-hint">{t('Not done removes only that missed day from this list. No points are awarded, and future repeats stay scheduled.')}</p>}
+        <ul className="meds-now-list">
+          {shown.map(c => {
+            const m = members.find(x => x.id === c.memberId)
+            const who = m?.name ?? (c.eligibleMemberIds ? new Intl.ListFormat(intlLocale(), { type: 'disjunction' }).format(eligible(c).map(person => person.name)) : t('Anyone'))
+            const askWho = !c.memberId && !kid && members.length > 0
+            const due = t('Was due {day}', { day: formatDate(dayOf(c.date), DAY) })
+            return (
+              <li key={lateKey(c)} className="meds-now-item">
+                <Face m={m ?? { name: t('Anyone'), color: 'var(--bg)', avatar: '⭐', picture: null }} className="board-avatar meds-now-avatar" aria-hidden="true" />
+                <p className="meds-now-what">
+                  <strong>{c.emoji ? `${c.emoji} ` : ''}{c.title}</strong>
+                  <span>{who || t('Anyone')} · {due}</span>
+                </p>
+                <div className="late-chore-actions">
+                  {parentDevice && <button type="button" className="btn btn-secondary" disabled={busy !== null} aria-label={t('Dismiss {title} as not done', { title: c.title })} onClick={() => void dismiss(c)}>{t('Not done')}</button>}
+                  <button type="button" className="btn btn-primary late-chore-done" disabled={busy !== null || !canFinish(c)} aria-haspopup={askWho ? 'dialog' : undefined} aria-label={t('Mark {title} done', { title: c.title })} onClick={() => requestDone(c)}>{t('Done')}</button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </Sheet>
+      {whoFor && <ChoreCreditPicker chore={{ ...whoFor, points: Math.round(whoFor.points * settings.lateCompletionCredit / 100) }}
+        members={eligible(whoFor)} onClose={() => setWhoFor(null)}
+        onPick={memberId => { setWhoFor(null); void done(whoFor, memberId) }} />}
+    </>
   )
   if (!shown.length) return { item: null, sheets }
   const label = tn(shown.length, '{n} late chore', '{n} late chores')

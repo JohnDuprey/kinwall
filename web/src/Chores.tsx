@@ -1,3 +1,4 @@
+import { ChoreCreditPicker } from './ChoreCreditPicker.tsx'
 import { Confetti } from './Confetti.tsx'
 import { SchoolworkBadge } from './SchoolworkBadge.tsx'
 import { choreCategory, schoolKindLabel, schoolworkGroups } from './schoolwork.ts'
@@ -554,6 +555,9 @@ export default function Chores() {
 
   // "Who did it?" for an Anyone chore when the tab isn't filtered or pinned to one person.
   const [whoFor, setWhoFor] = useState<ChoreDay | null>(null)
+  const householdToday = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const checklistGates = (c: ChoreDay) => (key >= householdToday || c.ongoing || c.sourceId)
+    && c.checklist && c.checklist.done < c.checklist.total
   const toggle = async (c: ChoreDay, doneBy?: string | null) => {
     if (c.goalProgress?.full && !c.completed && !c.pending) return
     const ticked = c.completed || !!c.pending // a pending tick unticks like a done one
@@ -572,7 +576,7 @@ export default function Chores() {
       confirmLabel: t('Mark not done'),
     })) return
     // A checklist with open items gates completion: open it here to tick off instead.
-    if (!ticked && c.checklist && c.checklist.done < c.checklist.total) { setChecklistId(c.id); return }
+    if (!ticked && checklistGates(c)) { setChecklistId(c.id); return }
     // An Anyone chore credits the filtered (or pinned) person; otherwise ask who did it.
     // `doneBy` null = "Nobody in particular" was picked.
     const picked = !ticked && !c.memberId && doneBy === undefined ? actingMember(selectedMemberId, members, m => canDo(c, m.id)) : null
@@ -650,7 +654,7 @@ export default function Chores() {
     history.replaceState(history.state, '', '#/chores')
     const c = chores.find(x => x.id === id)
     if (!c || c.completed || c.pending) return
-    const opensSheet = (c.checklist && c.checklist.done < c.checklist.total) || (!c.memberId && !selectedMemberId && members.length > 0)
+    const opensSheet = checklistGates(c) || (!c.memberId && !selectedMemberId && members.length > 0)
     // sure=1: "Mark done" on the chore's own timer, which already asked.
     if (opensSheet || params.get('sure') === '1') { toggle(c); return }
     const who = members.find(m => m.id === (c.memberId ?? selectedMemberId))?.name
@@ -826,18 +830,10 @@ export default function Chores() {
       )}
       {suggestFor && suggestFor !== 'who' && <SuggestChoreSheet memberId={suggestFor} onClose={() => setSuggestFor(null)} onSent={() => { setSuggestFor(null); setSentTick(t => t + 1) }} />}
       {whoFor && (
-        <Sheet title={t('Who did it?')} onClose={() => setWhoFor(null)}>
-          <p className="settings-row-sub" style={{ margin: '0 0 12px' }}>{whoFor.emoji} {t('{title} · {n} pts go to whoever you pick.', { title: whoFor.title, n: whoFor.points })}</p>
-          <div className="who-grid">
-            {members.filter(m => canDo(whoFor, m.id)).map(m => (
-              <button key={m.id} className="who-btn" onClick={() => { const c = whoFor; setWhoFor(null); toggle(c, m.id) }}>
-                <Face m={m} className="who-avatar" aria-hidden="true" />
-                {m.name}
-              </button>
-            ))}
-          </div>
-          <button className="btn btn-secondary btn-block" style={{ marginTop: 12 }} onClick={() => { const c = whoFor; setWhoFor(null); toggle(c, null) }}>{t('Nobody in particular')}</button>
-        </Sheet>
+        <ChoreCreditPicker chore={whoFor} members={members.filter(m => canDo(whoFor, m.id))}
+          onClose={() => setWhoFor(null)}
+          onPick={memberId => { setWhoFor(null); void toggle(whoFor, memberId) }}
+          onNobody={() => { setWhoFor(null); void toggle(whoFor, null) }} />
       )}
       {/* A chore's checklist opens straight into Get stuff done; all ticked, it completes the chore here. */}
       {checklistFor?.checklist && (

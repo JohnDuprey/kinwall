@@ -1142,7 +1142,7 @@ export interface Snapshot {
   checkInPoints: number // what checking in earns; 0 = off
 }
 /** A chore whose day passed without a tick (for a repeating one, its last time); ticking it off uses its `date`. */
-export interface OverdueChore { id: string; title: string; emoji: string | null; memberId: string | null; points: number; date: string }
+export interface OverdueChore { id: string; title: string; emoji: string | null; memberId: string | null; eligibleMemberIds?: string[] | null; points: number; date: string }
 /** GET /api/board?days=N - the whole family's bulletin board, today through `to`. */
 export interface TimedChore { id: string; title: string; emoji: string | null; memberId: string | null; dueTime: string | null; timerMinutes: number | null; done: boolean; pending: boolean; school?: boolean }
 

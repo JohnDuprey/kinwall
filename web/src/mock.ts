@@ -545,6 +545,8 @@ const chores: Chore[] = [
 // One-time examples: the completed chore is history; the future one can become a name requirement.
 chores.push(
   { id: 'ch-late', title: 'Wash the car', emoji: '🚗', memberId: 'm2', points: 10, rrule: null, dueDate: dateOnly(1), dueTime: null, active: true, sort: 11, listId: null, pluginId: null, pluginMinutes: null },
+  { id: 'ch-late-anyone', title: 'Water the plants', emoji: '🌱', memberId: null, points: 10, rrule: null, dueDate: dateOnly(-1), dueTime: null, active: true, sort: 12, listId: null, pluginId: null, pluginMinutes: null },
+  { id: 'ch-late-shared', title: 'Take out recycling', emoji: '♻️', memberId: null, eligibleMemberIds: ['m3', 'm4'], points: 10, rrule: null, dueDate: dateOnly(-1), dueTime: null, active: true, sort: 13, listId: 'l4', pluginId: null, pluginMinutes: null },
   { id: 'ch-once-done', title: 'Return library books', emoji: '📚', memberId: 'm3', points: 5, rrule: null, dueDate: dateOnly(-1), dueTime: null, active: true, sort: 10, listId: null, pluginId: null, pluginMinutes: null },
   { id: 'ch-once-next', title: 'Clean your room', emoji: '🧹', memberId: 'm3', points: 5, rrule: null, dueDate: dateOnly(2), dueTime: null, active: true, sort: 11, listId: null, pluginId: null, pluginMinutes: null },
 )
@@ -1623,7 +1625,7 @@ export const mock = {
       chores.push(record); c = record; id = record.id
     }
     if (c && !completions.has(`${id}:${date}`) && mockGoalProgress(c, date)?.full) throw new Error('This goal is full for this interval.')
-    if (c?.listId) {
+    if (c?.listId && (date >= todayISO() || c.sourceId)) {
       const mine = (i: ListItem) => i.listId === c.listId && (!c.memberId || !i.memberId || i.memberId === c.memberId)
       const open = listItems.filter(i => mine(i) && !i.done)
       if (open.length) throw new ApiError(409, `Checklist not finished (${open.length} left)`) // like the server
@@ -2439,7 +2441,7 @@ function mockBoard(days: number): Board {
     // Like the server: a one-off past its day, or a repeating chore's last time before today (not a goal), in the last 7 days.
     overdueChores: !settings.features.chores ? [] : chores.filter(c => !c.schoolKind && c.active).flatMap(c => {
       const date = !c.rrule ? c.dueDate : c.repeatGoal ? null : [1, 2, 3, 4, 5, 6, 7].map(n => inDays(-n)).find(d => dueOn(c, d))
-      return date && date >= inDays(-7) && date < today && !completions.has(`${c.id}:${date}`) && !choreDismissals.has(`${c.id}:${date}`) ? [{ id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, points: c.points, date }] : []
+      return date && date >= inDays(-7) && date < today && !completions.has(`${c.id}:${date}`) && !choreDismissals.has(`${c.id}:${date}`) ? [{ id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, eligibleMemberIds: c.eligibleMemberIds ?? null, points: c.points, date }] : []
     }).sort((a, b) => a.date.localeCompare(b.date)),
     birthdays,
     meals: [], // api.ts adds the demo menu (mock-meals.ts)

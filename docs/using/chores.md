@@ -29,7 +29,7 @@ On a short **Chores today** card, the late-chores count may be inside **+N more*
 
 <img src="../screenshots/phone-late-chores.png" width="300" alt="The Late chores list on a phone, each chore with who it's for, the day it was due, and Not done and Done buttons" />
 
-A chore that isn't ticked off on its day doesn't disappear right away: for 7 days it stays on the Board as late. For a repeating chore, that's its last time before today: **Feed the fish** missed yesterday is late, but not the days before, so a missed week doesn't stack up seven copies. The Board's chores spot (the **Chores today** card, the Chores tile, or the row on **Today**) shows **⏰ 2 late chores**. Tap it for a list of them, each with who it's for and the day it was due ("Was due Thu, Nov 5"). Tap **Done** to tick one off for that day. It earns the [late completion credit](#points-late-completion-credit), or waits for a parent's OK like any other tick. After 7 days it drops off the Board, since a wall screen or kid's device can't tick it any more; a parent's device can still tick it on its day on the Chores tab. To drop a late one-time chore instead, go to its day on the Chores tab and delete it.
+A chore that isn't ticked off on its day doesn't disappear right away: for 7 days it stays on the Board as late. For a repeating chore, that's its last time before today: **Feed the fish** missed yesterday is late, but not the days before, so a missed week doesn't stack up seven copies. The Board's chores spot (the **Chores today** card, the Chores tile, or the row on **Today**) shows **⏰ 2 late chores**. Tap it for a list of them, each with who it's for and the day it was due ("Was due Thu, Nov 5"). Tap **Done** to tick one off for that day. For **Anyone** chores and shared chores that only one person needs to do, **Who did it?** lets you choose an eligible person. A kid’s own device credits only that kid. The completion earns the [late completion credit](#points-late-completion-credit), or waits for a parent's OK like any other tick. After 7 days it drops off the Board, since a wall screen or kid's device can't tick it any more; a parent's device can still tick it on its day on the Chores tab. To drop a late one-time chore instead, go to its day on the Chores tab and delete it.
 
 * On a parent's device, **Not done** dismisses just that missed date from the late list for the
   whole family. It does not complete the chore, award points, change streaks or change future
@@ -41,7 +41,7 @@ A chore that isn't ticked off on its day doesn't disappear right away: for 7 day
   clears the dismissal.
 * A repeating chore only ever shows its last time, and the next time takes its place once that day passes. Once it's ticked off, earlier misses stay on the Chores tab's calendar, which shows each day's open count.
 * A chore with a goal ("3 times a week") isn't late for a day off.
-* A late chore with a [checklist](#checklists) that still has open items opens Chores on its day with the checklist, to tick them off there. Finishing it ticks the chore off for that day.
+* A late chore can be marked done with its [checklist](#checklists) still open. The checklist keeps its current ticks.
 * A late chore ticked and waiting for a parent's OK isn't late any more; it's in the approvals list.
 * The count follows who the Board shows, like the rest of its chores: on a kid's device, only theirs and **Anyone**.
 
@@ -108,9 +108,9 @@ Chores created through the API or MCP can use other RRULE options. The editor ke
 A chore can have a **checklist**: one of your [lists](lists.md). Any kind of list works, but a **reusable** list fits best, such as "Bedtime routine: pick out clothes, shower, pajamas, brush teeth". Pick it under **Checklist (optional)** when you add or edit the chore.
 
 * The chore card shows the progress, for example `☑ 2/4 Bedtime`, until the chore is done.
-* Tapping the chore while items are still open opens the checklist straight in [Get stuff done](lists.md#get-stuff-done), full screen, instead of completing it: one item at a time, or the whole list.
+* For current chores, tapping the chore while items are still open opens the checklist straight in [Get stuff done](lists.md#get-stuff-done), full screen, instead of completing it: one item at a time, or the whole list.
 * Ticking the last item completes the chore the usual way (points, and a parent's OK when the chore needs one), then shows **All done! 🎉** with what it earned, such as "⭐ 5 points for Leo". An **Anyone** chore that would ask **Who did it?** says **One more tap!** instead, with **⭐ Get the 5 points**, which asks who and completes it. Closing it (**✕**) before then leaves the chore as it was.
-* Completing the chore resets a reusable checklist, ready for next time. Other kinds of list stay as they are.
+* Completing a current chore resets a reusable checklist, ready for next time. A late completion leaves the checklist as it is. Other kinds of list stay as they are.
 * Add, reorder or change the checklist's items, notes and sub-steps on the list itself, under Lists.
 
 ### One list for several people
@@ -124,7 +124,7 @@ So one "Bedtime" list can serve both Maya's and Leo's bedtime chores:
 
 Ticks are saved on the list itself. A shared item ticked by one child is ticked for the other too, while each child's own steps stay separate. Completing the chore resets only that person's items and the shared ones.
 
-**API and MCP:** `listId` on `POST/PATCH /api/chores`, `checklist` progress on `GET /api/chores/day`, and `POST /api/chores/{id}/complete` answers **409** with `remaining` while items are open. In MCP, use the `list` argument on `create_chore` and `update_chore`.
+**API and MCP:** `listId` on `POST/PATCH /api/chores`, `checklist` progress on `GET /api/chores/day`, and `POST /api/chores/{id}/complete` answers **409** with `remaining` while a required checklist has open items. Scheduled completions for past days skip the checklist. In MCP, use the `list` argument on `create_chore` and `update_chore`.
 
 ## Start time and timer
 

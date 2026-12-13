@@ -56,6 +56,8 @@ test('chores: a linked checklist gates completion (409 until every item is ticke
     createApp().request(p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { Authorization: 'Bearer k', 'Content-Type': 'application/json' } }, env);
   const json = async (r: Response) => (await r.json()) as any;
 
+  const { today } = await json(await req('/api/board', 'GET'));
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
   const ava = await json(await req('/api/members', 'POST', { name: 'Ava', color: '#e57' }));
   const ben = await json(await req('/api/members', 'POST', { name: 'Ben', color: '#57e' }));
   const list = await json(await req('/api/lists', 'POST', { name: 'Clean room', kind: 'reusable' }));
@@ -64,30 +66,41 @@ test('chores: a linked checklist gates completion (409 until every item is ticke
   const bens = items.find((i: any) => i.title === 'Ben bed');
   await req(`/api/lists/${list.id}/items/${bens.id}`, 'PATCH', { done: true });
 
-  assert.equal((await req('/api/chores', 'POST', { title: 'x', dueDate: '2026-06-01', listId: 'nope' })).status, 400);
-  const chore = await json(await req('/api/chores', 'POST', { title: 'Clean room', dueDate: '2026-06-01', points: 10, memberId: ava.id, listId: list.id }));
+  assert.equal((await req('/api/chores', 'POST', { title: 'x', dueDate: today, listId: 'nope' })).status, 400);
+  const chore = await json(await req('/api/chores', 'POST', { title: 'Clean room', dueDate: today, points: 10, memberId: ava.id, listId: list.id }));
   assert.equal(chore.listId, list.id);
-  const anyone = await json(await req('/api/chores', 'POST', { title: 'Whole room', dueDate: '2026-06-01', listId: list.id }));
+  const anyone = await json(await req('/api/chores', 'POST', { title: 'Whole room', dueDate: today, listId: list.id }));
 
-  const day = await json(await req('/api/chores/day?date=2026-06-01', 'GET'));
+  const day = await json(await req(`/api/chores/day?date=${today}`, 'GET'));
   assert.deepEqual(day.find((c: any) => c.id === chore.id).checklist, { listId: list.id, name: 'Clean room', total: 3, done: 0 });
   assert.deepEqual(day.find((c: any) => c.id === anyone.id).checklist, { listId: list.id, name: 'Clean room', total: 4, done: 1 });
 
-  const blocked = await req(`/api/chores/${chore.id}/complete`, 'POST', { date: '2026-06-01' });
+  const blocked = await req(`/api/chores/${chore.id}/complete`, 'POST', { date: today });
   assert.equal(blocked.status, 409);
   assert.equal((await json(blocked)).remaining, 3);
 
   for (const it of items) if (it.title !== 'Ben bed') await req(`/api/lists/${list.id}/items/${it.id}`, 'PATCH', { done: true });
   const mine = (day: any[]) => day.find((c: any) => c.id === chore.id);
-  assert.equal(mine(await json(await req('/api/chores/day?date=2026-06-01', 'GET'))).checklist.done, 3);
-  assert.equal((await req(`/api/chores/${chore.id}/complete`, 'POST', { date: '2026-06-01' })).status, 200);
+  assert.equal(mine(await json(await req(`/api/chores/day?date=${today}`, 'GET'))).checklist.done, 3);
+  assert.equal((await req(`/api/chores/${chore.id}/complete`, 'POST', { date: today })).status, 200);
 
   // Reusable list: Ava's items and the shared one go back to unticked; Ben's stays ticked.
-  const after = await json(await req('/api/chores/day?date=2026-06-01', 'GET'));
+  const after = await json(await req(`/api/chores/day?date=${today}`, 'GET'));
   assert.equal(mine(after).completed, true);
   assert.equal(mine(after).checklist.done, 0);
   const detail = await json(await req(`/api/lists/${list.id}`, 'GET'));
   assert.equal(detail.items.find((i: any) => i.title === 'Ben bed').done, true);
+
+  // Backfilling yesterday skips both the completion gate and the reusable reset.
+  const late = await json(await req('/api/chores', 'POST', { title: 'Yesterday’s cleanup', dueDate: yesterday, points: 10, memberId: ava.id, listId: list.id }));
+  const first = items.find((i: any) => i.title === 'Make bed');
+  await req(`/api/lists/${list.id}/items/${first.id}`, 'PATCH', { done: true });
+  assert.equal((await req(`/api/chores/${late.id}/complete`, 'POST', { date: yesterday })).status, 200);
+  const past = await json(await req(`/api/chores/day?date=${yesterday}`, 'GET'));
+  assert.equal(past.find((c: any) => c.id === late.id).completed, true);
+  const preserved = await json(await req(`/api/lists/${list.id}`, 'GET'));
+  assert.equal(preserved.items.find((i: any) => i.id === first.id).done, true);
+  assert.equal(preserved.items.find((i: any) => i.title === 'Vacuum').done, false);
 
   // Unlink via PATCH.
   assert.equal((await json(await req(`/api/chores/${chore.id}`, 'PATCH', { listId: null }))).listId, null);
@@ -157,8 +170,8 @@ test('board: late one-off chores from the last 7 days are listed until done', as
 
   const board = await json(await req('/api/board', 'GET'));
   assert.deepEqual(board.overdueChores, [
-    { id: week.id, title: 'Sweep porch', emoji: null, memberId: null, points: 0, date: day(today, -7) },
-    { id: late.id, title: 'Clean garage', emoji: '🧹', memberId: null, points: 5, date: day(today, -3) },
+    { id: week.id, title: 'Sweep porch', emoji: null, memberId: null, eligibleMemberIds: null, points: 0, date: day(today, -7) },
+    { id: late.id, title: 'Clean garage', emoji: '🧹', memberId: null, eligibleMemberIds: null, points: 5, date: day(today, -3) },
   ]);
 
   // Ticked off for its own day, it's gone.

@@ -14,7 +14,7 @@ import { BoardSchema, ErrorSchema, SnapshotSchema } from '../schemas.ts';
 import { readMeals } from '../meals.ts';
 import { checkInPointsFor, readSettings } from './settings.ts';
 import { eventInstances } from './events.ts';
-import { DISPLAY_DAYS_BACK, dueDates, dueOnDate, type ChoreRow } from './chores.ts';
+import { DISPLAY_DAYS_BACK, dueDates, dueOnDate, eligibleOf, type ChoreRow } from './chores.ts';
 import { FLAGGED_OPEN, groupSteps, priorityRankSql, stepsQuery, toItemApi, type ListItemRow, type ListItemStepRow } from './lists.ts';
 import { todayInTz } from './members.ts';
 import { getWeather, weatherIn } from './weather.ts';
@@ -294,7 +294,7 @@ snapshotRoutes.openapi(
     ).bind(JSON.stringify(lastDue.map(({ r, date }) => [r.id, date]))).all<{ chore_id: string }>()).results.map((x) => x.chore_id));
     const overdueChores = lastDue.filter(({ r }) => !ticked.has(r.id))
       .sort((a, b) => a.date.localeCompare(b.date)) // stable: chores keep their order within a day
-      .map(({ r, date }) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, points: r.points, date }));
+      .map(({ r, date }) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, eligibleMemberIds: eligibleOf(r), points: r.points, date }));
 
     const steps = groupSteps(stepsRes.results as unknown as ListItemStepRow[]);
     const itemRows = settings.features.lists ? itemsRes.results as unknown as (ListItemRow & { list_name: string; list_emoji: string | null })[] : [];

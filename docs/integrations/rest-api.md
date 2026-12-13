@@ -533,6 +533,9 @@ before start time; each linked copy retains its own order. Parent devices can at
 an ordered subset with `POST /api/chores/order { ids: [...] }` (1–500 distinct definition ids).
 Unknown ids reject the entire request. The first receives sort 1, the next 2, and so on.
 
+Completing a scheduled chore for a past household date skips the checklist and preserves
+its existing ticks. Completing a current chore still requires its checklist.
+
 An ongoing chore must be assigned to Anyone and have no RRULE, repeat goal or activity.
 It is optional, appears on `/api/chores/day` from `dueDate` onward (creation day if omitted),
 and stays available after completion. It is excluded from scheduled summaries, overdue work,

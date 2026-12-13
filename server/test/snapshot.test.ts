@@ -236,3 +236,20 @@ test('geocode: proxied through the server', async () => {
   assert.equal((await req('/api/geocode?q=Nowhere')).status, 502);
   assert.deepEqual(await (mockFetch({}), json('/api/geocode?q=Atlantis')), [], 'no results');
 });
+
+test('board gives late shared chores their eligible people and credits the chosen person', async () => {
+  const { json } = setup();
+  const { today } = await json('/api/board');
+  const date = addDays(today, -1);
+  const alex = await json('/api/members', 'POST', { name: 'Alex', color: '#6699CC' });
+  const sam = await json('/api/members', 'POST', { name: 'Sam', color: '#CC6699' });
+  const shared = await json('/api/chores', 'POST', { title: 'Walk the dog', dueDate: date, memberIds: [alex.id, sam.id], oneOf: true });
+  const anyone = await json('/api/chores', 'POST', { title: 'Take out recycling', dueDate: date });
+  const late = (await json('/api/board')).overdueChores;
+  assert.deepEqual(late.find((c: any) => c.id === shared.id)?.eligibleMemberIds, [alex.id, sam.id]);
+  assert.deepEqual(late.find((c: any) => c.id === anyone.id)?.eligibleMemberIds, null);
+  await json(`/api/chores/${shared.id}/complete`, 'POST', { date, memberId: sam.id });
+  const completed = (await json(`/api/chores/day?date=${date}`)).find((c: any) => c.id === shared.id);
+  assert.equal(completed?.completedBy, sam.id);
+  assert.ok(!(await json('/api/board')).overdueChores.some((c: any) => c.id === shared.id));
+});

@@ -733,11 +733,11 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   if (chore.ongoing) return completeOngoing(c, chore, date, memberId, operation);
   // So does a grown-up's own full-access device (their phone), which otherwise acts for anyone.
   if (!memberId && !chore.member_id) memberId = (await ownDevice(c)) ?? undefined;
-  // The checklist gates completion: the list's items for this chore's member (or whoever is
-  // completing an "anyone" chore) plus unassigned ones. An empty set doesn't gate.
+  // A scheduled chore from a past day gets ticked without reading or resetting the current
+  // checklist. Otherwise the member's items and the unassigned ones must be complete.
   const forMember = chore.member_id ?? memberId ?? null;
   let checklistKind: string | null = null;
-  if (chore.list_id) {
+  if (chore.list_id && (date >= today || chore.source_id)) {
     const list = await checklistOf(c, chore.list_id, forMember);
     if (list && list.remaining > 0) return list.remaining;
     checklistKind = list?.kind ?? null;
