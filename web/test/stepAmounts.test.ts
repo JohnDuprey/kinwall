@@ -75,6 +75,21 @@ test('stepAmounts: times, temperatures, sizes and counts of other things stay as
   assert.equal(one(text, bulgogi, 2), text)
 })
 
+test('stepAmounts: an oven temperature without a degree sign is not a count of the next ingredient', () => {
+  const list = [ing('garlic', 4, 'clove'), ing('potatoes', 2, 'lb'), ing('carrots', 4, 'count'), ing('oil', 2, 'tbsp')]
+  for (const text of ['Bake at 400 with the garlic.', 'Preheat the oven to 425 and toss the potatoes.', 'Roast at 200 C with the carrots.', 'Heat to 350 with the oil.', 'Bake at 400 carrots until tender.', 'Bake at 375 degrees with the carrots.', 'Roast at 400 F carrots.']) {
+    for (const factor of [1, 2]) assert.equal(one(text, list, factor), text)
+  }
+})
+
+test('stepAmounts: a bare count still reads past words that describe the ingredient, not linking words', () => {
+  const list = [ing('egg', 2, 'count'), ing('garlic', 4, 'clove'), ing('onion', 2, 'count')]
+  assert.equal(one('Slice 2 hard-boiled eggs, mince 4 garlic cloves and add 2 onions.', list, 2), 'Slice [4] hard-boiled eggs, mince [8] garlic cloves and add [4] onions.')
+  assert.equal(one('Cook 2 minutes with the onions.', list, 2), 'Cook 2 minutes with the onions.')
+  // A measured amount still reads past them: the measure says it's an ingredient's.
+  assert.equal(one('Add 1 cup of the garlic.', list, 2), 'Add [2 cups] of the garlic.')
+})
+
 test('stepAmounts: an amount for each piece is not scaled', () => {
   const flautas = [ing('cooked chicken', 3, 'cup'), ing('Oaxaca cheese', 12, 'oz'), ing('corn tortillas', 18, 'count')]
   for (const text of ['Spread 2 tbsp filling along one edge of each tortilla.', 'Fill each pepper with 2 oz Oaxaca cheese.', 'Use ¼ cup cooked chicken per tortilla.']) assert.equal(one(text, flautas, 2), text)
