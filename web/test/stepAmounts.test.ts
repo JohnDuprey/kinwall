@@ -113,3 +113,20 @@ test('stepAmounts: an ingredient without an amount, or a step that names none, s
   assert.equal(one('Serve hot.', bulgogi, 2), 'Serve hot.')
   assert.deepEqual(stepAmounts([{ text: '', bullets: [] }], bulgogi, 2)[0].text, [])
 })
+
+test('stepAmounts: a share uses up the ingredient, so a later mention gets no amount added', () => {
+  const out = stepAmounts([{ text: 'Stir in half the cilantro.', bullets: [] }, { text: 'Garnish with the cilantro.', bullets: [] }], [ing('cilantro', 0.5, 'cup')], 2)
+  assert.deepEqual(out.map(s => show(s.text)), ['Stir in half the cilantro.', 'Garnish with the cilantro.'])
+})
+
+test('stepAmounts: a measure that sizes a pan or dish stays as written', () => {
+  for (const text of ['Bring water to a boil in a 2 quart saucepan.', 'Divide between four 12 oz ramekins.', 'Use a 1 qt pot.', 'Bake in a 9 inch baking dish.']) {
+    for (const factor of [1, 2]) assert.equal(one(text, [ing('salt', 1, 'tsp')], factor), text)
+  }
+})
+
+test('stepAmounts: a counted word that isn\'t English stays as written', () => {
+  assert.equal(one('Exprime 1 limón.', [ing('limón', 1, 'count')], 2), 'Exprime [2] limón.')
+  assert.equal(one('Coupez 1 poireau en rondelles et faites-le revenir dans le beurre.', [ing('poireau', 1, 'count')], 2),
+    'Coupez [2] poireau en rondelles et faites-le revenir dans le beurre.')
+})

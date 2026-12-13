@@ -136,9 +136,9 @@ The screen stays on while you cook. Kinwall remembers which step you were on for
 
 With **Show amounts in recipe steps** on ([Settings → Meals](../settings/family.md#amounts-in-recipe-steps), off unless a parent turns it on), the steps say how much of each ingredient to add, for the servings picked with **−** and **+**. They follow the servings in the recipe view, in cooking mode and in the printable recipe.
 
-* An amount the step gives ("⅓ cup soy sauce") is scaled and shown in a tinted pill: for twice the servings it reads **⅔ cup** soy sauce. "4 garlic cloves" for half the servings reads **2** garlic cloves, and the word that's counted follows the new number ("1 onion", "2 onions").
+* An amount the step gives ("⅓ cup soy sauce") is scaled and shown in a tinted pill: for twice the servings it reads **⅔ cup** soy sauce. "4 garlic cloves" for half the servings reads **2** garlic cloves, and the word that's counted follows the new number ("1 onion", "2 onions") in a recipe written in English; in other languages it stays as written.
 * When a step only names an ingredient ("Heat the oil", "Serve with rice"), its amount from the ingredient list follows its first mention in an outlined pill: "Serve with rice **3 cups**". It's added once, where the recipe first names it, and never when a step already gives an amount for it.
-* Times, temperatures and sizes stay as written ("20 minutes", "400°F", "2-inch pieces"), and so does an amount for each piece ("2 tbsp on each tortilla"), a share ("half the cilantro", "the rest of the sauce"), a word two ingredients share ("the oil" with both olive and sesame oil) and an amount that doesn't scale (see [Scaling servings](#scaling-servings)).
+* Times, temperatures and sizes stay as written ("20 minutes", "400°F", "2-inch pieces", "a 2 quart saucepan"), and so does an amount for each piece ("2 tbsp on each tortilla"), a share ("half the cilantro", "the rest of the sauce"; later mentions of it get no amount either), a word two ingredients share ("the oil" with both olive and sesame oil) and an amount that doesn't scale (see [Scaling servings](#scaling-servings)).
 
 Only what Kinwall can read with confidence changes; everything else is exactly as written, so a number without a pill is the recipe's own.
 

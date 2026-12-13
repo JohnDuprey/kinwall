@@ -17,6 +17,11 @@ const FRAC = Object.keys(FRACTIONS).join('')
 const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.,/°–—-])(\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?[${FRAC}]?|[${FRAC}])(?![\\p{N}°%/.]\\d?|\\s*[–—-]|\\s*(?:x|×)\\b)`, 'gu')
 // Kitchen measures: an amount with one of these is an ingredient's, whatever the words after it.
 const MEASURE = /^\s+(cups?|tbsp|tbs|tablespoons?|tsp|teaspoons?|lbs?|pounds?|oz|ounces?|fl\.? ?oz|g|grams?|kg|ml|l|liters?|litres?|quarts?|qt|pints?|pt|cans?|jars?|cloves?|sticks?|pinch(?:es)?|dash(?:es)?|packages?|packets?|bunch(?:es)?|handfuls?|sprigs?|heads?|slices?|ears?|stalks?|blocks?|fillets?|links?)\b\.?/i
+// Equipment a measure sizes ("a 2 quart saucepan", "four 12 oz ramekins"): not an amount.
+const EQUIPMENT = /^\s*(?:[\p{L}-]+\s+)?(?:pans?|saucepans?|skillets?|pots?|dish(?:es)?|bowls?|ramekins?|casseroles?|ovens?|molds?|moulds?|tins?|trays?|sheets?|containers?|cookers?)\b/iu
+// Common little words that tell an English recipe from another language's ("et", "con", "und").
+const ENGLISH_WORDS = new Set(['the', 'and', 'with', 'into', 'until', 'of', 'to', 'then', 'for', 'add', 'stir'])
+const OTHER_WORDS = new Set(['le', 'la', 'les', 'des', 'du', 'et', 'dans', 'avec', 'puis', 'el', 'los', 'las', 'y', 'con', 'del', 'hasta', 'il', 'di', 'und', 'der', 'die', 'das', 'mit', 'een', 'het', 'en', 'og', 'och'])
 // A sentence about each piece ("2 tbsp on each tortilla") gives an amount per piece: it doesn't scale.
 const PER_PIECE = /(?<!(?:minutes?|min|seconds?|hours?)\s)\b(?:each|per|apiece)\b(?!\s+(?:side|batch|package))/i
 // Words after a name that start the rest of the sentence: the amount goes before them.
@@ -71,7 +76,7 @@ function named(after: string[], ingredients: Ingredient[]): { ingredient: Ingred
 }
 
 /** The amounts one string gives, scaled by `factor`, and the ingredients they're for. */
-function amountsIn(text: string, ingredients: Ingredient[], factor: number): { found: Found[]; spans: [number, number][]; given: Set<Ingredient> } {
+function amountsIn(text: string, ingredients: Ingredient[], factor: number, english: boolean): { found: Found[]; spans: [number, number][]; given: Set<Ingredient> } {
   const found: Found[] = [], spans: [number, number][] = [], given = new Set<Ingredient>()
   const sentences = [...text.matchAll(/[^.!?]+(?:[.!?](?=\s|$)|$)/g)].map(m => ({ start: m.index!, end: m.index! + m[0].length, perPiece: PER_PIECE.test(m[0]) }))
   // Nothing is added inside a sentence about each piece either: the whole amount would be wrong there.
@@ -83,6 +88,7 @@ function amountsIn(text: string, ingredients: Ingredient[], factor: number): { f
     const end = numberEnd + (measure?.[0].length ?? 0)
     const rest = text.slice(end).split(/[,.;:()!?]/)[0]
     const match = named(keys(rest), ingredients)
+    if (!match && EQUIPMENT.test(rest)) continue
     if (!measure && !match) continue // a bare number not followed by an ingredient: a count of something else
     if (match && !match.ingredient.scalable) { given.add(match.ingredient); continue }
     const value = parse(m[1]) * factor
@@ -96,9 +102,10 @@ function amountsIn(text: string, ingredients: Ingredient[], factor: number): { f
       // when that's what counts ("4 garlic cloves"), else the name's last word.
       const next = words[match.used], last = words[match.used - 1]
       const counted = !unit && (next && COUNT_WORDS.test(text.slice(end + next.start, end + next.end)) && next.start - last.end <= 1 ? next : last)
-      if (counted && match.size > 0) { // not by a first word: "4 guajillo" stays as written
+      // Not by a first word ("4 guajillo"), nor in another language ("limón", "poireau"): those stay as written.
+      if (english && counted && match.size > 0) {
         const original = text.slice(end + counted.start, end + counted.end), changed = agree(original, value)
-        if (changed !== original && /^\p{Ll}/u.test(original)) piece.word = { start: end + counted.start, end: end + counted.end, text: changed }
+        if (changed !== original && /^[a-z]+$/.test(original)) piece.word = { start: end + counted.start, end: end + counted.end, text: changed }
       }
       found.push(piece)
     } else { spans.push([start, end]); found.push(piece) }
@@ -124,7 +131,7 @@ function mentions(text: string, ingredients: Ingredient[], spans: [number, numbe
       const end = words[whole ? i + n - 1 : i].end
       if (text[words[i].start - 1] === '-' || text[end] === '-' || text.slice(words[i].start, end).includes('-')) continue // part of a longer word ("green-onion pieces")
       const before = words.slice(Math.max(0, i - 4), i)
-      if (before.some(w => SHARE.has(w.key) || SHARE.has(w.key + 'e') || /^\d/.test(w.key))) break // a share of it: leave it
+      if (before.some(w => SHARE.has(w.key) || SHARE.has(w.key + 'e') || /^\d/.test(w.key))) { skip.add(ingredient); break } // a share of it: leave it, and the mentions after it
       // After a word that goes with the name ("lemon juice", "lime wedges"), not in the middle of it.
       const next = words.find(w => w.start > end)
       const joined = next && text.slice(end, next.start) === ' ' && /^\p{Ll}/u.test(text.slice(next.start, next.end)) && !/(ly|ed|ing)$/.test(text.slice(next.start, next.end)) && !LINKING.has(text.slice(next.start, next.end))
@@ -161,7 +168,10 @@ function pieces(written: string, found: Found[], added: { at: number; amount: st
 export function stepAmounts(steps: RecipeStep[], list: AmountIngredient[], factor: number): StepAmounts[] {
   const ingredients: Ingredient[] = list.map(i => ({ ...i, words: keys(i.name) }))
   const strings = steps.map(s => [s.text ?? '', ...s.bullets])
-  const read = strings.map(group => group.map(text => amountsIn(text, ingredients, factor)))
+  // Words only change to agree with a new count in a recipe written in English.
+  const words = strings.flat().flatMap(t => t.toLowerCase().match(/\p{L}+/gu) ?? [])
+  const english = words.filter(w => ENGLISH_WORDS.has(w)).length >= words.filter(w => OTHER_WORDS.has(w)).length
+  const read = strings.map(group => group.map(text => amountsIn(text, ingredients, factor, english)))
   // An ingredient a step already gives an amount for never gets one added.
   const done = new Set<Ingredient>(read.flat().flatMap(r => [...r.given]))
   return strings.map((group, s) => {
