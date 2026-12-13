@@ -14,7 +14,7 @@ export interface AmountIngredient { name: string; quantity: number | null; unit:
 const FRACTIONS: Record<string, number> = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 }
 const FRAC = Object.keys(FRACTIONS).join('')
 // A number on its own: not part of a word, a range ("3–5"), a size ("2-inch"), a temperature or a ratio.
-const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.,/°–—-])(\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?[${FRAC}]?|[${FRAC}])(?![\\p{N}°%/.]\\d?|\\s*[–—-]|\\s*(?:x|×)\\b)`, 'gu')
+const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}.,/°–—-])(\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?[${FRAC}]?|[${FRAC}])(?![\\p{N}°%/.]\\d?|\\s*[–—-]|\\s*(?:x|×)\\b|\\s*(?:F|degrees?)\\b)`, 'gu')
 // Kitchen measures: an amount with one of these is an ingredient's, whatever the words after it.
 const MEASURE = /^\s+(cups?|tbsp|tbs|tablespoons?|tsp|teaspoons?|lbs?|pounds?|oz|ounces?|fl\.? ?oz|g|grams?|kg|ml|l|liters?|litres?|quarts?|qt|pints?|pt|cans?|jars?|cloves?|sticks?|pinch(?:es)?|dash(?:es)?|packages?|packets?|bunch(?:es)?|handfuls?|sprigs?|heads?|slices?|ears?|stalks?|blocks?|fillets?|links?)\b\.?/i
 // Equipment a measure sizes ("a 2 quart saucepan", "four 12 oz ramekins"): not an amount.
@@ -55,9 +55,11 @@ export function agree(word: string, n: number): string {
 interface Ingredient extends AmountIngredient { words: string[] }
 
 /** The ingredient whose name (or its ending, "soy sauce" for "low-sodium soy sauce") the words start
- * with, allowing up to two words before it ("2 hard-boiled eggs"). Returns it and how many words matched. */
-function named(after: string[], ingredients: Ingredient[]): { ingredient: Ingredient; used: number; skip: number; size: number } | null {
+ * with, allowing up to two words before it ("2 hard-boiled eggs"); for a `bare` count, not linking words
+ * ("400 with the garlic" is an oven, not garlic). Returns it and how many words matched. */
+function named(after: string[], ingredients: Ingredient[], bare: boolean): { ingredient: Ingredient; used: number; skip: number; size: number } | null {
   for (let skip = 0; skip <= 2 && skip < after.length; skip++) {
+    if (bare && skip > 0 && LINKING.has(after[skip - 1])) return null
     // The longest name wins: "beef broth" is the broth, not the ground beef's "beef".
     let best: { ingredient: Ingredient; used: number; skip: number; size: number } | null = null
     for (const ingredient of ingredients) {
@@ -87,7 +89,9 @@ function amountsIn(text: string, ingredients: Ingredient[], factor: number, engl
     const measure = text.slice(numberEnd).match(MEASURE)
     const end = numberEnd + (measure?.[0].length ?? 0)
     const rest = text.slice(end).split(/[,.;:()!?]/)[0]
-    const match = named(keys(rest), ingredients)
+    // A bare number after "at" or "to" is a temperature ("Bake at 400", "Preheat the oven to 425").
+    if (!measure && /\b(?:at|to)\s+$/i.test(text.slice(0, start))) continue
+    const match = named(keys(rest), ingredients, !measure)
     if (!match && EQUIPMENT.test(rest)) continue
     if (!measure && !match) continue // a bare number not followed by an ingredient: a count of something else
     if (match && !match.ingredient.scalable) { given.add(match.ingredient); continue }
