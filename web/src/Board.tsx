@@ -296,7 +296,7 @@ function ToolbarChips({ host, tiles }: { host: HTMLElement | null | undefined; t
 /** `show`: the calendar's member/category filter, so a focused display's board matches its calendar.
  *  `chipHost`: a spot on the toolbar for one or two count tiles as chips (boardFit.ts tileChips). */
 export default function Board({ show, onTap, chipHost }: { show: (e: EventInstance) => boolean; onTap: (e: EventInstance) => void; chipHost?: HTMLElement | null }) {
-  const { settings, members, refreshTick, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, parentDevice, meMemberId } = useApp()
+  const { settings, members, refreshTick, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, parentDevice, meMemberId } = useApp()
   const kidDevice = !parentDevice && !!meMemberId && members.find(m => m.id === meMemberId)?.grownUp === false
   const device = useDeviceAppearance()
   const upkeepDue = useUpkeepDue() // Home upkeep jobs late or due soon, shown in Due soon
@@ -321,7 +321,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   // For the tiles: grocery lists' open items and reward requests waiting for a parent.
   const f = settings.features
   const routineRows = useHomeRoutine(f.chores ? routineHomeMembers(members, parentDevice, meMemberId, selectedMemberId, focusMemberId) : [], refreshTick).filter(row => row.state.enabled)
-  const rewards = rewardsOn(settings)
+  const rewards = rewardsOn(settings) && !helperDevice // a helper has no points or rewards (family.ts)
   const [lists, setLists] = useState<List[]>([])
   const [earlierOpen, setEarlierOpen] = useState(false) // Today's events that are over, in a sheet
   const [doing, setDoing] = useHashParam('gsd') // the Checklist card's list, in Get stuff done (in the link: back after a reload)

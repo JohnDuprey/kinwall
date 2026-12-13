@@ -110,7 +110,7 @@ const clearQuery = () => history.replaceState(history.state, '', hashPath(locati
  * Back and Show hidden. */
 export default function CalendarView({ place }: { place: 'home' | 'calendar' }) {
   const dialog = useDialog()
-  const { settings, members, categories, selectedMemberId, setSelectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, meMemberId, parentDevice, toast, reloadCore, refreshTick } = useApp()
+  const { settings, members, categories, selectedMemberId, setSelectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, meMemberId, parentDevice, toast, reloadCore, refreshTick } = useApp()
   const device = useDeviceAppearance()
   const isPhone = useIsPhone()
   // Where the Board puts one or two count tiles as chips (boardFit.ts tileChips); a phone's toolbar has no room.
@@ -482,7 +482,7 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
           {viewMode === 'board' && !isPhone && <div className="board-chips" ref={setChipHost} />}
           <div className="toolbar-end">
             {viewMode === 'board' && !locked && parentDevice && settings.features.announcements !== false && <AnnouncementsButton />}
-            {viewMode === 'board' && !locked && settings.features.polls !== false && <PollsButton />}
+            {viewMode === 'board' && !locked && !helperDevice && settings.features.polls !== false && <PollsButton />}
             {viewMode === 'board' && !locked && settings.features.outings !== false && <OutingsButton />}
             {viewMode === 'board' && (
               <button className={`icon-btn filter-btn ${activeCategoryFilter.length ? 'active' : ''}`} onClick={() => setFilterOpen(true)} aria-haspopup="dialog"

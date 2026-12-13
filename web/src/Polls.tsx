@@ -63,7 +63,7 @@ function Voters({ ids, members }: { ids: string[]; members: Member[] }) {
  * voted, a tap to vote; `row`: "🗳 Where are we eating Friday? · 3 of 4 voted". Several open polls
  * are one "2 polls open" row that opens the Polls sheet. */
 export function usePollSlot() {
-  const { members: allMembers } = useApp()
+  const { members: allMembers, helperDevice } = useApp()
   const members = familyOf(allMembers) // not helpers (family.ts)
   const polls = usePolls('open')
   const [open, setOpen] = useState<string | null>(null)
@@ -72,7 +72,7 @@ export function usePollSlot() {
     {open && <PollSheet id={open} onClose={() => setOpen(null)} />}
     {all && <PollsSheet onClose={() => setAll(false)} />}
   </>
-  if (!polls.length) return { item: null, sheets }
+  if (!polls.length || helperDevice) return { item: null, sheets } // polls are the family's: not on a helper's phone
   const p = polls.length === 1 ? polls[0] : null
   if (!p) {
     const row = <button type="button" className="board-slot-row attn" aria-haspopup="dialog" onClick={() => setAll(true)}>
