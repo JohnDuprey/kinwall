@@ -145,3 +145,11 @@ When the Lists feature is on, a parent's device sets a default store for each ty
 On a grown-up's full-access device, open **Settings → Family**, choose a person, then enter an optional **Birthday message** (up to 200 characters; an emoji can count as 2). **Preview** shows the birthday welcome with the unsaved message, name, avatar and color. It does not use up their birthday welcome. Save the member to keep the message.
 
 The heading stays **Happy birthday, Maya!**; your message replaces the sentence below it. Leave it empty to use **Hope your day is full of your favorite things.** The same message is used each birthday until a grown-up changes it. It is plain text, with no formatting or scheduled messages. Children's devices cannot edit it.
+
+### Mac Free time helper
+
+The Free time device list labels a reporting Mac as **Mac**. Mac helpers keep their allowed apps
+on that Mac, so the Apple app picker and its delivery revision do not apply to those reports.
+**Mac account is not managed** can mean that the mapped standard account became an administrator;
+administrator accounts are excluded. Check local setup with the Mac's grown-up administrator.
+Device status reflects the last report; it does not guarantee that an offline Mac is enforcing now.
