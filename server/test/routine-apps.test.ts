@@ -52,3 +52,25 @@ test('routine app choices: parents save encrypted per-child selections; only tha
   await req(`/api/keys/${child.id}`, 'parent', 'DELETE');
   assert.equal((await (await req(`${path}/devices`)).json() as any).devices.length, 0, 'revoked devices disappear');
 });
+
+test('routine device platform is optional, validated and returned without local app lists', async () => {
+  const db = openDb(':memory:');
+  applyMigrations(db, join(import.meta.dirname, '..', 'migrations'));
+  const app = createApp(), env = { DB: db, ADMIN_API_KEY: 'parent' } as any;
+  const req = (path: string, key = 'parent', method = 'GET', body?: unknown) => app.request(path, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, env);
+  const maya = await (await req('/api/members', 'parent', 'POST', { name: 'Maya', color: '#557799' })).json() as any;
+  const child = await createApiKey(db, 'Maya Mac', 'display', { owner: maya.id, deviceKind: 'kid' });
+  const path = `/api/routine-mode/${maya.id}`;
+  const report = { authorized: true, appliedRevision: 0, locked: true };
+  assert.equal((await req(`${path}/device`, child.key, 'PUT', { ...report, platform: 'macos' })).status, 200);
+  assert.equal((await (await req(`${path}/devices`)).json() as any).devices[0].platform, 'macos');
+  assert.equal((await req(`${path}/device`, child.key, 'PUT', report)).status, 200);
+  assert.equal((await (await req(`${path}/devices`)).json() as any).devices[0].platform, 'macos', 'old clients do not erase known platform');
+  for (const platform of ['ios', 'android']) {
+    assert.equal((await req(`${path}/device`, child.key, 'PUT', { ...report, platform })).status, 200);
+    assert.equal((await (await req(`${path}/devices`)).json() as any).devices[0].platform, platform);
+  }
+  assert.equal((await req(`${path}/device`, child.key, 'PUT', { ...report, platform: 'unknown' })).status, 400);
+  assert.equal((await req(`${path}/device`, child.key, 'PUT', { ...report, platform: 'macos', allowlist: ['org.example.school'] })).status, 400);
+  assert.equal((await req(`${path}/device`, 'parent', 'PUT', { ...report, platform: 'macos' })).status, 403);
+});

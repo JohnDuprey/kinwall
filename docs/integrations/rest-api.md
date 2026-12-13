@@ -825,3 +825,12 @@ Who may claim (and dismiss) it, refused with 403 otherwise, without writing anyt
 * Not a full-access device for anyone but its owner: an unassigned parent device, one owned by another grown-up, automation keys and the server's `ADMIN_API_KEY`. Not another member's own device, widgets or Watch keys, or connected apps (MCP/OAuth).
 
 This is an internal display receipt, with no MCP tool, points, notifications or export history. Migration 0165 creates an empty receipt table and adds an initially empty `members.birthday_message` column. Migration 0166 adds the claiming key and a dismissed flag; receipts written before it count as dismissed, so no greeting is shown twice. Neither backfills or changes birthdays, messages, points or other history. `birthdayMessage` on member create/update accepts up to 200 characters of plain text after trimming (full access), counted in UTF-16 code units like the Settings field, so an emoji such as 🎉 counts as 2; empty, whitespace-only or `null` restores the default. MCP and imports use the same limit. It is included in exports; older imports default it to `null`. The welcome response includes the message only when `show` is true.
+
+### Routine device platform
+
+`PUT /api/routine-mode/{memberId}/device` accepts optional `platform: "ios" | "android" | "macos"`
+with the existing `authorized`, `appliedRevision`, `locked` and optional `enrollmentRevision`.
+Only the child's own paired device can report. `GET /api/routine-mode/{memberId}/devices`
+returns `platform` for each report, or `null` for older devices. Omitting the field preserves a
+previously known platform. The value is descriptive device metadata, never an authorization input.
+Mac app permissions stay local; this API does not accept or return a local allowlist.
