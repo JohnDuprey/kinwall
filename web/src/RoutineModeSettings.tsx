@@ -114,6 +114,7 @@ function RoutineSettingsForm({ memberId, childName, state, active, onSaved, onSt
         <p className="settings-row-sub">{t('Allowed apps stay available even inside a paused category. In all-apps mode, Kinwall stays available. With only allowed websites on, select Safari or your school browser under Keep available.')}</p>
         <RoutineChoreFields selected={seed.requiredChoreIds ?? null} names={seed.requiredOneTimeChoreNames ?? []} chores={state.availableChores ?? []} />
         <RoutineScheduleFields start={seed.start ?? '00:00'} cutoff={seed.cutoff} days={seed.daySchedules ?? Array(7).fill(null)} />
+        <RoutineBonusFields latest={seed.bonusLatest ?? null} beforeChores={!!seed.bonusBeforeChores} cap={seed.bonusDailyCapMinutes === undefined ? 60 : seed.bonusDailyCapMinutes} />
         <label className="field">{t('Websites during routine mode')}<Choose hideLabel label={t('Websites during routine mode')} name="allowedWebsitesOnly" defaultValue={String(seed.allowedWebsitesOnly)}
           options={[
             { value: 'false', label: t('Allow all websites') },
@@ -170,6 +171,21 @@ function RoutineScheduleFields({ start, cutoff, days }: { start: string; cutoff:
       </div>)}
     </fieldset>}
   </>
+}
+
+/** Free time rewards (bought with points, saved until the child taps Use): when they stop, whether
+ * they work before chores are done, and how many minutes a day. A grown-up's own grants ignore these. */
+function RoutineBonusFields({ latest, beforeChores, cap }: { latest: string | null; beforeChores: boolean; cap: number | null }) {
+  const [before, setBefore] = useState(beforeChores)
+  return <fieldset className="routine-school-visibility">
+    <legend>{t('Free time rewards')}</legend>
+    <p className="settings-row-sub">{t('Rewards can buy Free time. Your child saves the minutes and starts them by tapping Use now. Free time you give from the Free time page always works, until midnight.')}</p>
+    <label className="field">{t('Reward Free time can last until')}<input type="time" name="bonusLatest" defaultValue={latest ?? ''} /></label>
+    <p className="settings-row-sub">{t('Leave it empty for one hour after free time ends.')}</p>
+    <Switch checked={before} onChange={setBefore} label={t('Can be used before chores are done')} name="bonusBeforeChores" />
+    <label className="field">{t('Most reward minutes a day')}<input type="number" inputMode="numeric" min={5} max={480} step={5} name="bonusDailyCap" defaultValue={cap ?? ''} placeholder={t('No limit')} /></label>
+    <p className="settings-row-sub">{t('Leave it empty for no limit.')}</p>
+  </fieldset>
 }
 
 function RoutineChoreFields({ selected, names, chores }: { selected: string[] | null; names: string[]; chores: { id: string; title: string; oneTime?: boolean }[] }) {

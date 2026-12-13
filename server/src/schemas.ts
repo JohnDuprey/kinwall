@@ -1446,6 +1446,8 @@ export const RewardSchema = z
     sort: z.number(),
     createdAt: z.string(),
     used: z.number().optional().openapi({ description: "With ?memberId=: how many of this reward's limit they've used this day/week (not declined)." }),
+    freeMinutes: z.number().int().nullable().optional().openapi({ description: 'Free time reward: minutes of routine-mode Free time it buys (saved until the child taps Use). null = an ordinary reward.' }),
+    kind: z.enum(['item', 'freeTime']).optional().openapi({ description: 'freeTime when freeMinutes is set.' }),
   })
   .openapi('Reward');
 
@@ -1462,6 +1464,7 @@ export const RewardInputSchema = z
     stock: z.number().int().min(0).max(9999).nullable().optional(),
     dropsAt: z.string().datetime({ offset: true }).nullable().optional(),
     sort: z.number().optional(),
+    freeMinutes: z.number().int().min(5).max(240).nullable().optional().openapi({ description: "Make it a Free time reward worth this many minutes (5-240); null makes it ordinary. A new Free time reward doesn't need approval unless needsApproval says so. It can't be split." }),
   })
   .openapi('RewardInput');
 
@@ -1486,6 +1489,7 @@ export const RedemptionSchema = z
     requestedAt: z.string(),
     decidedAt: z.string().nullable(),
     givenAt: z.string().nullable(),
+    freeMinutes: z.number().nullable().optional().openapi({ description: 'Free time reward minutes. Approved = saved for later; given = started (POST /api/routine-mode/{memberId}/bonus/use).' }),
   })
   .openapi('Redemption');
 

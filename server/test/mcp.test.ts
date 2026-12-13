@@ -168,6 +168,7 @@ test('mcp: tools/list returns the tools', async () => {
     'get_event_follow',
     'get_event_items',
     'get_expiring_food',
+    'get_free_time',
     'get_household',
     'get_leaderboard',
     'get_list',
@@ -184,6 +185,7 @@ test('mcp: tools/list returns the tools', async () => {
     'get_snapshot',
     'get_upkeep_job',
     'get_weekly_plan',
+    'grant_free_time',
     'import_contacts',
     'import_outing',
     'import_recipe',
@@ -240,6 +242,7 @@ test('mcp: tools/list returns the tools', async () => {
     'reject_chore_suggestion',
     'request_medication_refill',
     'reset_activity_time',
+    'revoke_free_time',
     'run_activity_action',
     'save_color_scheme',
     'save_weekly_plan_draft',
@@ -282,6 +285,7 @@ test('mcp: tools/list returns the tools', async () => {
     'update_tracker_entry',
     'update_upkeep_job',
     'update_upkeep_thing',
+    'use_free_time',
     'vote_poll',
   ].concat([
     'list_trips', 'get_trip', 'create_trip', 'update_trip', 'delete_trip', 'mark_trip_interest',
@@ -1125,6 +1129,23 @@ test('mcp: award_points needs full access', async () => {
   await rest('/api/members', { method: 'POST', body: JSON.stringify({ name: 'Ava', color: '#ff0000' }) });
   assert.equal((await call('award_points', { member: 'Ava', points: 5 }, displayKey)).isError, true);
   assert.equal((await ok('award_points', { member: 'Ava', points: 5 })).balance, 5);
+});
+
+test('mcp: Free time tools give, end and use bonus Free time; giving needs full access', async () => {
+  const { rest, call, ok, displayKey } = await deleteSetup();
+  await rest('/api/settings', { method: 'PATCH', body: JSON.stringify({ timezone: 'UTC' }) });
+  const maya = await (await rest('/api/members', { method: 'POST', body: JSON.stringify({ name: 'Maya', color: '#557799' }) })).json() as any;
+  await rest(`/api/routine-mode/${maya.id}`, { method: 'PUT', body: JSON.stringify({ enabled: true, start: '00:00', cutoff: '23:59' }) });
+  await rest('/api/chores', { method: 'POST', body: JSON.stringify({ title: 'Read', memberId: maya.id, rrule: 'FREQ=DAILY' }) });
+  assert.equal((await ok('get_free_time', { member: 'maya' })).locked, true);
+  assert.equal((await call('grant_free_time', { member: 'maya', minutes: 30 }, displayKey)).isError, true);
+  const given = await ok('grant_free_time', { member: 'maya', minutes: 30 });
+  assert.deepEqual([given.locked, given.reason, given.bonus.grants.length], [false, 'bonus', 1]);
+  const ended = await ok('revoke_free_time', { member: 'maya', grantId: given.bonus.grants[0].id });
+  assert.equal(ended.locked, true);
+  const reward = (await ok('create_reward', { title: 'Screen time', cost: 1, freeMinutes: 15 })).reward;
+  assert.deepEqual([reward.kind, reward.freeMinutes, reward.needsApproval], ['freeTime', 15, false]);
+  assert.equal((await call('use_free_time', { member: 'maya' })).isError, true, 'nothing saved yet');
 });
 
 test('mcp: delete_reward needs full access', async () => {

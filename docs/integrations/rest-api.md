@@ -381,7 +381,7 @@ screens cannot read these decisions. Approved, assigned chores due today determi
 
 `PUT /api/routine-mode/{memberId}` saves `{ enabled: boolean, cutoff: "HH:mm" }`. Parent access is
 required; only existing child members are accepted. The policy is opt-in and follows the chores
-feature switch. These prototype endpoints are not yet exposed through MCP.
+feature switch. Of these endpoints, only bonus Free time is exposed through MCP (`get_free_time`, `grant_free_time`, `revoke_free_time`, `use_free_time`).
 
 Routine policies also accept `allowedWebsitesOnly` (default false) and `allowedWebDomains` (default
 empty). Allowed-only browsing requires at least one valid host; HTTPS URLs normalize to hosts,
@@ -410,6 +410,29 @@ the selected child. An empty array means no chore prerequisites. Decisions retur
 (`id`, `title`) for that child’s active assigned chores; only due selected chores affect `remaining`
 and `total`. Deleted, archived or reassigned selections are ignored when evaluating access.
 
+
+Bonus Free time (see [routine mode](../using/routine-mode.md#bonus-free-time)):
+
+- Decisions include `bonus: {active, until, grantedMinutesToday, bankedMinutes, usableNow,
+  capRemaining, latest, grants: [{id, source: "parent" | "reward", startsAt, endsAt, minutes}]}`.
+  `reason` is `bonus` while apps are open only because of bonus time. `locked` and `validUntil` keep
+  their meaning (`validUntil` is the end of the current Free time, bonus included), so clients that
+  read only those stay correct. Policies return and accept `bonusLatest` (HH:mm or null = an hour
+  after the end time), `bonusBeforeChores` (default false) and `bonusDailyCapMinutes` (default 60,
+  null = no cap); a `PUT` that leaves them out keeps the saved values.
+- `POST /api/routine-mode/{memberId}/bonus {minutes: 5-240}`: parent only. Starts now when locked, or
+  at the end of the current Free time; ends by the household midnight. Returns the new decision;
+  `409` when routine mode is off or no time is left today. Notifies the child's devices.
+- `DELETE /api/routine-mode/{memberId}/bonus/{grantId}`: parent only. Ends a window now (one not
+  started yet is dropped). Started reward minutes aren't refunded.
+- `POST /api/routine-mode/{memberId}/bonus/use`: the child's own device or a parent. Starts the
+  oldest saved Free time reward (an approved redemption with `freeMinutes`) and marks it given.
+  `409` when `bonus.usableNow` is false.
+
+Grants are per child and per household day (migration 0173 adds an empty table and new nullable
+columns; nothing existing changes). Free time reward events (`reward.redeemed`, `reward.approved`,
+`reward.declined`, `reward.given` carry `routineMemberId`) and bonus changes also send the routine
+refresh hint below.
 
 Routine app-choice endpoints (matching iOS build required):
 

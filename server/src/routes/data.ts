@@ -208,7 +208,7 @@ const ExportSchema = z
       first: z.object({ status: z.enum(['taken', 'skipped']), at: z.string().optional(), by: z.string().optional() }).nullable().default(null), editedAt: z.string().nullable().default(null), editedBy: z.string().nullable().default(null) })),
     scrapbook: z.array(StickerPlacementSchema),
     // Rewards (0039) and their redemptions; the points they took are in pointEntries.
-    rewards: z.array(RewardSchema.omit({ used: true }).extend({ holiday: z.boolean().optional(), stock: z.number().int().nullable().optional(), dropsAt: z.string().nullable().optional() })), // holiday, stock, dropsAt: older exports don't have them
+    rewards: z.array(RewardSchema.omit({ used: true }).extend({ holiday: z.boolean().optional(), stock: z.number().int().nullable().optional(), dropsAt: z.string().nullable().optional() })), // holiday, stock, dropsAt, freeMinutes: older exports don't have them
     rewardRedemptions: z.array(RedemptionSchema),
     rewardMilestones: z.array(MilestoneExportSchema),
     trackers: z.array(TrackerEntrySchema), // reading log, memories, health visits (0031)
@@ -352,8 +352,8 @@ dataRoutes.openapi(
       db.prepare('SELECT member_id, date, sleep, feelings, goal, goal_skipped, followup, drained, private, created_at, updated_at FROM temp_checks ORDER BY date, member_id'),
       db.prepare('SELECT id, member_id, date, text, mood, private, created_at, updated_at FROM journal_entries ORDER BY date, created_at, id'),
       db.prepare('SELECT id, member_id, sticker, x, y, scale, rotation, z, placed_at FROM scrapbook_stickers ORDER BY member_id, z, placed_at, id'),
-      db.prepare('SELECT id, title, emoji, cost, member_ids, needs_approval, limit_period, limit_count, active, holiday, stock, drops_at, sort, created_at FROM rewards ORDER BY sort, created_at'),
-      db.prepare('SELECT id, reward_id, member_id, title, emoji, cost, status, note, date, requested_at, decided_at, given_at, shares FROM reward_redemptions ORDER BY requested_at, id'),
+      db.prepare('SELECT id, title, emoji, cost, member_ids, needs_approval, limit_period, limit_count, active, holiday, stock, drops_at, sort, created_at, free_minutes FROM rewards ORDER BY sort, created_at'),
+      db.prepare('SELECT id, reward_id, member_id, title, emoji, cost, status, note, date, requested_at, decided_at, given_at, shares, free_minutes FROM reward_redemptions ORDER BY requested_at, id'),
       db.prepare('SELECT t.*, p.family AS photo_family FROM tracker_entries t LEFT JOIN photos p ON p.id = t.photo_id ORDER BY t.date, t.created_at'),
       db.prepare('SELECT name, created_at FROM passkeys ORDER BY created_at'),
       db.prepare('SELECT id, url, events, enabled, created_at FROM webhooks ORDER BY created_at'),
@@ -1148,7 +1148,7 @@ dataRoutes.openapi(
         db,
         'rewards',
         'id',
-        body.rewards.map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, cost: r.cost, member_ids: JSON.stringify(r.memberIds), needs_approval: r.needsApproval ? 1 : 0, limit_period: r.limit?.period ?? null, limit_count: r.limit?.count ?? null, active: r.active ? 1 : 0, holiday: r.holiday === undefined ? null : r.holiday ? 1 : 0, stock: r.stock === undefined ? 'keep' : r.stock, drops_at: r.dropsAt === undefined ? 'keep' : r.dropsAt, sort: r.sort, created_at: r.createdAt })),
+        body.rewards.map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, cost: r.cost, member_ids: JSON.stringify(r.memberIds), needs_approval: r.needsApproval ? 1 : 0, limit_period: r.limit?.period ?? null, limit_count: r.limit?.count ?? null, active: r.active ? 1 : 0, holiday: r.holiday === undefined ? null : r.holiday ? 1 : 0, stock: r.stock === undefined ? 'keep' : r.stock, drops_at: r.dropsAt === undefined ? 'keep' : r.dropsAt, sort: r.sort, created_at: r.createdAt, free_minutes: r.freeMinutes ?? null })),
         // A file from before the holiday shop or stock has neither: a reward already here keeps its own;
         // a new one is all-year with no limit ('keep' marks a stock the file doesn't have).
         { ...keepCreated, expr: {
@@ -1163,7 +1163,7 @@ dataRoutes.openapi(
         db,
         'reward_redemptions',
         'id',
-        redemptions.map((r) => ({ id: r.id, reward_id: r.rewardId, member_id: r.memberId, title: r.title, emoji: r.emoji, cost: r.cost, status: r.status, note: r.note, date: r.date, requested_at: r.requestedAt, decided_at: r.decidedAt, given_at: r.givenAt, shares: r.shares ? JSON.stringify(r.shares) : null })),
+        redemptions.map((r) => ({ id: r.id, reward_id: r.rewardId, member_id: r.memberId, title: r.title, emoji: r.emoji, cost: r.cost, status: r.status, note: r.note, date: r.date, requested_at: r.requestedAt, decided_at: r.decidedAt, given_at: r.givenAt, shares: r.shares ? JSON.stringify(r.shares) : null, free_minutes: r.freeMinutes ?? null })),
         { keep: ['member_id'], expr: { reward_id: "(SELECT id FROM rewards WHERE id = j.value->>'reward_id')" } },
       ),
       ...upserts(

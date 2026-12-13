@@ -263,6 +263,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'GET', pattern: /^\/api\/routine-mode\/[^/]+$/ }, // route limits children to their own decision
   { method: 'GET', pattern: /^\/api\/routine-mode\/[^/]+\/(apps|devices|device)$/ }, // only that child's own choices, devices and enrollment
   { method: 'PUT', pattern: /^\/api\/routine-mode\/[^/]+\/device$/ }, // a child device reports only its own state
+  { method: 'POST', pattern: /^\/api\/routine-mode\/[^/]+\/bonus\/use$/ }, // route limits children to their own saved Free time
   { method: 'GET', pattern: /^\/api\/chores$/ },
   { method: 'GET', pattern: /^\/api\/chores\/day$/ },
   { method: 'GET', pattern: /^\/api\/chores\/counts$/ },

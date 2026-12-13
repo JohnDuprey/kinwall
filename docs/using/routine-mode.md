@@ -174,6 +174,36 @@ mode and current sample selections. Choices are separate per child, reset on rel
 control actual apps. The iOS simulator also offers sample categories and allowed apps. Real app
 selection and shielding still need a physical device; cross-device app-selection sync is not built yet.
 
+## Bonus Free time
+
+Free time can be added on top of what chores earn, two ways. Both work on all of a child's devices
+(iPhone, iPad, Mac), and the minutes count down whether or not the device is in use.
+
+* **From a grown-up.** On a parent's device, open **Chores → Free time**, pick the child, and tap
+  **+15 min**, **+30 min** or **+60 min** under **Give … more Free time**. It starts now when apps
+  are paused, even before chores are done or after bedtime, or right after the Free time the child
+  already has. It always ends by midnight. Today's windows are listed with **End now**, which stops
+  one straight away. The child's devices get a notification, which also brings the new time across
+  quickly. REST: `POST /api/routine-mode/{memberId}/bonus { minutes }`; MCP: `grant_free_time`.
+* **From a [Free time reward](rewards.md#free-time-rewards).** The kid buys minutes with points,
+  and they're saved until the kid taps **Use now**.
+
+In each child's settings, **Free time rewards** sets the limits for reward minutes (a grown-up's
+own grants ignore them):
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Reward Free time can last until** | Empty: one hour after free time ends | The latest reward minutes can run. Set it to the free time end to keep rewards before bedtime. |
+| **Can be used before chores are done** | Off | Off: rewards add to Free time chores have earned. On: a kid can use them before chores are done. |
+| **Most reward minutes a day** | 60 | How many reward minutes a child can start in one day. Empty: no limit. Saved minutes over the limit wait for another day. |
+
+While bonus time is the only reason apps are open, the Free time page says **Bonus Free time until
+4:10 PM**, and the decision's `reason` is `bonus`. When bonus time runs past the end time, "Free
+time ends at" includes it.
+
+On iPhone and iPad, an older Kinwall on the child's device pauses apps again at the usual end
+time, ending bonus time that runs past it early. Update Kinwall on the child's device.
+
 ## Required chores
 
 In each child’s settings, choose **All assigned chores due today** (the default) or **Selected chores**.

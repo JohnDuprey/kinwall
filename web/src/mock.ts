@@ -269,7 +269,7 @@ const rewards: Reward[] = []
 rewards.push(
   reward('rw1', '🍿', 'Movie night pick', 100),
   reward('rw2', '🍦', 'Ice cream trip', 50, { limit: { count: 1, period: 'week' } }),
-  reward('rw3', '📺', '15 min screen time', 10, { needsApproval: false, limit: { count: 3, period: 'day' } }),
+  reward('rw3', '📺', '15 min screen time', 10, { needsApproval: false, limit: { count: 3, period: 'day' }, freeMinutes: 15, kind: 'freeTime' }),
   reward('rw4', '🌙', 'Stay up 30 min late', 40, { memberIds: ['m3', 'm4'] }),
   // The holiday shop: hidden until the demo's countdown is turned on.
   reward('rw5', '🎨', 'Art kit', 80, { holiday: true }),
@@ -277,10 +277,10 @@ rewards.push(
 )
 const redemption = (r: Reward, memberId: string, status: Redemption['status'], daysAgo: number): Redemption => {
   const at = new Date(Date.now() - daysAgo * 86_400_000)
-  return { id: uid(), rewardId: r.id, memberId, title: r.title, emoji: r.emoji, cost: r.cost, status, note: null, date: dateKey(at), requestedAt: at.toISOString(), decidedAt: status === 'pending' ? null : at.toISOString(), givenAt: status === 'given' ? at.toISOString() : null }
+  return { id: uid(), rewardId: r.id, memberId, title: r.title, emoji: r.emoji, cost: r.cost, status, note: null, date: dateKey(at), requestedAt: at.toISOString(), decidedAt: status === 'pending' ? null : at.toISOString(), givenAt: status === 'given' ? at.toISOString() : null, freeMinutes: r.freeMinutes ?? null }
 }
 const redemptions: Redemption[] = [
-  redemption(rewards[2], 'm4', 'approved', 0), // no OK needed: approved at once, waiting to be handed over
+  redemption(rewards[2], 'm4', 'approved', 0), // a Free time reward, no OK needed: saved until Leo taps Use
   { ...redemption(rewards[0], 'm4', 'pending', 0), shares: [{ memberId: 'm4', points: 60 }, { memberId: 'm3', points: 40 }] },
   redemption(rewards[2], 'm3', 'given', 1),
   redemption(rewards[1], 'm3', 'given', 6),
@@ -1744,17 +1744,18 @@ export const mock = {
     rewards.filter(r => (archived || r.active) && (!memberId || ((!r.memberIds.length || r.memberIds.includes(memberId)) && (!r.holiday || holidayShopNow().open))))
       .map(r => ({ ...r, used: memberId && r.limit ? usedOf(r, memberId) : 0 })),
   createReward: async (body: Partial<Reward>) => {
-    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? true, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, stock: body.stock ?? null, dropsAt: body.dropsAt ?? null, sort: rewards.length, createdAt: new Date().toISOString() }
+    const r: Reward = { id: uid(), title: body.title ?? 'Reward', emoji: body.emoji ?? null, cost: body.cost ?? 10, memberIds: body.memberIds ?? [], needsApproval: body.needsApproval ?? !body.freeMinutes, limit: body.limit ?? null, active: body.active ?? true, holiday: body.holiday ?? false, stock: body.stock ?? null, dropsAt: body.dropsAt ?? null, sort: rewards.length, createdAt: new Date().toISOString(), freeMinutes: body.freeMinutes ?? null, kind: body.freeMinutes ? 'freeTime' : 'item' }
     rewards.push(r); bump(); return r
   },
   updateReward: async (id: string, patch: Partial<Reward>) => {
     const r = rewards.find(x => x.id === id); if (!r) throw new Error('not found')
-    Object.assign(r, patch); bump(); return { ...r }
+    Object.assign(r, patch, patch.freeMinutes !== undefined ? { kind: patch.freeMinutes ? 'freeTime' : 'item' } : {}); bump(); return { ...r }
   },
   deleteReward: async (id: string) => { rewards.splice(rewards.findIndex(r => r.id === id), 1); bump() },
   redeemReward: async (id: string, memberId: string, shares?: RewardShare[]) => {
     const r = rewards.find(x => x.id === id), m = members.find(x => x.id === memberId)
     if (!r || !m) throw new Error('not found')
+    if (shares && r.freeMinutes) throw new Error("Free time goes to one person, so it can't be split.")
     // As the server: off a parent's device it waits when the reward needs an OK or it's split, and a
     // waiting split takes only the asker's share now (the rest when a grown-up says yes).
     const waits = (r.needsApproval || !!shares) && !!mock.demoKid()
@@ -1796,6 +1797,9 @@ export const mock = {
     redemptions.splice(i, 1); bump()
     return { ok: true, balance: m.balance }
   },
+  /** Free time rewards bought and not used yet, oldest first (mock-routine.ts starts them). */
+  savedFreeTime: (memberId: string) => redemptions.filter(r => r.memberId === memberId && r.status === 'approved' && r.freeMinutes).reverse(),
+  startSavedFreeTime: (id: string) => { const r = redemptions.find(x => x.id === id); if (r) Object.assign(r, { status: 'given', givenAt: new Date().toISOString() }); bump() },
   setRewardGoal: async (memberId: string, rewardId: string | null) => { goals.set(memberId, rewardId); bump(); return { rewardId } },
 
   // The ledger plus bonus points, newest first; earned is what the balance and spending add up to.
