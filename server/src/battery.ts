@@ -8,17 +8,18 @@
 //
 // The weights are a rough guide picked by hand, not a measurement: keep them here, in one place,
 // and keep the docs' table in step with them.
-import { LATE_AFTER, type Sleep } from './insights.ts';
+import type { Sleep } from './insights.ts';
 import { msg, tm, words, type Lang } from './i18n.ts';
 
-export const SLEEP_CHARGE: Record<Sleep, number> = { great: 90, good: 75, ok: 60, poorly: 40, terrible: 25 };
+export const SLEEP_CHARGE: Record<Sleep, number> = { great: 100, good: 75, ok: 60, poorly: 40, terrible: 25 };
+export const SLEEP_DAYS = 7;
 export const USUAL_CHARGE = 65; // no sleep answers in the last week to go on
 export const FEELING_COST: Record<string, number> = { tired: 10, awful: 10, sore: 5, bad: 5 };
 // The answers' words in a reason ("Sleep: good", "Feeling tired"): the ones that can show.
 const ANSWER_WORDS: Record<string, string> = { great: msg('great'), good: msg('good'), ok: msg('ok'), poorly: msg('poorly'), terrible: msg('terrible'), tired: msg('tired'), awful: msg('awful'), sore: msg('sore'), bad: msg('bad') };
 export const LATE_YESTERDAY = 10; // an event ended after 8 PM the day before
 export const RECENT_DAYS = 3; // busy days this far back lower the start...
-export const BUSY_DAY = 40; // ...a day that drained this much or more...
+export const BUSY_DAY = 40; // ...a day with this much planned workload, before calibration...
 export const BUSY_COST = 5; // ...by this much each
 export const EVENT = 10; // each timed event: getting ready, going, switching back
 export const LONG_HOUR = 5; // each hour an event runs past its first...
@@ -41,7 +42,9 @@ export const CALIBRATE_MIN = 10; // ...at least this many before it adjusts anyt
 export const CALIBRATE_SHRINK = 5; // ...the average gap x n / (n + this), so few answers move it less...
 export const CALIBRATE_MAX = 25; // ...and never more than this either way
 
-export type BatteryEvent = { title: string; start: string; end: string }; // HH:MM household time; end '24:00' past midnight
+// Absolute milliseconds preserve elapsed duration and overlaps across midnight/DST.
+// late is determined separately from the event's end in household wall time.
+export type BatteryEvent = { title: string; start: number; end: number; late: boolean };
 // chores: how many of theirs are due (for the heads-up's words). choreDone: points of chores they
 // finished that day; choreDue: points of their chores due and not done yet.
 export type BatteryInput = { date: string; sleep: Sleep | null; feelings: string[]; goalSet: boolean; chores: number; choreDone: number; choreDue: number; events: BatteryEvent[] };
@@ -51,20 +54,21 @@ export type BatteryWarning = { date: string; text: string; suggestions: string[]
 // answered: their check-ins in the last 28 days; adjust: points added to each day's level (null until CALIBRATE_MIN).
 export type Calibration = { answered: number; adjust: number | null };
 
-const minutes = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-const lateEnd = (d: BatteryInput | undefined) => !!d?.events.some((e) => e.end > LATE_AFTER);
+const lateEnd = (d: BatteryInput | undefined) => !!d?.events.some((e) => e.late);
 const weekday = (date: string, locale: string) => new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
 /** What each of the day's events costs, in time order (long, back to back, the late evening on the one ending last). */
 function eventCosts(events: BatteryEvent[]) {
-  const sorted = [...events].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  const sorted = [...events].sort((a, b) => a.start - b.start || a.end - b.end);
   const last = sorted.reduce((l, e, i) => (e.end >= sorted[l].end ? i : l), 0);
+  let latestEnd = -Infinity;
   return sorted.map((e, i) => {
-    const long = Math.min(LONG_MAX, Math.max(0, Math.ceil((minutes(e.end) - minutes(e.start)) / 60) - 1));
-    const b2b = i > 0 && minutes(e.start) - minutes(sorted[i - 1].end) < BACK_TO_BACK_MINUTES;
-    const late = i === last && e.end > LATE_AFTER;
+    const long = Math.min(LONG_MAX, Math.max(0, Math.ceil((e.end - e.start) / 3_600_000) - 1));
+    const b2b = i > 0 && e.start - latestEnd < BACK_TO_BACK_MINUTES * 60_000;
+    latestEnd = Math.max(latestEnd, e.end);
+    const late = i === last && e.late;
     return { e, long, b2b, late, cost: EVENT + long * LONG_HOUR + (b2b ? BACK_TO_BACK : 0) + (late ? LATE_EVENING : 0) };
   });
 }
@@ -96,9 +100,12 @@ export function calibrate(days: Pick<BatteryDay, 'date' | 'level'>[], felt: Reco
 export function battery(inputs: BatteryInput[], today: string, cal: Calibration = { answered: 0, adjust: null }, lang: Lang = 'en'): { days: BatteryDay[]; warnings: BatteryWarning[] } {
   const { t, tn, list, locale } = words(lang);
   const answer = (a: string) => tm(lang, ANSWER_WORDS[a] ?? a);
-  const week = inputs.filter((d) => d.date <= today && d.date > addDays(today, -7) && d.sleep);
-  const usual = week.length ? Math.round(week.reduce((s, d) => s + SLEEP_CHARGE[d.sleep!], 0) / week.length) : USUAL_CHARGE;
+  const usual = (date: string) => {
+    const week = inputs.filter((d) => d.date <= date && d.date > addDays(date, -SLEEP_DAYS) && d.sleep);
+    return week.length ? Math.round(week.reduce((s, d) => s + SLEEP_CHARGE[d.sleep!], 0) / week.length) : USUAL_CHARGE;
+  };
   const days: BatteryDay[] = [];
+  const workloads = new Map<string, number>();
   const warnings: BatteryWarning[] = [];
   inputs.forEach((d, i) => {
     const forecast = d.date > today;
@@ -106,11 +113,11 @@ export function battery(inputs: BatteryInput[], today: string, cal: Calibration 
     const add = (text: string, points: number) => { if (points) reasons.push({ text, points }); };
     // The start: sleep, feelings, and the days before.
     if (d.sleep && !forecast) add(t('Sleep: {sleep}', { sleep: answer(d.sleep) }), SLEEP_CHARGE[d.sleep]);
-    else add(forecast ? t('Sleep: usual') : t('Sleep: no answer yet'), usual);
+    else add(forecast ? t('Sleep: usual') : t('Sleep: no answer yet'), usual(forecast ? today : d.date));
     if (!forecast) for (const f of new Set(d.feelings.map((f) => f.toLowerCase()))) add(t('Feeling {feeling}', { feeling: answer(f) }), -(FEELING_COST[f] ?? 0));
     const before = inputs[i - 1]?.date === addDays(d.date, -1) ? inputs[i - 1] : undefined;
     if (lateEnd(before)) add(t('Late evening yesterday'), -LATE_YESTERDAY);
-    const busy = days.slice(-RECENT_DAYS).filter((p) => p.date >= addDays(d.date, -RECENT_DAYS) && p.drain >= BUSY_DAY).length;
+    const busy = days.slice(-RECENT_DAYS).filter((p) => p.date >= addDays(d.date, -RECENT_DAYS) && workloads.get(p.date)! >= BUSY_DAY).length;
     add(tn(busy, '{n} busy day before', '{n} busy days before'), -busy * BUSY_COST);
     const start = clamp(reasons.reduce((s, r) => s + r.points, 0));
     // The drain: what the day asks.
@@ -126,6 +133,7 @@ export function battery(inputs: BatteryInput[], today: string, cal: Calibration 
     add(t('Chores: {points}', { points: tn(points, '{n} point', '{n} points') }), -chores);
     add(t('Goal for today'), goal ? -GOAL : 0);
     const planned = chores + (goal ? GOAL : 0) + costs.reduce((s, c) => s + c.cost, 0);
+    workloads.set(d.date, planned);
     // How they've felt lately: a positive adjustment takes off at most what the day drains.
     const adjust = cal.adjust === null ? 0 : Math.max(-planned, -cal.adjust);
     add(t("Adjusted for how you've felt lately"), -adjust);
@@ -136,7 +144,7 @@ export function battery(inputs: BatteryInput[], today: string, cal: Calibration 
     const lowBefore = costs.find((c) => (running -= c.cost) < LOW)?.e.title ?? null;
     const day = { date: d.date, forecast, start, drain, level: Math.max(0, start - drain), reasons, lowBefore };
     days.push(day);
-    if (d.date < today || !drain || day.level >= LOW) return;
+    if (d.date < today || !planned || day.level >= LOW) return;
     const parts = [costs.length && tn(costs.length, '{n} event', '{n} events'), chores && d.chores && tn(d.chores, '{n} chore', '{n} chores'), costs.some((c) => c.late) && t('a late evening')].filter((p): p is string => !!p);
     const when = d.date === today ? t('Today') : d.date === addDays(today, 1) ? t('Tomorrow') : weekday(d.date, locale);
     warnings.push({

@@ -17,7 +17,7 @@ const de = { t: words('de').t, lang: 'de' };
 
 test('battery reasons and heads-ups in German', () => {
   const day = { date: '2026-10-15', sleep: 'good' as const, feelings: ['tired'], goalSet: false, chores: 2, choreDone: 0, choreDue: 10,
-    events: [{ title: 'Swim', start: '09:00', end: '11:30' }, { title: 'Party', start: '11:30', end: '14:00' }, { title: 'Art', start: '14:00', end: '16:00' }, { title: 'Soccer', start: '19:00', end: '20:30' }] };
+    events: [{ title: 'Swim', start: '09:00', end: '11:30' }, { title: 'Party', start: '11:30', end: '14:00' }, { title: 'Art', start: '14:00', end: '16:00' }, { title: 'Soccer', start: '19:00', end: '20:30' }].map(e => ({ title: e.title, start: Date.parse('2026-10-15T' + e.start + ':00Z'), end: Date.parse('2026-10-15T' + e.end + ':00Z'), late: e.end > '20:00' })) };
   const b = battery([day], '2026-10-15', undefined, 'de');
   const reasons = b.days[0].reasons.map((r) => r.text);
   assert.ok(reasons.includes('Schlaf: gut'), reasons.join(' | '));

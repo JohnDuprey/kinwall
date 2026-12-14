@@ -7,7 +7,7 @@
 // node scripts/demo-insights.mjs
 import { writeFileSync } from 'node:fs'
 import { analyze } from '../../server/src/insights.ts'
-import { battery, calibrate, CALIBRATE_DAYS, FORECAST_DAYS, HISTORY_DAYS, RECENT_DAYS } from '../../server/src/battery.ts'
+import { battery, calibrate, CALIBRATE_DAYS, FORECAST_DAYS, HISTORY_DAYS, RECENT_DAYS, SLEEP_DAYS } from '../../server/src/battery.ts'
 import { LANGS, words } from '../../server/src/i18n.ts'
 
 const DAYS = 42
@@ -70,13 +70,14 @@ const AHEAD = {
   [-2]: [{ title: 'Piano lesson', start: '16:00', end: '17:00' }],
   [-3]: [],
 }
-const batteryAgo = Array.from({ length: CALIBRATE_DAYS + RECENT_DAYS + FORECAST_DAYS }, (_, i) => CALIBRATE_DAYS + RECENT_DAYS - 1 - i)
+const timedEvents = (events, date) => events.map(e => ({ title: e.title, start: Date.parse(date + 'T' + e.start + ':00Z'), end: Date.parse(date + 'T' + e.end + ':00Z'), late: e.end > '20:00' }))
+const batteryAgo = Array.from({ length: CALIBRATE_DAYS + Math.max(RECENT_DAYS, SLEEP_DAYS - 1) + FORECAST_DAYS }, (_, i) => CALIBRATE_DAYS + Math.max(RECENT_DAYS, SLEEP_DAYS - 1) - 1 - i)
 // Chore points: what she did on days gone; today, one chore (5) still to do; 10 due each day ahead.
 const batteryInputs = dated(batteryAgo.map((ago) => ({ ago }))).map(({ ago, date }) => {
   const d = days.find((x) => x.ago === ago)
   return d
-    ? { date, sleep: d.sleep, feelings: d.feelings, goalSet: d.goalSet, chores: d.chores, choreDone: ago ? d.points : d.points - 5, choreDue: ago ? 0 : 5, events: rebuilt(d) }
-    : { date, sleep: null, feelings: [], goalSet: false, chores: 2, choreDone: 0, choreDue: 10, events: AHEAD[ago] }
+    ? { date, sleep: d.sleep, feelings: d.feelings, goalSet: d.goalSet, chores: d.chores, choreDone: ago ? d.points : d.points - 5, choreDue: ago ? 0 : 5, events: timedEvents(rebuilt(d), date) }
+    : { date, sleep: null, feelings: [], goalSet: false, chores: 2, choreDone: 0, choreDue: 10, events: timedEvents(AHEAD[ago], date) }
 })
 const batteryToday = dated([{ ago: 0 }])[0].date
 const agoOf = (date) => Math.round((Date.parse(batteryToday) - Date.parse(date)) / 86_400_000)

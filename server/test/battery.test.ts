@@ -26,18 +26,53 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 // ---------- The model (pure) ----------
 
 const day = (date: string, p: Partial<BatteryInput> = {}): BatteryInput => ({ date, sleep: null, feelings: [], goalSet: false, chores: 0, choreDone: 0, choreDue: 0, events: [], ...p });
-const ev = (title: string, start: string, end: string) => ({ title, start, end });
+const ev = (title: string, start: string, end: string) => ({ title, start: Date.parse(TODAY + 'T' + start + ':00Z'), end: Date.parse(TODAY + 'T' + end + ':00Z'), late: end > '20:00' });
 const hourly = (n: number, first = 9) => Array.from({ length: n }, (_, i) => ev(`Thing ${i + 1}`, `${String(first + i * 2).padStart(2, '0')}:00`, `${String(first + i * 2 + 1).padStart(2, '0')}:00`));
 const only = (inputs: BatteryInput[], date = TODAY) => battery(inputs, TODAY).days.find((d) => d.date === date)!;
 
+test('battery: an ideal day reaches 100, with or without positive calibration', () => {
+  for (const adjust of [null, 25]) {
+    const d = battery([day(TODAY, { sleep: 'great' })], TODAY, { answered: 28, adjust }).days[0];
+    assert.deepEqual([d.start, d.drain, d.level], [100, 0, 100]);
+  }
+});
+
+test('battery: missing sleep uses that day’s trailing week, forecasts use today’s', () => {
+  const old = addDays(TODAY, -10);
+  for (const sleep of ['great', 'terrible'] as const) {
+    const inputs = [day(addDays(old, -7), { sleep: 'terrible' }), day(addDays(old, -6), { sleep: 'good' }), day(old), day(TODAY, { sleep }), day(addDays(TODAY, 3))];
+    const out = battery(inputs, TODAY).days;
+    assert.equal(out[2].start, 75, 'only the old day’s own week counts');
+    assert.equal(out[4].start, sleep === 'great' ? 100 : 25, 'forecast uses today’s week');
+    assert.equal(battery([day(old), day(TODAY, { sleep })], TODAY).days[0].start, 65, 'no look-ahead');
+  }
+});
+
+test('battery: calibration cannot invent work or change which days were busy', () => {
+  const inputs = [day(addDays(TODAY, -1), { sleep: 'good', events: hourly(4) }), day(TODAY, { sleep: 'terrible' })];
+  for (const adjust of [-25, 25]) {
+    const b = battery(inputs, TODAY, { answered: 10, adjust });
+    assert.equal(b.days[1].start, 20, '40 planned points still count as busy');
+    assert.deepEqual(b.warnings, [], 'nothing planned today');
+  }
+  const quiet = battery([day(addDays(TODAY, -1), { events: hourly(3) }), day(TODAY, { sleep: 'good' })], TODAY, { answered: 10, adjust: -25 });
+  assert.equal(quiet.days[1].start, 75, 'calibration cannot make 30 planned points busy');
+});
+
+test('battery: nested overlapping events count every conflict', () => {
+  const d = only([day(TODAY, { sleep: 'good', events: [ev('Long', '09:00', '13:00'), ev('Short', '10:00', '10:30'), ev('Third', '11:00', '12:00')] })]);
+  assert.deepEqual(d.reasons.find(r => r.text.includes('back-to-back')), { text: '2 back-to-back', points: -10 });
+  assert.equal(d.drain, 55);
+});
+
 test('battery: the start charge comes from sleep, with a usual night when there is no answer', () => {
-  for (const [sleep, start] of [['great', 90], ['good', 75], ['ok', 60], ['poorly', 40], ['terrible', 25]] as const) {
+  for (const [sleep, start] of [['great', 100], ['good', 75], ['ok', 60], ['poorly', 40], ['terrible', 25]] as const) {
     assert.deepEqual(only([day(TODAY, { sleep })]), { date: TODAY, forecast: false, start, drain: 0, level: start, reasons: [{ text: `Sleep: ${sleep}`, points: start }], lowBefore: null });
   }
   assert.deepEqual(only([day(TODAY)]).reasons, [{ text: 'Sleep: no answer yet', points: 65 }], 'nothing to go on');
   // Their usual night: the average of the answered nights in the last 7 days.
   const usual = only([day(addDays(TODAY, -8), { sleep: 'terrible' }), day(addDays(TODAY, -2), { sleep: 'good' }), day(addDays(TODAY, -1), { sleep: 'great' }), day(TODAY)]);
-  assert.deepEqual([usual.start, usual.reasons[0].text], [83, 'Sleep: no answer yet']);
+  assert.deepEqual([usual.start, usual.reasons[0].text], [88, 'Sleep: no answer yet']);
   const tomorrow = only([day(TODAY, { sleep: 'ok' }), day(addDays(TODAY, 1))], addDays(TODAY, 1));
   assert.deepEqual([tomorrow.forecast, tomorrow.start, tomorrow.reasons[0].text], [true, 60, 'Sleep: usual']);
 });
@@ -257,16 +292,16 @@ test('battery endpoint: a week back and 3 days ahead, from sealed check-ins, the
   assert.deepEqual([b.memberId, b.on, b.today, b.days.length, b.days[0].date, b.days.at(-1).date], [s.maya.id, true, TODAY, 10, '2026-09-20', '2026-09-29']);
   assert.deepEqual(b.days.map((d: any) => d.forecast), [false, false, false, false, false, false, false, true, true, true]);
   const today = b.days[6];
-  assert.deepEqual(today.reasons, [{ text: 'Sleep: great', points: 90 }, { text: 'Feeling tired', points: -10 }, { text: 'Chores: 5 points', points: -3 }, { text: 'Goal for today', points: -5 }]);
-  assert.equal(today.level, 72);
+  assert.deepEqual(today.reasons, [{ text: 'Sleep: great', points: 100 }, { text: 'Feeling tired', points: -10 }, { text: 'Chores: 5 points', points: -3 }, { text: 'Goal for today', points: -5 }]);
+  assert.equal(today.level, 82);
   assert.deepEqual([b.days[5].start, b.days[5].level], [40, 40], 'yesterday: slept poorly');
   const tomorrow = b.days[7];
   assert.deepEqual(tomorrow.reasons, [
-    { text: 'Sleep: usual', points: 65 }, // great and poorly, averaged
+    { text: 'Sleep: usual', points: 70 }, // great and poorly, averaged
     { text: '5 events', points: -50 }, { text: 'Long events', points: -5 }, { text: 'Late evening', points: -10 }, { text: 'Chores: 5 points', points: -3 },
   ]);
-  assert.deepEqual([tomorrow.level, tomorrow.lowBefore], [0, 'Art class']);
-  assert.deepEqual(b.warnings, [{ date: '2026-09-27', text: TOMORROW_TEXT, suggestions: ['Rest before Art class', 'Pick one thing to skip'] }]);
+  assert.deepEqual([tomorrow.level, tomorrow.lowBefore], [2, 'Soccer practice']);
+  assert.deepEqual(b.warnings, [{ date: '2026-09-27', text: TOMORROW_TEXT, suggestions: ['Rest before Soccer practice', 'Pick one thing to skip'] }]);
   assert.equal(JSON.stringify(b).includes('Read'), false, 'never the goal itself');
   assert.equal(JSON.stringify(b).includes('Leo only'), false);
 
@@ -282,8 +317,10 @@ test('battery endpoint: chore points they did on days gone, done plus still due 
   await busyTomorrow(s);
   const chores = (await s.req('/api/chores')).json as { id: string; title: string }[];
   const id = (title: string) => chores.find((c) => c.title === title)!.id;
+  mock.timers.setTime(at('22:00', addDays(TODAY, -1)).getTime());
   // Yesterday she helped with the dishes (an Anyone chore, 5 points) and walked Leo's dog for him (5).
   for (const title of ['Anyone: dishes', 'Walk the dog']) assert.equal((await s.req(`/api/chores/${id(title)}/complete`, 'POST', { date: addDays(TODAY, -1), memberId: s.maya.id })).status, 200);
+  mock.timers.setTime(at('22:00').getTime());
   // Today she did the dishes; feeding the cat (hers, 5) is still to do.
   assert.equal((await s.req(`/api/chores/${id('Anyone: dishes')}/complete`, 'POST', { date: TODAY, memberId: s.maya.id })).status, 200);
   const days = (await s.req(bat(s.maya.id))).json.days;
@@ -587,4 +624,88 @@ test('drained: the logs never see the answer', async (t) => {
   }
   assert.ok(lines.length > 0);
   assert.doesNotMatch(lines.join("\n"), /\bempty\b|drained"/i, "never the answer (the stack may name openDrained)");
+});
+
+test('battery endpoint: elapsed event duration survives midnight and DST', async t => {
+  t.after(() => mock.timers.reset());
+  for (const [date, start, end, expected] of [
+    ['2026-09-26', '2026-09-26T23:30:00-07:00', '2026-09-27T02:30:00-07:00', 30],
+    ['2026-11-01', '2026-11-01T00:30:00-07:00', '2026-11-01T02:30:00-08:00', 20],
+    ['2026-03-08', '2026-03-08T00:30:00-08:00', '2026-03-08T03:30:00-07:00', 15],
+  ] as const) {
+    const s = await setup(new Date(date + 'T20:00:00-08:00'));
+    const cal = (await s.req('/api/calendars', 'POST', { kind: 'local', name: 'Family' })).json;
+    assert.equal((await s.req('/api/events', 'POST', { calendarId: cal.id, title: 'Family movie', start, end, allDay: false })).status, 201);
+    const b = (await s.req(bat(s.maya.id))).json;
+    assert.equal(b.days[6].drain, expected, date);
+    assert.equal(b.days[7].drain, 0, 'effort stays on the start day');
+    assert.equal(b.days[6].reasons.some((r: any) => r.text === 'Late evening'), date === '2026-09-26');
+  }
+});
+
+test('battery endpoint: the oldest calibrated day has its complete trailing sleep week', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup();
+  await s.check(s.maya.id, addDays(TODAY, -33), { sleep: 'great' });
+  for (let i = 18; i <= 27; i++) await s.check(s.maya.id, addDays(TODAY, -i), { drained: 'low' });
+  await s.check(s.maya.id, TODAY, { sleep: 'great' });
+  const b = (await s.req(bat(s.maya.id))).json;
+  // -27 uses Great at -33: gap -51. Other nine days use 65: gap -16.
+  assert.deepEqual(b.days[6].reasons.at(-1), { text: "Adjusted for how you've felt lately", points: -13 });
+});
+
+test('battery endpoint: completed effort uses family-zone finish dates and current chore weights', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup();
+  const due = addDays(TODAY, -45);
+  const chore = (await s.req('/api/chores', 'POST', { title: 'Feed the cat', points: 10, memberId: s.maya.id, dueDate: due })).json;
+  assert.equal((await s.req('/api/chores/' + chore.id + '/complete', 'POST', { date: due, memberId: s.maya.id })).status, 200);
+  let b = (await s.req(bat(s.maya.id))).json;
+  assert.equal(b.days[6].drain, 5, 'very old due date finished today, already tomorrow UTC');
+  assert.equal(b.days[5].drain, 0);
+  assert.equal(b.days[7].drain, 0);
+  await s.req('/api/chores/' + chore.id, 'PATCH', { points: 30 });
+  b = (await s.req(bat(s.maya.id))).json;
+  assert.equal(b.days[6].drain, 15, 'history intentionally follows current weight');
+  // A completion on another member’s day never becomes Maya’s effort.
+  const other = (await s.req('/api/chores', 'POST', { title: 'Walk the dog', points: 10, memberId: s.leo.id, dueDate: TODAY })).json;
+  await s.req('/api/chores/' + other.id + '/complete', 'POST', { date: TODAY, memberId: s.leo.id });
+  assert.equal((await s.req(bat(s.maya.id))).json.days[6].drain, 15);
+});
+
+test('battery endpoint: late effort is charged on finish day, not again on due day', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup(at('22:00', addDays(TODAY, -1)));
+  const chore = (await s.req('/api/chores', 'POST', { title: 'Feed the cat', points: 10, memberId: s.maya.id, dueDate: addDays(TODAY, -2) })).json;
+  await s.req('/api/chores/' + chore.id + '/complete', 'POST', { date: addDays(TODAY, -2), memberId: s.maya.id });
+  mock.timers.setTime(at('22:00').getTime());
+  const b = (await s.req(bat(s.maya.id))).json;
+  assert.deepEqual(b.days.slice(4, 7).map((d: any) => d.drain), [0, 5, 0]);
+  const insights = (await s.req('/api/members/' + s.maya.id + '/insights')).json;
+  assert.equal(insights.days.at(-3).chores, 1, 'approved-points summary retains occurrence dates');
+});
+
+test('insights: drained-only and Skip participation count without opening their answer', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup();
+  await s.check(s.maya.id, TODAY, { drained: 'low' });
+  await s.check(s.maya.id, addDays(TODAY, -1), { drained: 'skip' });
+  s.env.ENCRYPTION_KEY = undefined; // Insights must not try to open drained at all.
+  const res = await s.req('/api/members/' + s.maya.id + '/insights');
+  assert.equal(res.status, 200);
+  assert.equal(res.json.connections.daysWithCheckIns, 2);
+  assert.ok(res.json.days.slice(-2).every((d: any) => d.checkedIn));
+  assert.equal(JSON.stringify(res.json).includes('"low"'), false);
+});
+
+test('heads-up push: a calm tick leaves a later warning available, then deduplicates', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup(at('18:00'));
+  const tick = await devices(s, [['maya-phone', await s.key(s.maya.id)]]);
+  assert.deepEqual(await tick(at('19:02')), {});
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM sent_notifications WHERE key LIKE 'battery:%'").first<{ n: number }>()!.n, 0);
+  await busyTomorrow(s);
+  const sent = await tick(at('20:02'));
+  assert.equal(sent['maya-phone']?.length, 1);
+  assert.deepEqual(await tick(at('20:10')), {});
 });

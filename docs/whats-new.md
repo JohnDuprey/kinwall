@@ -2,6 +2,10 @@
 
 The full list of changes in every version is in the [changelog](https://github.com/JohnDuprey/kinwall/blob/main/CHANGELOG.md), and each version is on the [releases page](https://github.com/JohnDuprey/kinwall/releases). Self-hosting? See [Updating](self-hosting/updating.md) for how to move to a new version.
 
+## Unreleased
+
+* **Energy battery**: great sleep can start at 100%. Past days use their own sleep history, events keep their full length across midnight and clock changes, and finished chores count on the day they were done. Heads-ups wait for actual plans, and past bars say they are recalculated from recent answers.
+
 ## 1.5.0
 
 A home for school, a holiday countdown kids open one day at a time, and trips the whole family

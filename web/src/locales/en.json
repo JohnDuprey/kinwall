@@ -4653,6 +4653,7 @@
   "Passwords for your own scripts and home automations to use Kinwall. Each one can do what a parent can, so keep it secret.": "Passwords for your own scripts and home automations to use Kinwall. Each one can do what a parent can, so keep it secret.",
   "Past": "Past",
   "Past ({n})": "Past ({n})",
+  "Past days are recalculated using recent answers.": "Past days are recalculated using recent answers.",
   "Past its date": "Past its date",
   "Past requests stay in history. Archiving keeps it out of sight without deleting.": "Past requests stay in history. Archiving keeps it out of sight without deleting.",
   "Past visits": "Past visits",

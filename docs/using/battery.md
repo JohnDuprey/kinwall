@@ -25,12 +25,12 @@ Each day starts with a charge from 0% to 100%, and the day's plans drain it. Wha
 
 | What | Points |
 |---|---|
-| Sleep last night: Great, Good, OK, Poorly, Terrible | +90, +75, +60, +40, +25 |
-| No sleep answer yet, and days ahead | their usual: the average of their answers in the last week (+65 with none) |
+| Sleep last night: Great, Good, OK, Poorly, Terrible | +100, +75, +60, +40, +25 |
+| No sleep answer yet, and days ahead | the average of their sleep charges over that day and the 6 days before (+65 with none); days ahead use today's average |
 | Feeling tired or awful | −10 each |
 | Feeling sore or bad | −5 each |
 | An event ended after 8 PM the day before | −10 |
-| Busy days in the last 3 (a day that drained 40 or more) | −5 each |
+| Busy days in the last 3 (40 or more points of planned work, before the personal adjustment) | −5 each |
 
 Other feelings don't change it. The start never goes under 0% or over 100%.
 
@@ -40,11 +40,13 @@ Other feelings don't change it. The start never goes under 0% or over 100%.
 |---|---|
 | Each timed event (theirs and the family's, like [Insights](insights.md) counts them) | −10 |
 | Long events: each hour past the first, up to 3 | −5 |
-| Back to back: an event starting less than 15 minutes after the last one ended | −5 |
+| Back to back: an event overlapping any earlier event, or starting less than 15 minutes after the latest end | −5 |
 | A late evening: an event ending after 8 PM | −10 |
 | Chores: 1 for every 2 points (rounded up), up to 15 a day | −1 to −15 |
 | A Temp check goal for the day | −5 |
 | Adjusted for how they've felt lately (see below) | up to ±25 |
+
+Event length uses actual elapsed time, including overnight events and clock changes. All of an event's effort counts on the day it starts; late-evening labels use the family's clock.
 
 All-day events (birthdays, school holidays) and [free](events.md#free-or-busy) ones (a delivery window) don't count, and chores only count while **Chores & points** is on.
 
@@ -53,6 +55,10 @@ Which chore points count:
 * **Days gone**: the points of the chores they actually finished that day: their own, **Anyone** chores they did, and ones waiting for a parent's OK (the effort is the same).
 * **Today**: what they've finished so far plus their own chores still due. Ticking one off moves it from "due" to "done", so finishing chores never makes the day look heavier.
 * **Days ahead**: the points of their own chores due that day.
+
+Finished chores count on their finish date in the family's time zone, even when they were due earlier. A completed occurrence is never also counted as work still due. The finish time is the latest saved completion time, so changing who did a chore can move its effort to that day. Insights' approved chore and point totals still use the chore's due date.
+
+Past chore effort is recalculated at the chore's current point value: editing its points changes past battery levels too.
 
 A chore is worth its points, so a big job counts for more than a quick one, and the cap keeps a busy chore day from outweighing everything else. Chores with no points don't drain anything.
 
@@ -72,9 +78,11 @@ Each answer is a range for the level by evening: **Full** 75–100%, **OK** 50�
 
 * Until there are **10** answers in the last 4 weeks, it only learns. Today's reasons say so: "Learning: 4 of 10 check-ins".
 * From then on, the adjustment is the average of those gaps, shrunk toward 0 while there are few answers (times answers ÷ (answers + 5): two-thirds of it with 10, most of it with 28), and never more than 25 either way.
-* It's added to every day's drain, today and ahead, with its own reason: "Adjusted for how you've felt lately (−8)" when days have felt harder than it guessed, or a plus when they've felt easier (that never takes a day's drain under 0).
+* It's added to every day's drain, including past days, with its own reason: "Adjusted for how you've felt lately (−8)" when days have felt harder than it guessed, or a plus when they've felt easier (that never takes a day's drain under 0).
 
-**Skip** isn't an answer and doesn't count. It's worked out fresh each time: only the answers are stored, never the adjustment.
+Past bars are recalculated from recent answers; they are not a saved record of the battery's original guess. The adjustment never changes whether a previous day counts as busy: that uses the day's planned work.
+
+**Skip** isn't an answer for calibration and doesn't count toward its 10 answers. It's worked out fresh each time: only the answers are stored, never the adjustment.
 
 ## Heads-up before a heavy day
 
@@ -106,6 +114,6 @@ It's worked out from sleep and feelings, so it's as private as [Insights](insigh
 
 * `on`: false unless their Temp check and `tempCheck.battery` are on (then `days` and `warnings` are empty).
 * `days`: the 7 days up to today, then 3 days ahead, oldest first: `{ date, forecast, start, drain, level, reasons: [{ text, points }], lowBefore, felt }`. `lowBefore` is the first event that takes the battery under 25%, or `null`. `felt` is that evening's answer (`full`, `ok`, `low`, `empty`) or `null`. A reason with `points: 0` is a note ("Learning: 4 of 10 check-ins").
-* The answer itself is `drained` on `GET/PUT /api/members/{id}/temp-check` (`full`, `ok`, `low`, `empty` or `skip`; today only), with `drainedOpen` and `answered.drained`. Their own device and admin keys only (and connected apps with `aiHealthAccess`); `null` and 403 for everyone else.
+* The answer itself is `drained` on `GET/PUT /api/members/{id}/temp-check` (`full`, `ok`, `low`, `empty` or `skip`; today, or last night's date while its check-in is still open), with `drainedOpen` and `answered.drained`. Their own device and admin keys only (and connected apps with `aiHealthAccess`); `null` and 403 for everyone else.
 * `warnings`: `[{ date, text, suggestions }]` for today and the days ahead.
 * 403 for a shared wall screen, another member's device and a connected app without `aiHealthAccess`.

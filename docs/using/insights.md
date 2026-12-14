@@ -21,6 +21,7 @@ Pick **Last 4 weeks**, **Last 3 months** or **Last year** at the top.
 * **Connections**: patterns once there's enough to go on (below), or how many days there are so far.
 * **Sleep**: each night's answer from Terrible to Great, as a line across the range. Nights without an answer leave a gap.
 * **Feelings**: how many days each feeling came up, most common first, and each week's count for the top four.
+* Weekly charts group rolling 7-day periods ending today; **Last 7 days** is not a calendar week.
 * **Goals** per week: met (solid), partly (striped), not this time (an outline), and goals with no check yet (a dashed outline), out of 7 days.
 * **Chores done** and **Activity time** per week, when there are any.
 * **Busy days**: timed events each day, with a mark under evenings that ended after 8 PM.
@@ -46,6 +47,7 @@ Plain sentences for the range, only for what has data: "Checked in on 20 of 28 d
 
 Early data is mostly noise, so Insights stay quiet at first and only point something out when it's there to see.
 
+* **Participation counts.** A saved answer to **How drained do you feel?**, including **Skip**, counts as a check-in day, just as skipping a goal does. Insights uses only whether that response exists; it does not open the answer. Skip still does not count toward battery calibration.
 * **Not before 3 weeks.** Connections are looked for only once there are at least **21 days with a check-in** in the range. Until then the page says "Keep checking in: patterns show up after about 3 weeks (12 days so far)."
 * **Two kinds of days, one question.** Each connection splits the days into two groups and compares how often something happened in each:
 

@@ -185,7 +185,7 @@ function GoalWeeks({ weeks }: { weeks: Week[] }) {
           </span>
         ))}
       </div>
-      <Axis from={shortDate(weeks[0].from)} to={t('This week')} />
+      <Axis from={shortDate(weeks[0].from)} to={t('Last 7 days')} />
       <ul className="insights-legend" aria-hidden="true">{OUTCOME_PARTS.map(p => <li key={p.key}><span className={`insights-seg ${p.cls}`} />{tm(p.label)}</li>)}</ul>
     </>
   )
@@ -203,7 +203,7 @@ function WeekBars({ weeks, value, label }: { weeks: Week[]; value: (w: Week) => 
           </span>
         ))}
       </div>
-      <Axis from={shortDate(weeks[0].from)} to={t('This week')} />
+      <Axis from={shortDate(weeks[0].from)} to={t('Last 7 days')} />
     </>
   )
 }
