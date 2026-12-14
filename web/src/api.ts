@@ -267,6 +267,9 @@ function freshened() {
 async function cachedGet<T>(path: string): Promise<T> {
   const k = apiUrl(path)
   const kept = reads.peek(k)
+  // Drawn from the copy in memory: note how old it is, as the IndexedDB path does (useKept), so
+  // "Last updated" offline isn't the time some other screen last reached the server.
+  if (kept) shownKept(kept.at)
   if (kept && !kept.check) return kept.value as T
   const gen = reads.gen()
   const fresh = send<T>(path, {})
