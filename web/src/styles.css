@@ -970,6 +970,7 @@ button.month-cell .month-daynum { flex: none; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .helper-chips { margin-top: 8px; align-items: center; }
 .helper-chips-label { margin: 0 4px 0 0; }
+.member-kind button { min-width: 44px; } /* "Kid" is short: still a 44px target */
 .chip {
   padding: 10px 16px;
   border-radius: 999px;

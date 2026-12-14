@@ -676,7 +676,8 @@ export default function Chores() {
 
   // Filtered to one person, the Anyone column leaves out "just one of them" chores they're not one of.
   const inAnyone = (c: ChoreDay) => !c.memberId && (!selectedMemberId || canDo(c, selectedMemberId))
-  const columns = [...members, { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
+  // A helper's own column comes first on their device, then the kids they look after.
+  const columns = [...(helperDevice ? [...members.filter(m => m.id === meMemberId), ...members.filter(m => m.id !== meMemberId)] : members), { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
   const visibleColumns = selectedMemberId
     // Anyone's chores stay beside the filtered person; only a display pinned to someone can hide them.
     ? columns.filter(m => shownMemberIds.includes(m.id) || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))

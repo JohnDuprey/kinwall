@@ -988,7 +988,7 @@ function FamilySheet({ name, members, selectedMemberId, onClose, onFilter, onSna
             <button className={`family-row ${m.id === selectedMemberId ? 'on' : ''}`} aria-haspopup="dialog" onClick={() => onSnapshot(m)}>
               <Face m={m} className={`member-avatar-sm ${m.id === selectedMemberId ? 'selected' : ''}`} aria-hidden="true" />
               <span className="family-row-name">{m.name}</span>
-              {(m.id === selectedMemberId || settings.features.chores) && <span className="family-row-sub">{m.id === selectedMemberId ? t('Showing only them') : tn(m.pointsToday, '{n} pt today', '{n} pts today')}</span>}
+              {(m.id === selectedMemberId || settings.features.chores || m.helper) && <span className="family-row-sub">{m.id === selectedMemberId ? t('Showing only them') : m.helper ? t('Helper') : tn(m.pointsToday, '{n} pt today', '{n} pts today')}</span>}
             </button>
             <button className={`family-pick ${m.id === selectedMemberId ? 'on' : ''}`} aria-pressed={m.id === selectedMemberId}
               aria-label={t('Show only {name}', { name: m.name })} onClick={() => onFilter(m.id === selectedMemberId ? null : m.id)}><span aria-hidden="true" />{tc('family-pick', 'Only')}</button>
@@ -1336,8 +1336,11 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   setHour12(resolveHour12(settings?.timeFormat, device.timeFormat, lang() === 'en' ? undefined : intlLocale())) // before anything below formats a time
   setCurrency(settings?.currency) // and a price (restaurants.ts priceLabel)
   const effectiveMemberId = focusMember?.id ?? selectedMemberId
-  const helperDevice = ownerLocks && !!focusMember?.helper // a helper's own device (family.ts)
-  const shownMemberIds = useMemo(() => shownIds(members, effectiveMemberId, helperDevice), [members, effectiveMemberId, helperDevice])
+  // A helper's own device (family.ts): no points, rewards or polls, even showing the whole family;
+  // narrowed (helperView) to them and their kids unless a parent turned that on.
+  const helperDevice = !parentDevice && !!members.find(m => m.id === meMemberId)?.helper
+  const helperView = ownerLocks && !!focusMember?.helper
+  const shownMemberIds = useMemo(() => shownIds(members, effectiveMemberId, helperView), [members, effectiveMemberId, helperView])
   const setMemberId = focusMember ? () => {} : setSelectedMemberId
   // A wall's picked person lasts until it goes idle (and isn't kept across a reload): while picked,
   // "Who?" prompts act as them (actingAs.ts). Pinned and personal devices keep theirs.
@@ -1496,7 +1499,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       settings, members, categories, selectedMemberId: effectiveMemberId, setSelectedMemberId: setMemberId,
       actingMemberId: wall ? effectiveMemberId : null,
       // A helper's own device: them and the kids they look after, never things for everyone (family.ts).
-      focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared && !helperDevice, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
+      focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared && !helperView, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
       shownMemberIds, helperDevice,
       refreshTick: pollTick + manualTick,
       reloadCore: () => setManualTick(t => t + 1),

@@ -2203,7 +2203,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       {canDelete && (
         <div className="field">
           <label id="member-kind-label">{t('Who is this?')}</label>
-          <Segmented label={t('Who is this?')} aria-labelledby="member-kind-label" aria-describedby="member-kind-hint" value={kind}
+          <Segmented className="member-kind" label={t('Who is this?')} aria-labelledby="member-kind-label" aria-describedby="member-kind-hint" value={kind}
             onChange={k => { setKind(k); setSeesFamily(k === 'grownup') }}
             options={[{ key: 'kid', label: t('Kid') }, { key: 'grownup', label: t('Grown-up') }, { key: 'helper', label: t('Helper') }]} />
           <p className="field-hint" id="member-kind-hint">{kind === 'helper'
