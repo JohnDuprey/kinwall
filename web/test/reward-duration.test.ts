@@ -21,7 +21,7 @@ const dependencies = {
   t: (key: string, values: Record<string, unknown> = {}) => key.replace(/\{(\w+)\}/g, (_, name) => String(values[name])),
   Sheet: ({ children }: { children: ReactNode }) => createElement('div', null, children),
   PointsStepper: ({ label, value }: { label: string; value: number }) => createElement('input', { 'aria-label': label, defaultValue: value }),
-  Segmented: empty, AnyEmojiField: empty, ChipFace: empty, Switch: empty, Choose: empty,
+  Segmented: empty, AnyEmojiField: empty, ChipFace: empty, Switch: empty, Choose: empty, familyOf: <T,>(members: T[]) => members, everyoneWord: () => 'Everyone',
 }
 const Editor = new Function('require', 'exports', ...Object.keys(dependencies), `${compiled}; return RewardEditSheet`)(require, {}, ...Object.values(dependencies))
 const render = (freeMinutes: number | null) => renderToStaticMarkup(createElement(Editor, {

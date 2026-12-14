@@ -130,6 +130,15 @@ export function CheckRow({ checked, onChange, label, disabled, id, name, value =
   </>
 }
 
+/** Toggle chip for picking several from a short set, with CheckRow's form semantics. */
+export function CheckChip({ checked, onChange, label, disabled, id, name, value = 'on' }: BooleanControlProps) {
+  const { button, input, change } = useBooleanControl(checked, onChange, disabled)
+  return <>
+    {name && <input ref={input} type="hidden" name={name} value={value} disabled={disabled || !checked} />}
+    <button ref={button} id={id} type="button" className={`chip ${checked ? 'active' : ''}`} aria-pressed={checked} disabled={disabled} onClick={change}>{label}</button>
+  </>
+}
+
 /** Roving tabindex over the `[data-roving]` cells of a grid `cols` wide: one Tab stop, arrow keys
  * move a day (left/right) or a week (up/down), Home/End jump to the ends. */
 export function useRovingGrid(cols: number, initial: number) {

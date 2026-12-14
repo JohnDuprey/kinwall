@@ -695,7 +695,6 @@
   "Choose a start date for this goal.": "Elige una fecha de inicio para este objetivo.",
   "Choose a vCard file": "Elegir un archivo vCard",
   "Choose a vCard file smaller than 2 MB.": "Elige un archivo vCard de menos de 2 MB.",
-  "Choose active chores assigned to this child. Each chore is required only on the days it is due. Inactive, deleted, or reassigned chores do not count.": "Elige las tareas activas asignadas a este niño. Cada tarea es obligatoria solo los días previstos. Las tareas inactivas, eliminadas o reasignadas no cuentan.",
   "Choose albums in Google Photos": "Elegir álbumes en Google Fotos",
   "Choose an event": "Elegir un evento",
   "Choose an ordered date range of up to 367 days.": "Elige un intervalo de fechas en orden de hasta 367 días.",
@@ -2707,7 +2706,6 @@
   "One thing I want to do": "Algo que quiero hacer",
   "One thing left before free time": "Falta una cosa para el tiempo libre",
   "One website per line, such as clever.com or student.freckle.com": "Un sitio por línea, como clever.com o student.freckle.com",
-  "One-time chore names": "Nombres de tareas puntuales",
   "One-time codes that sign you in if every passkey device is lost. Keep them somewhere safe, like a password manager or printed with your important papers.": "Códigos de un solo uso para iniciar sesión si pierdes todos los dispositivos con clave de acceso. Guárdalos en un lugar seguro, como un gestor de contraseñas o impresos con tus documentos importantes.",
   "Online ordering link": "Enlace para pedir en línea",
   "Only a grown-up can own this device, and no one is marked a grown-up yet. Go Back to mark yourself, or pick Shared.": "Este dispositivo debe pertenecer a un adulto, pero aún no hay nadie marcado como adulto. Vuelve atrás para marcarte como adulto o elige Compartido.",
@@ -5344,5 +5342,7 @@
   "Thanks!": "¡Gracias!",
   "this person": "esta persona",
   "Show amounts in recipe steps": "Mostrar las cantidades en los pasos",
-  "Each step says how much of each ingredient to add, for the servings you picked.": "Cada paso indica cuánto añadir de cada ingrediente, según las porciones elegidas."
+  "Each step says how much of each ingredient to add, for the servings you picked.": "Cada paso indica cuánto añadir de cada ingrediente, según las porciones elegidas.",
+  "One-time chores, by name": "Tareas de una vez, por nombre",
+  "Each one counts only on days it’s due. A name also covers future one-time chores with that name.": "Cada una cuenta solo los días en que toca. Un nombre también incluye futuras tareas de una vez con ese nombre."
 }
