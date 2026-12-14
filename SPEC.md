@@ -411,7 +411,8 @@ For a phone in a store with poor or no signal. Design note; user docs in `docs/u
 - **Everything else** is online-only: a request that gets no response throws `ApiError(0,
   "You're offline. This will work when you're back online.")`, which every caller already toasts.
   The save pill (`saveState.ts`) shows **Not saved** after any change that fails, for 6 s or until
-  the next change goes through; queued replays don't count, since they stay queued.
+  the next change goes through; queued replays don't count, since they stay queued. Only saves
+  count (`isSave`): sign-in steps, code and PIN checks, pairing and previews never show in the pill.
 - **Degrades** without a service worker (iOS web views, private windows) to cache + outbox while the
   page is open, and without IndexedDB to an in-memory outbox (online-only plus retries). The demo
   build (`VITE_MOCK`) never uses either.

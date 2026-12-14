@@ -29,3 +29,27 @@ export function saveStateChangesIn(times: SaveTimes): number | null {
   if (state === 'failed') return FAILED_MS - (times.now - times.failedAt)
   return null
 }
+
+// Requests that change nothing the family made, so they never show as saving: sign-in steps, code
+// and PIN checks (a typo isn't a failed save), pairing, starting a sign-in elsewhere, a test
+// notification, and previews.
+const NOT_SAVES = new RegExp('^api/(' + [
+  'quiet-pin/verify',
+  'recovery/login',
+  'passkeys/(login/(options|verify)|register/options|register-token)',
+  'sessions/logout',
+  'setup/claim',
+  'pair(/poll|/approve)?',
+  '(oauth|tasks/accounts)/[^/]+/start',
+  'push/test/[^/]+',
+  'recipes/(import-url|parse-text)',
+  'restaurants/(parse-menu|details)',
+  'trips/(link-preview|[^/]+/date-change/preview)',
+  'away/preview',
+  'contacts/import/preview',
+].join('|') + ')$')
+
+/** Whether a request is a change the family made: drives "Saving… / Saved / Not saved". */
+export function isSave(method: string | undefined, path: string): boolean {
+  return !!method && method !== 'GET' && !NOT_SAVES.test(path)
+}

@@ -16,7 +16,7 @@ import { libraryQuery } from './library.ts'
 import { readyToCook } from './meal-kits.ts'
 import { readCache } from './readCache.ts'
 import { dataAge } from './dataAge.ts'
-import { saveState, saveStateChangesIn, type SaveState } from './saveState.ts'
+import { isSave, saveState, saveStateChangesIn, type SaveState } from './saveState.ts'
 import { applyChoreOps, applyListOps, cacheEntry, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
 import type { PasskeyAuthenticator } from './webauthn.ts'
@@ -315,9 +315,10 @@ if (!MOCK && typeof window !== 'undefined') {
 }
 
 async function req<T>(path: string, { quiet, ...opts }: RequestInit & { useAdmin?: boolean; quiet?: boolean } = {}): Promise<T> {
-  // Reading a recipe page into a preview changes nothing, so it doesn't flash "Saved"; nor does a
-  // write the app makes on its own (`quiet`), since the person didn't save anything.
-  const isChange = !quiet && !!opts.method && opts.method !== 'GET' && !/^api\/(pair\/poll|recipes\/(import-url|parse-text)|restaurants\/(parse-menu|details)|trips\/link-preview|away\/preview)$/.test(path)
+  // Only saves show in the pill (saveState.ts isSave): a preview, a sign-in step or a PIN check
+  // changes nothing, so it never says "Saved" or "Not saved"; nor does a write the app makes on its
+  // own (`quiet`), since the person didn't save anything.
+  const isChange = !quiet && isSave(opts.method, path)
   return isChange ? trackSave(send<T>(path, opts)) : send<T>(path, opts)
 }
 

@@ -1,7 +1,7 @@
 // node --test test/ (npm test). The save pill's state (api.ts useSaveState, App.tsx SaveIndicator).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FAILED_MS, SAVED_MS, saveState, saveStateChangesIn } from '../src/saveState.ts'
+import { FAILED_MS, SAVED_MS, isSave, saveState, saveStateChangesIn } from '../src/saveState.ts'
 
 const at = 1_000_000
 
@@ -40,4 +40,44 @@ test('saveStateChangesIn: when the pill next needs drawing again', () => {
   assert.equal(saveStateChangesIn({ inFlight: 1, savedAt: at, failedAt: 0, now: at }), null, 'saving ends with the save itself')
   assert.equal(saveStateChangesIn({ inFlight: 0, savedAt: at, failedAt: 0, now: at + SAVED_MS }), null, 'already idle')
   assert.equal(saveStateChangesIn({ inFlight: 0, savedAt: 0, failedAt: 0, now: at }), null)
+})
+
+test('isSave: changes the family makes are saves', () => {
+  assert.equal(isSave('POST', 'api/lists/abc/items'), true)
+  assert.equal(isSave('PATCH', 'api/settings'), true)
+  assert.equal(isSave('PUT', 'api/quiet-pin'), true, 'setting the night PIN')
+  assert.equal(isSave('DELETE', 'api/passkeys/abc'), true)
+  assert.equal(isSave('POST', 'api/passkeys/register/verify'), true, 'adding a passkey')
+})
+
+test('isSave: reads are not', () => {
+  assert.equal(isSave(undefined, 'api/lists'), false)
+  assert.equal(isSave('GET', 'api/lists'), false)
+})
+
+test('isSave: sign-in steps, code and PIN checks, and previews are not, so a typo never says "Not saved"', () => {
+  for (const path of [
+    'api/quiet-pin/verify',
+    'api/recovery/login',
+    'api/passkeys/login/options',
+    'api/passkeys/login/verify',
+    'api/passkeys/register/options',
+    'api/passkeys/register-token',
+    'api/sessions/logout',
+    'api/setup/claim',
+    'api/pair',
+    'api/pair/poll',
+    'api/pair/approve',
+    'api/oauth/google/start',
+    'api/tasks/accounts/microsoft/start',
+    'api/push/test/abc',
+    'api/recipes/import-url',
+    'api/recipes/parse-text',
+    'api/restaurants/parse-menu',
+    'api/restaurants/details',
+    'api/trips/link-preview',
+    'api/trips/abc/date-change/preview',
+    'api/away/preview',
+    'api/contacts/import/preview',
+  ]) assert.equal(isSave('POST', path), false, path)
 })
