@@ -87,6 +87,12 @@ test("helpers: a helper's phone feed has their things and their kids', not the f
   }
   const titles = (await f.ok('GET', '/api/notifications', undefined, f.patKey)).map((n: any) => n.title).sort();
   assert.deepEqual(titles, ['Leo and Alex', 'Leo swim', 'Pat: pickup moved']);
+  // A kid's new chore is the kid's: like its push, it stays out of the helper's feed. Their own shows.
+  await f.ok('POST', '/api/chores', { title: 'Tidy toys', memberId: f.leo.id, points: 1 });
+  await f.ok('POST', '/api/chores', { title: 'Laundry', memberId: f.pat.id, points: 1 });
+  await new Promise((r) => setTimeout(r, 50));
+  const chores = (await f.ok('GET', '/api/notifications', undefined, f.patKey)).filter((n: any) => n.kind === 'chore').map((n: any) => n.body);
+  assert.deepEqual(chores, ['Laundry']);
 });
 
 test('helpers: pushes reach a helper for them and their kids, never for everyone; chore nags only for their own', async () => {
@@ -177,4 +183,15 @@ test('helpers: MCP adds a helper with their kids and shows it; changing it is a 
   // Through a connected app (Claude's MCP), who is a helper can't change.
   const changed = await f.req('PATCH', `/api/members/${robin.id}`, { helper: false }, ADMIN, { 'X-Kinwall-Source': 'mcp' });
   assert.equal(changed.status, 403);
+});
+
+test("helpers: a helper's phone shows trips they're going on, not the family's other trips", async () => {
+  const f = await fixture();
+  await f.ok('PATCH', '/api/settings', { features: { ...(await f.ok('GET', '/api/settings')).features, trips: true } });
+  await f.ok('POST', '/api/trips', { title: 'Grandma', memberIds: [f.alex.id, f.maya.id] });
+  await f.ok('POST', '/api/trips', { title: 'Camp drop-off', memberIds: [f.pat.id, f.leo.id] });
+  assert.deepEqual((await f.ok('GET', '/api/trips', undefined, f.patKey)).map((t: any) => t.title), ['Camp drop-off']);
+  // Showing the whole family, it sees the family's trips too (never grown-ups-only ones).
+  await f.ok('PATCH', `/api/members/${f.pat.id}`, { seesFamily: true });
+  assert.deepEqual((await f.ok('GET', '/api/trips', undefined, f.patKey)).map((t: any) => t.title).sort(), ['Camp drop-off', 'Grandma']);
 });
