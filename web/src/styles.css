@@ -4671,7 +4671,17 @@ html:root[data-cast] {
 .routine-day-schedule + .routine-day-schedule { margin-top: 12px; }
 @media (max-width: 480px) { .routine-time-pair { grid-template-columns: 1fr; } }
 
-.routine-settings label.field, .routine-page label.field { display: grid; gap: 8px; margin-bottom: 0; }
+.routine-settings .field, .routine-page label.field { display: grid; gap: 8px; margin: 0; }
+.routine-settings .field.field { margin: 0; } /* the grid's gap spaces fields, at any density */
+.routine-settings .field > .field-hint, .routine-form-fields > p, .routine-settings > p { margin: 0; }
+/* A hint belongs to the field above it, so it sits closer to that field than to the next. */
+.routine-form-fields > .field + .settings-row-sub, .routine-form-fields > .routine-time-pair + .settings-row-sub { margin-top: -10px; }
+.routine-settings .chip { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.routine-settings-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.routine-settings-head .field-hint { margin: 0; }
+/* The group title sits inside the box instead of breaking its border. */
+.routine-school-visibility > legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; font-weight: 700; }
+.routine-school-visibility > legend + * { clear: both; }
 
 .routine-child-settings-title { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.4; }
 

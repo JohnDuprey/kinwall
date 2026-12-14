@@ -1,6 +1,7 @@
 import type { RoutineDaySchedule, RoutineState } from './routineMode.ts'
-import { useEffect, useState } from 'react'
-import { Switch, CheckRow } from './a11y.tsx'
+import { useEffect, useId, useState } from 'react'
+import { Switch, CheckRow, CheckChip } from './a11y.tsx'
+import { ChipFace } from './Face'
 import { Choose } from './PickField.tsx'
 import { schoolDomain } from './routineWebsites.ts'
 import { useApp } from './AppContext.tsx'
@@ -47,9 +48,16 @@ function RoutineModeSettingsBody() {
   const [statuses, setStatuses] = useState<Record<string, RoutineSaveStatus>>({})
   const pending = (id: string) => !!statuses[id] && !['idle', 'saved'].includes(statuses[id]!.phase)
   return <div className="routine-settings">
-    <label className="field">{t('Child')}<Choose hideLabel label={t('Child')} disabled={nativeBusy} value={picked} onChange={next => { setPicked(next); setNative(null) }} sheet
-      options={children.map(m => ({ value: m.id, label: statuses[m.id]?.phase === 'error' || statuses[m.id]?.phase === 'invalid' ? t('{name} (not saved)', { name: m.name }) : m.name }))} /></label>
-    <p className="settings-row-sub">{t('Changes save automatically for the selected child.')}</p>
+    {children.length > 0 && <div className="field" role="group" aria-labelledby="routine-child-label">
+      <span id="routine-child-label">{t('Child')}</span>
+      <div className="chip-row">
+        {children.map(m => <button key={m.id} type="button" className={`chip ${m.id === picked ? 'active' : ''}`} aria-pressed={m.id === picked} disabled={nativeBusy}
+          style={{ ['--chip-color' as string]: m.color }} onClick={() => { setPicked(m.id); setNative(null) }}>
+          <ChipFace m={m} /> {statuses[m.id]?.phase === 'error' || statuses[m.id]?.phase === 'invalid' ? t('{name} (not saved)', { name: m.name }) : m.name}
+        </button>)}
+      </div>
+      <p className="field-hint">{t('Changes save automatically for the selected child.')}</p>
+    </div>}
     {!memberId && <p>{t('Add a child to your family before setting up routine mode.')}</p>}
     {error && <p role="alert">{error}</p>}
     {children.map(child => states[child.id] && <div key={child.id} hidden={child.id !== memberId}>
@@ -97,8 +105,10 @@ function RoutineSettingsForm({ memberId, childName, state, active, onSaved, onSt
   // event so the autosave reads the new choice from FormData immediately.
   return <form key={editor.revision} className="routine-settings-form" onSubmit={e => { e.preventDefault(); void autosave.flush() }} onChange={e => changed(e.currentTarget, ((e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') || e.target instanceof HTMLTextAreaElement) ? 500 : 0)} onInput={e => { if (e.target instanceof HTMLInputElement && e.target.type === 'hidden') changed(e.currentTarget, 0) }} onBlur={() => { void autosave.flush() }}>
     <fieldset className="routine-form-fields">
-        <h3 className="routine-child-settings-title">{t('Settings for {name}', { name: childName })}</h3>
-        <p role="status" className="settings-row-sub">{status.phase === 'pending' || status.phase === 'saving' ? t('Saving…') : status.phase === 'saved' ? t('Saved') : status.phase === 'error' || status.phase === 'invalid' ? t('Changes have not been saved.') : t('Changes save automatically.')}</p>
+        <div className="routine-settings-head">
+          <h3 className="routine-child-settings-title">{t('Settings for {name}', { name: childName })}</h3>
+          <span role="status" className="field-hint">{status.phase === 'pending' || status.phase === 'saving' ? t('Saving…') : status.phase === 'saved' ? t('Saved') : status.phase === 'error' || status.phase === 'invalid' ? t('Changes have not been saved.') : t('Changes save automatically.')}</span>
+        </div>
         {status.error && <p role="alert">{status.error}</p>}
         {status.phase === 'error' && <button type="button" className="btn btn-secondary" onClick={() => { void autosave.retry() }}>{t('Try again')}</button>}
         <label className="field">{t('Routine mode')}<Choose hideLabel label={t('Routine mode')} name="enabled" defaultValue={String(seed.enabled)}
@@ -123,7 +133,7 @@ function RoutineSettingsForm({ memberId, childName, state, active, onSaved, onSt
         <SchoolWebsiteFields domains={seed.allowedWebDomains} links={seed.schoolLinkDomains ?? seed.allowedWebDomains} />
         <p className="settings-row-sub">{t('With only allowed websites on, these sites stay available while other browsing is paused. Add your school’s sign-in sites too. Website access does not mark schoolwork complete.')}</p>
         <p className="settings-row-sub">{t('On the child’s device, put Safari or their school browser under Keep available. An allowed website cannot open inside a blocked browser.')}</p>
-        <p>{t('Required chores count only when due today, and must have approved completions. Shared chores are not required. On days without required chores, free time is available until the end time.')}</p>
+        <p className="settings-row-sub">{t('Required chores count only when due today, and must have approved completions. Shared chores are not required. On days without required chores, free time is available until the end time.')}</p>
     </fieldset>
   </form>
 }
@@ -192,6 +202,7 @@ function RoutineChoreFields({ selected, names, chores }: { selected: string[] | 
   const [specific, setSpecific] = useState(selected !== null)
   const [chosen, setChosen] = useState(() => new Set(selected ?? []))
   const [chosenNames, setChosenNames] = useState(() => new Map(names.map(name => [routineChoreName(name), name])))
+  const labelId = useId() // one of these per child's form
   const repeating = chores.filter(chore => !chore.oneTime)
   const oneTimeNames = routineChoreNames([...names, ...chores.filter(chore => chore.oneTime).map(chore => chore.title), ...chosenNames.values()])
   return <>
@@ -200,17 +211,15 @@ function RoutineChoreFields({ selected, names, chores }: { selected: string[] | 
         { value: 'all', label: t('All assigned chores due today') },
         { value: 'selected', label: t('Selected chores') },
       ]} /></label>
-    {specific && <fieldset className="routine-school-visibility">
-      <legend>{t('Required chores')}</legend>
-      <p className="settings-row-sub">{t('Choose active chores assigned to this child. Each chore is required only on the days it is due. Inactive, deleted, or reassigned chores do not count.')}</p>
-      {repeating.map(chore => <CheckRow checked={chosen.has(chore.id)} onChange={checked => { setChosen(previous => { const next = new Set(previous); if (checked) next.add(chore.id); else next.delete(chore.id); return next }) }} label={chore.title} name="requiredChoreIds" value={chore.id} key={chore.id} />)}
+    {specific && <div className="field" role="group" aria-labelledby={labelId}>
+      <span id={labelId}>{t('Required chores')}</span>
+      {repeating.length > 0 && <div className="chip-row">{repeating.map(chore => <CheckChip checked={chosen.has(chore.id)} onChange={checked => { setChosen(previous => { const next = new Set(previous); if (checked) next.add(chore.id); else next.delete(chore.id); return next }) }} label={chore.title} name="requiredChoreIds" value={chore.id} key={chore.id} />)}</div>}
       {oneTimeNames.length > 0 && <>
-        <p className="settings-row-sub">{t('One-time chore names')}</p>
-        <p className="settings-row-sub">{t('Completed one-time chores are hidden. Selected names also require future one-time chores with the same name for this child, only when due. Capitalization and extra spaces do not matter. Deselect a name to stop requiring it.')}</p>
-        {oneTimeNames.map(name => <CheckRow checked={chosenNames.has(routineChoreName(name))} onChange={checked => { setChosenNames(previous => { const next = new Map(previous); if (checked) next.set(routineChoreName(name), name); else next.delete(routineChoreName(name)); return next }) }} label={name} name="requiredOneTimeChoreNames" value={name} key={routineChoreName(name)} />)}
+        <span className="field-hint">{t('One-time chores, by name')}</span>
+        <div className="chip-row">{oneTimeNames.map(name => <CheckChip checked={chosenNames.has(routineChoreName(name))} onChange={checked => { setChosenNames(previous => { const next = new Map(previous); if (checked) next.set(routineChoreName(name), name); else next.delete(routineChoreName(name)); return next }) }} label={name} name="requiredOneTimeChoreNames" value={name} key={routineChoreName(name)} />)}</div>
       </>}
-      {!repeating.length && !oneTimeNames.length && <p>{t('No active chores are assigned to this child.')}</p>}
-      {!repeating.some(chore => chosen.has(chore.id)) && !chosenNames.size && <p>{t('With no chores selected, free time follows the schedule without chore requirements.')}</p>}
-    </fieldset>}
+      {!repeating.length && !oneTimeNames.length && <p className="field-hint">{t('No active chores are assigned to this child.')}</p>}
+      <p className="field-hint">{!repeating.some(chore => chosen.has(chore.id)) && !chosenNames.size ? t('With no chores selected, free time follows the schedule without chore requirements.') : t('Each one counts only on days it’s due. A name also covers future one-time chores with that name.')}</p>
+    </div>}
   </>
 }

@@ -1,8 +1,10 @@
 import type { RoutineState } from './routineMode.ts'
 
-type Child = { id: string; grownUp?: boolean }
+type Child = { id: string; grownUp?: boolean; helper?: boolean }
+/** Routine mode is for the family's kids: never a grown-up or a helper (family.ts). */
+export const isRoutineChild = (m: Child): boolean => !m.grownUp && !m.helper
 export function routineHomeMembers<T extends Child>(members: T[], parent: boolean, ownId: string | null, selectedId: string | null, focusId: string | null): T[] {
-  return members.filter(m => !m.grownUp && (parent || m.id === ownId) && (!selectedId || m.id === selectedId) && (!focusId || m.id === focusId))
+  return members.filter(m => isRoutineChild(m) && (parent || m.id === ownId) && (!selectedId || m.id === selectedId) && (!focusId || m.id === focusId))
 }
 export function routineChild(children: { id: string }[], ownId: string | null, requested: string | null): string {
   return children.find(m => m.id === requested)?.id ?? children.find(m => m.id === ownId)?.id ?? children[0]?.id ?? ''

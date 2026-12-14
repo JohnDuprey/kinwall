@@ -4930,7 +4930,6 @@
   "Stop managing {device}?": "Verwaltung von {device} beenden?",
   "Your grown-up stopped routine mode management on this device. They can set it up again from Settings → Family on their device.": "Dein Erwachsener hat die Verwaltung durch den Routinenmodus auf diesem Gerät beendet. Er kann sie auf seinem Gerät unter Einstellungen → Familie erneut einrichten.",
   "Open Kinwall on this device afterward. A grown-up must approve Screen Time again, then choose its apps from their phone.": "Öffne anschließend Kinwall auf diesem Gerät. Ein Erwachsener muss die Bildschirmzeit erneut genehmigen und danach die Apps auf seinem Handy auswählen.",
-  "One-time chore names": "Namen einmaliger Aufgaben",
   "{n} refill to request · Open medicines": "{n} Nachbestellung offen · Medikamente öffnen",
   "{n} refills to request · Open medicines": "{n} Nachbestellungen offen · Medikamente öffnen",
   "Course length (optional)": "Behandlungsdauer (optional)",
@@ -5556,7 +5555,6 @@
   "Selected sites appear on the child’s routine page. Other sites stay allowed, so school sign-in and redirects can still work.": "Ausgewählte Websites erscheinen auf der Routineseite des Kindes. Andere Websites bleiben erlaubt, damit die Schulanmeldung und Weiterleitungen weiterhin funktionieren.",
   "Existing matches: {matches}. Deselect it if you already have enough.": "Bereits vorhanden: {matches}. Wähle es ab, wenn du schon genug hast.",
   "No away days: both boundary day switches are off.": "Keine Abwesenheitstage: Beide Schalter für die Randtage sind aus.",
-  "Completed one-time chores are hidden. Selected names also require future one-time chores with the same name for this child, only when due. Capitalization and extra spaces do not matter. Deselect a name to stop requiring it.": "Erledigte einmalige Aufgaben werden ausgeblendet. Ausgewählte Namen gelten für dieses Kind auch für zukünftige einmalige Aufgaben mit demselben Namen, wenn sie fällig sind. Groß- und Kleinschreibung und zusätzliche Leerzeichen spielen keine Rolle. Entferne das Häkchen, wenn der Name nicht mehr erforderlich sein soll.",
   "Arrived {arrived} · cook by {date}": "Angekommen {arrived} · bis {date} kochen",
   "Cook meal kits within": "Kochbox-Gerichte kochen innerhalb von",
   "Could not save meal kit.": "Das Kochbox-Gericht konnte nicht gespeichert werden.",
@@ -5890,7 +5888,6 @@
   "Choose a list": "Liste auswählen",
   "Choose a start date for this goal.": "Wähle ein Startdatum für dieses Ziel.",
   "Choose a to-do list": "To-do-Liste auswählen",
-  "Choose active chores assigned to this child. Each chore is required only on the days it is due. Inactive, deleted, or reassigned chores do not count.": "Wähle aktive Aufgaben, die diesem Kind zugewiesen sind. Jede Aufgabe ist nur an den Tagen nötig, an denen sie fällig ist. Inaktive, gelöschte oder neu zugewiesene Aufgaben zählen nicht.",
   "Choose another meal": "Andere Mahlzeit auswählen",
   "Choose any days in the period. Counts at most once per day, with points for each completion. Pending approvals reserve a place in the goal.": "Beliebige Tage im Zeitraum. Zählt höchstens einmal pro Tag, mit Punkten für jedes Erledigen. Was auf Freigabe wartet, belegt schon einen Platz im Ziel.",
   "Choose apps for {name}": "Apps für {name} auswählen",
@@ -6705,5 +6702,7 @@
   "Until then kids see it as Coming, with the date, and can save for it. When it drops, they get a notification.": "Bis dahin sehen Kinder es mit Datum unter „Kommt bald“ und können darauf sparen. Sobald es da ist, bekommen sie eine Mitteilung.",
   "When it drops": "Wann es kommt",
   "Show amounts in recipe steps": "Mengen in den Rezeptschritten anzeigen",
-  "Each step says how much of each ingredient to add, for the servings you picked.": "Jeder Schritt sagt, wie viel von jeder Zutat hineinkommt, für die gewählten Portionen."
+  "Each step says how much of each ingredient to add, for the servings you picked.": "Jeder Schritt sagt, wie viel von jeder Zutat hineinkommt, für die gewählten Portionen.",
+  "One-time chores, by name": "Einmalige Aufgaben, nach Name",
+  "Each one counts only on days it’s due. A name also covers future one-time chores with that name.": "Jede zählt nur an Tagen, an denen sie fällig ist. Ein Name gilt auch für künftige einmalige Aufgaben mit diesem Namen."
 }

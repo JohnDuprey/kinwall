@@ -208,11 +208,11 @@ time, ending bonus time that runs past it early. Update Kinwall on the child's d
 ## Required chores
 
 In each child’s settings, choose **All assigned chores due today** (the default) or **Selected chores**.
-The checklist includes all active chores assigned to that child, including recurring chores that
+The chips include all active chores assigned to that child, including recurring chores that
 are not due today. Only selected chores due on the current household day count toward the routine.
 Completions must be approved; pending approvals still wait for a grown-up. Other assigned chores
 remain on the child’s chore list but do not prevent free time. Inactive, archived, deleted or
 reassigned chores stop counting. Selecting no chores makes access depend on the schedule alone.
 Shared chores cannot be selected.
 
-Routine settings use checkable rows to choose apps, categories, websites and required chores. Each day’s **Use different times** switch opens its own time fields.
+Pick the child with their chip at the top of **Routine mode** (only kids are listed, never grown-ups or helpers). Required chores are toggle chips: tap one to require it, tap it again to stop. Routine settings use checkable rows to choose apps, categories and websites. Each day’s **Use different times** switch opens its own time fields.

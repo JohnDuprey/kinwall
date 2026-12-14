@@ -1769,7 +1769,6 @@
   "Choose a to-do list": "Choisir une liste de tâches",
   "Choose a vCard file": "Choisir un fichier vCard",
   "Choose a vCard file smaller than 2 MB.": "Choisis un fichier vCard de moins de 2 Mo.",
-  "Choose active chores assigned to this child. Each chore is required only on the days it is due. Inactive, deleted, or reassigned chores do not count.": "Choisis les tâches actives attribuées à cet enfant. Chaque tâche est obligatoire uniquement les jours prévus. Les tâches inactives, supprimées ou réattribuées ne comptent pas.",
   "Choose albums in Google Photos": "Choisir des albums dans Google Photos",
   "Choose an event": "Choisir un événement",
   "Choose an ordered date range of up to 367 days.": "Choisis une période chronologique de 367 jours maximum.",
@@ -1887,7 +1886,6 @@
   "Compact": "Compact",
   "Company": "Entreprise",
   "Compare, vote, then a grown-up chooses. Booked is its own step.": "On compare, on vote, puis un adulte choisit. Réserver est une étape à part.",
-  "Completed one-time chores are hidden. Selected names also require future one-time chores with the same name for this child, only when due. Capitalization and extra spaces do not matter. Deselect a name to stop requiring it.": "Les tâches ponctuelles terminées sont masquées. Les noms sélectionnés exigent aussi les futures tâches ponctuelles portant le même nom pour cet enfant, seulement quand elles sont dues. Les majuscules et les espaces en trop ne comptent pas. Désélectionne un nom pour ne plus l’exiger.",
   "Completion": "Réalisation",
   "Configured": "Configuré",
   "Confirmation number": "Numéro de confirmation",
@@ -4378,7 +4376,6 @@
   "One thing I want to do": "Une chose que je veux faire",
   "One thing left before free time": "Encore une chose avant le temps libre",
   "One website per line, such as clever.com or student.freckle.com": "Un site par ligne, comme clever.com ou student.freckle.com",
-  "One-time chore names": "Noms des tâches ponctuelles",
   "One-time codes that sign you in if every passkey device is lost. Keep them somewhere safe, like a password manager or printed with your important papers.": "Codes à usage unique pour te connecter si tous les appareils avec clé d’accès sont perdus. Garde-les en lieu sûr, dans un gestionnaire de mots de passe ou imprimés avec tes documents importants.",
   "Online ordering link": "Lien de commande en ligne",
   "Only {name}'s events, chores and lists show here, plus ones with nobody assigned.": "Seuls les événements, tâches et listes de {name} s’affichent ici, ainsi que ceux sans personne attribuée.",
@@ -6662,5 +6659,7 @@
   "Zoom in": "Agrandir",
   "Zoom out": "Réduire le zoom",
   "Show amounts in recipe steps": "Afficher les quantités dans les étapes",
-  "Each step says how much of each ingredient to add, for the servings you picked.": "Chaque étape indique la quantité de chaque ingrédient à ajouter, pour le nombre de portions choisi."
+  "Each step says how much of each ingredient to add, for the servings you picked.": "Chaque étape indique la quantité de chaque ingrédient à ajouter, pour le nombre de portions choisi.",
+  "One-time chores, by name": "Tâches ponctuelles, par nom",
+  "Each one counts only on days it’s due. A name also covers future one-time chores with that name.": "Chacune compte seulement les jours où elle est prévue. Un nom couvre aussi les futures tâches ponctuelles portant ce nom."
 }

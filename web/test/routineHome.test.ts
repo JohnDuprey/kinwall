@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { routineHomeMembers, routineHomeStatus, routineChild } from '../src/routineHome.ts'
+import { routineHomeMembers, routineHomeStatus, routineChild, isRoutineChild } from '../src/routineHome.ts'
 import type { RoutineState } from '../src/routineMode.ts'
 const now = Date.parse('2026-10-23T16:00:00Z')
 const state = { enabled: true, locked: true, reason: 'routine', checkedAt: new Date(now).toISOString(), validUntil: new Date(now + 3600000).toISOString(), remaining: [{ id: 'read', title: 'Read', completed: false, pending: true }] } as RoutineState
@@ -32,4 +32,9 @@ test('Free time links select the matching child without accepting an unknown mem
   assert.equal(routineChild(members.filter(m => !m.grownUp), null, 'leo'), 'leo')
   assert.equal(routineChild(members.filter(m => !m.grownUp), 'maya', 'unknown'), 'maya')
   assert.equal(routineChild(members.filter(m => !m.grownUp), null, 'alex'), 'maya')
+})
+test('routine mode is for kids only: grown-ups and helpers are never routine children', () => {
+  const family = [...members, { id: 'pat', grownUp: false, helper: true }]
+  assert.deepEqual(family.filter(isRoutineChild).map(m => m.id), ['maya', 'leo'])
+  assert.deepEqual(routineHomeMembers(family, true, null, null, null).map(m => m.id), ['maya', 'leo'])
 })
