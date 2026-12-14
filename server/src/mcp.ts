@@ -33,7 +33,7 @@ import { BonusSchema } from './routes/routine-mode.ts';
 import { registerTravelTools, TRAVEL_TOOL_OUTPUT, TRAVEL_TOOL_HINTS } from './travel-mcp.ts';
 import { OutingCategorySchema, OutingCalendarInputSchema, OutingIdeasSchema, OutingPatchSchema, OutingSchema } from './routes/outings.ts';
 import { ShareResultSchema } from './routes/share.ts';
-import { SchoolGradeSchema, SchoolLogSchema, SchoolLunchSchema, SchoolSummarySchema, schoolYearOf } from './routes/school.ts';
+import { SchoolDaySchema, SchoolGradeSchema, SchoolKidSchema, SchoolLogSchema, SchoolLunchSchema, SchoolSummarySchema, schoolYearOf } from './routes/school.ts';
 import { shiftDay } from './school-lunch.ts';
 import { UpkeepAreaSchema, UpkeepDoneResultSchema, UpkeepEntrySchema, UpkeepJobPatchSchema, UpkeepJobSchema, UpkeepThingPatchSchema, UpkeepThingSchema } from './routes/upkeep.ts';
 import { RestaurantImportResultSchema, RestaurantImportSchema } from './routes/restaurants.ts';
@@ -282,6 +282,14 @@ function listKind(kind: 'groceries' | 'shopping' | 'todo' | 'reusable' | 'pantry
   return { kind };
 }
 const FREE_TIME = { member: z.string(), locked: z.boolean(), reason: z.string(), validUntil: z.string(), bonus: BonusSchema };
+const SchoolRideSchema = z.object({ by: z.string().describe('"bus", or the member id of the grown-up who drops off or picks up.'), name: z.string().nullable().describe("The grown-up's name; null for the bus."), time: z.string().nullable() }).nullable();
+const SchoolDayOutSchema = z.object({ date: z.string(), kids: z.array(z.object({
+  memberId: z.string(), name: z.string().nullable(), day: SchoolDaySchema.shape.kind, reason: z.string().nullable(), marked: z.boolean(), last: z.boolean(),
+  start: z.string().nullable(), end: z.string().nullable().describe('When school ends: the half-day end on a half day.'),
+  toSchool: SchoolRideSchema, home: SchoolRideSchema.describe('On a half day, at the half-day pickup time.'),
+  lunch: z.object({ setting: z.enum(['school', 'packed', 'ask']), choice: z.enum(['school', 'packed']) }).optional().describe('Kids who go to a school, while Meals is on.'),
+  away: z.boolean(),
+})) });
 const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   ...TRAVEL_TOOL_OUTPUT,
   add_ready_item: MealKitDetailSchema.shape, list_meal_kits: { kits: z.array(MealKitDetailSchema) }, mark_meal_kit_done: { ok: z.boolean() },
@@ -373,7 +381,7 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   mark_outing_interest: { outing: OutingSchema }, add_outing_to_calendar: { outing: OutingSchema }, list_outing_categories: { categories: z.array(OutingCategorySchema) }, suggest_outings: OutingIdeasSchema.shape, import_outing: ShareResultSchema.shape,
   list_upkeep_jobs: { jobs: z.array(UpkeepJobSchema) }, get_upkeep_job: { job: UpkeepJobSchema }, create_upkeep_job: { job: UpkeepJobSchema }, update_upkeep_job: { job: UpkeepJobSchema }, delete_upkeep_job: { ok: z.boolean(), job: UpkeepJobSchema.optional() },
   log_upkeep_done: UpkeepDoneResultSchema.shape, list_upkeep_history: { entries: z.array(UpkeepEntrySchema) }, list_upkeep_things: { things: z.array(UpkeepThingSchema), areas: z.array(UpkeepAreaSchema) }, create_upkeep_thing: { thing: UpkeepThingSchema }, update_upkeep_thing: { thing: UpkeepThingSchema },
-  log_school: { logs: z.array(SchoolLogSchema) }, get_school_summary: SchoolSummarySchema.shape, get_school_lunch: SchoolLunchSchema.shape, set_school_lunch: SchoolLunchSchema.shape, get_school_grades: { grades: z.array(SchoolGradeSchema) },
+  log_school: { logs: z.array(SchoolLogSchema) }, get_school_summary: SchoolSummarySchema.shape, get_school_lunch: SchoolLunchSchema.shape, get_school_day: SchoolDayOutSchema.shape, set_school_lunch: SchoolLunchSchema.shape, get_school_grades: { grades: z.array(SchoolGradeSchema) },
   list_inbox: InboxSchema.shape, add_to_inbox: { item: InboxItemSchema },
   list_announcements: AnnouncementsSchema.shape, create_announcement: { announcement: AnnouncementSchema }, update_announcement: { announcement: AnnouncementSchema }, delete_announcement: OK,
   list_polls: { polls: z.array(PollSchema) }, create_poll: { poll: PollSchema }, vote_poll: { poll: PollSchema }, close_poll: { poll: PollSchema },
@@ -409,7 +417,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   suggest_recipe_tags: READ, list_recipe_tags: READ, list_recipes: READ, get_recipe: READ, create_recipe: WRITE, update_recipe: SET, rate_recipe: SET, favorite_recipe: SET, import_recipe: SET, import_recipe_from_url: { ...SET, openWorldHint: true }, list_restaurants: READ, get_restaurant: READ, create_restaurant: WRITE, update_restaurant: SET, import_restaurant: { ...SET, openWorldHint: true }, set_meal_order: SET, ask_for_orders: { ...WRITE, openWorldHint: true }, list_meals: READ, create_meal: WRITE, update_meal: SET, get_meal_projection: READ, apply_meal_projection: SET,
   get_chore_counts: READ,
   get_weekly_plan: READ, save_weekly_plan_draft: SET, apply_weekly_plan: SET,
-  get_household: READ, list_events: READ, get_event: READ, get_event_follow: READ, set_event_follow: SET, list_chores: READ, get_leaderboard: READ, get_points: READ, award_points: WRITE, delete_point_award: DELETE, get_member_profile: READ, list_lists: READ, get_list: READ, search_books: { ...READ, openWorldHint: true }, list_library: READ, add_to_library: { ...WRITE, openWorldHint: true }, update_library_book: SET, refresh_library_book_details: { ...SET, openWorldHint: true }, list_categories: READ, get_event_items: READ, list_notifications: READ, list_newscast: READ, list_outings: READ, get_outing: READ, create_outing: WRITE, update_outing: SET, delete_outing: DELETE, mark_outing_interest: SET, add_outing_to_calendar: { ...WRITE, openWorldHint: true }, list_outing_categories: READ, suggest_outings: READ, import_outing: { ...SET, openWorldHint: true }, list_upkeep_jobs: READ, get_upkeep_job: READ, create_upkeep_job: WRITE, update_upkeep_job: SET, delete_upkeep_job: DELETE, log_upkeep_done: WRITE, list_upkeep_history: READ, list_upkeep_things: READ, create_upkeep_thing: WRITE, update_upkeep_thing: SET, log_school: WRITE, get_school_summary: READ, get_school_lunch: READ, set_school_lunch: SET, get_school_grades: READ, list_polls: READ, create_poll: { ...WRITE, openWorldHint: true }, vote_poll: SET, close_poll: SET, list_notes: READ, get_snapshot: READ, get_board: READ, list_tracker_entries: READ, get_medication_refill: READ, request_medication_refill: SET, set_medication_pharmacy: SET, set_medication_refill_contact: SET, add_tracker_entry: WRITE, update_tracker_entry: SET, list_color_schemes: READ, set_color_scheme: SET, save_color_scheme: WRITE,
+  get_household: READ, list_events: READ, get_event: READ, get_event_follow: READ, set_event_follow: SET, list_chores: READ, get_leaderboard: READ, get_points: READ, award_points: WRITE, delete_point_award: DELETE, get_member_profile: READ, list_lists: READ, get_list: READ, search_books: { ...READ, openWorldHint: true }, list_library: READ, add_to_library: { ...WRITE, openWorldHint: true }, update_library_book: SET, refresh_library_book_details: { ...SET, openWorldHint: true }, list_categories: READ, get_event_items: READ, list_notifications: READ, list_newscast: READ, list_outings: READ, get_outing: READ, create_outing: WRITE, update_outing: SET, delete_outing: DELETE, mark_outing_interest: SET, add_outing_to_calendar: { ...WRITE, openWorldHint: true }, list_outing_categories: READ, suggest_outings: READ, import_outing: { ...SET, openWorldHint: true }, list_upkeep_jobs: READ, get_upkeep_job: READ, create_upkeep_job: WRITE, update_upkeep_job: SET, delete_upkeep_job: DELETE, log_upkeep_done: WRITE, list_upkeep_history: READ, list_upkeep_things: READ, create_upkeep_thing: WRITE, update_upkeep_thing: SET, log_school: WRITE, get_school_summary: READ, get_school_lunch: READ, get_school_day: READ, set_school_lunch: SET, get_school_grades: READ, list_polls: READ, create_poll: { ...WRITE, openWorldHint: true }, vote_poll: SET, close_poll: SET, list_notes: READ, get_snapshot: READ, get_board: READ, list_tracker_entries: READ, get_medication_refill: READ, request_medication_refill: SET, set_medication_pharmacy: SET, set_medication_refill_contact: SET, add_tracker_entry: WRITE, update_tracker_entry: SET, list_color_schemes: READ, set_color_scheme: SET, save_color_scheme: WRITE,
   list_contacts: READ, get_contact: READ, list_contact_categories: READ, preview_contact_import: READ,
   delete_color_scheme: { ...WRITE, destructiveHint: true, idempotentHint: true },
   create_event: { ...WRITE, openWorldHint: true }, update_event: { ...SET, openWorldHint: true }, set_event_category: SET,
@@ -2335,6 +2343,47 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     if (res.status >= 400) return errorResult(res.json, 'failed to read school lunch');
     const data = res.json as z.infer<typeof SchoolLunchSchema>;
     return okResult(`${data.date}. ${await lunchText(data)}`, data);
+  });
+  // A kid's school day (routes/school.ts /days, /kids, /lunch; routes/away.ts): what kind of day, the
+  // hours, and the ride there and home (the bus, or a grown-up's member id; on a half day home at the
+  // half-day time). A kid's own device sees only that kid.
+  const DAY_WORDS: Record<string, string> = { school: 'school day', half: 'half day', off: 'no school', weekend: 'no school (not a school day of the week)', summer: 'no school (summer break)' };
+  tool('get_school_day', { title: 'School day, bus and pickup', description: "How each kid in school spends a day (YYYY-MM-DD, default today): a school day, a half day (early release) or no school, and why when known (a school calendar event, or a grown-up marked it); school hours; how they get to school and home: by the bus, or which grown-up drops them off or picks them up, and at what time (on a half day, the half-day pickup); lunch (school, packed, or ask), when Meals is on; and whether they're away. Answers \"when does the bus come tomorrow?\" and \"who's picking Leo up on the half day?\". kid: name or id; omit for every kid in school. A kid's own device sees only that kid. Fails while School is turned off.", inputSchema: { kid: z.string().optional(), date: z.string().regex(DATE_ONLY).optional() } }, async ({ kid, date }) => {
+    const day = date ?? await todayInHousehold(env);
+    const [kidsRes, daysRes, membersRes, awayRes, me, lunchRes] = await Promise.all(['/api/school/kids', `/api/school/days?from=${day}&to=${day}`, '/api/members', `/api/away?from=${day}&to=${day}`, '/api/me', `/api/school/lunch?date=${day}`].map((p) => call(app, env, auth, 'GET', p)));
+    if (kidsRes.status >= 400) return errorResult(kidsRes.json, 'failed to read school');
+    if (daysRes.status >= 400) return errorResult(daysRes.json, 'failed to read school days');
+    const names = new Map(((membersRes.json ?? []) as { id: string; name: string }[]).map((m) => [m.id, m.name]));
+    let kids = kidsRes.json as z.infer<typeof SchoolKidSchema>[];
+    const self = me.json as { scope?: string; deviceKind?: string | null; owner?: string | null } | null;
+    const owner = self?.scope === 'display' && self.deviceKind === 'kid' && self.owner && self.owner !== 'shared' ? self.owner : null;
+    if (owner) kids = kids.filter((k) => k.memberId === owner);
+    if (kid) {
+      let memberId: string;
+      try { memberId = await resolveMember(app, env, auth, kid); } catch (err) { return errorResult(null, err instanceof Error ? err.message : 'member lookup failed'); }
+      kids = kids.filter((k) => k.memberId === memberId);
+      if (!kids.length) return errorResult(null, `${names.get(memberId) ?? kid} isn't in school${owner ? ' or this device can only see its own kid' : ''}.`);
+    }
+    const days = new Map((daysRes.json as { days: z.infer<typeof SchoolDaySchema>[] }).days.map((d) => [d.memberId, d]));
+    const away = new Set(((awayRes.status < 400 ? awayRes.json : []) as { people: { memberId: string; effectiveFrom: string | null; effectiveTo: string | null }[] }[]).flatMap((p) => p.people).filter((p) => p.effectiveFrom && p.effectiveTo && p.effectiveFrom <= day && p.effectiveTo >= day).map((p) => p.memberId));
+    const lunch = lunchRes.status < 400 ? new Map((lunchRes.json as z.infer<typeof SchoolLunchSchema>).kids.map((k) => [k.memberId, k])) : null;
+    const ride = (by: string | null, time: string | null) => (by ? { by, name: by === 'bus' ? null : names.get(by) ?? null, time } : null);
+    const out = kids.map((k) => {
+      const d = days.get(k.memberId), kind = d?.kind ?? 'school', on = kind === 'school' || kind === 'half', half = kind === 'half', l = lunch?.get(k.memberId);
+      return {
+        memberId: k.memberId, name: names.get(k.memberId) ?? null, day: kind, reason: d?.reason ?? null, marked: d?.marked ?? false, last: d?.last ?? false,
+        start: on ? k.dayStart : null, end: on ? (half ? k.halfDayEnd : k.dayEnd) : null,
+        toSchool: on ? ride(k.toSchoolBy, k.toSchoolTime) : null, home: on ? ride(k.fromSchoolBy, half ? k.halfFromSchoolTime : k.fromSchoolTime) : null,
+        ...(l ? { lunch: { setting: l.lunch, choice: l.choice } } : {}), away: away.has(k.memberId),
+      };
+    });
+    const leg = (r: ReturnType<typeof ride>, there: boolean) => !r ? '' : r.by === 'bus' ? ` ${there ? 'To school' : 'Home'}: the bus${r.time ? ` at ${r.time}` : ''}.` : ` ${there ? 'To school' : 'Home'}: ${r.name ?? 'a grown-up'} ${there ? 'drops off' : 'picks up'}${r.time ? ` at ${r.time}` : ''}.`;
+    const text = out.length ? out.map((k) => {
+      const why = k.marked ? ' (a grown-up marked it)' : k.reason ? ` (${k.reason})` : '';
+      const hours = k.start && k.end ? `, ${k.start} to ${k.end}` : k.end ? `, out at ${k.end}` : '';
+      return `${k.name ?? 'A kid'}: ${DAY_WORDS[k.day]}${why}${hours}.${k.away ? ' Away that day.' : ''}${leg(k.toSchool, true)}${leg(k.home, false)}${k.lunch && (k.day === 'school' || k.day === 'half') ? ` ${k.lunch.choice === 'packed' ? 'Packed lunch' : 'School lunch'}.` : ''}${k.last ? ' Last day of school.' : ''}`;
+    }).join(' ') : 'No kids are in school.';
+    return okResult(`${day}. ${text}`, { date: day, kids: out });
   });
   tool('set_school_lunch', { title: 'Pick school lunch or packed', description: "Pick school lunch or a packed lunch for a kid who goes to a school on a day (default tomorrow). A packed lunch shows in Meals and gives whoever packs a chore. A kid's own sign-in picks only for that kid, and only until that morning's cutoff. kid: name or id.", inputSchema: { kid: z.string(), choice: z.enum(['school', 'packed']), date: z.string().regex(DATE_ONLY).optional() } }, async ({ kid, choice, date }) => {
     let memberId: string;
