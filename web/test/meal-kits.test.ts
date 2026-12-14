@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kitDate, kitPlanLabel, plannedMealKit } from '../src/meal-kits.ts'
+import { kitArriving, kitDate, kitPlanLabel, kitWhen, kitPlannedFor, kitPlans, plannedMealKit } from '../src/meal-kits.ts'
 
 test('planner kit tags appear only on planned meals after a box arrived with units left', () => {
   const kits = [{ id: 'old', provider: 'Box service', receivedOn: '2026-11-20', cookBy: '2026-11-27', quantity: 2, left: 0 }, { id: 'new', provider: 'Box service', receivedOn: '2026-11-23', cookBy: '2026-11-30', quantity: 2, left: 1 }]
@@ -23,4 +23,30 @@ test('an explicit ready item wins over older recipe stock and never falls back t
   ]
   assert.equal(plannedMealKit({ status: 'planned', date: '2026-11-24', readyId: 'prepped' }, kits)?.kind, 'prepped')
   assert.equal(plannedMealKit({ status: 'planned', date: '2026-11-24', readyId: 'missing' }, kits), undefined)
+})
+
+test('a kit dated after the family’s today is arriving, not arrived', () => {
+  const kit = { id: 'k', kind: 'kit' as const, provider: '', receivedOn: '2026-12-16', cookBy: '2026-12-23', quantity: 1, left: 1 }
+  assert.equal(kitArriving(kit, '2026-12-14'), true)
+  assert.equal(kitArriving(kit, '2026-12-16'), false)
+  assert.equal(kitArriving(kit, '2026-12-17'), false)
+  assert.equal(kitWhen(kit, '2026-12-14'), `Arriving ${kitDate('2026-12-16')} · cook by ${kitDate('2026-12-23')}`)
+  assert.equal(kitWhen(kit, '2026-12-16'), `Arrived ${kitDate('2026-12-16')} · cook by ${kitDate('2026-12-23')}`)
+})
+
+test('a ready to cook item lists its planned meals soonest first and is all planned once each meal has one', () => {
+  const kit = { id: 'two', left: 2 }
+  const meals = [
+    { status: 'planned', date: '2026-12-18', readyId: 'two' },
+    { status: 'prepared', date: '2026-12-12', readyId: 'two' },
+    { status: 'planned', date: '2026-12-15', readyId: 'other' },
+    { status: 'planned', date: '2026-12-15', readyId: null },
+  ]
+  assert.deepEqual(kitPlans(kit, meals), { plans: [meals[0]], allPlanned: false })
+  const both = kitPlans(kit, [...meals, { status: 'planned', date: '2026-12-16', readyId: 'two' }])
+  assert.deepEqual(both.plans.map(m => m.date), ['2026-12-16', '2026-12-18'])
+  assert.equal(both.allPlanned, true)
+  assert.equal(kitPlans(kit, []).allPlanned, false)
+  assert.equal(kitPlannedFor(['2026-12-16']), `Planned for ${kitDate('2026-12-16')}`)
+  assert.equal(kitPlannedFor(['2026-12-16', '2026-12-18']), `Planned for ${kitDate('2026-12-16')} and ${kitDate('2026-12-18')}`)
 })

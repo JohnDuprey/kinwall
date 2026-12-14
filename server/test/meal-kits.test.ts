@@ -131,3 +131,10 @@ test('hosted meal-kit migration adds one empty table without changing existing f
   const after = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all<{ name: string }>().results.map(r => r.name);
   assert.deepEqual(after.filter(name => !tables.includes(name)), ['meal_kits']);
 });
+test('the board counts only kits that have arrived', async () => {
+  const { json } = fixture();
+  await json('/api/recipes/import', 'POST', { ...imported, kit: { receivedOn: '2026-01-01' } });
+  await json('/api/recipes/import', 'POST', { ...imported, externalId: 'soup', name: 'Soup', kit: { receivedOn: '2099-01-01', quantity: 2 } });
+  assert.equal((await json('/api/meal-kits')).length, 2, 'arriving kits stay listed');
+  assert.equal((await json('/api/board')).mealKitCount, 1);
+});

@@ -1,5 +1,5 @@
 import { todayKeyInTz } from './date.ts'
-import { formatDate, t } from './i18n.ts'
+import { formatDate, intlLocale, t } from './i18n.ts'
 import type { MealKit } from './meal-types.ts'
 
 export const plannedMealKit = (meal: { status: string; date: string; readyId?: string | null }, kits: MealKit[] = []) =>
@@ -12,8 +12,18 @@ export const kitPlanLabel = (kit: Pick<MealKit, 'kind' | 'cookBy'>) => kit.kind 
   ? t('Prepped · eat by {date}', { date: kitDate(kit.cookBy) })
   : kit.kind === 'frozen' ? t('Frozen · use by {date}', { date: kitDate(kit.cookBy) })
   : t('Meal kit · cook by {date}', { date: kitDate(kit.cookBy) })
-export const kitWhen = (kit: MealKit) => kit.kind === 'prepped'
+/** A box dated after the family's today (an import records the delivery day) hasn't arrived yet. */
+export const kitArriving = (kit: Pick<MealKit, 'receivedOn'>, today: string) => kit.receivedOn > today
+export const kitWhen = (kit: MealKit, today: string) => kit.kind === 'prepped'
   ? t('Prepped {date} · eat by {until}', { date: kitDate(kit.receivedOn), until: kitDate(kit.cookBy) })
   : kit.kind === 'frozen' ? t('Frozen {date} · use by {until}', { date: kitDate(kit.receivedOn), until: kitDate(kit.cookBy) })
+  : kitArriving(kit, today) ? t('Arriving {arrived} · cook by {date}', { arrived: kitDate(kit.receivedOn), date: kitDate(kit.cookBy) })
   : t('Arrived {arrived} · cook by {date}', { arrived: kitDate(kit.receivedOn), date: kitDate(kit.cookBy) })
 export const kitPast = (kit: MealKit, timezone?: string | null) => todayKeyInTz(timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone) > kit.cookBy
+/** Planned meals linked to a ready to cook item, soonest first, and whether every meal it covers is planned. */
+export const kitPlans = <M extends { status: string; date: string; readyId?: string | null }>(kit: Pick<MealKit, 'id' | 'left'>, meals: M[]) => {
+  const plans = meals.filter(m => m.status === 'planned' && m.readyId === kit.id).sort((a, b) => a.date.localeCompare(b.date))
+  return { plans, allPlanned: plans.length >= kit.left }
+}
+/** "Planned for Tue, Dec 16" (and more days, as a list). */
+export const kitPlannedFor = (dates: string[]) => t('Planned for {dates}', { dates: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(dates.map(kitDate)) })

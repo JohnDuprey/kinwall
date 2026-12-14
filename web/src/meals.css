@@ -529,3 +529,7 @@ span.menu-star { width: 44px; text-align: center; }
 @media print {
   .step-amount, .step-amount-added { color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; }
 }
+/* A meal kit dated after today hasn't arrived: a dashed card and an "On the way" chip. */
+.meal-kit-arriving { border-style: dashed; background: var(--card); }
+.use-it-up-open .meal-kit-on-the-way { display: inline-flex; width: auto; margin-left: 6px; padding: 1px 8px; font-size: 0.75rem; color: var(--text); white-space: nowrap; vertical-align: 1px; }
+.use-it-up-open .meal-kit-planned { color: var(--text); font-weight: 700; }
