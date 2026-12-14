@@ -65,7 +65,7 @@ export default function BatteryCard({ member, full = false }: { member: Member; 
             </div>
           )}
           <ul className="insights-legend" aria-hidden="true"><li><span className="insights-seg met" />{t('The last week')}</li><li><span className="insights-seg forecast" />{t('Days ahead (a guess)')}</li></ul>
-          <p className="profile-note">{t('A rough guide from sleep, feelings and how full each day is, not a measurement. Pick a day to see what went into it.')}{shown.days.some(d => d.felt) ? ` ${t('The faces are how drained {name} said they felt that evening.', { name: member.name })}` : ''}</p>
+          <p className="profile-note">{t('A rough guide from sleep, feelings and how full each day is, not a measurement. Pick a day to see what went into it.')}{' '}{t('Past days are recalculated using recent answers.')}{shown.days.some(d => d.felt) ? ` ${t('The faces are how drained {name} said they felt that evening.', { name: member.name })}` : ''}</p>
         </>
       )}
     </>

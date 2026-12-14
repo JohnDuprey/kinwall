@@ -1133,10 +1133,12 @@ async function runBatteryHeadsUp(env: Env, db: KinwallDb, now: Date, tz: string)
     const subs = await ownSubs(db, m.id);
     if (!subs.length) continue;
     const key = `battery:${await sha256Hex(`${m.id}:${day}`)}`;
-    if (!(await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(key, now.toISOString()).run()).meta.changes) continue;
+    if (await db.prepare('SELECT 1 FROM sent_notifications WHERE key = ?').bind(key).first()) continue;
     // The heads-up in each device's language (the battery's words come from batteryFor).
     const warnings = new Map<Lang, string | undefined>();
     for (const lang of new Set(subs.map((s) => s.lang))) warnings.set(lang, (await batteryFor(env, m.id, tz, now, lang)).warnings.find((w) => w.date === day)?.text);
+    if (![...warnings.values()].some(Boolean)) continue;
+    if (!(await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(key, now.toISOString()).run()).meta.changes) continue;
     for (const sub of subs) {
       const body = warnings.get(sub.lang);
       if (!body) continue;

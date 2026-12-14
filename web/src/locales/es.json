@@ -5344,5 +5344,6 @@
   "Show amounts in recipe steps": "Mostrar las cantidades en los pasos",
   "Each step says how much of each ingredient to add, for the servings you picked.": "Cada paso indica cuánto añadir de cada ingrediente, según las porciones elegidas.",
   "One-time chores, by name": "Tareas de una vez, por nombre",
-  "Each one counts only on days it’s due. A name also covers future one-time chores with that name.": "Cada una cuenta solo los días en que toca. Un nombre también incluye futuras tareas de una vez con ese nombre."
+  "Each one counts only on days it’s due. A name also covers future one-time chores with that name.": "Cada una cuenta solo los días en que toca. Un nombre también incluye futuras tareas de una vez con ese nombre.",
+  "Past days are recalculated using recent answers.": "Los días anteriores se recalculan con las respuestas recientes."
 }

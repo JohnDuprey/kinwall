@@ -20,8 +20,8 @@ import type { Env } from '../env.ts';
 import { hostTimezone } from '../env.ts';
 import { deviceOwner, requestKey } from '../auth.ts';
 import { zonedTimeToUtc } from '../recurrence.ts';
-import { analyze, type InsightDay } from '../insights.ts';
-import { battery, calibrate, CALIBRATE_DAYS, DRAINED_ANSWERS, FORECAST_DAYS, HISTORY_DAYS, RECENT_DAYS, type BatteryInput } from '../battery.ts';
+import { analyze, LATE_AFTER, type InsightDay } from '../insights.ts';
+import { battery, calibrate, CALIBRATE_DAYS, DRAINED_ANSWERS, FORECAST_DAYS, HISTORY_DAYS, RECENT_DAYS, SLEEP_DAYS, type BatteryInput } from '../battery.ts';
 import { ErrorSchema, FOLLOWUP_OUTCOMES, SLEEP_ANSWERS } from '../schemas.ts';
 import { healthBlock } from './trackers.ts';
 import { parseTempCheck, todayInTz } from './members.ts';
@@ -120,7 +120,8 @@ export async function insightDays(c: C, memberId: string, from: string, to: stri
     day.feelings = t.feelings ?? [];
     day.goalSet = !!t.goal;
     day.goalOutcome = t.followup?.outcome ?? null;
-    day.checkedIn = !!(t.sleep || t.feelings?.length || t.goal || t.goalSkipped || t.followup);
+    // Presence counts participation (including Skip), without opening the drained answer.
+    day.checkedIn = !!(t.sleep || t.feelings?.length || t.goal || t.goalSkipped || t.followup || r.drained);
   }
   for (const r of entries.results as { id: string; date: string; mood: string | null }[]) {
     const day = days.get(r.date)!;
@@ -214,12 +215,15 @@ export async function batteryFor(env: Env, memberId: string, tz: string, now = n
   const s = parseTempCheck(member?.temp_check);
   if (!s.on || !s.battery) return { memberId, on: false, today, days: [], warnings: [] };
   // The calibration's 4 weeks, and the days before them that feed their first starts.
-  const from = addDays(today, 1 - CALIBRATE_DAYS - RECENT_DAYS);
+  const from = addDays(today, 1 - CALIBRATE_DAYS - Math.max(RECENT_DAYS, SLEEP_DAYS - 1));
   const to = addDays(today, FORECAST_DAYS);
   const [checks, chores, done] = await env.DB.batch<unknown>([
     env.DB.prepare('SELECT * FROM temp_checks WHERE member_id = ? AND date BETWEEN ? AND ?').bind(memberId, from, to),
     env.DB.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1`),
-    env.DB.prepare('SELECT cc.chore_id, cc.date, cc.member_id, c.points FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.date BETWEEN ? AND ?').bind(from, to),
+    // Occurrence keys prevent charging completed due work again; timestamps locate actual effort,
+    // including chores with a due date outside this window. Current chore weights are intentional.
+    env.DB.prepare('SELECT cc.chore_id, cc.date, cc.completed_at, cc.member_id, c.points FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.date BETWEEN ? AND ? OR (cc.completed_at >= ? AND cc.completed_at < ?)')
+      .bind(from, to, midnight(from, tz).toISOString(), midnight(addDays(to, 1), tz).toISOString()),
   ]);
   const days = new Map<string, BatteryInput>();
   const felt: Record<string, string | null> = {};
@@ -232,17 +236,19 @@ export async function batteryFor(env: Env, memberId: string, tz: string, now = n
   // Chore points: the chore's points for each one they finished (theirs or anyone's, waiting for a
   // parent's OK too: the effort is the same), and their own chores due that nobody has done yet.
   if ((await readFeatures(env.DB)).chores) {
-    const completions = done.results as { chore_id: string; date: string; member_id: string | null; points: number }[];
+    const completions = done.results as { chore_id: string; date: string; completed_at: string; member_id: string | null; points: number }[];
     const doneKeys = new Set(completions.map((c) => `${c.chore_id}:${c.date}`));
-    for (const c of completions) if (c.member_id === memberId) days.get(c.date)!.choreDone += c.points;
+    for (const c of completions) if (c.member_id === memberId) {
+      const day = days.get(todayInTz(tz, new Date(c.completed_at)));
+      if (day) { day.choreDone += c.points; day.chores++; }
+    }
     const away=await loadAway(env.DB,from,to),noSchool=await schoolworkOff(env.DB,from,to,chores.results as ChoreRow[]);
     for (const row of chores.results as ChoreRow[]) for (const d of dueDates(row, from, to, tz)) {
       if(!row.member_id||!away.forMember(row,d,memberId)||noSchool(row,d))continue;
       const day = days.get(d)!;
       // Flexible goals are optional on individual days: only actual work adds daily effort.
       if (readChoreGoal(row.repeat_goal) && !doneKeys.has(`${row.id}:${d}`)) continue;
-      day.chores++;
-      if (!doneKeys.has(`${row.id}:${d}`)) day.choreDue += row.points;
+      if (!doneKeys.has(`${row.id}:${d}`)) { day.chores++; day.choreDue += row.points; }
     }
   }
   // Timed events like Insights counts them: theirs and the family's, by the day they start.
@@ -251,7 +257,7 @@ export async function batteryFor(env: Env, memberId: string, tz: string, now = n
     const day = days.get(todayInTz(tz, new Date(ev.start)));
     if (!day) continue;
     const end = new Date(ev.end);
-    day.events.push({ title: ev.title, start: hm(tz, new Date(ev.start)), end: todayInTz(tz, end) > day.date ? '24:00' : hm(tz, end) });
+    day.events.push({ title: ev.title, start: Date.parse(ev.start), end: end.getTime(), late: todayInTz(tz, end) > day.date || hm(tz, end) > LATE_AFTER });
   }
   // How it has matched how they felt, from its own guesses before any adjustment; then the real run.
   const inputs = [...days.values()];
