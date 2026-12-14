@@ -50,7 +50,7 @@ You can also tap **Enter a key manually** on the sign-in screen and paste any AP
 
 ### Offline
 
-Once a device has opened Kinwall with a connection, it opens without one too, showing the calendar, chores, lists and meals as they last were. While it can't reach your server, a crossed-out cloud in the header says when that was, such as "Last updated 2:15 PM" (or "Tue 10:05 PM" from an earlier day): beside the cloud on a wall or a tablet held sideways, and when you tap the cloud on a phone. Shopping-list changes and chore ticks made offline wait on the device and sync when the connection returns; other changes need a connection. See [Offline shopping](../using/lists.md#offline-shopping).
+Once a device has opened Kinwall with a connection, it opens without one too, showing the calendar, chores, lists and meals as they last were. While it can't reach your server, a crossed-out cloud in the header says when that was, such as "Last updated 2:15 PM" (or "Tue 10:05 PM" from an earlier day): beside the cloud on a wall display, and when you tap the cloud on a phone or tablet. Shopping-list changes and chore ticks made offline wait on the device and sync when the connection returns; other changes need a connection. See [Offline shopping](../using/lists.md#offline-shopping).
 
 Keep the first visit connected for a few seconds so the browser can save the screens for offline use. Settings and other less-used screens load when you open them and are also saved in the background.
 
