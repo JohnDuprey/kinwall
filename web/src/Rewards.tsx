@@ -553,6 +553,7 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
   const [needsApproval, setNeedsApproval] = useState(reward?.needsApproval ?? true)
   const [freeTime, setFreeTime] = useState(!!reward?.freeMinutes)
   const [minutes, setMinutes] = useState(reward?.freeMinutes ?? 30)
+  const [customMinutes, setCustomMinutes] = useState(!FREE_MINUTES.includes(reward?.freeMinutes ?? 30))
   const [holiday, setHoliday] = useState(reward?.holiday ?? false)
   const [shop, setShop] = useState<HolidayShop | null>(null)
   useEffect(() => { api.getHolidayShop().then(setShop).catch(() => { /* the hint stays general */ }) }, [])
@@ -607,14 +608,21 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
         <label id="reward-kind-label">{t('Type')}</label>
         {/* A new Free time reward needs no OK by default: the points are the gate. */}
         <Segmented label={t('Type')} value={freeTime ? 'free' : 'item'} onChange={v => { setFreeTime(v === 'free'); if (!reward) setNeedsApproval(v !== 'free') }} options={[{ key: 'item', label: t('A treat') }, { key: 'free', label: t('Free time') }]} />
-        {freeTime && <>
-          <div className="chip-row" role="group" aria-label={t('Minutes of Free time')}>
-            {FREE_MINUTES.map(n => <button key={n} className={`chip ${minutes === n ? 'active' : ''}`} aria-pressed={minutes === n} onClick={() => setMinutes(n)}>{t('{n} min', { n })}</button>)}
-          </div>
-          <PointsStepper value={minutes} min={5} max={240} step={5} onChange={setMinutes} label={t('Minutes of Free time')} unit={t('min')} />
-        </>}
-        <p className="field-hint">{freeTime ? t('Unlocks apps in routine mode. Kids save the minutes and start them by tapping Use now. Set how late they can last in Settings, under routine mode.') : t('Something you give or do together.')}</p>
+        {!freeTime && <p className="field-hint">{t('Something you give or do together.')}</p>}
       </div>
+      {freeTime && <div className="field">
+        <label id="reward-duration-label">{t('How long')}</label>
+        <div className="reward-duration" role="group" aria-labelledby="reward-duration-label">
+          <div className="chip-row">
+            {FREE_MINUTES.map(n => <button type="button" key={n} className={`chip ${!customMinutes && minutes === n ? 'active' : ''}`} aria-pressed={!customMinutes && minutes === n} onClick={() => { setMinutes(n); setCustomMinutes(false) }}>{t('{n} min', { n })}</button>)}
+            <button type="button" className={`chip ${customMinutes ? 'active' : ''}`} aria-pressed={customMinutes} aria-expanded={customMinutes} aria-controls="reward-custom-minutes" onClick={() => setCustomMinutes(true)}>{t('Custom')}</button>
+          </div>
+          {customMinutes && <div id="reward-custom-minutes">
+            <PointsStepper value={minutes} min={5} max={240} step={5} onChange={setMinutes} label={t('Minutes of Free time')} unit={t('min')} />
+          </div>}
+        </div>
+        <p className="field-hint">{t('Unlocks apps in routine mode. Kids save the minutes and start them by tapping Use now. Set how late they can last in Settings, under routine mode.')}</p>
+      </div>}
       <div className="field">
         <label id="reward-for-label">{t('For')}</label>
         <div className="chip-row" role="group" aria-labelledby="reward-for-label">
