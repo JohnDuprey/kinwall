@@ -38,6 +38,7 @@ import { Face, ChipFace, InlineFaces } from './Face'
 import { useBackClose } from './backStack.ts'
 import { intlLocale, t, tn, msg, tm } from './i18n.ts'
 import { TaskSyncAlert, TaskSyncField, TaskSyncLine, useTaskLink } from './TaskApps.tsx'
+import { everyoneWord, showsFor } from './family.ts'
 
 // The list types in the edit sheet, each with its icon (Groceries first among the shopping ones).
 const TYPE_ICON: Record<ListType, typeof CartIcon> = { todo: CheckIcon, groceries: BasketIcon, shopping: CartIcon, pantry: JarIcon, reusable: RepeatIcon }
@@ -238,7 +239,7 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
           <CustomColorSwatch value={color} presets={MEMBER_PALETTE} onChange={hex => setColor(hex)} label={t('Custom list color')} />
         </div>
       </div>
-      <MemberPicker members={members} selected={memberIds} onChange={setMemberIds} label={t('Owners')} noneLabel={t('Everyone')} />
+      <MemberPicker members={members} selected={memberIds} onChange={setMemberIds} label={t('Owners')} noneLabel={everyoneWord(members)} />
       {existing && listType(existing) === 'todo' && type === 'todo' && <TaskSyncField list={existing} /> /* not a pantry: food doesn't go to a to-do app */}
       {existing && (
         <div className="sheet-danger-zone">
@@ -485,7 +486,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
       </>}
       {kind !== 'shopping' && !pantry && assignField /* a to-do's: who and when come first */}
       {kind !== 'shopping' && !pantry && dueField}
-      {showFor && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={t('Everyone')} />}
+      {showFor && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={everyoneWord(members)} />}
       {kind === 'shopping' && <SaleField id="item-sale" on={onSale} onChange={setOnSale} />}
       {kind !== 'shopping' && !pantry && priorityField}
       {(!pantry || live.stepsTotal > 0) && <StepsEditor kind={kind} listId={listId} item={live} onChange={setLive} />}
@@ -1665,7 +1666,7 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
       <ItemPlaceFields shopping={shopping} quantity={quantity} onQuantity={setQuantity} store={store} aisle={aisle} aisleStore={store.trim() || null}
         category={known?.category ?? ''} suggestions={suggestions} aisleOrder={aisleOrder}
         onStore={v => setPlace({ store: v, aisle: null })} onAisle={v => setPlace({ store, aisle: v })} />
-      {shopping && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={t('Everyone')} />}
+      {shopping && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={everyoneWord(members)} />}
       {shopping && <SaleField id={`add-sale-${listId}`} on={onSale} onChange={setOnSale} />}
       {!shopping && !pantry && <div className="field">
         <Choose label={t('Assign to')} value={memberId ?? ''} onChange={v => setMemberId(v || null)}
@@ -2419,14 +2420,14 @@ function ArchivedLists({ lists, onChanged }: { lists: List[]; onChanged: () => v
 }
 
 export default function Lists() {
-  const { members, refreshTick, focusMemberId, focusShowsShared, toast, parentDevice } = useApp()
+  const { members, refreshTick, focusMemberId, focusShowsShared, shownMemberIds, toast, parentDevice } = useApp()
   const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
   const isPhone = narrow || landscape
   const [allLists, setLists] = useState<List[]>([])
   // A display pinned to one member shows that member's lists (and the family's, unless hidden).
   // Fetched with archived ones included; they only show in the collapsed "Archived" section.
-  const visible = useMemo(() => focusMemberId ? allLists.filter(l => l.memberIds.includes(focusMemberId) || (focusShowsShared && l.memberIds.length === 0)) : allLists,
-    [allLists, focusMemberId, focusShowsShared])
+  const visible = useMemo(() => focusMemberId ? allLists.filter(l => showsFor(l.memberIds, shownMemberIds, focusShowsShared)) : allLists,
+    [allLists, focusMemberId, focusShowsShared, shownMemberIds])
   const lists = useMemo(() => visible.filter(l => !l.archived), [visible])
   const archived = useMemo(() => visible.filter(l => l.archived), [visible])
   const sections = useMemo(() => listSections(lists), [lists])

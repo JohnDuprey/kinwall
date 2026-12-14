@@ -117,11 +117,12 @@ export function deviceKindSaid(name: string, value: string, members: { id: strin
 
 /** Under "Who uses this device?": what the picked choice does. Someone's own device shows the whole
  * family when their switch is on (Settings → Family); '' for a member who's gone. */
-export function deviceKindHint(value: string, members: { id: string; name: string; seesFamily?: boolean }[]): string {
+export function deviceKindHint(value: string, members: { id: string; name: string; seesFamily?: boolean; helper?: boolean; looksAfter?: string[] }[]): string {
   if (value === 'wall') return t('Shows the whole family. Anyone can tick chores here.')
   const m = members.find(x => x.id === parseDeviceKind(value).owner)
   if (!m) return ''
   return m.seesFamily
     ? t("{name}'s own device. It does things only as {name}. It shows the whole family.", { name: m.name })
+    : m.helper && m.looksAfter?.length ? t("{name}'s own device. It does things only as {name}. It shows only {name}'s things and the kids they look after.", { name: m.name })
     : t("{name}'s own device. It does things only as {name}. It shows only {name}'s things.", { name: m.name })
 }

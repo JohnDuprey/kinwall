@@ -1,6 +1,6 @@
 # Family polls
 
-Ask the whole family something and let everyone vote: "Where are we eating Friday?", "Which movie tonight?", "Park or pool this weekend?". Everyone gets one vote, kids included, and can change it until a parent closes the poll. Votes aren't secret: each choice shows who picked it, with their avatars.
+Ask the whole family something and let everyone vote: "Where are we eating Friday?", "Which movie tonight?", "Park or pool this weekend?". Everyone in the family gets one vote, kids included, and can change it until a parent closes the poll. [Helpers](../settings/family.md#helpers) don't vote, and the count ("3 of 4 voted") is out of the family. Votes aren't secret: each choice shows who picked it, with their avatars.
 
 ## Where polls are
 

@@ -30,6 +30,7 @@ import { sendOutingReminder } from '../notify.ts';
 import { waitUntil } from '../env.ts';
 import { zonedTimeToUtc } from '../recurrence.ts';
 import { addDays, hiddenFromKid, isForPerson, matchesFilter, openStretches, outingIdeas, rainy, weekendOf, type BusyStretch, type OutingFilter, type PersonFacts } from '../outing-rules.ts';
+import { FAMILY_SQL } from '../family.ts';
 
 export const outingsRoutes = createRouter();
 
@@ -182,7 +183,7 @@ function execCtx(c: Ctx) {
 const off = async (c: Ctx) => !(await readFeatures(c.env.DB)).outings;
 const todayOf = async (db: KinwallDb) => todayInTz((await readSettings(db)).timezone || hostTimezone());
 async function people(db: KinwallDb): Promise<PersonFacts[]> {
-  return (await db.prepare('SELECT id, grown_up, birthday FROM members ORDER BY sort, created_at').all<{ id: string; grown_up: number; birthday: string | null }>()).results.map((m) => ({ id: m.id, grownUp: !!m.grown_up, birthday: m.birthday }));
+  return (await db.prepare(`SELECT id, grown_up, birthday FROM members WHERE ${FAMILY_SQL} ORDER BY sort, created_at`).all<{ id: string; grown_up: number; birthday: string | null }>()).results.map((m) => ({ id: m.id, grownUp: !!m.grown_up, birthday: m.birthday }));
 }
 
 /** What's wrong with an outing's fields as they'd be saved, or null. */

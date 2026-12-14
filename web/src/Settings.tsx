@@ -55,7 +55,8 @@ import { CheckRow, Switch, announce, pressable, reducedMotion, Segmented } from 
 import { FEATURE_ROWS } from './featureConfig.ts'
 import { Brand } from './Brand.tsx'
 import { filterSettings, linkTab, SEARCH_ALIASES, matchesAll, queryWords, readOpen, tabsShown, writeOpen } from './settingsSearch.ts'
-import { Face } from './Face'
+import { ChipFace, Face } from './Face'
+import { everyoneWord, helpersLast } from './family.ts'
 import { PictureSheet } from './MemberPicture.tsx'
 import { EVENT_LENGTHS } from './eventEnd.ts'
 import { CommunityCalendars } from './Outings.tsx'
@@ -1062,7 +1063,7 @@ function NotificationsSection({ toast }: { toast: (m: string, persist?: boolean)
           {settings.medications && <Switch checked={prefs.medicationNames} onChange={() => savePrefs({ medicationNames: !prefs.medicationNames })} label={t('Show medicine names in notifications on this device')} id="push-med-names-label" hint={t('Off: “Time for Leo’s medicine”. Notification text passes through Apple or Google and shows on the lock screen.')} />}
           {kid
             ? <p className="settings-row-sub" style={{ margin: '10px 2px 0' }}>{t('For {name} and the whole family.', { name: kid.name })}</p>
-            : <MemberPicker members={members} selected={sub.memberIds} onChange={saveMembers} label={t('Which family members?')} noneLabel={t('Everyone')} />}
+            : <MemberPicker members={members} selected={sub.memberIds} onChange={saveMembers} label={t('Which family members?')} noneLabel={everyoneWord(members)} />}
           <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
             <button className="btn btn-secondary" onClick={sendTest}>{t('Send test')}</button>
             <button className="btn btn-danger" onClick={turnOff} disabled={busy}>{t('Turn off')}</button>
@@ -2109,10 +2110,10 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
   return (
     <Section id="members" title={t('Members')}>
       <div className="member-row-list">
-        {members.map(m => (
-          <div key={m.id} className="member-list-item" {...pressable(() => setEdit(m))} aria-label={t('Edit {name}', { name: m.name })}>
+        {helpersLast(members).map(m => (
+          <div key={m.id} className="member-list-item" {...pressable(() => setEdit(m))} aria-label={m.helper ? t('Edit {name}, a helper', { name: m.name }) : t('Edit {name}', { name: m.name })}>
             <Face m={m} aria-hidden="true" />
-            <div className="name">{m.name}</div>
+            <div className="name">{m.name}{m.helper && <span className="settings-row-sub"> · {t('Helper')}</span>}</div>
           </div>
         ))}
         {canManage && <button className="add-row-btn" onClick={() => setEdit('new')}><PlusIcon width={20} height={20} />{t('Add member')}</button>}
@@ -2125,6 +2126,9 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
     </Section>
   )
 }
+
+type MemberKind = 'kid' | 'grownup' | 'helper'
+const kindOf = (m: Member | null): MemberKind => m?.helper ? 'helper' : m?.grownUp ? 'grownup' : 'kid'
 
 function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { member: Member | null; canDelete: boolean; onClose: () => void; onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
   const dialog = useDialog()
@@ -2142,7 +2146,11 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
   const [birthdayMessage, setBirthdayMessage] = useState(member?.birthdayMessage ?? '')
   const [birthdayPreview, setBirthdayPreview] = useState(false)
   const birthday = !bday ? null : noYear ? `--${bday.slice(5)}` : bday
-  const [grownUp, setGrownUp] = useState(!!member?.grownUp)
+  // Kid, grown-up or helper (family.ts): a helper is stored as a grown-up.
+  const [kind, setKind] = useState<MemberKind>(kindOf(member))
+  const grownUp = kind !== 'kid'
+  const [looksAfter, setLooksAfter] = useState<string[]>(member?.looksAfter ?? [])
+  const kids = members.filter(m => !m.grownUp && !m.helper && m.id !== member?.id)
   const [needsApproval, setNeedsApproval] = useState(!!member?.needsApproval)
   const [seesFamily, setSeesFamily] = useState(member ? !!member.seesFamily : false)
   const [tempCheck, setTempCheck] = useState<TempCheckSettings>({ ...TEMP_CHECK_OFF, ...member?.tempCheck })
@@ -2153,13 +2161,13 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       // Transition reminders are a parent's setting: only sent from a device that may manage members.
       // The message only when it changed, so a longer one saved before the limit was counted this way stays until edited.
       const message = birthdayMessage !== (member?.birthdayMessage ?? '') ? { birthdayMessage: birthdayMessage.trim() || null } : {}
-      const extra = canDelete ? { ...message, transitionReminders: transitions, grownUp, needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
+      const extra = canDelete ? { ...message, transitionReminders: transitions, grownUp, helper: kind === 'helper', ...(kind === 'helper' ? { looksAfter } : {}), needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
       if (member) await api.updateMember(member.id, { name: name.trim(), color, avatar, birthday, ...extra })
       else await api.createMember({ name: name.trim(), color, avatar, birthday, ...extra })
       onSaved()
     } catch (e) {
       // Refused (e.g. only Alex can mark Alex as a kid): nothing was saved, so the switch shows what's true again.
-      if (member && e instanceof ApiError && e.status === 403) setGrownUp(!!member.grownUp)
+      if (member && e instanceof ApiError && e.status === 403) setKind(kindOf(member))
       toast(e instanceof ApiError ? e.message : t('Could not save member'), true)
     }
   }
@@ -2194,8 +2202,25 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       )}
       {canDelete && (
         <div className="field">
-          <Switch checked={grownUp} onChange={() => { setGrownUp(!grownUp); setSeesFamily(!grownUp) }} label={t('Grown-up')} id="member-grown-up" />
-          <p className="field-hint">{t('Parents and other adults: their chores never wait for an OK.')}</p>
+          <label id="member-kind-label">{t('Who is this?')}</label>
+          <Segmented className="member-kind" label={t('Who is this?')} aria-labelledby="member-kind-label" aria-describedby="member-kind-hint" value={kind}
+            onChange={k => { setKind(k); setSeesFamily(k === 'grownup') }}
+            options={[{ key: 'kid', label: t('Kid') }, { key: 'grownup', label: t('Grown-up') }, { key: 'helper', label: t('Helper') }]} />
+          <p className="field-hint" id="member-kind-hint">{kind === 'helper'
+            ? t('A nanny, sitter or housekeeper. Things for the whole family don’t include them, and grown-ups-only things stay private. They get no points or rewards.')
+            : kind === 'grownup' ? t('Parents and other adults: their chores never wait for an OK.') : t('Kids get routines, points and rewards.')}</p>
+        </div>
+      )}
+      {canDelete && kind === 'helper' && (
+        <div className="field">
+          <label id="member-looks-after-label">{t('Looks after')}</label>
+          <div className="chip-row" role="group" aria-labelledby="member-looks-after-label">
+            {kids.map(k => (
+              <button key={k.id} type="button" className={`chip ${looksAfter.includes(k.id) ? 'active' : ''}`} aria-pressed={looksAfter.includes(k.id)} style={{ ['--chip-color' as string]: k.color }}
+                onClick={() => setLooksAfter(ids => ids.includes(k.id) ? ids.filter(x => x !== k.id) : [...ids, k.id])}><ChipFace m={k} /> {k.name}</button>
+            ))}
+          </div>
+          <p className="field-hint">{kids.length ? t('Their phone shows these kids’ events, chores, lists, meals and school runs too, and reminds them about their events and pickups.') : t('Add a kid to the family first.')}</p>
         </div>
       )}
       {canDelete && (
@@ -2227,16 +2252,16 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
         </div>
         {birthdayPreview && <BirthdayCard member={{ name: name.trim() || t('this person'), color, avatar, picture: live?.picture }} message={birthdayMessage} onClose={() => setBirthdayPreview(false)} />}
       </div>}
-      {canDelete && !grownUp && <>
+      {canDelete && kind === 'kid' && <>
       <Switch checked={needsApproval} onChange={() => setNeedsApproval(v => !v)} label={t("Their chores need a parent's OK")} id="member-needs-approval" />
       <p className="field-hint">{t("Chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins.")}</p>
       </>}
       {canDelete && <>
       <Switch checked={seesFamily} onChange={() => setSeesFamily(v => !v)} label={t('Their own devices show the whole family')} id="member-sees-family" />
-      <p className="field-hint">{t("Their paired phone or tablet shows everyone's events, chores and lists, not just theirs. It still does things only as them, and it can't change settings.")}</p>
+      <p className="field-hint">{kind === 'helper' && !seesFamily ? t('Off: their phone shows only their own events, chores and lists, and those of the kids they look after.') : t("Their paired phone or tablet shows everyone's events, chores and lists, not just theirs. It still does things only as them, and it can't change settings.")}</p>
       </>}
       {canDelete && <TransitionRemindersField name={name.trim() || t('this person')} value={transitions} onChange={setTransitions} />}
-      {canDelete && checkIns && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
+      {canDelete && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
       {canDelete && checkIns && member && !member.grownUp && <PrivateJournalField member={member} toast={toast} />}
       {canDelete && member && <NewscastMemberField member={member} toast={toast} />}
     </Sheet>
@@ -3199,7 +3224,7 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
  * journal. The admin key, a recovery sign-in and connected apps can't belong to anyone (the server says so). */
 function ThisDeviceOwnerSection({ me, toast }: { me: Me; toast: (m: string, persist?: boolean) => void }) {
   const { members, meMemberId, reloadCore } = useApp()
-  const grownUps = members.filter(m => m.grownUp)
+  const grownUps = members.filter(m => m.grownUp && !m.helper) // never a helper's (family.ts)
   if (me.scope !== 'admin' || grownUps.length === 0) return null
   const change = async (owner: string) => {
     try { await api.setMyOwner(owner); reloadCore(); toast(t('Saved')) } catch (e) { toast(e instanceof ApiError ? e.message : t("Couldn't change that"), true) }
@@ -3285,7 +3310,7 @@ function KeysSection({ toast }: { toast: (m: string, persist?: boolean) => void 
                 <div className="settings-row-sub">{[k.prefix && `${k.prefix}…`, k.lastUsedAt ? t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) }) : t('never used')].filter(Boolean).join(' · ')}</div>
               </button>
               {/* A full-access key can belong to a grown-up: then it reads their private journal. */}
-              <OwnerSelect value={k.owner ?? 'shared'} members={members.filter(m => m.grownUp)} onChange={v => api.setKeyOwner(k.id, v).then(() => { load(); reloadCore() }, e => toast(e instanceof ApiError ? e.message : t('Could not change who it belongs to'), true))} label={t('Who {name} belongs to', { name: k.name })} />
+              <OwnerSelect value={k.owner ?? 'shared'} members={members.filter(m => m.grownUp && !m.helper)} onChange={v => api.setKeyOwner(k.id, v).then(() => { load(); reloadCore() }, e => toast(e instanceof ApiError ? e.message : t('Could not change who it belongs to'), true))} label={t('Who {name} belongs to', { name: k.name })} />
               <button className="icon-btn" onClick={() => del(k.id)} aria-label={t('Delete {name}', { name: k.name })}><TrashIcon width={16} height={16} /></button>
             </div>
           )}

@@ -542,6 +542,15 @@ const chores: Chore[] = [
   { id: 'ch9', title: 'Practice piano', emoji: '🎹', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: dateOnly(-7), repeatGoal: { times: 3, every: 1, unit: 'week', weekStart: 0 }, dueTime: '16:00', timerMinutes: 20, active: true, sort: 9, listId: null, pluginId: null, pluginMinutes: null },
   { id: 'ch8', title: 'Spelling practice', emoji: '🐝', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 8, listId: null, pluginId: 'spelling', pluginMinutes: 10 },
 ]
+// VITE_MOCK_HELPER=1 (off by default, never in the demo build): Pat, a helper who looks after Maya and
+// Leo, with a pickup, a chore and a grown-ups-only evening, for trying Helpers (Settings → Family).
+// The demo family stays Alex, Sam, Maya and Leo.
+if (import.meta.env?.VITE_MOCK_HELPER === '1') {
+  members.push({ id: 'm5', name: 'Pat', color: '#9C8CFF', avatar: '🧑‍🍼', birthday: null, grownUp: true, helper: true, looksAfter: ['m3', 'm4'], seesFamily: false, sort: 4, pointsToday: 0, pointsWeek: 0, balance: 0 })
+  const event = (id: string, title: string, start: string, end: string, memberIds: string[], color: string): EventInstance => ({ id, calendarId: 'c1', title, start, end, allDay: false, location: null, description: null, memberIds, color, rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false })
+  events.push(event('e-pat-pickup', 'School pickup', fromNow(30), fromNow(50), ['m5'], '#9C8CFF'), event('e-pat-date', 'Date night', at(1, 19), at(1, 22), ['m1', 'm2'], '#7AB8FF'))
+  chores.push({ id: 'ch-pat', title: "Kids' laundry", emoji: '🧺', memberId: 'm5', points: 0, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: chores.length, listId: null, pluginId: null, pluginMinutes: null })
+}
 // One-time examples: the completed chore is history; the future one can become a name requirement.
 chores.push(
   { id: 'ch-late', title: 'Wash the car', emoji: '🚗', memberId: 'm2', points: 10, rrule: null, dueDate: dateOnly(1), dueTime: null, active: true, sort: 11, listId: null, pluginId: null, pluginMinutes: null },
@@ -1377,14 +1386,18 @@ export const mock = {
     return { memberId, today: dateKey(new Date()), medications: mine.map(m => ({ ...m })), days }
   },
   createMember: async (m: Partial<Member>) => {
-    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, birthdayMessage: m.birthdayMessage?.trim() || null, grownUp: !!m.grownUp, needsApproval: !m.grownUp && !!m.needsApproval, seesFamily: m.seesFamily ?? !!m.grownUp, sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
+    // A helper is a grown-up looking after kids in the family, as on the server (family.ts).
+    const helper = !!m.helper, kids = (ids?: string[]) => [...new Set(ids ?? [])].filter(id => members.some(x => x.id === id && !x.grownUp && !x.helper))
+    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, birthdayMessage: m.birthdayMessage?.trim() || null, grownUp: !!m.grownUp || helper, needsApproval: !m.grownUp && !helper && !!m.needsApproval, seesFamily: m.seesFamily ?? (!!m.grownUp && !helper), helper, looksAfter: helper ? kids(m.looksAfter) : [], sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
     members.push(nm); bump(); return nm
   },
   updateMember: async (id: string, patch: Partial<Member>) => {
     const m = members.find(x => x.id === id); if (!m) throw new Error('not found')
-    const flipped = patch.grownUp !== undefined && patch.grownUp !== !!m.grownUp
-    Object.assign(m, patch); if (m.grownUp) m.needsApproval = false
-    if (flipped && patch.seesFamily === undefined) m.seesFamily = !!m.grownUp // that side's default, as on the server
+    const helper = patch.grownUp === false ? false : (patch.helper ?? !!m.helper)
+    const flipped = (patch.grownUp !== undefined && patch.grownUp !== !!m.grownUp) || helper !== !!m.helper
+    Object.assign(m, patch, { helper, grownUp: helper || (patch.grownUp ?? !!m.grownUp) }); if (m.grownUp) m.needsApproval = false
+    m.looksAfter = helper ? (m.looksAfter ?? []).filter(id => members.some(x => x.id === id && !x.grownUp && !x.helper)) : []
+    if (flipped && patch.seesFamily === undefined) m.seesFamily = !!m.grownUp && !helper // that side's default, as on the server
     // Kept in sessionStorage so switching the demo to that kid's device (demoKid) still knows.
     try { sessionStorage.setItem(SEES_FAMILY_KEY, JSON.stringify(members.filter(x => x.seesFamily).map(x => x.id))) } catch { /* forgets on reload */ }
     bump(); return m
@@ -1392,7 +1405,9 @@ export const mock = {
   deleteMember: async (id: string) => {
     const i = members.findIndex(x => x.id === id)
     for (const t of trackers) if (t.memberId === id) Object.assign(t, { memberId: null, formerMember: members[i]?.name ?? null }) // kept under their name
-    if (i >= 0) members.splice(i, 1); bump()
+    if (i >= 0) members.splice(i, 1)
+    for (const h of members) if (h.looksAfter?.includes(id)) h.looksAfter = h.looksAfter.filter(x => x !== id) // off every helper's list
+    bump()
   },
 
   getSnapshot: async (memberId: string, range: 'day' | 'week'): Promise<Snapshot> => mockSnapshot(memberId, range),

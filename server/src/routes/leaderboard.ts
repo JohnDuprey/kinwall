@@ -9,6 +9,7 @@ import { household, todayInTz, weekStartDate } from './members.ts';
 import { dueDates } from './chores.ts';
 import type { ChoreRow } from './chores.ts';
 import { LeaderboardEntrySchema } from '../schemas.ts';
+import { FAMILY_SQL } from '../family.ts';
 
 export const leaderboardRoutes = createRouter();
 
@@ -127,7 +128,7 @@ leaderboardRoutes.openapi(
     const starts=streakMembers.map(m=>away.streakStart(m.id,today));
     const windowFrom = starts.sort()[0]??addDaysStr(today,-STREAK_LOOKBACK_DAYS);
 
-    const { results: members } = await c.env.DB.prepare('SELECT id, name, color, avatar, sort FROM members ORDER BY sort, name').all<MemberRow>();
+    const { results: members } = await c.env.DB.prepare(`SELECT id, name, color, avatar, sort FROM members WHERE ${FAMILY_SQL} ORDER BY sort, name`).all<MemberRow>();
     const { results: chores } = await c.env.DB.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1`).all<ChoreRow>();
     const { results: completions } = await c.env.DB.prepare("SELECT chore_id, date, member_id, points_awarded FROM chore_completions WHERE date >= ? AND date <= ? AND status = 'approved'")
       .bind(windowFrom, today)

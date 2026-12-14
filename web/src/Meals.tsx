@@ -32,7 +32,7 @@ import type { Me } from './types.ts'
 import './meals.css'
 
 export default function Meals() {
-  const { settings, members, refreshTick, reloadCore, selectedMemberId } = useApp()
+  const { settings, members, refreshTick, reloadCore, shownMemberIds, helperDevice } = useApp()
   const timezone = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = todayKeyInTz(timezone)
   const [anchor, setAnchor] = useState(today)
@@ -173,7 +173,7 @@ export default function Meals() {
   const linkedMeal = me && pendingMeal && (recipesLoaded || recipeError) ? meals?.find(meal => meal.id === pendingMeal) : null
   const shownMeal = openMeal ?? linkedMeal
   const bySlot = new Map<string, Meal[]>()
-  for (const meal of (meals ?? []).filter(meal => mealForMember(meal, selectedMemberId))) { const key = `${meal.date}:${meal.slot}`; bySlot.set(key, [...(bySlot.get(key) ?? []), meal]) }
+  for (const meal of (meals ?? []).filter(meal => mealForMember(meal, shownMemberIds, !helperDevice))) { const key = `${meal.date}:${meal.slot}`; bySlot.set(key, [...(bySlot.get(key) ?? []), meal]) }
   // The day-by-day list opens at today, as phones used to open on today's meals. What loads after the
   // plan (Use it up, photos) makes the page tall enough to reach today, so keep today in place as the
   // page grows, until the person scrolls, taps or a few seconds pass.

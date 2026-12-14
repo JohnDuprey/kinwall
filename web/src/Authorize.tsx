@@ -146,7 +146,7 @@ export default function AuthorizeScreen() {
             )}
             {passkeyAdded && <p className="authorize-passkey-done" role="status">{t('Passkey created. Use it next time you sign in.')}</p>}
             <div className="authorize-scopes" role="group" aria-label={t('Access level')}>
-              <button className={`authorize-scope ${scope === 'admin' ? 'active' : ''}`} aria-pressed={scope === 'admin'} onClick={() => setScope('admin')}>
+              <button className={`authorize-scope ${scope === 'admin' ? 'active' : ''}`} aria-pressed={scope === 'admin'} onClick={() => { setScope('admin'); if (members.find(m => m.id === owner)?.helper) setOwner('shared') }}>
                 <b>{t('Full access')}</b><span>{t('Everything a parent can do, including members and settings.')}</span>
               </button>
               <button className={`authorize-scope ${scope === 'display' ? 'active' : ''}`} aria-pressed={scope === 'display'} onClick={() => setScope('display')}>
@@ -158,8 +158,8 @@ export default function AuthorizeScreen() {
                 <label id="authorize-owner">{t('Whose device is this?')}</label>
                 <div className="chip-row" role="group" aria-labelledby="authorize-owner">
                   <button type="button" className={`chip ${owner === 'shared' ? 'active' : ''}`} aria-pressed={owner === 'shared'} onClick={() => setOwner('shared')}>👪 {t('Shared')}</button>
-                  {/* Everyday access may be anyone's: a grown-up's never opens their private journal. */}
-                  {members.map(m => (
+                  {/* Everyday access may be anyone's: a grown-up's never opens their private journal. Full access is never a helper's. */}
+                  {members.filter(m => scope !== 'admin' || !m.helper).map(m => (
                     <button key={m.id} type="button" className={`chip ${owner === m.id ? 'active' : ''}`} aria-pressed={owner === m.id}
                       style={{ ['--chip-color' as string]: m.color }} onClick={() => setOwner(m.id)}><ChipFace m={m} /> {m.name}</button>
                   ))}

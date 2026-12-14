@@ -2,7 +2,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
 import type { KinwallDb } from '../db.ts';
-import { deviceOwner, resolveKey, validOwner, viewOwner } from '../auth.ts';
+import { deviceOwner, resolveKey, validOwner, viewMembers } from '../auth.ts';
 import { deviceOwnerEvent, recordSecurityEvent } from './security-events.ts';
 import { emit } from '../bus.ts';
 import { recordDeviceOwner } from '../notify.ts';
@@ -26,7 +26,7 @@ meRoutes.openapi(
     // Variables typing through every route file just for this one endpoint.
     const resolved = await resolveKey(c);
     const householdId = await householdIdOf(c.env.DB);
-    const seesFamily = (await deviceOwner(c)) !== (await viewOwner(c)); // their devices show the whole family (members.sees_family)
+    const seesFamily = !!(await deviceOwner(c)) && !(await viewMembers(c)); // their devices show the whole family (members.sees_family)
     return c.json({ householdId, scope: resolved?.scope ?? 'admin', keyName: resolved?.name ?? '', kind: resolved?.kind ?? 'api', owner: resolved?.owner ?? null, deviceKind: resolved?.deviceKind ?? null, locked: resolved?.scope === 'display' && !!resolved.owner && !seesFamily, version: VERSION, ...(c.env.HOST_PORTAL_URL ? { hostPortalUrl: c.env.HOST_PORTAL_URL } : {}) }, 200);
   },
 );
@@ -63,7 +63,7 @@ meRoutes.openapi(
     const key = await resolveKey(c);
     if (!key || key.scope !== 'admin' || (await isConnectedApp(c))) return c.json({ error: "Only a parent's own device can say whose it is." }, 403);
     const owner = await validOwner(c.env.DB, c.req.valid('json').owner, 'admin');
-    if (!owner) return c.json({ error: 'A full-access device can only belong to a grown-up' }, 400);
+    if (!owner) return c.json({ error: 'A full-access device can only belong to a grown-up in the family' }, 400);
     const db = c.env.DB;
     const row = key.id ? await db.prepare('SELECT passkey_id, oauth_grant_id FROM api_keys WHERE id = ?').bind(key.id).first<{ passkey_id: string | null; oauth_grant_id: string | null }>() : null;
     if (!row || (key.kind === 'session' && !row.passkey_id)) return c.json({ error: "This sign-in can't belong to anyone (the admin key or a recovery sign-in). Sign in with a passkey or pair this device." }, 400);

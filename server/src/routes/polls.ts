@@ -24,7 +24,7 @@ import { MealDateSchema, MealSlotSchema } from '../meal-schemas.ts';
 import { hiddenTripIds } from '../trip-audience.ts';
 import { readFeatures } from './settings.ts';
 import { loadSubs, notBy, recordNotification, sendToSub } from '../notify.ts';
-import { familyLang, perLang, words } from '../i18n.ts';
+import { familyLang, perLang, stored, words } from '../i18n.ts';
 import { checkRate } from '../ratelimit.ts';
 
 export const pollsRoutes = createRouter();
@@ -138,7 +138,7 @@ function notifyPoll(c: Context<{ Bindings: Env }>, poll: Poll): void {
       return { title: t('🗳 New poll: {question}', { question: poll.question }), body: poll.options.map((o) => o.label).join(' · '), url: `/#/home?poll=${encodeURIComponent(poll.id)}` };
     });
     await recordNotification(c.env.DB, { kind: 'poll', ...n(await familyLang(c.env.DB)), source: 'system', by });
-    for (const sub of await loadSubs(c.env.DB, ...notBy(by))) await sendToSub(c.env, c.env.DB, sub, (lang) => ({ ...n(lang), tag: `poll:${poll.id}` }));
+    for (const sub of (await loadSubs(c.env.DB, ...notBy(by))).filter((x) => !x.helper)) await sendToSub(c.env, c.env.DB, sub, (lang) => ({ ...n(lang), tag: `poll:${poll.id}` }));
   })());
 }
 
@@ -217,7 +217,9 @@ pollsRoutes.openapi(
     if(poll.tripId){const row=await c.env.DB.prepare('SELECT data FROM trips WHERE id=?').bind(poll.tripId).first<{data:string}>();if(!row||!JSON.parse(row.data).memberIds.includes(memberId))return c.json({error:'Only people joining this trip can vote on its stay.'},403);}
     if (poll.status !== 'open') return c.json({ error: 'Voting on this poll has ended.' }, 409);
     if (optionId && !poll.options.some((o) => o.id === optionId)) return c.json({ error: 'choice not found in this poll' }, 400);
-    if (!(await c.env.DB.prepare('SELECT id FROM members WHERE id = ?').bind(memberId).first())) return c.json({ error: 'member not found' }, 404);
+    const voter = await c.env.DB.prepare('SELECT helper FROM members WHERE id = ?').bind(memberId).first<{ helper: number }>();
+    if (!voter) return c.json({ error: 'member not found' }, 404);
+    if (voter.helper) return c.json({ error: stored('error', 'Polls are for the family. Helpers don’t vote.') }, 400);
     await (optionId
       ? c.env.DB.prepare('INSERT INTO poll_votes (poll_id, member_id, option_id, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(poll_id, member_id) DO UPDATE SET option_id = excluded.option_id, updated_at = excluded.updated_at').bind(id, memberId, optionId, new Date().toISOString())
       : c.env.DB.prepare('DELETE FROM poll_votes WHERE poll_id = ? AND member_id = ?').bind(id, memberId)).run();

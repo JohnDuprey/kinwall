@@ -751,7 +751,9 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     {
       title: 'Get household',
       description:
-        'Household settings (family name, timezone, week start, language), members, and a summary of calendars. Always check the ' +
+        'Household settings (family name, timezone, week start, language), members, and a summary of calendars. Members marked helper ' +
+        '(a nanny, a sitter) aren\'t part of the family: "everyone" and "the whole family" never include them, so name them to include them. ' +
+        'A helper\'s looksAfter lists the kids they look after. Always check the ' +
         'returned timezone before interpreting or producing dates/times for this household.',
       inputSchema: {},
     },
@@ -1716,10 +1718,18 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         birthday: z.string().optional().describe(BIRTHDAY_DOC),
         birthdayMessage: BirthdayMessageSchema.nullable().optional().describe("Optional personal birthday welcome message, up to 200 characters (an emoji can count as 2). Empty or null uses the default."),
         grownUp: z.boolean().optional().describe("A parent or other adult: their chores never wait for a parent's OK. Default false."),
+        helper: z.boolean().optional().describe("Someone who helps the family but isn't part of it (a nanny, a sitter, a housekeeper): always a grown-up, left out of \"everyone\" (things for no one in particular) and of grown-ups-only things, no points or rewards, and their own devices show only their things. Default false."),
+        looksAfter: z.array(z.string()).optional().describe("For a helper: the kids they look after (member names or ids). Those kids' things also show on the helper's own devices."),
       },
     },
-    async (input) => {
-      const res = await call(app, env, auth, 'POST', '/api/members', input);
+    async ({ looksAfter, ...input }) => {
+      let kids: string[] | undefined;
+      try {
+        kids = looksAfter && (await resolveMemberIds(app, env, auth, looksAfter));
+      } catch (err) {
+        return errorResult({ error: (err as Error).message }, 'member not found');
+      }
+      const res = await call(app, env, auth, 'POST', '/api/members', { ...input, ...(kids ? { looksAfter: kids } : {}) });
       if (res.status >= 400) return errorResult(res.json, 'failed to add member');
       const member = res.json as { name: string };
       return okResult(`Added member "${member.name}".`, { member: res.json as Record<string, unknown> });
@@ -1730,7 +1740,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     'update_member',
     {
       title: 'Update family member',
-      description: "Change a family member's name, color, avatar, birthday, whether their chores need a parent's OK, or transition reminders (full access). Only provided fields change. Who is a grown-up can't be changed here: a parent does that on their own device.",
+      description: "Change a family member's name, color, avatar, birthday, whether their chores need a parent's OK, or transition reminders (full access). Only provided fields change. Who is a grown-up or a helper, and which kids a helper looks after, can't be changed here: a parent does that on their own device.",
       inputSchema: {
         member: z.string().describe('Member name or id.'),
         name: z.string().optional(),
@@ -1739,6 +1749,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         birthday: z.string().nullable().optional().describe(`${BIRTHDAY_DOC} null clears it.`),
         birthdayMessage: BirthdayMessageSchema.nullable().optional().describe("Full access: personal birthday welcome message, up to 200 characters (an emoji can count as 2). Empty or null uses the default."),
         grownUp: z.boolean().optional().describe("Refused when it would change: who is a grown-up decides who reads their private journal, so a parent sets it on their own device (Settings → Family)."),
+        helper: z.boolean().optional().describe("Refused when it would change: who is a helper decides what their devices show, so a parent sets it on their own device (Settings → Family)."),
         needsApproval: z.boolean().optional().describe("Their chores need a parent's OK by default (a chore's own setting wins). Ignored for a grown-up."),
         transitionReminders: TransitionRemindersSchema.optional().describe(
           'Full access: pushes to this person\'s own devices before their events. { on, minutes: [10, 5] (1-120, up to 8), repeat: { every: 5, within: 30 } or null, leaveBy: true (count to the leave-by time when there is travel time) }. Replaces the whole setting.',

@@ -20,6 +20,7 @@ import { withShares } from './recipe-share.ts';
 import { readMealKits, type KitRow } from '../meal-kits.ts';
 import { checkRate } from '../ratelimit.ts';
 import { familyLang, msg, perLang, requestLang, stored, tm, words } from '../i18n.ts';
+import { FAMILY_SQL } from '../family.ts';
 
 export const mealsRoutes = createRouter();
 const params = z.object({ id: z.string() });
@@ -510,7 +511,7 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/{id}/ask-ord
   // Only who hasn't ordered yet; nobody left means nothing to send (and no use of the hourly limit).
   const ordered = new Set((meal.orders ?? []).filter(o => o.items.length).map(o => o.memberId));
   const eating = meal.eaterIds.length || !ordered.size ? meal.eaterIds
-    : (await c.env.DB.prepare('SELECT id FROM members ORDER BY sort, created_at').all<{ id: string }>()).results.map(r => r.id);
+    : (await c.env.DB.prepare(`SELECT id FROM members WHERE ${FAMILY_SQL} ORDER BY sort, created_at`).all<{ id: string }>()).results.map(r => r.id); // everyone = the family
   const ask = eating.filter(id => !ordered.has(id));
   if (eating.length && !ask.length) return c.json({ ok: true, sent: 0 }, 200);
   // Each ask notifies everyone eating, so a runaway app or script can't flood the family's phones.

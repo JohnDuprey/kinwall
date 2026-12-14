@@ -46,7 +46,7 @@ On a parent's device, open Rewards and tap the **✏️** button in the corner, 
 |---|---|
 | **Name** and **Emoji** | How the reward shows up, such as "🍿 Movie night pick". |
 | **Points** | What it costs: **−** and **+** (5 at a time), or type a whole number, 1 or more. |
-| **For** | **Everyone**, or just the people you pick. Others don't see it. |
+| **For** | **Everyone** (**Family** when the family has a [helper](../settings/family.md#helpers)), or just the people you pick. Others don't see it. Helpers have no points or rewards. |
 | **Needs a parent's OK** | **Yes** (the default) or **No**, the same menu as a chore's. With **Yes**, redeeming on a wall screen or kid's device waits for a parent (see below). With **No**, it's approved as soon as it's redeemed. |
 | **Type** | **A treat** (the default), or **Free time**: minutes of [routine mode](routine-mode.md#bonus-free-time) Free time. Under **How long**, pick **15 min**, **30 min** or **60 min**, or pick **Custom** to type an amount from 5 to 240 or use **−** and **+**. See [Free time rewards](#free-time-rewards). |
 | **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day** or **a week**, for each person. "📺 15 min screen time, up to 3 a day." |

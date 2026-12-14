@@ -1,6 +1,7 @@
 import { addDays, startOfWeek } from 'date-fns'
 import { dateKey } from './date.ts'
 import type { MealKind, MealSlot, MealStatus, RecipeKind } from './meal-types.ts'
+import { asShown, showsFor, type Shown } from './family.ts'
 import { ordersInLabel } from './orders.ts'
 import { formatDate, intlLocale, msg, t, tm, tn } from './i18n.ts'
 import { germanUnitFor } from '../../server/src/recipe-units.ts'
@@ -92,9 +93,12 @@ export function startBy(plannedTime: string | null, total: number | null | undef
   const at = Number(plannedTime.slice(0, 2)) * 60 + Number(plannedTime.slice(3, 5)) - total
   return at < 0 ? null : `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`
 }
-/** A person's filtered view (the header's member filter): meals they eat or cook, and meals with nobody picked. */
-export const mealForMember = (meal: { eaterIds?: string[]; assigneeMemberId: string | null }, memberId: string | null) =>
-  !memberId || !meal.eaterIds?.length || meal.eaterIds.includes(memberId) || meal.assigneeMemberId === memberId
+/** A person's filtered view (the header's member filter): meals they eat or cook, and meals with
+ * nobody picked unless `shared` is off (a helper's own device: those are the family's). */
+export function mealForMember(meal: { eaterIds?: string[]; assigneeMemberId: string | null }, selected: Shown, shared = true): boolean {
+  const shown = asShown(selected)
+  return !shown.length || (!!meal.assigneeMemberId && shown.includes(meal.assigneeMemberId)) || showsFor(meal.eaterIds ?? [], shown, shared)
+}
 /** Tapping a planned meal opens its recipe (read-only, "Edit meal" a tap away) when the library has it; otherwise the meal's own sheet. */
 export const mealRecipe = <R extends { id: string }>(meal: { mealKind: string; recipeId: string | null }, recipes: R[]): R | undefined =>
   meal.mealKind === 'recipe' ? recipes.find(r => r.id === meal.recipeId) : undefined

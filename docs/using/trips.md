@@ -186,7 +186,7 @@ Your server leaves booking details out of what it sends to devices that may not 
 
 **Who can see this trip**, in **Add trip** and **Edit trip**, is **Everyone in the family** by default. To plan a surprise, choose:
 
-* **🔒 Grown-ups only**: grown-ups' own devices see the trip; kids' own devices don't.
+* **🔒 Grown-ups only**: grown-ups' own devices see the trip; kids' own devices and [helpers](../settings/family.md#helpers)' don't.
 * **👥 Only some people**, then **Who can see it**: only those people's own devices see the trip.
 
 Either way, devices with full access always see it (they're the ones that change and delete trips), and wall screens never do. [Connected apps (MCP)](../integrations/mcp.md) see it only with **Connected apps can see it** turned on for that trip (off by default): an assistant connected to Kinwall may answer anyone in the family who asks it. Anyone else doesn't see the trip at all: not in Trips, its stay votes, trip tags on meals, outings and events, or the trip named on away days. The trip shows **🔒 Grown-ups only** or **👥 Only some people** to those who see it. Choose it when you add the trip, so it's never shown to the wrong people. A surprise for a grown-up works only if their devices don't have full access.

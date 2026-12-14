@@ -12,9 +12,9 @@ import { t, tc, tm } from './i18n.ts'
 
 /** The Board's Today's meals card (its rows; Board.tsx wraps them in the card), from the Board's own data. A tapped meal opens its sheet over the Board; planning stays in the Meals section. */
 export default function TodaysMeals({ now, meals: all }: { now: Date; meals: Meal[] }) {
-  const { settings, members, selectedMemberId } = useApp()
+  const { settings, members, shownMemberIds, helperDevice } = useApp()
   const [open, setOpen] = useState<Meal | null>(null)
-  const meals = byMealTime(all.filter(meal => mealForMember(meal, selectedMemberId)), settings.mealTimes)
+  const meals = byMealTime(all.filter(meal => mealForMember(meal, shownMemberIds, !helperDevice)), settings.mealTimes)
   const tz = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const at = (meal: Meal) => mealMinutes(meal, settings.mealTimes)
   const planned = meals.filter(meal => meal.status === 'planned')

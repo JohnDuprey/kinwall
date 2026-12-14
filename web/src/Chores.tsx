@@ -456,7 +456,7 @@ export function ApprovalQueue({ onChanged = () => {}, only }: { onChanged?: () =
 export default function Chores() {
   const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
   const isPhone = narrow || landscape
-  const { members, selectedMemberId, focusMemberId, focusShowsShared, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId } = useApp()
+  const { members, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId } = useApp()
   const dialog = useDialog()
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [chores, setChores] = useState<ChoreDay[]>([])
@@ -492,7 +492,7 @@ export default function Chores() {
   const [repeatDraft, setRepeatDraft] = useState<RepeatDraft | null>(null) // the library's "Make it repeat", in the chore editor
   // Kids suggest chores: off a parent's device, for the person shown (else a wall asks who first).
   const [suggestFor, setSuggestFor] = useState<string | 'who' | null>(null)
-  const canSuggest = !parentDevice && settings.features.chores && settings.kidChoreSuggestions
+  const canSuggest = !parentDevice && !helperDevice && settings.features.chores && settings.kidChoreSuggestions
   // Kids suggest chores (grown-ups when there are no kids): a picked grown-up still gets asked who.
   const suggester = actingMember(selectedMemberId ?? focusMemberId, members, m => !m.grownUp || !members.some(x => !x.grownUp))?.id ?? null
   const [sentTick, setSentTick] = useState(0) // a new idea shows on its card straight away
@@ -676,10 +676,11 @@ export default function Chores() {
 
   // Filtered to one person, the Anyone column leaves out "just one of them" chores they're not one of.
   const inAnyone = (c: ChoreDay) => !c.memberId && (!selectedMemberId || canDo(c, selectedMemberId))
-  const columns = [...members, { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
+  // A helper's own column comes first on their device, then the kids they look after.
+  const columns = [...(helperDevice ? [...members.filter(m => m.id === meMemberId), ...members.filter(m => m.id !== meMemberId)] : members), { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
   const visibleColumns = selectedMemberId
     // Anyone's chores stay beside the filtered person; only a display pinned to someone can hide them.
-    ? columns.filter(m => m.id === selectedMemberId || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))
+    ? columns.filter(m => shownMemberIds.includes(m.id) || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))
     : columns
   // Columns share the width equally down to a 110px floor (below which a card's contents stop
   // being legible - .chore-card switches to a stacked layout under that via a container query).
@@ -692,7 +693,7 @@ export default function Chores() {
   const columnsGridStyle = { gridTemplateColumns: `repeat(${Math.max(1, active.length)}, minmax(110px, calc(480px * var(--screen-k))))` }
   // Who's away today, marked on the leaderboard (their streak waits; Away days).
   const awayToday = new Set(members.filter(m => awayUntil(away, m.id, today)).map(m => m.id))
-  const leaderboard = settings.leaderboardEnabled && <Leaderboard away={awayToday} />
+  const leaderboard = settings.leaderboardEnabled && !helperDevice && <Leaderboard away={awayToday} /> // a helper has no points (family.ts)
   const rewardsShown = rewardsOn(settings)
 
   return (
@@ -704,7 +705,7 @@ export default function Chores() {
             takes the next row and the other actions stay in the header. */}
         <h2 className="period-label" aria-label={formatDate(selectedDate, LONG_DAY)}>{formatDate(selectedDate, isPhone ? DAY : LONG_DAY)}</h2>
         {!isPhone && leaderboard}
-        {(parentDevice || meMemberId) && <a className="btn btn-secondary chores-rewards-btn" href="#/routine" onClick={openRoutine}>{t('Free time')}</a>}
+        {(parentDevice || meMemberId) && !helperDevice && <a className="btn btn-secondary chores-rewards-btn" href="#/routine" onClick={openRoutine}>{t('Free time')}</a>}
         {parentDevice && !isPhone && <GivePoints memberId={selectedMemberId} className="btn btn-secondary chores-rewards-btn chores-library-btn" label={t('Give points')}><span aria-hidden="true">⭐</span> <span className="chores-rewards-label">{t('Give points')}</span><span className="chores-short-label">{t('Give')}</span></GivePoints>}
         {parentDevice && <button type="button" className={`btn chores-edit-btn chores-rewards-btn chores-library-btn ${editing ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={editing} aria-label={t('Edit chores')} onClick={() => setEditing(e => !e)}><span aria-hidden="true">✏️</span> <span className="chores-rewards-label">{t('Edit chores')}</span><span className="chores-short-label">{t('Edit')}</span></button>}
         {parentDevice && !isPhone && <button type="button" className="btn btn-secondary chores-rewards-btn chores-library-btn" onClick={() => setLibraryOpen(true)}><span aria-hidden="true">🧰</span> <span className="chores-rewards-label">{t('Library')}</span><span className="chores-short-label">{t('Library')}</span></button>}
@@ -722,8 +723,8 @@ export default function Chores() {
         {strip.map(d => {
           const day = dateKey(d)
           const live = day === key && loadedKey === key && !error
-          const count = live ? countChoreDay(chores, selectedMemberId, !focusMemberId || focusShowsShared)
-            : countsLoaded ? sumChoreCounts(dateCounts.filter(c => c.date === day), selectedMemberId, !focusMemberId || focusShowsShared) : null
+          const count = live ? countChoreDay(chores, shownMemberIds, !focusMemberId || focusShowsShared)
+            : countsLoaded ? sumChoreCounts(dateCounts.filter(c => c.date === day), shownMemberIds, !focusMemberId || focusShowsShared) : null
           const summary = settings.features.chores && count ? choreCountLabel(count) : ''
           return <button key={day} className={`date-chip ${isSameDay(d, selectedDate) ? 'active' : ''}`} aria-pressed={isSameDay(d, selectedDate)} aria-label={summary ? t('{date}: {summary}', { date: formatDate(d, LONG_DAY), summary }) : formatDate(d, LONG_DAY)} onClick={() => setSelectedDate(d)}>
             <div className="wd">{formatDate(d, { weekday: 'short' })}</div>
@@ -771,7 +772,7 @@ export default function Chores() {
                   <ProgressRing pct={pct} m={col} label={t('{name}: {done} of {total} done', { name: col.name, done, total: required.length })} />
                   <h3 className="chore-col-name" style={{ margin: 0 }}>{col.name}</h3>
                   <div className="chore-col-pts">{col.id === '__anyone' ? t('{n} pts given out', { n: pointsGivenOut(list) }) : isToday ? t('{n} pts today', { n: pointsEarned(chores, col.id) }) : t('{n} pts', { n: pointsEarned(chores, col.id) })}</div>
-                  {rewardsShown && col.id !== '__anyone' && 'balance' in col && (
+                  {rewardsShown && col.id !== '__anyone' && 'balance' in col && !('helper' in col && col.helper) && (
                     <a className="chore-col-spend" href={`#/rewards/${col.id}`} aria-label={t('{name} has {n} points to spend. See rewards', { name: col.name, n: col.balance })}>⭐ {t('{n} to spend', { n: col.balance })}</a>
                   )}
                 </div>
@@ -804,7 +805,7 @@ export default function Chores() {
                 <li key={m.id} className="chores-idle-item">
                   <Face m={m} className="chores-idle-avatar" aria-hidden="true" />
                   <span><span className="chores-idle-name">{m.name}</span> · {t('nothing due')}</span>
-                  {rewardsShown && m.id !== '__anyone' && 'balance' in m && (
+                  {rewardsShown && m.id !== '__anyone' && 'balance' in m && !('helper' in m && m.helper) && (
                     <a className="chore-col-spend" href={`#/rewards/${m.id}`} aria-label={t('{name} has {n} points to spend. See rewards', { name: m.name, n: m.balance })}>⭐ {t('{n} to spend', { n: m.balance })}</a>
                   )}
                 </li>

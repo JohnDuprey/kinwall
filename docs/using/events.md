@@ -90,6 +90,8 @@ An event's people come from, in order:
 2. a tag on **the whole series** ("Tagged for the whole series"),
 3. the **calendar's** members ("From the calendar").
 
+An event with nobody picked is for the family. When the family has a [helper](../settings/family.md#helpers) (a nanny, a sitter), helpers get their own **Helpers** row under the family's chips, and an untagged event doesn't include them: pick them to put it on their phone. An event tagged with a kid a helper looks after shows on the helper's phone too.
+
 Tapping chips in the detail sheet saves immediately, even on read-only ICS events, because tags are stored only in Kinwall. A message says what changed ("Added Alex to Piano Lesson") with **Undo**, so a stray tap is easy to take back. On a recurring synced event, Kinwall asks **This event** or **All events in the series** first.
 
 ## Linked tasks

@@ -49,8 +49,8 @@ async function viewer(c: Context<{ Bindings: Env }>): Promise<Viewer> {
   const key = await requestKey(c);
   if (key?.scope === 'admin') return { kind: 'admin' };
   if (!key?.owner || key.owner === 'shared') return { kind: 'wall' };
-  const member = await c.env.DB.prepare('SELECT grown_up FROM members WHERE id = ?').bind(key.owner).first<{ grown_up: number }>();
-  return { kind: 'member', id: key.owner, grownUp: !!member?.grown_up };
+  const member = await c.env.DB.prepare('SELECT grown_up, helper FROM members WHERE id = ?').bind(key.owner).first<{ grown_up: number; helper: number }>();
+  return { kind: 'member', id: key.owner, grownUp: !!member?.grown_up && !member.helper }; // adults contacts are the family's grown-ups', not a helper's (family.ts)
 }
 function canSee(contact: Contact, v: Viewer): boolean {
   if (v.kind === 'admin') return true;

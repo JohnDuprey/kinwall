@@ -17,7 +17,7 @@ import { goalProgressFor } from '../chore-goals.ts';
 import type { ChoreGoal } from '../chore-goal.ts';
 import { ChoreDateCountSchema, ChoreDaySchema, ChoreInputSchema, ChoreSchema, ErrorSchema } from '../schemas.ts';
 import { resetListItems } from './lists.ts';
-import { actorOf, changedBy, deviceOwner, ownDevice, ownerBlock, requestKey, viewOwner } from '../auth.ts';
+import { actorOf, changedBy, deviceOwner, ownDevice, ownerBlock, requestKey, viewMembers } from '../auth.ts';
 import { notifyChoreApproval, notifyChoreCreated } from '../notify.ts';
 import { MealDateSchema } from '../meal-schemas.ts';
 import { logFromChore, savePendingChore, unlogFromChore, type DoneInput } from '../upkeep.ts';
@@ -511,7 +511,7 @@ choresRoutes.openapi(createRoute({
   ]);
   const settings = new Map((settingsRes.results as { key: string; value: string }[]).map(r => [r.key, r.value]));
   if (!parseFeatures(settings.get('features')).chores) return c.json([], 200);
-  const owner = await viewOwner(c), tz = settings.get('timezone') ?? hostTimezone();
+  const view = await viewMembers(c), tz = settings.get('timezone') ?? hostTimezone();
   const rows = choresRes.results as ChoreRow[];
   const away=awayFromResults(awayRes);
   let completionFrom = from, completionTo = to;
@@ -533,7 +533,7 @@ choresRoutes.openapi(createRoute({
     const dates = source.source_id ? done.filter(d => d.date >= from && d.date <= to).map(d => d.date) : dueDates(source, from, to, tz);
     for (const date of dates) {
       const row=effectiveChore(source,date,away);
-      if(owner&&!away.forMember(source,date,owner)&&!done.some(d=>d.date===date&&source.member_id===owner))continue;
+      if(view&&!view.ids.some(id=>(!view.helper||!!row.member_id||!!eligibleOf(row))&&away.forMember(source,date,id)||done.some(d=>d.date===date&&source.member_id===id)))continue;
       const completion = done.find(d => d.date === date);
       if (!completion && off(row, date)) continue;
       if (goal && row.due_date && !completion) {

@@ -6,6 +6,7 @@ import { api, ApiError } from './api.ts'
 import type { Member } from './types.ts'
 import { MemberPicker } from './MemberPicker.tsx'
 import { t, tc, tn } from './i18n.ts'
+import { everyoneWord } from './family.ts'
 
 /** "Send a message now": pushes to devices following the picked members and lands in everyone's
  * notification feed. Also opened from the header bell's sheet (Notifications.tsx). */
@@ -36,7 +37,7 @@ export function SendMessageForm({ onSent }: { onSent?: () => void }) {
         <label>{t('Message')}</label>
         <input type="text" aria-label={t('Message')} value={body} onChange={e => setBody(e.target.value)} placeholder={t('Come to the kitchen 🍝')} />
       </div>
-      <MemberPicker members={members} selected={memberIds} onChange={setMemberIds} label={tc('message', 'To')} noneLabel={t('Everyone')} />
+      <MemberPicker members={members} selected={memberIds} onChange={setMemberIds} label={tc('message', 'To')} noneLabel={everyoneWord(members)} />
       <button className="btn btn-primary" onClick={send} disabled={sending || !title.trim() || !body.trim()}>{t('Send now')}</button>
     </div>
   )
