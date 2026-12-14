@@ -542,6 +542,15 @@ const chores: Chore[] = [
   { id: 'ch9', title: 'Practice piano', emoji: '🎹', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: dateOnly(-7), repeatGoal: { times: 3, every: 1, unit: 'week', weekStart: 0 }, dueTime: '16:00', timerMinutes: 20, active: true, sort: 9, listId: null, pluginId: null, pluginMinutes: null },
   { id: 'ch8', title: 'Spelling practice', emoji: '🐝', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 8, listId: null, pluginId: 'spelling', pluginMinutes: 10 },
 ]
+// VITE_MOCK_HELPER=1 (off by default, never in the demo build): Pat, a helper who looks after Maya and
+// Leo, with a pickup, a chore and a grown-ups-only evening, for trying Helpers (Settings → Family).
+// The demo family stays Alex, Sam, Maya and Leo.
+if (import.meta.env?.VITE_MOCK_HELPER === '1') {
+  members.push({ id: 'm5', name: 'Pat', color: '#9C8CFF', avatar: '🧑‍🍼', birthday: null, grownUp: true, helper: true, looksAfter: ['m3', 'm4'], seesFamily: false, sort: 4, pointsToday: 0, pointsWeek: 0, balance: 0 })
+  const event = (id: string, title: string, start: string, end: string, memberIds: string[], color: string): EventInstance => ({ id, calendarId: 'c1', title, start, end, allDay: false, location: null, description: null, memberIds, color, rrule: null, occurrenceStart: null, readOnly: false, seriesId: null, memberScope: 'none', categoryId: null, categorySource: null, reminders: null, travelMinutes: null, leaveAt: null, remindBeforeLeave: false })
+  events.push(event('e-pat-pickup', 'School pickup', fromNow(30), fromNow(50), ['m5'], '#9C8CFF'), event('e-pat-date', 'Date night', at(1, 19), at(1, 22), ['m1', 'm2'], '#7AB8FF'))
+  chores.push({ id: 'ch-pat', title: "Kids' laundry", emoji: '🧺', memberId: 'm5', points: 0, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: chores.length, listId: null, pluginId: null, pluginMinutes: null })
+}
 // One-time examples: the completed chore is history; the future one can become a name requirement.
 chores.push(
   { id: 'ch-late', title: 'Wash the car', emoji: '🚗', memberId: 'm2', points: 10, rrule: null, dueDate: dateOnly(1), dueTime: null, active: true, sort: 11, listId: null, pluginId: null, pluginMinutes: null },
