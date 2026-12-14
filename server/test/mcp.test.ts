@@ -179,6 +179,7 @@ test('mcp: tools/list returns the tools', async () => {
     'get_points',
     'get_recipe',
     'get_restaurant',
+    'get_school_day',
     'get_school_grades',
     'get_school_lunch',
     'get_school_summary',
@@ -1369,4 +1370,56 @@ test('mcp: add_to_inbox jots a thought down as said and list_inbox reads it back
   assert.deepEqual((await ok('list_inbox', {})).items.map((i: any) => i.text), ['Permission slip for Friday']);
   assert.equal((await call('add_to_inbox', { text: 'x' }, displayKey)).isError, true);
   assert.equal((await call('list_inbox', {}, displayKey)).isError, true);
+});
+
+test('mcp: get_school_day tells how each kid gets to school and home, on half days and days off, and only their own kid on a kid\'s device', async () => {
+  const { rest, mcp } = makeApp(makeEnv());
+  const json = async (path: string, method = 'GET', body?: unknown) => (await rest(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })).json() as any;
+  const raw = async (args: Record<string, unknown>, key = ADMIN_KEY) => (await (await mcp('tools/call', { name: 'get_school_day', arguments: args }, key)).json() as any).result;
+  const call = async (args: Record<string, unknown>, key = ADMIN_KEY) => {
+    const r = await raw(args, key);
+    assert.notEqual(r.isError, true, JSON.stringify(r.content));
+    return { ...r.structuredContent, text: r.content[0].text as string };
+  };
+  await json('/api/settings', 'PATCH', { timezone: 'UTC' });
+  const alex = await json('/api/members', 'POST', { name: 'Alex', color: '#336699', grownUp: true });
+  const maya = await json('/api/members', 'POST', { name: 'Maya', color: '#339966' });
+  const leo = await json('/api/members', 'POST', { name: 'Leo', color: '#996633' });
+  // School is off by default: the tool refuses, like the other school tools.
+  assert.equal((await raw({ date: '2030-01-07' })).isError, true);
+  const features = (await json('/api/settings')).features;
+  await json('/api/settings', 'PATCH', { features: { ...features, school: true } });
+  await json(`/api/school/kids/${maya.id}`, 'PUT', { mode: 'enrolled', dayStart: '08:00', dayEnd: '15:00', halfDayEnd: '12:00', toSchoolBy: 'bus', toSchoolTime: '07:35', fromSchoolBy: alex.id, fromSchoolTime: '15:05', halfFromSchoolTime: '12:10', lunch: 'ask' });
+  await json(`/api/school/kids/${leo.id}`, 'PUT', { mode: 'enrolled', toSchoolBy: alex.id, toSchoolTime: '07:50', fromSchoolBy: 'bus', fromSchoolTime: '15:20' });
+
+  // Monday 2030-01-07, a school day: the bus there and Alex home for Maya; Alex there and the bus home for Leo.
+  const mon = await call({ date: '2030-01-07' });
+  const m = mon.kids.find((k: any) => k.memberId === maya.id), l = mon.kids.find((k: any) => k.memberId === leo.id);
+  assert.deepEqual([m.day, m.start, m.end, m.toSchool, m.home, m.lunch, m.away], ['school', '08:00', '15:00', { by: 'bus', name: null, time: '07:35' }, { by: alex.id, name: 'Alex', time: '15:05' }, { setting: 'ask', choice: 'school' }, false]);
+  assert.deepEqual([l.toSchool, l.home], [{ by: alex.id, name: 'Alex', time: '07:50' }, { by: 'bus', name: null, time: '15:20' }]);
+  assert.match(mon.text, /Maya: school day, 08:00 to 15:00\. To school: the bus at 07:35\. Home: Alex picks up at 15:05\./);
+
+  // A half day a grown-up marked: out at the half-day end, home at the half-day pickup.
+  await json(`/api/school/days/${maya.id}/2030-01-08`, 'PUT', { kind: 'half' });
+  const half = (await call({ kid: 'maya', date: '2030-01-08' })).kids;
+  assert.equal(half.length, 1);
+  assert.deepEqual([half[0].day, half[0].marked, half[0].end, half[0].home], ['half', true, '12:00', { by: alex.id, name: 'Alex', time: '12:10' }]);
+
+  // No school: no hours, no rides.
+  await json(`/api/school/days/${maya.id}/2030-01-09`, 'PUT', { kind: 'off' });
+  const off = await call({ kid: 'Maya', date: '2030-01-09' });
+  assert.deepEqual([off.kids[0].day, off.kids[0].start, off.kids[0].toSchool, off.kids[0].home], ['off', null, null, null]);
+  assert.match(off.text, /Maya: no school \(a grown-up marked it\)\./);
+
+  // Away: Leo is away that day.
+  const draft = { label: 'Grandma visit', tripId: null, people: [{ memberId: leo.id, startDate: '2030-01-07', endDate: '2030-01-07', leaveDayAway: true, returnDayAway: true }], handoffs: [], keepDue: [] };
+  const preview = await json('/api/away/preview', 'POST', draft);
+  assert.equal((await rest('/api/away', { method: 'POST', body: JSON.stringify({ ...draft, token: preview.token }) })).status, 201);
+  assert.equal((await call({ kid: 'leo', date: '2030-01-07' })).kids[0].away, true);
+
+  // Leo's own device sees only Leo, and can't ask about Maya.
+  const k = await json('/api/keys', 'POST', { name: "Leo's tablet", scope: 'display' });
+  await json(`/api/keys/${k.id}`, 'PATCH', { kind: 'kid', owner: leo.id });
+  assert.deepEqual((await call({ date: '2030-01-07' }, k.key)).kids.map((x: any) => x.memberId), [leo.id]);
+  assert.equal((await raw({ kid: 'maya', date: '2030-01-07' }, k.key)).isError, true);
 });
