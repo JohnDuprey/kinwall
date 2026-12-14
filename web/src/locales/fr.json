@@ -6662,5 +6662,8 @@
   "Each step says how much of each ingredient to add, for the servings you picked.": "Chaque étape indique la quantité de chaque ingrédient à ajouter, pour le nombre de portions choisi.",
   "One-time chores, by name": "Tâches ponctuelles, par nom",
   "Each one counts only on days it’s due. A name also covers future one-time chores with that name.": "Chacune compte seulement les jours où elle est prévue. Un nom couvre aussi les futures tâches ponctuelles portant ce nom.",
-  "Past days are recalculated using recent answers.": "Les jours passés sont recalculés à partir des réponses récentes."
+  "Past days are recalculated using recent answers.": "Les jours passés sont recalculés à partir des réponses récentes.",
+  "Arriving {arrived} · cook by {date}": "Arrive {arrived} · à cuisiner avant le {date}",
+  "On the way": "En route",
+  "Planned for {dates}": "Prévu pour {dates}"
 }

@@ -306,7 +306,7 @@ snapshotRoutes.openapi(
 
     const weather = weatherIn(await getWeather(db, now), lang);
 
-    const mealKitCount = settings.features.meals ? (await readMealKits(db)).reduce((n, k) => n + k.left, 0) : 0;
+    const mealKitCount = settings.features.meals ? (await readMealKits(db)).filter((k) => k.receivedOn <= today).reduce((n, k) => n + k.left, 0) : 0;
     const meals = settings.features.meals ? await readMeals(db, today, to) : [];
     // Borrowed library books due back (routes/library.ts), on their day; an overdue one stays on today.
     const booksDue = settings.features.trackersReading

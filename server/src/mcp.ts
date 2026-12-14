@@ -475,7 +475,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     const result = await call(app, env, auth, 'POST', '/api/meal-kits', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to add ready food') : okResult('Ready to cook', result.json as Record<string, unknown>);
   });
-  tool('list_meal_kits', { title: 'List ready to cook food', description: 'List all ready to cook food (kit, prepped and frozen), oldest first, including named leftovers. Items past their dates stay listed until eaten or marked done.', inputSchema: {} }, async () => {
+  tool('list_meal_kits', { title: 'List ready to cook food', description: 'List all ready to cook food (kit, prepped and frozen), oldest first, including named leftovers. Items past their dates stay listed until eaten or marked done. A receivedOn after today is a box on its way that hasn’t arrived yet.', inputSchema: {} }, async () => {
     const result = await call(app, env, auth, 'GET', '/api/meal-kits');
     return result.status >= 400 ? errorResult(result.json, 'failed to list meal kits') : okResult('Meal kits', { kits: result.json });
   });

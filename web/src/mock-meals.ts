@@ -340,8 +340,13 @@ const arrived = dateKey(new Date(Date.now() - 2 * 86400000))
 let kitBoxes: { id: string; recipe_id: string | null; title: string | null; kind: ReadyKind; cook_by: string | null; provider: string; received_on: string; quantity: number; done: number }[] = [
   { id: 'demo-box', recipe_id: 'demo-salmon', title: null, kind: 'kit', cook_by: null, provider: 'Meal kit', received_on: arrived, quantity: 1, done: 0 },
   { id: 'demo-prepped', recipe_id: 'demo-tacos', title: null, kind: 'prepped', cook_by: null, provider: 'demo-prepped', received_on: arrived, quantity: 2, done: 0 },
+  // A box ordered for later this week: on the card, marked as on the way.
+  { id: 'demo-arriving', recipe_id: 'demo-stir-fry', title: null, kind: 'kit', cook_by: null, provider: 'Meal kit', received_on: dateKey(new Date(Date.now() + 2 * 86400000)), quantity: 2, done: 0 },
   { id: 'demo-leftovers', recipe_id: null, title: 'Leftover lasagna', kind: 'prepped', cook_by: null, provider: 'demo-leftovers', received_on: arrived, quantity: 2, done: 0 },
 ]
+// The week's salmon dinner is planned from the box, so its card shows the day instead of Plan it.
+const salmonDinner = meals.find(m => m.recipeId === 'demo-salmon' && m.status === 'planned')
+if (salmonDinner) salmonDinner.readyId = 'demo-box'
 const tomorrowPrep = meals.find(m => m.status === 'planned' && m.recipeId && m.date === dateKey(new Date(Date.now() + 86400000)))
 if (tomorrowPrep) tomorrowPrep.prepOn = dateKey(new Date())
 export async function mockMealKits(includeUsed = false) {

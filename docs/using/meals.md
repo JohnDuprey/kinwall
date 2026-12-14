@@ -543,7 +543,12 @@ of that recipe that had arrived by the meal's date. A leftover without a recipe 
 by a meal planned from it. **Done** marks remaining food used or tossed. Food past its date
 stays visible until used or marked done; check the food itself before eating it.
 
-The Board counts every kind as **ready to cook**. Planned meals show 📦 **Meal kit**,
+A meal kit with a later delivery day (an imported box often has one) is marked 🚚 **On the way**
+and says “Arriving Wed, Dec 16” until that day. You can plan or edit it before then; **Done** appears once it arrives. Once a meal is
+planned from an item, the card shows the day (“Planned for Tue, Dec 15”), and **Plan it** turns off
+when every meal it covers has a day.
+
+The Board counts every kind as **ready to cook** once it has arrived. Planned meals show 📦 **Meal kit**,
 🥡 **Prepped**, or ❄️ **Frozen**, and recipe and swap pickers put ready food first.
 **Plan the week** includes ready food directly in each night's Dinner choices, on dates from
 arrival or prep through its use-by date. The recipe library's **Ready to cook** filter shows

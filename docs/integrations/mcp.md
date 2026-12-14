@@ -414,7 +414,8 @@ is available in the app and through `POST /api/meals/prep` (see the REST API).
 ### Imported meal kits
 
 `list_meal_kits` reads on-hand boxes oldest first, with recipe, provider, arrived and cook-by
-dates, quantity and units left. `import_recipe` accepts optional
+dates, quantity and units left. A `receivedOn` after the family's today is a box that hasn't
+arrived yet (imports record the delivery day). `import_recipe` accepts optional
 `kit: { receivedOn: 'YYYY-MM-DD', quantity?: 1–20, provider?: string }`; quantity defaults to 1
 and provider to `source`. Reimporting a recipe/provider/arrived-date updates that box's quantity.
 Recipe reads include `kits` with units left. `mark_meal_kit_done` takes `{ id, count? }` and

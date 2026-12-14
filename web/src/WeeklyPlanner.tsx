@@ -14,7 +14,7 @@ import { formatTime } from './timeFormat.ts'
 import { onMinute } from './minuteTick.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance } from './useTheme.ts'
 import { XIcon } from './icons.tsx'
-import { dateKey, zonedDayKey } from './date.ts'
+import { dateKey, todayKeyInTz, zonedDayKey } from './date.ts'
 import { planningKitChoices, planningLeftoverChoices, plannerDismissUntil, plannerInviteHidden, type PlannerDismissDuration, dinnerCount, dinnerNeedsApply, leavePlanning, planConflicts, planningDay, planningDays, type PlanningDinner, type PlanningDraft, type PlanningPrep, type WeeklyPlanning } from './weekly-planning.ts'
 
 const steps = [msg('The week ahead'), msg('A few decisions'), msg('Ready for the week')]
@@ -75,7 +75,8 @@ export default function WeeklyPlanner({ home }: { home: boolean }) {
   </>
 }
 function Planner({ initial, onClose, onSaved, onShowHome }: { initial: WeeklyPlanning; onClose: () => void; onSaved: (plan: WeeklyPlanning) => void; onShowHome?: () => void }) {
-  const { members, reloadCore } = useApp()
+  const { members, reloadCore, settings } = useApp()
+  const today = todayKeyInTz(settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const dialog = useDialog()
   const [source, setSource] = useState(initial)
   const [draft, setDraft] = useState(() => structuredClone(initial.draft))
@@ -185,8 +186,8 @@ function Planner({ initial, onClose, onSaved, onShowHome }: { initial: WeeklyPla
               options={[
                 { value: 'later', label: t('Decide later') },
                 { value: 'open', label: t('Leave dinner open on purpose') },
-                ...leftovers.map(kit => ({ value: `ready:${kit.id}`, label: kit.recipeName, detail: `${kitIcon(kit)} ${kitLabel(kit)} · ${kitWhen(kit)}` })),
-                ...kits.map(({ kit, recipe }) => ({ value: `kit:${kit.id}`, label: recipe.name, detail: `${kitIcon(kit)} ${kitLabel(kit)} · ${kitWhen(kit)}` })),
+                ...leftovers.map(kit => ({ value: `ready:${kit.id}`, label: kit.recipeName, detail: `${kitIcon(kit)} ${kitLabel(kit)} · ${kitWhen(kit, today)}` })),
+                ...kits.map(({ kit, recipe }) => ({ value: `kit:${kit.id}`, label: recipe.name, detail: `${kitIcon(kit)} ${kitLabel(kit)} · ${kitWhen(kit, today)}` })),
                 { value: 'meal', label: t('Plan a meal') },
               ]} /></label>
             {choice?.kind === 'meal' && <><h3>{choice.title}</h3><button className="btn btn-secondary" onClick={() => chooseDinner(date)}>{t('Choose another meal')}</button></>}
@@ -214,6 +215,8 @@ function Planner({ initial, onClose, onSaved, onShowHome }: { initial: WeeklyPla
 }
 
 function MealPicker({ source, kitChoices, leftovers, swapping, date, onClose, onChoose }: { source: WeeklyPlanning; kitChoices: ReturnType<typeof planningKitChoices>; leftovers: ReturnType<typeof planningLeftoverChoices>; swapping: boolean; date: string; onClose: () => void; onChoose: (choice: PlanningDinner) => void }) {
+  const { settings } = useApp()
+  const today = todayKeyInTz(settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const formId = useId()
   const [title, setTitle] = useState('')
   const suggested = new Set(source.suggestions.filter(s => s.kit ? s.kit.receivedOn <= date && date <= s.kit.cookBy : s.uses.some(i => !i.useBy || date <= i.useBy)).map(r => r.id))
@@ -224,14 +227,14 @@ function MealPicker({ source, kitChoices, leftovers, swapping, date, onClose, on
         <button className="btn btn-primary" disabled={!title.trim()} onClick={() => onChoose({ date, kind:'meal', title:title.trim() })}>{t('Use this dinner')}</button>
       </section>
       <section className="weekly-picker-recipes">
-        {leftovers.length > 0 && <><h3>{t('Ready to cook')}</h3>{leftovers.map(kit => <button className="btn btn-secondary weekly-recipe" key={kit.id} onClick={() => onChoose({ date, kind: 'meal', title: kit.recipeName, readyId: kit.id })}><strong>{kit.recipeName}</strong><span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit)}</span></button>)}</>}
+        {leftovers.length > 0 && <><h3>{t('Ready to cook')}</h3>{leftovers.map(kit => <button className="btn btn-secondary weekly-recipe" key={kit.id} onClick={() => onChoose({ date, kind: 'meal', title: kit.recipeName, readyId: kit.id })}><strong>{kit.recipeName}</strong><span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit, today)}</span></button>)}</>}
         <RecipeSelector recipes={(swapping ? source.recipes.filter(mainDish) : source.recipes).filter(r => !r.kits?.length || kitChoices.some(k => k.recipe.id === r.id))} autoFocus={false} searchLabel={t('Or choose a recipe')} suggestedIds={suggested}
           onPick={recipe => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kitChoices.find(k => k.recipe.id === recipe.id)?.kit.id, recipeId: recipe.id })}
           renderRecipe={recipe => {
             const suggestion = source.suggestions.find(s => s.id === recipe.id)
             const kit = kitChoices.find(k => k.recipe.id === recipe.id)?.kit
             const usable = suggestion?.uses.filter(i => !i.useBy || date <= i.useBy)
-            return <button className="btn btn-secondary weekly-recipe" key={recipe.id} onClick={() => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kit?.id, recipeId: recipe.id })}><strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind)}</span>}</strong>{kit && <span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit)}</span>}{recipe.totalMinutes != null && <span>{tn(recipe.totalMinutes, '{n} minute', '{n} minutes')}</span>}{usable?.map(item => <span key={`${item.title}:${item.useBy}`}>{t('Use {food} by {date}', { food: item.title, date: labelDate(item.useBy!) })}</span>)}</button>
+            return <button className="btn btn-secondary weekly-recipe" key={recipe.id} onClick={() => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kit?.id, recipeId: recipe.id })}><strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind)}</span>}</strong>{kit && <span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit, today)}</span>}{recipe.totalMinutes != null && <span>{tn(recipe.totalMinutes, '{n} minute', '{n} minutes')}</span>}{usable?.map(item => <span key={`${item.title}:${item.useBy}`}>{t('Use {food} by {date}', { food: item.title, date: labelDate(item.useBy!) })}</span>)}</button>
           }} />
       </section>
     </div>
