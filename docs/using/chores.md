@@ -259,7 +259,7 @@ A member's 🔥 streak counts consecutive days on which **every chore assigned t
 
 ## Leaderboard
 
-Above the columns, a leaderboard ranks members by points, each shown with "pts". The menu at its start picks the period: **Today**, **This week** or **This month**. It changes only the leaderboard, not the chores below. The period is remembered per device, and the week follows the household week start. Tap someone's pill to open their [profile](profiles.md). On a parent's phone, tapping a pill first offers **Profile**, **Give points**, and **Rewards** (when enabled).
+Above the columns, a leaderboard ranks members by points, each shown with "pts". The menu at its start picks the period: **Today**, **This week** or **This month**. It changes only the leaderboard, not the chores below. The period is remembered per device, and the week follows the household week start. On a phone the pills are just each person's avatar, in rank order, so the whole family fits; a screen reader still hears their rank, points and streak. Tap someone's pill to open their [profile](profiles.md). On a parent's phone, tapping a pill first offers **Profile**, **Give points**, and **Rewards** (when enabled).
 
 * Ranking is by points, then completions, then name. Members with equal points and completions share a rank. Someone with no points yet shows no rank, so a fresh day doesn't put everyone at #1.
 * The leader gets 👑 (bouncing when the lead changes). Members with no activity still appear.

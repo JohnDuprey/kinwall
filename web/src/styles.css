@@ -1360,8 +1360,11 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   .chores-header .meal-actions .btn { padding: 6px 10px; font-size: 0.8125rem; }
   .chores-scroll > .leaderboard-strip, .chores-toolbar-alone { padding-inline: 10px; }
   .chores-scroll > .date-strip { padding-inline: 10px; }
-  .chores-scroll .leaderboard-pill { flex: 1 0 auto; min-width: 11rem; } /* wide enough for the name, crown and streak; the row scrolls */
-  .chores-scroll .leaderboard-pills { gap: 8px; }
+  /* Avatar only, so the whole family fits; each pill's name says the rank, points and streak, and a tap opens the person. */
+  .chores-scroll .leaderboard-pill { flex: none; min-width: 0; width: 52px; height: 52px; padding: 4px; justify-content: center; border-radius: 50%; }
+  .chores-scroll .leaderboard-pill > :not(.lb-avatar) { display: none; }
+  .chores-scroll .leaderboard-pill .lb-avatar { width: 40px; height: 40px; font-size: 1.25rem; }
+  .chores-scroll .leaderboard-pills { gap: 8px; flex-wrap: wrap; overflow: visible; }
   /* Smaller controls so the period and Filters share a row and nothing touches. */
   .chores-header .meal-actions { gap: 6px; }
   .chores-toolbar { flex-wrap: nowrap; gap: 6px; }
