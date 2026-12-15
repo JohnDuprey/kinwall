@@ -66,7 +66,9 @@ const densityClass = (d: CardDensity | undefined) => d && d !== 'normal' ? ` boa
 
 function fitCastBoard(el: HTMLElement) {
   const current = Number(el.style.getPropertyValue('--board-fit')) || 1
-  const z = castFit(el.clientHeight, el.scrollHeight, current)
+  // A column whose cards' smallest overflow cuts the picture to fit (packBoardColumn), so it says by how much.
+  const over = Math.max(0, ...[...el.querySelectorAll<HTMLElement>('.board-custom-column')].map(c => Number(c.dataset.over) || 0))
+  const z = castFit(el.clientHeight, el.scrollHeight + over, current)
   if (z !== current) el.style.setProperty('--board-fit', String(z))
 }
 
@@ -111,7 +113,9 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
         return [{ height, rows: 0, full: true }]
       })
       const gap = parseFloat(getComputedStyle(column).gap) || 0
-      const heights = packBoardColumn(choices, column.clientHeight - gap * Math.max(0, cards.length - 1), cards.map(card => card.matches('.board-photo, .board-tidbit')))
+      const space = column.clientHeight - gap * Math.max(0, cards.length - 1)
+      const heights = packBoardColumn(choices, space, cards.map(card => card.matches('.board-photo, .board-tidbit')))
+      column.dataset.over = String(Math.max(0, Math.ceil(choices.reduce((sum, c) => sum + c[0].height, 0) - space)))
       cards.forEach((card, i) => {
         const height = `${heights[i]}px`
         if (card.style.getPropertyValue('--board-height') !== height) card.style.setProperty('--board-height', height)

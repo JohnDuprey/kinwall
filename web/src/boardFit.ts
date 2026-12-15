@@ -90,11 +90,12 @@ export function boardColumns(shown: string[], short = false): string[][] {
 export type CardHeightChoice = { height: number; rows: number; full: boolean }
 
 /** Only useful card heights: complete rows with More, or the complete content without More.
- * Drop a partial height when showing everything would be shorter than reserving the button. */
+ * Drop a partial height when showing everything would be shorter than reserving the button.
+ * The smallest is no rows, just More ("5 meals"), so a tall first row never pushes a column over. */
 export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], content: number, chrome: number, moreSpace: number): CardHeightChoice[] {
   const full = Math.ceil(chrome + content)
   let count = 0
-  const choices: CardHeightChoice[] = []
+  const choices: CardHeightChoice[] = rows.some(row => !row.heading) ? [{ height: Math.ceil(chrome + moreSpace), rows: 0, full: false }] : []
   rows.forEach((row, i) => {
     if (row.heading) return
     count++
@@ -105,30 +106,39 @@ export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], 
 }
 
 /** Pack whole rows across one column. Empty/short cards have one content-sized choice, never
- * a stretchy remainder. Prefer the most visible rows, then complete cards, then less space.
+ * a stretchy remainder. Prefer the fewest cards down to just More, then the most visible rows,
+ * then complete cards, then less space.
  * `stretch` cards (the picture, tidbits) pack at their smallest, then share what's left in column order,
  * each up to its full height: the picture above a tidbit gets it first, so answering trivia (which
- * then scrolls) or a longer quote never takes height from the picture or another card's rows. */
+ * then scrolls) or a longer quote never takes height from the picture or another card's rows.
+ * When even every card's smallest overflows (a cast screen), they go below theirs, the picture first. */
 export function packBoardColumn(all: CardHeightChoice[][], space: number, stretch: boolean[] = []): number[] {
   const cards = all.map((choices, i) => stretch[i] ? choices.slice(0, 1) : choices)
-  type Fit = { rows: number; whole: number; heights: number[] }
+  type Fit = { bare: number; rows: number; whole: number; heights: number[] }
   const budget = Math.max(0, Math.floor(space))
-  let fits = new Map<number, Fit>([[0, { rows: 0, whole: 0, heights: [] }]])
-  const better = (a: Fit, b: Fit) => a.rows > b.rows || a.rows === b.rows && a.whole > b.whole
+  let fits = new Map<number, Fit>([[0, { bare: 0, rows: 0, whole: 0, heights: [] }]])
+  const better = (a: Fit, b: Fit) => a.bare < b.bare || a.bare === b.bare && (a.rows > b.rows || a.rows === b.rows && a.whole > b.whole)
   for (const choices of cards) {
     const next = new Map<number, Fit>()
     for (const [used, fit] of fits) for (const choice of choices) {
       const height = used + choice.height
       if (height > budget) continue
-      const candidate = { rows: fit.rows + choice.rows, whole: fit.whole + +choice.full, heights: [...fit.heights, choice.height] }
+      const candidate = { bare: fit.bare + +(!choice.rows && !choice.full), rows: fit.rows + choice.rows, whole: fit.whole + +choice.full, heights: [...fit.heights, choice.height] }
       const previous = next.get(height)
       if (!previous || better(candidate, previous)) next.set(height, candidate)
     }
-    if (!next.size) return cards.map(choices => choices[0].height) // minimums scroll rather than clip
+    if (!next.size) { // even the smallest heights overflow: the picture and tidbits give up theirs before anything clips
+      let over = cards.reduce((sum, choices) => sum + choices[0].height, 0) - budget
+      return cards.map((choices, i) => {
+        const cut = stretch[i] ? Math.min(choices[0].height, over) : 0
+        over -= cut
+        return choices[0].height - cut
+      })
+    }
     fits = next
   }
   let result: Fit | undefined, used = Infinity
-  for (const [height, fit] of fits) if (!result || better(fit, result) || fit.rows === result.rows && fit.whole === result.whole && height < used) { result = fit; used = height }
+  for (const [height, fit] of fits) if (!result || better(fit, result) || !better(result, fit) && height < used) { result = fit; used = height }
   let spare = budget - used
   return (result?.heights ?? []).map((height, i) => {
     const grow = stretch[i] ? Math.max(0, Math.min(spare, all[i][all[i].length - 1].height - height)) : 0
