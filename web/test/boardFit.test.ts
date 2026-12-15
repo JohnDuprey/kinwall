@@ -355,3 +355,21 @@ test('answering trivia never takes height from the picture: it and tidbits pack 
   const meals = boardCardChoices(rows(60, 120, 180), 180, 30, 50)
   assert.deepEqual(packBoardColumn([clock, photo, meals], 560, [false, true, false]), [226, 124, 210])
 })
+
+test('a card with a tall first row gives up its rows for its More button before the column overflows', () => {
+  // 1024×768: the clock, the picture at its smallest and Today's meals, whose first row has a Done prepping button.
+  const clock = [{ height: 137, rows: 0, full: true }]
+  const photo = [{ height: 100, rows: 0, full: false }, { height: 360, rows: 0, full: true }]
+  const meals = boardCardChoices(rows(128, 221, 312, 403, 494), 494, 50, 50)
+  assert.deepEqual(meals[0], { height: 100, rows: 0, full: false }, 'just its heading and "5 meals"')
+  const heights = packBoardColumn([clock, photo, meals], 400 - 24, [false, true, false])
+  assert.ok(heights.reduce((a, b) => a + b) <= 376, `${heights} overflows the column`)
+  assert.deepEqual(heights, [137, 139, 100])
+  // A Nest Hub at its smallest zoom: even no rows overflows, so the picture gives up the rest, not the meals.
+  const castMeals = boardCardChoices(rows(113, 215, 315, 414, 464), 464, 41, 50)
+  assert.deepEqual(packBoardColumn([[{ height: 163, rows: 0, full: true }], photo, castMeals], 359 - 16, [false, true, false]), [163, 89, 91])
+  // Only when it must: a row in every card beats more rows in one, as before.
+  const chores = boardCardChoices(rows(44, 94, 144, 194), 194, 30, 50)
+  assert.deepEqual(packBoardColumn([meals, chores], 352), [228, 124])
+  assert.deepEqual(packBoardColumn([meals, chores], 330), [100, 224], 'room for one card\'s rows: the most rows')
+})
