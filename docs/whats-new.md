@@ -4,6 +4,13 @@ The full list of changes in every version is in the [changelog](https://github.c
 
 ## Unreleased
 
+* **Holiday countdown**: kids see their countdown's days on their Rewards page and can tap an opened
+  day to see it again. Long gift names and messages show in full on every screen, and the day
+  editor's message box grows as you type.
+* **Rewards**: a reward scheduled to drop later is a 🎁 surprise to kids until it drops: they see
+  its cost and when it drops, and can save for it, but not what it is. A reward's limit can be
+  **in total** per kid ("up to 2 in total"), as well as a day or a week. The countdown's contents on
+  the grown-ups' overview stay hidden until you tap **Show what's coming**.
 * **Energy battery**: great sleep can start at 100%. Past days use their own sleep history, events keep their full length across midnight and clock changes, and finished chores count on the day they were done. Heads-ups wait for actual plans, and past bars say they are recalculated from recent answers.
 
 ## 1.5.0

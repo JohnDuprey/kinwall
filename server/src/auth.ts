@@ -292,6 +292,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/check-in$/ },
   { method: 'GET', pattern: /^\/api\/members\/[^/]+\/countdown$/ }, // holiday countdown: kids open days on walls and their own devices (routes/countdown.ts)
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/countdown\/\d+\/open$/ },
+  { method: 'GET', pattern: /^\/api\/members\/[^/]+\/countdown\/\d+$/ }, // looking again at a day they opened (a kid's own device only for them)
   { method: 'GET', pattern: /^\/api\/countdown\/\d+\/image$/ },
   { method: 'GET', pattern: /^\/api\/countdown\/shop$/ }, // the holiday shop's name and whether it's open
   { method: 'POST', pattern: /^\/api\/members\/[^/]+\/countdown\/ask$/ }, // asking a grown-up to open today's present (a kid's own device only for them); the OK is for parent devices

@@ -6,7 +6,8 @@ export type CountdownDay = { day: number; date: string | null; kind: 'points' | 
 export type CountdownGate = { needsOk: boolean; afterChores: boolean; opensAt: string | null }
 export type CountdownLock = { kind: 'time' | 'chores' | 'ok'; opensAt: string | null; choresLeft: number; asked: boolean }
 export type Countdown = { title: string; start: string | null; styles: WrapStyle[]; styleOrder: StyleOrder; days: CountdownDay[]; today: string; opens: { memberId: string; day: number }[]; gate: CountdownGate; asks: { memberId: string; asked: boolean; approved: boolean }[] }
-export type CountdownWaiting = { title: string; waiting: { day: number; date: string; style: WrapStyle }[]; lock: CountdownLock | null }
+/** days: every day from the first one on, with whether this kid has opened it, can open it now, or not (yet). */
+export type CountdownWaiting = { title: string; waiting: { day: number; date: string; style: WrapStyle }[]; days: { day: number; date: string; style: WrapStyle; state: 'opened' | 'waiting' | 'later' }[]; lock: CountdownLock | null }
 export type HolidayShop = { open: boolean; title: string; until: string | null; style: WrapStyle }
 export type CountdownOpened = { day: number; date: string; kind: 'points' | 'gift'; points: number; title: string | null; message: string | null; image: string | null; awarded: number; balance: number }
 

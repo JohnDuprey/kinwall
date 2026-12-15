@@ -33,7 +33,7 @@ async function setup() {
     if (owner) assert.equal((await req(`/api/keys/${k.id}`, 'PATCH', { owner })).status, 200);
     return k.key as string;
   };
-  return { req, maya, leo, alex, key };
+  return { req, maya, leo, alex, key, db };
 }
 
 const DAYS = [
@@ -55,7 +55,7 @@ test('countdown: off until a parent sets it up; only parents read or change the 
   t.after(() => mock.timers.reset());
   const { req, maya, key } = await setup();
   assert.deepEqual((await req('/api/countdown')).json, { title: 'Holiday Countdown', start: null, styles: ['stripes'], styleOrder: 'rotate', days: [], today: '2026-12-03', opens: [], gate: { needsOk: false, afterChores: false, opensAt: null }, asks: [] });
-  assert.deepEqual((await req(`/api/members/${maya.id}/countdown`)).json, { title: 'Holiday Countdown', waiting: [], lock: null });
+  assert.deepEqual((await req(`/api/members/${maya.id}/countdown`)).json, { title: 'Holiday Countdown', waiting: [], days: [], lock: null });
   const wall = await key();
   assert.equal((await req('/api/countdown', 'GET', undefined, wall)).status, 403);
   assert.equal((await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS }, wall)).status, 403);
@@ -266,4 +266,74 @@ test('countdown: a gift day can give points too, once', async (t) => {
   assert.deepEqual([art.json.kind, art.json.title, art.json.points, art.json.awarded, art.json.balance], ['gift', 'Art kit', 25, 25, 25]);
   assert.equal((await req(`/api/members/${maya.id}/countdown/2/open`, 'POST', undefined, wall)).json.awarded, 0);
   assert.equal((await req(`/api/members/${maya.id}/countdown/3/open`, 'POST', undefined, wall)).json.awarded, 0);
+});
+
+test('countdown: a kid looks at a day they opened again, read-only; unopened and future days stay shut', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, leo, key } = await setup();
+  const days = [{ kind: 'points', points: 0, message: 'A quiet start' }, { kind: 'gift', title: 'Book box', imageUrl: 'https://img.example.com/box.jpg', points: 5, message: 'Read it together' }, ...DAYS.slice(2)];
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days });
+  const mine = await key(maya.id), wall = await key();
+  assert.equal((await req(`/api/members/${maya.id}/countdown/1/open`, 'POST', undefined, mine)).json.awarded, 0);
+  assert.equal((await req(`/api/members/${maya.id}/countdown/2/open`, 'POST', undefined, mine)).json.awarded, 5);
+
+  // The list says which days are opened, waiting or still to come, never what's in them.
+  const list = (await req(`/api/members/${maya.id}/countdown`, 'GET', undefined, mine)).json;
+  assert.deepEqual(list.days.map((d: any) => [d.day, d.date, d.state]), [[1, '2026-12-01', 'opened'], [2, '2026-12-02', 'opened'], [3, '2026-12-03', 'waiting'], [4, '2026-12-04', 'later']]);
+  assert.deepEqual(list.waiting.map((w: any) => w.day), [3]);
+
+  const again = await req(`/api/members/${maya.id}/countdown/2`, 'GET', undefined, mine);
+  assert.deepEqual([again.status, again.json.kind, again.json.title, again.json.message, again.json.image, again.json.points, again.json.awarded, again.json.balance], [200, 'gift', 'Book box', 'Read it together', '/api/countdown/2/image', 5, 0, 5]);
+  assert.equal((await req(`/api/members/${maya.id}/countdown/2`, 'GET', undefined, wall)).status, 200); // walls too
+  assert.equal((await req(`/api/members/${maya.id}/countdown/2`)).status, 200); // a grown-up looking as Maya
+  assert.equal((await req(`/api/members/${maya.id}/countdown/3`, 'GET', undefined, mine)).status, 404); // waiting, not opened yet
+  assert.equal((await req(`/api/members/${maya.id}/countdown/4`, 'GET', undefined, mine)).status, 404); // tomorrow
+  assert.equal((await req(`/api/members/${leo.id}/countdown/2`, 'GET', undefined, wall)).status, 404); // Leo hasn't opened it
+  assert.equal((await req(`/api/members/${maya.id}/countdown/2`, 'GET', undefined, await key(leo.id))).status, 403);
+
+  // Looking again, or opening again, never gives points, even when a grown-up changed the day since.
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: days.map((d) => ({ ...d, points: 40 })) });
+  for (const day of [1, 2]) {
+    assert.equal((await req(`/api/members/${maya.id}/countdown/${day}/open`, 'POST', undefined, mine)).json.awarded, 0);
+    assert.equal((await req(`/api/members/${maya.id}/countdown/${day}`, 'GET', undefined, mine)).json.awarded, 0);
+  }
+  assert.equal((await req(`/api/members/${maya.id}/points`, 'GET', undefined, mine)).json.balance, 5);
+});
+
+test('countdown: kid devices and walls get nothing about a day still ahead, any way they ask', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key } = await setup();
+  const days = [...DAYS.slice(0, 3), { kind: 'gift', title: 'Secret sled', imageUrl: 'https://img.example.com/sled.jpg', points: 77, message: 'Snow day surprise' }];
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days });
+  const secrets = ['Secret sled', 'sled.jpg', '77', 'Snow day'];
+  for (const k of [await key(maya.id), await key()]) {
+    assert.equal((await req('/api/countdown', 'GET', undefined, k)).status, 403);
+    const list = await req(`/api/members/${maya.id}/countdown`, 'GET', undefined, k);
+    const later = list.json.days.find((d: any) => d.day === 4);
+    assert.deepEqual(Object.keys(later).sort(), ['date', 'day', 'state', 'style']);
+    const answers = [
+      list,
+      await req(`/api/members/${maya.id}/countdown/4/open`, 'POST', undefined, k),
+      await req(`/api/members/${maya.id}/countdown/4`, 'GET', undefined, k),
+      await req('/api/countdown/4/image', 'GET', undefined, k),
+    ];
+    assert.deepEqual(answers.slice(1).map((a) => a.status), [400, 404, 404]);
+    for (const a of answers) for (const s of secrets) assert.ok(!JSON.stringify(a.json).includes(s), s);
+  }
+});
+
+test('holiday shop: "in total" counts this season only, so last year\'s don\'t use it up', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key, db } = await setup();
+  const wall = await key();
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS });
+  await req('/api/points/awards', 'POST', { memberId: maya.id, points: 100 });
+  const art = (await req('/api/rewards', 'POST', { title: 'Art kit', cost: 10, holiday: true, needsApproval: false, limit: { count: 1, period: 'total' } })).json;
+  const first = (await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).json.redemption;
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).json.error, "That's all for you");
+  // Last year's season (before this countdown's first day) doesn't count toward this one.
+  db.prepare("UPDATE reward_redemptions SET date = '2025-12-05' WHERE id = ?").bind(first.id).run();
+  assert.equal((await req(`/api/rewards?memberId=${maya.id}`, 'GET', undefined, wall)).json.find((r: any) => r.id === art.id).used, 0);
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).status, 201);
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).status, 409);
 });

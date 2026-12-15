@@ -19,7 +19,7 @@ import { BALANCE_EXPR, balanceOf, pointTotalsStmt, type PointTotals } from '../s
 import { household, todayInTz, weekStartDate } from './members.ts';
 import { readSettings, rewardsOn } from './settings.ts';
 import { parseMemberIds } from '../calendar-members.ts';
-import { holidayShop } from './countdown.ts';
+import { countdownStart, holidayShop } from './countdown.ts';
 import { ErrorSchema, RedemptionSchema, RewardInputSchema, RewardSchema, RewardShareSchema, REDEMPTION_STATUSES } from '../schemas.ts';
 
 export const rewardsRoutes = createRouter();
@@ -37,7 +37,7 @@ type Status = z.infer<typeof RedemptionSchema>['status'];
 
 export const toRewardApi = (r: RewardRow): z.infer<typeof RewardSchema> => ({
   id: r.id, title: r.title, emoji: r.emoji, cost: r.cost, memberIds: parseMemberIds(r.member_ids), needsApproval: !!r.needs_approval,
-  limit: r.limit_period === 'day' || r.limit_period === 'week' ? { count: r.limit_count ?? 1, period: r.limit_period } : null,
+  limit: r.limit_period === 'day' || r.limit_period === 'week' || r.limit_period === 'total' ? { count: r.limit_count ?? 1, period: r.limit_period } : null,
   active: !!r.active, holiday: !!r.holiday, stock: r.stock ?? null, dropsAt: r.drops_at ?? null, sort: r.sort, createdAt: r.created_at,
   freeMinutes: r.free_minutes ?? null, kind: r.free_minutes ? 'freeTime' : 'item',
 });
@@ -45,6 +45,14 @@ export const toRedemptionApi = (r: RedemptionRow): z.infer<typeof RedemptionSche
   id: r.id, rewardId: r.reward_id, memberId: r.member_id, title: r.title, emoji: r.emoji, cost: r.cost, shares: r.shares ? (JSON.parse(r.shares) as Share[]) : null, status: r.status as Status,
   note: r.note, date: r.date, requestedAt: r.requested_at, decidedAt: r.decided_at, givenAt: r.given_at, freeMinutes: r.free_minutes ?? null,
 });
+/** A reward that hasn't dropped yet, as kids and wall screens see it: a surprise with its cost and
+ * drop time, nothing that says what it is (its name, emoji or Free time minutes). */
+const isComing = (r: { drops_at: string | null }) => !!r.drops_at && new Date(r.drops_at) > new Date();
+const forKids = (r: RewardRow): z.infer<typeof RewardSchema> => {
+  if (!isComing(r)) return toRewardApi(r);
+  const { kind: _kind, ...rest } = toRewardApi(r);
+  return { ...rest, title: '', emoji: null, freeMinutes: null, surprise: true };
+};
 /** Free time rewards' events also wake that child's routine devices (routine-refresh.ts). */
 const routineHint = (r: { free_minutes?: number | null; member_id: string }) => (r.free_minutes ? { routineMemberId: r.member_id } : {});
 
@@ -87,7 +95,7 @@ rewardsRoutes.openapi(
     method: 'get',
     path: '/api/rewards',
     tags: ['Rewards'],
-    summary: "Rewards, in order. ?memberId= only the ones for that member (holiday shop ones only while the shop is open); ?archived=true includes archived ones.",
+    summary: "Rewards, in order. ?memberId= only the ones for that member (holiday shop ones only while the shop is open); ?archived=true includes archived ones. On wall screens and kids' devices a reward that hasn't dropped yet is a surprise: surprise true, an empty title, no emoji or Free time minutes.",
     security: [{ Bearer: [] }],
     request: { query: z.object({ memberId: z.string().optional(), archived: z.enum(['true', 'false']).optional() }) },
     responses: { 200: json(z.array(RewardSchema)) },
@@ -99,18 +107,22 @@ rewardsRoutes.openapi(
     // see them all year, to set them up.
     const parent = (await requestKey(c))?.scope === 'admin';
     const shopOpen = (!memberId && parent) || !results.some((r) => r.holiday) || (await holidayShop(c.env.DB)).open;
-    if (!memberId) return c.json(results.filter((r) => shopOpen || !r.holiday).map(toRewardApi), 200);
+    const shown = parent ? toRewardApi : forKids; // grown-ups set them up, so they see what's coming
+    if (!memberId) return c.json(results.filter((r) => shopOpen || !r.holiday).map(shown), 200);
     // For one member: how much of each limit they've used this day / week (for "2 of 3 today").
     const h = await household(c.env.DB);
     const [day, week] = [periodStart('day', h)!, periodStart('week', h)!];
+    const season = results.some((r) => r.holiday && r.limit_period === 'total') ? (await countdownStart(c.env.DB)) ?? '' : '';
     const { results: counts } = await c.env.DB.prepare(
-      "SELECT reward_id, SUM(date >= ?) AS day, SUM(date >= ?) AS week FROM reward_redemptions WHERE member_id = ? AND status <> 'declined' AND date >= ? GROUP BY reward_id",
-    ).bind(day, week, memberId, day < week ? day : week).all<{ reward_id: string; day: number; week: number }>();
+      "SELECT reward_id, SUM(date >= ?) AS day, SUM(date >= ?) AS week, SUM(date >= ?) AS season, COUNT(*) AS total FROM reward_redemptions WHERE member_id = ? AND status <> 'declined' GROUP BY reward_id",
+    ).bind(day, week, season, memberId).all<{ reward_id: string; day: number; week: number; season: number; total: number }>();
     const used = new Map(counts.map((r) => [r.reward_id, r]));
-    return c.json(
-      results.filter((r) => forMember(r, memberId) && (shopOpen || !r.holiday)).map((r) => ({ ...toRewardApi(r), used: r.limit_period === 'day' || r.limit_period === 'week' ? Number(used.get(r.id)?.[r.limit_period] ?? 0) : 0 })),
-      200,
-    );
+    const usedOf = (r: RewardRow) => {
+      const u = used.get(r.id);
+      if (!u) return 0;
+      return r.limit_period === 'day' ? u.day : r.limit_period === 'week' ? u.week : r.limit_period === 'total' ? (r.holiday ? u.season : u.total) : 0;
+    };
+    return c.json(results.filter((r) => forMember(r, memberId) && (shopOpen || !r.holiday)).map((r) => ({ ...shown(r), used: Number(usedOf(r)) })), 200);
   },
 );
 
@@ -217,9 +229,11 @@ rewardsRoutes.openapi(
 
 // ---- Redeeming
 
-/** The first household day of the reward's current limit period, or null when it has no limit. */
-const periodStart = (period: string | null, h: { tz: string; weekStart: 0 | 1 }): string | null =>
-  period === 'day' ? todayInTz(h.tz) : period === 'week' ? weekStartDate(h.tz, h.weekStart) : null;
+/** The first household day of the reward's current limit period, or null when it has no limit. "In
+ * total" counts from the beginning, or for a holiday shop reward from this season's first day (the
+ * countdown's), so last year's don't use it up. */
+const periodStart = (period: string | null, h: { tz: string; weekStart: 0 | 1 }, season?: string | null): string | null =>
+  period === 'day' ? todayInTz(h.tz) : period === 'week' ? weekStartDate(h.tz, h.weekStart) : period === 'total' ? season ?? '' : null;
 
 // Redemptions of this reward by this member since `from` that still count toward its limit.
 const USED_SQL = "SELECT COUNT(*) AS n FROM reward_redemptions WHERE reward_id = ? AND member_id = ? AND status <> 'declined' AND date >= ?";
@@ -294,10 +308,10 @@ rewardsRoutes.openapi(
     if (!totals) return c.json({ error: 'member not found' }, 404);
     if (!forMember(reward, memberId)) return c.json({ error: "This reward isn't for them" }, 403);
     const h = await household(db);
-    const from = periodStart(reward.limit_period, h);
+    const from = periodStart(reward.limit_period, h, reward.holiday && reward.limit_period === 'total' ? await countdownStart(db) : null);
     const max = reward.limit_count ?? 1;
-    const usedMsg = reward.limit_period === 'day' ? stored('error', "That's all for today") : stored('error', "That's all for this week");
-    const used = async () => !!from && Number((await db.prepare(USED_SQL).bind(id, memberId, from).first<{ n: number }>())?.n) >= max;
+    const usedMsg = reward.limit_period === 'day' ? stored('error', "That's all for today") : reward.limit_period === 'week' ? stored('error', "That's all for this week") : stored('error', "That's all for you");
+    const used = async () => from !== null && Number((await db.prepare(USED_SQL).bind(id, memberId, from).first<{ n: number }>())?.n) >= max;
     if (await used()) return c.json({ error: usedMsg }, 409);
     // The asker's share first.
     const shares = asked ? [...asked].sort((a, b) => Number(b.memberId === memberId) - Number(a.memberId === memberId)) : null;

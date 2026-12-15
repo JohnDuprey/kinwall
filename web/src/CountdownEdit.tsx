@@ -160,7 +160,7 @@ function DaySheet({ n, date, day: d, onChange, onClose }: { n: number; date: Dat
         : <>
             <div className="field">
               <label htmlFor="cd-day-gift">{t('What the gift is')}</label>
-              <input id="cd-day-gift" type="text" maxLength={120} value={d.title ?? ''} onChange={e => onChange({ title: e.target.value })} autoComplete="off" autoFocus={!d.title} />
+              <textarea id="cd-day-gift" className="cd-day-text" rows={1} maxLength={120} value={d.title ?? ''} onChange={e => onChange({ title: e.target.value.replace(/\n/g, ' ') })} autoComplete="off" autoFocus={!d.title} />
             </div>
             <div className="field">
               <label htmlFor="cd-day-pic">{t('Picture address (optional)')}</label>
@@ -177,7 +177,7 @@ function DaySheet({ n, date, day: d, onChange, onClose }: { n: number; date: Dat
           </>}
       <div className="field">
         <label htmlFor="cd-day-msg">{t('Message (optional)')}</label>
-        <input id="cd-day-msg" type="text" maxLength={200} value={d.message ?? ''} onChange={e => onChange({ message: e.target.value })} placeholder={t('Thanks for helping with dinner!')} autoComplete="off" />
+        <textarea id="cd-day-msg" className="cd-day-text" rows={2} maxLength={200} value={d.message ?? ''} onChange={e => onChange({ message: e.target.value })} placeholder={t('Thanks for helping with dinner!')} autoComplete="off" />
         <p className="field-hint">{t('Shown under the points or the gift when they open it.')}</p>
       </div>
     </Sheet>

@@ -18,9 +18,11 @@ Pick whose rewards from the avatar chips. A parent's device opens on **Everyone*
 
 A parent's device opens Rewards on **🌟 Everyone**, the whole family at a glance:
 
-* The [holiday countdown](#holiday-countdown) on top: which day it is, what today holds (and its
-  message), each kid's status (**3 to open**, **1 missed day waiting**, **✓ All opened**), the next
-  few days, and **Change days** (or **Set it up** while it's off).
+* The [holiday countdown](#holiday-countdown) on top: which day it is, each kid's status (**3 to
+  open**, **1 missed day waiting**, **✓ All opened**) and **Change days** (or **Set it up** while
+  it's off). What today holds (and its message) and the next few days stay hidden until you tap
+  **👀 Show what's coming**, so a wall screen with grown-up access doesn't spoil them; leaving
+  Rewards hides them again.
 * **Reward requests** waiting for your OK, for everyone.
 * **Everyone's points:** each kid's points to spend and what they're saving for, with how far to
   go. Tap one to open their rewards.
@@ -49,22 +51,27 @@ On a parent's device, open Rewards and tap the **✏️** button in the corner, 
 | **For** | **Everyone** (**Family** when the family has a [helper](../settings/family.md#helpers)), or just the people you pick. Others don't see it. Helpers have no points or rewards. |
 | **Needs a parent's OK** | **Yes** (the default) or **No**, the same menu as a chore's. With **Yes**, redeeming on a wall screen or kid's device waits for a parent (see below). With **No**, it's approved as soon as it's redeemed. |
 | **Type** | **A treat** (the default), or **Free time**: minutes of [routine mode](routine-mode.md#bonus-free-time) Free time. Under **How long**, pick **15 min**, **30 min** or **60 min**, or pick **Custom** to type an amount from 5 to 240 or use **−** and **+**. See [Free time rewards](#free-time-rewards). |
-| **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day** or **a week**, for each person. "📺 15 min screen time, up to 3 a day." |
+| **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day**, **a week** or **in total**, for each person. "📺 15 min screen time, up to 3 a day." **In total** is for good: "🎟️ Movie pick, up to 2 in total" means each kid can get it twice, ever. For a holiday shop reward it counts this holiday season only (from the countdown's first day), so last year's don't use it up. |
 
 **How many** sets a stock for the whole family, for things you only have so many of, like gifts you
 bought: leave it on **No limit**, or pick **This many** and a number. Each one a kid gets takes one,
 and a request waiting for your OK holds one, so two kids can't both get the last one. Saying not this
 time, or a kid taking their request back, puts it back. Cards show "3 left"; at 0 a reward shows
 **All gone for now** and can't be gotten until you add more. It works alongside **Limit** (per person,
-per day or week). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
+per day, week or in total). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
 `stock` on `create_reward` and `update_reward`. Exports include it.
 
 **In the shop** schedules a drop: **Now** (the default), or **Drops later** with a date and time.
-Until then kids see the reward under **Coming soon**, with its date ("Coming Sat, Dec 12, 5:00 PM"),
-and can **Save for this**, but can't get it yet (`409`). When it drops, the kids it's for get a
-notification on their own devices ("🎁 New in the shop: Art kit"), once. A holiday shop reward only
-shows, and only announces itself, while the shop is open. API: `dropsAt` on a reward (an ISO time;
-`null` = in the shop now). MCP: `dropsAt` on `create_reward` and `update_reward`. Exports include it.
+Until then it's a surprise: kids see a 🎁 **Surprise** card under **Coming soon** with its cost and
+when it drops ("Drops Sat, Dec 12, 5:00 PM"), but not its name, emoji or Free time minutes. They can
+**Save for this** (the goal shows as "Saving for 🎁 Surprise" on the Board, their snapshot and
+profile, for everyone), but can't get it yet (`409`). When it drops, the kids it's for get a
+notification on their own devices ("🎁 New in the shop: Art kit"), once, and the card shows what it
+is. **Manage rewards** always shows grown-ups the whole thing. A holiday shop reward only shows, and
+only announces itself, while the shop is open. API: `dropsAt` on a reward (an ISO time; `null` = in
+the shop now); before it drops, wall screens and kids' devices get `surprise: true` with an empty
+`title`, no `emoji` or `freeMinutes` and no `kind`, and a goal on it has `surprise: true` and an
+empty `title` for everyone. MCP: `dropsAt` on `create_reward` and `update_reward`. Exports include it.
 
 Tap a reward in **Manage rewards** to edit it. At the bottom, **Archive reward** hides it from everyone but keeps it for history; **Restore reward** brings it back. **Delete reward** removes it after you confirm; past requests stay in everyone's history.
 
@@ -77,7 +84,8 @@ Each reward card shows its cost and, for a limited one, how much is used ("1 of 
 * **Get it** asks first: "Spend 50 points on 🍦 Ice cream trip? Leo will have 20 left." When they're saving for something else, it says how far that goal will be ("Saving for 🍿 Movie night pick will be 80 points away"), and when they've promised points to someone's split that's still waiting, that the spend leaves too few for it.
 * The points come off right away. If the reward needs a parent's OK, they're set aside while it waits, and come back if a parent says not this time.
 * Short of points, the card shows a progress bar and how many more points it needs instead.
-* Once a limit is used up, the card says "That's all for today" (or "this week") until the next day or week starts. Days and weeks follow the family's timezone and first day of the week. Requests a parent said no to don't count.
+* Cards with a limit say how much is used ("1 of 3 today", "1 of 2" for one in total). Once a limit is used up, the card says "That's all for today" (or "this week") until the next day or week starts, or "That's all for you" for one in total. Days and weeks follow the family's timezone and first day of the week. Requests a parent said no to, and ones taken back, don't count. Getting one past its limit is refused (`409`).
+* API and MCP: `limit` on a reward is `{ count, period }` with `period` `day`, `week` or `total` (`null` = no limit); with `?memberId=`, `used` says how much of it they've used. Exports include it.
 * A redeem from a parent's device is approved straight away.
 * A device that belongs to one person can only redeem for that person. A shared wall screen can redeem for anyone.
 
@@ -233,8 +241,10 @@ change that day:
   Kinwall fetches the picture itself, so it shows only once the day is opened. Hand the gift over
   yourself. A gift can come with points too (**Points with the gift**): they're added when the day
   opens, and the kid sees "And 20 points!" under the gift.
-* **Message** (optional, either kind): a short note shown under the points or the gift when they
-  open it, like "Thanks for helping with dinner!"
+* **Message** (optional, either kind): a note shown under the points or the gift when they open
+  it, like "Thanks for helping with dinner!" Up to 200 characters, on as many lines as you like
+  (the box grows as you type); a gift's name is up to 120. However long, the whole message shows
+  when they open it: on a small screen it scrolls inside the present's card.
 
 Below the grid, give it a name (or keep "Holiday Countdown") and pick the **First day**.
 
@@ -272,11 +282,18 @@ time. Days still ahead can't be opened or peeked at. **Later** keeps it wrapped 
 they open their snapshot or profile. Missed days stay openable until a week after the last day. The countdown never pops up
 on someone else's device, and it's only for kids.
 
+**Looking again:** the countdown's days are also on the kid's **Rewards** page, one tile per day:
+**✓ Opened**, **🎁 Open it** (waiting, unwraps like the pop-up) or **🔒 Not yet**. Tap an opened
+day to see what it held again (the points or gift, its picture and message). Looking again never
+adds points, and days not opened yet say nothing about what's inside. A grown-up's device shows the
+same on that kid's Rewards page.
+
 API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
 `null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`, where a gift day's `points` are extra points with the gift; `styles`, any of
 `stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day; `gate`, `{ needsOk, afterChores, opensAt }`, is set and read the same way, and `GET` has today's `asks`, `[{ memberId, asked, approved }]`). The waiting list has `lock`: `null`, or `{ kind: "time" | "chores" | "ok", opensAt, choresLeft, asked }`; opening a locked day is `409`. `POST /api/members/{id}/countdown/ask` asks a grown-up (a kid's own device only for them), and `POST /api/members/{id}/countdown/approve` is the OK (parent devices).
-`GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
-never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
+`GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }], days: [{ day, date, style, state }] }`,
+`state` being `opened`, `waiting` or `later`; never their contents). `GET /api/members/{id}/countdown/{day}` shows a day
+that kid already opened again, read-only (`awarded` is always 0; `404` for a day they haven't opened). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
 points, title, message, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is
 `GET /api/countdown/{day}/image`. Points from the countdown are in the points history with reason
 `countdown`. MCP: `get_countdown` and `set_countdown`. The countdown's setup and which days were

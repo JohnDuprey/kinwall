@@ -190,7 +190,7 @@ export const MemberSchema = z
     looksAfter: z.array(z.string()).default([]).openapi({ description: "A helper's kids: member ids whose events, chores, lists, meals and school runs also show on the helper's own devices, and whose event and school reminders reach them. Always empty for anyone else." }),
     transitionReminders: TransitionRemindersSchema,
     rewardGoal: z
-      .object({ rewardId: z.string(), title: z.string(), emoji: z.string().nullable(), cost: z.number() })
+      .object({ rewardId: z.string(), title: z.string(), emoji: z.string().nullable(), cost: z.number(), surprise: z.boolean().optional().openapi({ description: "true: it hasn't dropped yet, so its title is empty and emoji null for everyone (the Board shows goals)" }) })
       .nullable()
       .openapi({ description: 'The reward they are saving for (progress = balance / cost), or null.' }),
     tempCheck: TempCheckSettingsSchema,
@@ -1427,11 +1427,11 @@ export const PointAwardSchema = z
   .object({ id: z.string(), memberId: z.string(), points: z.number(), note: z.string().nullable(), date: z.string(), at: z.string() })
   .openapi('PointAward');
 
-export const REWARD_PERIODS = ['day', 'week'] as const;
+export const REWARD_PERIODS = ['day', 'week', 'total'] as const;
 export const RewardLimitSchema = z
   .object({ count: z.number().int().min(1).max(20), period: z.enum(REWARD_PERIODS) })
   .nullable()
-  .openapi('RewardLimit', { description: "Up to `count` per member per household day or week (declined ones don't count); null = no limit." });
+  .openapi('RewardLimit', { description: "Up to `count` per member per household day, week or in total (all time; for a holiday shop reward, this holiday season, from the countdown's first day). Declined and taken-back ones don't count; null = no limit." });
 export const REDEMPTION_STATUSES = ['pending', 'approved', 'declined', 'given'] as const;
 
 export const RewardSchema = z
@@ -1446,7 +1446,8 @@ export const RewardSchema = z
     active: z.boolean().openapi({ description: 'false = archived: hidden from kids, kept for history.' }),
     holiday: z.boolean().openapi({ description: 'Holiday shop: shown to kids (and redeemable) only while the holiday countdown is on, in its own section.' }),
     stock: z.number().int().nullable().openapi({ description: 'How many are left for the whole family; null = no limit. A request waiting for an OK holds one; declining or taking it back returns it.' }),
-    dropsAt: z.string().nullable().openapi({ description: "When it comes into the shop (ISO time); null = it's in. Before then kids see it as coming and can save for it, but not get it; at the time, the kids it's for are told." }),
+    dropsAt: z.string().nullable().openapi({ description: "When it comes into the shop (ISO time); null = it's in. Before then kids see it as a surprise (see surprise) and can save for it, but not get it; at the time, the kids it's for are told." }),
+    surprise: z.boolean().optional().openapi({ description: "true: it hasn't dropped yet and this is a wall screen or a kid's device, so what it is stays hidden (title empty, emoji and freeMinutes null, no kind). Cost, dropsAt, stock and limits are still there." }),
     sort: z.number(),
     createdAt: z.string(),
     used: z.number().optional().openapi({ description: "With ?memberId=: how many of this reward's limit they've used this day/week (not declined)." }),
