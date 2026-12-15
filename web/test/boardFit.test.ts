@@ -336,3 +336,22 @@ test('Now chips exclude all-day, multi-day and very long events', () => {
   assert.equal(nowAndNext([overnight], Date.parse('2026-12-15T00:00:00Z')).now, null)
   assert.ok(nowAndNext([overnight], Date.parse('2026-12-15T00:00:00Z'), 'America/New_York').now, 'a local evening event can cross UTC midnight')
 })
+
+test('answering trivia never takes height from the picture: it and tidbits pack at their smallest and share what is left', () => {
+  const clock = [{ height: 226, rows: 0, full: true }]
+  const photo = [{ height: 100, rows: 0, full: false }, { height: 362, rows: 0, full: true }]
+  const trivia = (full: number) => [{ height: 196, rows: 0, full: false }, { height: full, rows: 0, full: true }]
+  const stretch = [false, true, true]
+  // Before answering it fits whole; answered it outgrows the column and scrolls, and the picture keeps its size.
+  assert.deepEqual(packBoardColumn([clock, photo, trivia(196)], 800, stretch), [226, 362, 196])
+  assert.deepEqual(packBoardColumn([clock, photo, trivia(242)], 800, stretch), [226, 362, 212])
+  // A shorter column: the picture takes what's left over trivia's smallest, answered or not.
+  assert.deepEqual(packBoardColumn([clock, photo, trivia(196)], 600, stretch), [226, 178, 196])
+  assert.deepEqual(packBoardColumn([clock, photo, trivia(242)], 600, stretch), [226, 178, 196])
+  // A quote's extra rows don't shrink it either; the quote shows the rows that fit its share.
+  const quote = boardCardChoices(rows(44, 94, 154, 214), 214, 30, 50)
+  assert.deepEqual(packBoardColumn([clock, photo, quote], 800, stretch), [226, 362, 212])
+  // Rows still come first: Today's meals under the picture on a short board keep their rows.
+  const meals = boardCardChoices(rows(60, 120, 180), 180, 30, 50)
+  assert.deepEqual(packBoardColumn([clock, photo, meals], 560, [false, true, false]), [226, 124, 210])
+})

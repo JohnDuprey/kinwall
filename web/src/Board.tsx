@@ -111,7 +111,7 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
         return [{ height, rows: 0, full: true }]
       })
       const gap = parseFloat(getComputedStyle(column).gap) || 0
-      const heights = packBoardColumn(choices, column.clientHeight - gap * Math.max(0, cards.length - 1))
+      const heights = packBoardColumn(choices, column.clientHeight - gap * Math.max(0, cards.length - 1), cards.map(card => card.matches('.board-photo, .board-tidbit')))
       cards.forEach((card, i) => {
         const height = `${heights[i]}px`
         if (card.style.getPropertyValue('--board-height') !== height) card.style.setProperty('--board-height', height)
@@ -182,7 +182,9 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scr
     const full = `${Math.ceil(chrome + content)}px`, min = `${Math.ceil(chrome + minimum)}px`
     if (card.style.getPropertyValue('--board-content-height') !== full) card.style.setProperty('--board-content-height', full)
     if (card.style.getPropertyValue('--board-min-height') !== min) card.style.setProperty('--board-min-height', min)
-    const choices = JSON.stringify(boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE))
+    // Trivia's smallest is its question, choices and answer line, as before it's answered; Try again scrolls.
+    const keep = scroll && info.length > 3 ? [{ height: Math.ceil(chrome + info[2].bottom / zoom), rows: 0, full: false }] : []
+    const choices = JSON.stringify([...keep, ...boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE)])
     if (card.getAttribute('data-board-choices') !== choices) card.setAttribute('data-board-choices', choices)
     if (scroll) return // Trivia keeps every answer in its own scrolling body.
     const fill = fillers.map(e => e.getBoundingClientRect().bottom - top)
