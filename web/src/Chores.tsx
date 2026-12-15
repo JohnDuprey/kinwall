@@ -1,3 +1,4 @@
+import { ApprovalSheet, useApprovals } from './Approvals.tsx'
 import { ChoreCreditPicker } from './ChoreCreditPicker.tsx'
 import { Confetti } from './Confetti.tsx'
 import { SchoolworkBadge } from './SchoolworkBadge.tsx'
@@ -6,7 +7,7 @@ import { openRoutine } from './pageNavigation.ts'
 import { choreCountLabel, countChoreDay, sumChoreCounts } from './choreCounts.ts'
 import { goalLabel, goalProgressLabel, validGoal } from './choreGoal.ts'
 import type { ChoreGoal, GoalProgress } from './choreGoal.ts'
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useHashParam } from './hashQuery.ts'
 import { addDays, isSameDay } from 'date-fns'
 import { GivePoints } from './GivePoints.tsx'
@@ -14,7 +15,7 @@ import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { api, ApiError } from './api.ts'
-import type { Chore, ChoreDay, ChoreDateCount, ChoreSuggestion, LeaderboardEntry, LeaderboardPeriod, List, PendingApproval, Plugin, Redemption } from './types.ts'
+import type { Chore, ChoreDay, ChoreDateCount, LeaderboardEntry, LeaderboardPeriod, List, Plugin } from './types.ts'
 import { MEMBER_EMOJI, rewardsOn } from './types.ts'
 import { dateKey, todayKeyInTz } from './date.ts'
 import Sheet from './Sheet.tsx'
@@ -36,9 +37,7 @@ import { Face, type FaceMember, ChipFace } from './Face'
 import { ChoreTimerText, startChoreTimer } from './ChoreTimer.tsx'
 import { formatTime } from './timeFormat.ts'
 import { durationLabel } from './timers.ts'
-import { PointsStepper, SuggestChoreSheet, SuggestionAnswerSheet, SuggestionCards } from './ChoreSuggest.tsx'
-import { NOT_NOW, suggestionDetails } from './choreSuggest.ts'
-import { shareText } from './rewardSplit.ts'
+import { PointsStepper, SuggestChoreSheet, SuggestionCards } from './ChoreSuggest.tsx'
 import { awayUntil, choreAwayNotice, groupChoreAway } from './away.ts'
 import type { AwayPeriod } from './trip-types.ts'
 import { choreOrder, earnedText, isLate, pointsEarned, pointsGivenOut, waitsForOk } from './choreDay.ts'
@@ -71,7 +70,7 @@ const LB_PERIOD_LABEL: Record<LeaderboardPeriod, string> = { today: msg('Today')
 
 /** The pills, led by the period they count (Today / This week / This month). The period only
  * changes the leaderboard, so it lives here rather than above the chores. */
-function Leaderboard({ away }: { away: Set<string> }) {
+function Leaderboard({ away, filters }: { away: Set<string>; filters: ReactNode }) {
   const [period, setPeriod] = useState<LeaderboardPeriod>(loadLbPeriod)
   useEffect(() => { saveLbPeriod(period) }, [period])
   const { refreshTick, members, parentDevice, settings } = useApp()
@@ -98,13 +97,15 @@ function Leaderboard({ away }: { away: Set<string> }) {
     }).catch(() => { /* leave the last-known board up rather than blanking it on a transient error */ })
   }, [period, refreshTick, fresh])
 
-  if (board.length === 0) return null
   const maxPoints = Math.max(1, ...board.map(e => e.points))
 
   return (
     <div className="leaderboard-strip">
+      <div className="chores-toolbar">
       <Choose hideLabel label={t('Leaderboard period')} className="lb-period" value={period} onChange={next => setPeriod(next as LeaderboardPeriod)}
         options={LB_PERIODS.map(p => ({ value: p, label: tm(LB_PERIOD_LABEL[p]) }))} />
+      {filters}
+      </div>
       <div className="leaderboard-pills" role="list" aria-label={t('Leaderboard')}>
         {board.map(e => (
           <div key={e.memberId} role="listitem" className="leaderboard-item">
@@ -286,173 +287,6 @@ function activityGoneText(a: NonNullable<ChoreDay['activity']>, parentDevice: bo
     : t("This chore's activity isn't here right now. Do it with a grown-up, and a parent will okay it.")
 }
 
-/** Parent devices: chores ticked on a wall screen or kid's device that wait for an OK. Approve
- * awards the points; Not yet sends it back unticked with an optional note the kid sees. Rewards
- * redeemed there wait here too (Approve / Not this time), and approved ones until they're Given.
- * The Rewards screen shows the same queue with `only="rewards"`. */
-export function ApprovalQueue({ onChanged = () => {}, only }: { onChanged?: () => void; only?: 'rewards' }) {
-  const { members, toast, reloadCore, refreshTick, settings } = useApp()
-  const rewardsShown = rewardsOn(settings)
-  const [items, setItems] = useState<PendingApproval[]>([])
-  const [rewards, setRewards] = useState<Redemption[]>([])
-  const [notYet, setNotYet] = useState<PendingApproval | null>(null)
-  const [notThisTime, setNotThisTime] = useState<Redemption | null>(null)
-  const [note, setNote] = useState('')
-  const [ideas, setIdeas] = useState<ChoreSuggestion[]>([]) // chores kids suggested
-  const [answer, setAnswer] = useState<{ s: ChoreSuggestion; mode: 'yes' | 'no' } | null>(null)
-  const fetchItems = () => {
-    if (!only) api.getPendingApprovals().then(setItems).catch(() => { /* the section just stays as it was */ })
-    if (!only) api.getChoreSuggestions().then(l => setIdeas(l.filter(s => s.status === 'pending'))).catch(() => { /* likewise */ })
-    if (rewardsShown) api.getRedemptions({ status: 'pending,approved' }).then(setRewards).catch(() => { /* likewise */ })
-    else setRewards([]) // Rewards turned off: requests wait, out of sight
-  }
-  useEffect(fetchItems, [refreshTick, rewardsShown]) // eslint-disable-line react-hooks/exhaustive-deps
-  const name = (p: { memberId: string | null }) => members.find(m => m.id === p.memberId)?.name ?? t('Someone')
-  const decide = async (r: Redemption, action: 'approve' | 'decline' | 'given', done: string, note?: string) => {
-    setRewards(list => action === 'approve' ? list.map(x => x === r ? { ...x, status: 'approved' } : x) : list.filter(x => x !== r)) // optimistic
-    try {
-      await api.decideRedemption(r.id, action, note)
-      toast(done)
-      announce(done)
-      reloadCore()
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('Could not update reward'), true)
-      fetchItems()
-    }
-  }
-  // A saved Free time reward starts on the child's devices (their oldest saved one), not "given" by hand.
-  const startFree = async (r: Redemption) => {
-    try {
-      await api.useFreeTime(r.memberId)
-      const said = t("{name}'s Free time started.", { name: name(r) })
-      toast(said)
-      announce(said)
-      fetchItems()
-      reloadCore()
-    } catch (e) { toast(e instanceof ApiError || e instanceof Error ? e.message : t('Could not update reward'), true) }
-  }
-  const sendRewardBack = () => {
-    const r = notThisTime!
-    setNotThisTime(null)
-    decide(r, 'decline', r.shares ? t('{title}: points back to everyone', { title: r.title }) : t('{title}: points back to {name}', { title: r.title, name: name(r) }), note.trim() || undefined)
-  }
-  const whenR = (r: Redemption) => r.date === dateKey(new Date()) ? '' : formatDate(new Date(r.requestedAt), DAY)
-  const count = items.length + ideas.length + rewards.filter(r => r.status === 'pending').length
-  // On Chores, two rows and "Show all (N)", so a busy day doesn't push the chores off screen.
-  const SHOWN = only ? Infinity : 2
-  const total = items.length + ideas.length + rewards.length
-  const [showAll, setShowAll] = useState(false)
-  const when = (p: PendingApproval) => {
-    if (p.date === dateKey(new Date())) return ''
-    const [y, m, d] = p.date.split('-').map(Number)
-    return formatDate(new Date(y, m - 1, d), DAY)
-  }
-  const act = async (p: PendingApproval, call: () => Promise<unknown>, done: string) => {
-    setItems(list => list.filter(x => x !== p)) // optimistic
-    try {
-      await call()
-      toast(done)
-      announce(done)
-      onChanged()
-      reloadCore()
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('Could not update chore'), true)
-      fetchItems()
-    }
-  }
-  const sendBack = () => {
-    const p = notYet!
-    setNotYet(null)
-    act(p, () => api.rejectChore(p.choreId, p.date, note.trim() || undefined), t('{title} sent back to {name}', { title: p.title, name: name(p) }))
-  }
-  return (
-    <>
-      {(items.length > 0 || ideas.length > 0 || rewards.length > 0) && (
-        <section className="approve-card" aria-labelledby="approve-heading">
-          <h3 id="approve-heading" className="approve-heading">{only ? t('Reward requests') : t('To approve')} {count > 0 && <span className="approve-count">{count}</span>}</h3>
-          <ul className="approve-list">
-            {[...items.map(p => (
-              <li key={`${p.choreId}:${p.date}`} className="approve-row">
-                <span className="approve-emoji" aria-hidden="true">{p.emoji}</span>
-                <div className="approve-info">
-                  <SchoolworkBadge kind={p.schoolKind} />
-                  <div className="approve-title">{p.title}</div>
-                  <div className="approve-sub">{[name(p), when(p), t('{n} pts', { n: p.points })].filter(Boolean).join(' · ')}</div>
-                </div>
-                <div className="approve-actions">
-                  <button className="btn btn-secondary" onClick={() => { setNote(''); setNotYet(p) }} aria-label={t('Not yet: {title} by {name}', { title: p.title, name: name(p) })}>{t('Not yet')}</button>
-                  <button className="btn btn-primary" onClick={() => act(p, () => api.approveChore(p.choreId, p.date), t('Approved: +{points} for {name}', { points: p.points, name: name(p) }))} aria-label={t('Approve {title} by {name}', { title: p.title, name: name(p) })}>{t('Approve')}</button>
-                </div>
-              </li>
-            )), ...ideas.map(s => (
-              <li key={s.id} className="approve-row">
-                <span className="approve-emoji" aria-hidden="true">{s.emoji ?? '💡'}</span>
-                <div className="approve-info">
-                  <div className="approve-title">{s.title}</div>
-                  <div className="approve-sub">{[t("{name}'s idea", { name: name(s) }), t('asks {n} pts', { n: s.points }), suggestionDetails(s)].filter(Boolean).join(' · ')}</div>
-                </div>
-                <div className="approve-actions">
-                  <button className="btn btn-secondary" onClick={() => setAnswer({ s, mode: 'no' })} aria-label={t("Not this time: {title}, {name}'s idea", { title: s.title, name: name(s) })}>{t('Not this time')}</button>
-                  <button className="btn btn-primary" onClick={() => setAnswer({ s, mode: 'yes' })} aria-label={t("Say yes to {title}, {name}'s idea", { title: s.title, name: name(s) })}>{t('Say yes…')}</button>
-                </div>
-              </li>
-            )), ...rewards.map(r => (
-              <li key={r.id} className="approve-row">
-                <span className="approve-emoji" aria-hidden="true">{r.emoji ?? '🎁'}</span>
-                <div className="approve-info">
-                  <div className="approve-title">{r.title}</div>
-                  <div className="approve-sub">{[r.shares ? t('Split: {shares}', { shares: shareText(r.shares, id => name({ memberId: id })) }) : name(r), whenR(r), t('{n} pts', { n: r.cost }), r.status === 'approved' && (r.freeMinutes ? t('{n} min of Free time saved', { n: r.freeMinutes }) : t('approved, not given yet'))].filter(Boolean).join(' · ')}</div>
-                </div>
-                <div className="approve-actions">
-                  {r.status === 'pending' ? <>
-                    <button className="btn btn-secondary" onClick={() => { setNote(''); setNotThisTime(r) }} aria-label={t('Not this time: {title} for {name}', { title: r.title, name: name(r) })}>{t('Not this time')}</button>
-                    <button className="btn btn-primary" onClick={() => decide(r, 'approve', t('Approved: {title} for {name}', { title: r.title, name: name(r) }))} aria-label={t('Approve {title} for {name}', { title: r.title, name: name(r) })}>{t('Approve')}</button>
-                  </> : <>
-                    <button className="btn btn-secondary" onClick={() => { setNote(''); setNotThisTime(r) }} aria-label={t('Cancel {title} for {name} and give the points back', { title: r.title, name: name(r) })}>{t('Cancel')}</button>
-                    {r.freeMinutes
-                      ? <button className="btn btn-primary" onClick={() => startFree(r)} aria-label={t("Start {name}'s saved Free time now", { name: name(r) })}>{t('Start now')}</button>
-                      : <button className="btn btn-primary" onClick={() => decide(r, 'given', t('Given: {title} to {name}', { title: r.title, name: name(r) }))} aria-label={t('{title} given to {name}', { title: r.title, name: name(r) })}>{t('Given')}</button>}
-                  </>}
-                </div>
-              </li>
-            ))].filter((_, i) => showAll || i < SHOWN)}
-          </ul>
-          {total > SHOWN && (
-            <button type="button" className="link-btn approve-more" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>{showAll ? t('Show fewer') : t('Show all ({n})', { n: total })}</button>
-          )}
-        </section>
-      )}
-      {answer && (
-        <SuggestionAnswerSheet s={answer.s} mode={answer.mode} onClose={() => setAnswer(null)}
-          onDone={msg => { setIdeas(l => l.filter(x => x.id !== answer.s.id)); setAnswer(null); toast(msg); announce(msg); onChanged(); reloadCore() }} />
-      )}
-      {notThisTime && (
-        <Sheet title={notThisTime.status === 'pending' ? t('Not this time') : t('Cancel reward')} onClose={() => setNotThisTime(null)} actions={<button className="btn btn-primary" onClick={sendRewardBack}>{t('Give points back')}</button>}>
-          <p className="settings-row-sub" style={{ margin: '0 0 12px' }}>{notThisTime.emoji} {notThisTime.shares ? t("{title}: everyone chipping in gets their points back. They'll see your note.", { title: notThisTime.title }) : t("{title}: {name} gets their {n} points back. They'll see your note.", { title: notThisTime.title, name: name(notThisTime), n: notThisTime.cost })}</p>
-          <div className="field">
-            <label htmlFor="notthistime-note">{t('Note (optional)')}</label>
-            <div className="chip-row suggest-praise">
-              {NOT_NOW.map(p => <button key={p} type="button" className="chip" onClick={() => setNote(tm(p))}>{tm(p)}</button>)}
-            </div>
-            <input id="notthistime-note" type="text" maxLength={200} value={note} onChange={e => setNote(e.target.value)} placeholder={t("Let's do it on Saturday")} autoComplete="off"
-              onKeyDown={e => { if (e.key === 'Enter') sendRewardBack() }} />
-          </div>
-        </Sheet>
-      )}
-      {notYet && (
-        <Sheet title={t('Not yet')} onClose={() => setNotYet(null)} actions={<button className="btn btn-primary" onClick={sendBack}>{t('Send back')}</button>}>
-          <p className="settings-row-sub" style={{ margin: '0 0 12px' }}>{notYet.emoji} {t("{title} goes back to {name}, unticked. They'll see your note on the chore.", { title: notYet.title, name: name(notYet) })}</p>
-          <div className="field">
-            <label htmlFor="notyet-note">{t('Note (optional)')}</label>
-            <input id="notyet-note" type="text" maxLength={200} value={note} onChange={e => setNote(e.target.value)} placeholder={t('Please make the bed properly')} autoComplete="off"
-              onKeyDown={e => { if (e.key === 'Enter') sendBack() }} />
-          </div>
-        </Sheet>
-      )}
-    </>
-  )
-}
-
 export default function Chores() {
   const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
   const isPhone = narrow || landscape
@@ -483,6 +317,9 @@ export default function Chores() {
   const [error, setError] = useState(false)
   const [editChore, setEditChore] = useState<Chore | 'new' | null>(null)
   const [schoolwork, setSchoolwork] = useState<ChoreDay | null>(null)
+  const approvals = useApprovals()
+  const [approvalsOpen, setApprovalsOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
   const [editing, setEditing] = useState(false) // Edit chores mode: a tap opens a chore's editor instead of ticking it
   // The chore whose checklist is open in Get stuff done, by id in the link (#/chores?checklist=<id>) so a reload reopens it.
   const [checklistId, setChecklistId] = useHashParam('checklist')
@@ -538,7 +375,7 @@ export default function Chores() {
   useEffect(() => load(false), [key, refreshTick])
 
   useEffect(() => {
-    const onIdle = () => { setSelectedDate(new Date()); setEditChore(null); setSchoolwork(null); setEditing(false); setChecklistId(null); setLibraryOpen(false); setRepeatDraft(null); setSuggestFor(null) }
+    const onIdle = () => { setSelectedDate(new Date()); setEditChore(null); setSchoolwork(null); setEditing(false); setActionsOpen(false); setApprovalsOpen(false); setChecklistId(null); setLibraryOpen(false); setRepeatDraft(null); setSuggestFor(null) }
     window.addEventListener(IDLE_RESET_EVENT, onIdle)
     return () => window.removeEventListener(IDLE_RESET_EVENT, onIdle)
   }, [])
@@ -690,10 +527,14 @@ export default function Chores() {
   const hasChores = (id: string) => chores.filter(inCategory).some(c => id === '__anyone' ? inAnyone(c) : c.memberId === id)
   const idle = !loading ? visibleColumns.filter(m => !hasChores(m.id)) : []
   const active = visibleColumns.filter(m => !idle.includes(m))
-  const columnsGridStyle = { gridTemplateColumns: `repeat(${Math.max(1, active.length)}, minmax(110px, calc(480px * var(--screen-k))))` }
+  const columnsGridStyle = { gridTemplateColumns: `repeat(${Math.max(1, active.length)}, minmax(160px, 1fr))` }
   // Who's away today, marked on the leaderboard (their streak waits; Away days).
   const awayToday = new Set(members.filter(m => awayUntil(away, m.id, today)).map(m => m.id))
-  const leaderboard = settings.leaderboardEnabled && !helperDevice && <Leaderboard away={awayToday} /> // a helper has no points (family.ts)
+  const filters = categoryOptions.length > 0 && <div className="chore-category-filter">
+    <PickField label={t('Filters')} title={t('Chore category')} none={t('All chores')} summary={category || t('Filters')} value={[category]} onChange={values => setCategory(values[0] ?? '')}
+      options={[{ value: '', label: t('All chores') }, ...categoryOptions.map(value => ({ value, label: value }))]} />
+  </div>
+  const leaderboard = settings.leaderboardEnabled && !helperDevice ? <Leaderboard away={awayToday} filters={filters} /> : filters && <div className="chores-toolbar chores-toolbar-alone">{filters}</div>
   const rewardsShown = rewardsOn(settings)
 
   return (
@@ -701,17 +542,15 @@ export default function Chores() {
       {/* Scrolls the whole view as one, the day strip pinned (styles.css). */}
       <div className="chores-scroll">
       <div className="chores-header">
-        {/* Phones keep the date, Free time and Edit together. Off a phone the leaderboard
-            takes the next row and the other actions stay in the header. */}
-        <h2 className="period-label" aria-label={formatDate(selectedDate, LONG_DAY)}>{formatDate(selectedDate, isPhone ? DAY : LONG_DAY)}</h2>
-        {!isPhone && leaderboard}
-        {(parentDevice || meMemberId) && !helperDevice && <a className="btn btn-secondary chores-rewards-btn" href="#/routine" onClick={openRoutine}>{t('Free time')}</a>}
-        {parentDevice && !isPhone && <GivePoints memberId={selectedMemberId} className="btn btn-secondary chores-rewards-btn chores-library-btn" label={t('Give points')}><span aria-hidden="true">⭐</span> <span className="chores-rewards-label">{t('Give points')}</span><span className="chores-short-label">{t('Give')}</span></GivePoints>}
-        {parentDevice && <button type="button" className={`btn chores-edit-btn chores-rewards-btn chores-library-btn ${editing ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={editing} aria-label={t('Edit chores')} onClick={() => setEditing(e => !e)}><span aria-hidden="true">✏️</span> <span className="chores-rewards-label">{t('Edit chores')}</span><span className="chores-short-label">{t('Edit')}</span></button>}
-        {parentDevice && !isPhone && <button type="button" className="btn btn-secondary chores-rewards-btn chores-library-btn" onClick={() => setLibraryOpen(true)}><span aria-hidden="true">🧰</span> <span className="chores-rewards-label">{t('Library')}</span><span className="chores-short-label">{t('Library')}</span></button>}
-        {parentDevice && !isPhone && <a className="btn btn-secondary chores-rewards-btn chores-library-btn" href="#/away"><span aria-hidden="true">✈️</span> <span className="chores-rewards-label">{t('Away days')}</span><span className="chores-short-label">{t('Away')}</span></a>}
-        {canSuggest && <button type="button" className="btn btn-secondary chores-rewards-btn" onClick={() => setSuggestFor(suggester ?? 'who')}><span aria-hidden="true">💡</span> <span className="chores-rewards-label">{t('Suggest a chore')}</span><span className="chores-short-label">{t('Idea')}</span></button>}
-        {rewardsShown && !isPhone && <a className="btn btn-secondary chores-rewards-btn" href={selectedMemberId ? `#/rewards/${selectedMemberId}` : '#/rewards'}><span aria-hidden="true">🎁</span> <span className="chores-rewards-label">{t('Rewards')}</span><span className="chores-short-label">{t('Rewards')}</span></a>}
+        <h2 className="period-label">{t('Chores')}</h2>
+        <div className="meal-actions">
+          {parentDevice && approvals.count > 0 && <button type="button" className="btn btn-primary" onClick={() => setApprovalsOpen(true)}>{t('{n} to approve', { n: approvals.count })}</button>}
+          {!parentDevice && (meMemberId && !helperDevice) && <a className="btn btn-secondary" href="#/routine" onClick={openRoutine}>{t('Free time')}</a>}
+          {canSuggest && <button type="button" className="btn btn-secondary" onClick={() => setSuggestFor(suggester ?? 'who')}>{t('Suggest a chore')}</button>}
+          {parentDevice
+            ? <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => setActionsOpen(true)}>{t('Actions')}</button>
+            : rewardsShown && <a className="btn btn-secondary" href={selectedMemberId ? `#/rewards/${selectedMemberId}` : '#/rewards'}>{t('Rewards')}</a>}
+        </div>
       </div>
       {awayGroups.length > 0 && <div className="chores-away" role="note">{awayGroups.map(group => {
         const notice = choreAwayNotice(group)
@@ -736,10 +575,9 @@ export default function Chores() {
         })}
       </div>
 
-      {parentDevice && <ApprovalQueue onChanged={load} />}
       {!parentDevice && <SuggestionCards key={sentTick} memberId={suggester} />}
 
-      {isPhone && leaderboard}
+      {leaderboard}
 
       {editing && (
         <div className="edit-mode-bar chores-edit-bar" role="status">
@@ -748,11 +586,6 @@ export default function Chores() {
         </div>
       )}
 
-      {categoryOptions.length > 0 && <div className="field chore-category-filter">
-        <label htmlFor="chore-category-filter">{t('Chore category')}</label>
-        <PickField id="chore-category-filter" label={t('Chore category')} none={t('All chores')} value={[category]} onChange={values => setCategory(values[0] ?? '')}
-          options={[{ value: '', label: t('All chores') }, ...categoryOptions.map(value => ({ value, label: value }))]} />
-      </div>}
       {error ? (
         <div className="state-card">{t("Couldn't load chores.")}</div>
       ) : !loading && !chores.some(inCategory) ? (
@@ -768,7 +601,7 @@ export default function Chores() {
             const pct = required.length ? done / required.length : 0
             return (
               <div key={col.id} className="chore-column">
-                <div className="chore-col-head">
+                <div className={`chore-col-head${rewardsShown ? ' chore-col-head-rewards' : ''}`}>
                   <ProgressRing pct={pct} m={col} label={t('{name}: {done} of {total} done', { name: col.name, done, total: required.length })} />
                   <h3 className="chore-col-name" style={{ margin: 0 }}>{col.name}</h3>
                   <div className="chore-col-pts">{col.id === '__anyone' ? t('{n} pts given out', { n: pointsGivenOut(list) }) : isToday ? t('{n} pts today', { n: pointsEarned(chores, col.id) }) : t('{n} pts', { n: pointsEarned(chores, col.id) })}</div>
@@ -816,11 +649,23 @@ export default function Chores() {
       )}
       </div>
 
+      {parentDevice && <ApprovalSheet queue={approvals} onClose={() => setApprovalsOpen(false)} onChanged={load} open={approvalsOpen} />}
+      {actionsOpen && parentDevice && <Sheet title={t('Chore actions')} onClose={() => setActionsOpen(false)}>
+        <div className="sheet-links">
+          {parentDevice && <a className="sheet-link" href="#/routine" onClick={e => { setActionsOpen(false); openRoutine(e) }}><span className="pick-lead" aria-hidden="true">⏳</span><span>{t('Free time')}</span><ChevronRight /></a>}
+          {parentDevice && <GivePoints memberId={selectedMemberId} className="sheet-link" label={t('Give points')}><span className="pick-lead" aria-hidden="true">⭐</span><span>{t('Give points')}</span><ChevronRight /></GivePoints>}
+          {parentDevice && <button type="button" className="sheet-link" aria-pressed={editing} onClick={() => { setActionsOpen(false); setEditing(e => !e) }}><span className="pick-lead" aria-hidden="true">✏️</span><span>{editing ? t('Finish editing') : t('Edit chores')}</span><ChevronRight /></button>}
+          {parentDevice && <button type="button" className="sheet-link" onClick={() => { setActionsOpen(false); setLibraryOpen(true) }}><span className="pick-lead" aria-hidden="true">🧰</span><span>{t('Library')}</span><ChevronRight /></button>}
+          {parentDevice && <a className="sheet-link" href="#/away" onClick={() => setActionsOpen(false)}><span className="pick-lead" aria-hidden="true">✈️</span><span>{t('Away days')}</span><ChevronRight /></a>}
+          {rewardsShown && <a className="sheet-link" href={selectedMemberId ? `#/rewards/${selectedMemberId}` : '#/rewards'} onClick={() => setActionsOpen(false)}><span className="pick-lead" aria-hidden="true">🎁</span><span>{t('Rewards')}</span><ChevronRight /></a>}
+        </div>
+      </Sheet>}
+
       {parentDevice && schoolwork && <Suspense fallback={<Sheet title={t('Change schoolwork')} onClose={() => setSchoolwork(null)}><div aria-busy="true" /></Sheet>}>
         <SchoolworkEditor work={schoolwork} onClose={() => { setSchoolwork(null); load() }} />
       </Suspense>}
 
-      {parentDevice && <button className="fab" onClick={() => isPhone ? setAddOpen(true) : setEditChore('new')} aria-label={t('Add chore')}><PlusIcon /></button>}
+      {parentDevice && <button className="fab" onClick={() => setAddOpen(true)} aria-label={t('Add chore')}><PlusIcon /></button>}
 
       {addOpen && parentDevice && <Sheet title={t('Add chore')} onClose={() => setAddOpen(false)}>
         <div className="sheet-links">

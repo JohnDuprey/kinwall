@@ -1084,18 +1084,10 @@ button.month-cell .month-daynum { flex: none; }
 .chores-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 .chores-scroll > .chore-columns { flex: none; }
 .chores-scroll > .date-strip { position: sticky; top: 0; z-index: 2; background: var(--bg); }
-.chores-header { padding: 14px 20px 6px; display: flex; align-items: center; flex-shrink: 0; flex-wrap: wrap; gap: 10px; container: chores-header / inline-size; }
-/* Off a phone the leaderboard lives in the header: its own slim row, or inline between the date
-   and Rewards once the row is wide enough for them all. */
-.chores-header .leaderboard-strip { order: 1; flex: 1 0 100%; min-width: 0; padding: 0; }
+.chores-header { padding: 8px var(--pad) 4px; display: flex; align-items: center; flex-shrink: 0; flex-wrap: wrap; gap: 10px; container: chores-header / inline-size; }
 .chores-away { margin: 2px var(--pad) 6px; display: grid; gap: 4px; }
 .chores-away-line { margin: 0; padding: 6px 10px; border-radius: var(--radius); background: var(--bg-alt); color: var(--text-dim); font-size: 0.8125rem; line-height: 20px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text-decoration: none; }
-.chores-header .leaderboard-pill { min-width: 170px; padding-top: 4px; padding-bottom: 4px; }
-.chores-header .lb-avatar { width: 32px; height: 32px; font-size: 1rem; }
-@container chores-header (min-width: 1300px) {
-  .chores-header .leaderboard-pills { justify-content: safe center; }
-}
 .date-strip { display: flex; gap: 8px; overflow-x: auto; padding: 6px 20px 10px; flex-shrink: 0; }
 /* Wide screens: the chips share the width instead of bunching at the left. */
 @media (min-width: 601px) {
@@ -1109,7 +1101,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 
 /* Grid so columns share the available width equally (up to ~6). Beyond that, Chores.tsx switches
    this to a fixed-width horizontal-scroll track (grid-auto-flow: column) via inline style. */
-.chore-columns { display: grid; gap: var(--gap); padding: 6px var(--pad) 100px; overflow-x: auto; flex: 1; align-items: start; align-content: start; justify-content: safe center; scroll-snap-type: x proximity; }
+.chore-columns { display: grid; gap: var(--gap); padding: 6px var(--pad) 100px; overflow-x: auto; flex: 1; align-items: stretch; align-content: start; justify-content: safe center; scroll-snap-type: x proximity; }
 .chore-column {
   background: var(--card-soft); border-radius: var(--radius); padding: calc(var(--gap) * 1.3) var(--gap); min-width: 0;
   display: flex; flex-direction: column; gap: var(--gap); scroll-snap-align: start;
@@ -1154,7 +1146,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   .chore-order-word { display: none; }
 }
 @container chore-col (min-width: 480px) { .chore-order-word { display: inline; } }
-.chore-category-filter { max-width: 360px; margin: 12px 0; }
+
 .chore-card:active { transform: scale(0.97); }
 .chore-card.done { background: var(--card-soft); } /* no opacity: done text keeps its contrast */
 .chore-card.done .chore-emoji { opacity: 0.5; }
@@ -1198,13 +1190,6 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .chore-waiting { font-size: 0.75rem; font-weight: 800; color: var(--accent-text); }
 .chore-notyet { margin-top: 4px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font-size: 0.8125rem; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 .approve-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 12px; }
-.chores-scroll .approve-card { margin: 0 var(--pad) 12px; } /* in line with the leaderboard and columns, not edge to edge */
-/* Wall and tablet: a kid's chores come first. The parent-only approvals wait under the columns. */
-@media (min-width: 700px) and (min-height: 640px) {
-  .chores-scroll > .chore-columns { order: 1; }
-  .chores-scroll > .approve-card { order: 2; margin-top: 12px; }
-  .chores-scroll > .chore-category-filter { margin: 0 var(--pad) 4px; width: 100%; }
-}
 .approve-heading { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 1rem; }
 .approve-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-strong); color: #fff; font-size: 0.75rem; line-height: 22px; text-align: center; }
 .approve-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1213,6 +1198,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .approve-info { flex: 1; min-width: 140px; }
 .approve-title { font-weight: 800; overflow-wrap: anywhere; }
 .approve-sub { font-size: 0.8125rem; color: var(--text-dim); font-weight: 700; }
+.approve-note { display: block; text-align: left; }
 .approve-actions { display: flex; gap: 8px; margin-left: auto; }
 .approve-actions .btn { flex: none; min-height: 44px; padding: 8px 14px; }
 /* Kids suggest chores (ChoreSuggest.tsx). */
@@ -1297,17 +1283,11 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   padding: calc(var(--gap) * 0.65) var(--gap) calc(var(--gap) * 0.65) calc(var(--gap) * 0.65); flex-shrink: 0; min-width: 190px; scroll-snap-align: start;
 }
 
-/* Phones keep one action row, including when turned sideways. The period and people can
-   take separate rows so even the first leaderboard pill fits inside the screen. */
+/* Phones keep one action row, including when turned sideways. The period and filters sit
+   above the people, whose pills scroll sideways. */
 @media (max-width: 600px), (max-height: 500px) and (orientation: landscape) {
   .chores-header { flex-wrap: nowrap; padding: 4px 14px 2px; gap: 8px; }
   .chores-header .period-label { flex: 1 1 auto; min-width: 0; font-size: 1rem; }
-  .chores-header .chores-rewards-btn { flex: none; min-height: 44px; padding: 6px 12px; font-size: 0.875rem; }
-  .chores-header .chores-edit-btn { width: 44px; padding: 0; justify-content: center; }
-  .chores-edit-btn .chores-rewards-label, .chores-edit-btn .chores-short-label { display: none !important; }
-  .chores-scroll > .leaderboard-strip { flex-wrap: wrap; padding: 0 14px 4px; gap: 4px; }
-  .chores-scroll > .leaderboard-strip .leaderboard-pills { flex-basis: 100%; }
-  .chores-scroll > .leaderboard-strip .leaderboard-pill { min-width: 0; max-width: 100%; }
   .chores-scroll > .leaderboard-strip .lb-info { flex: 1; overflow: hidden; }
   .chores-empty { margin: 8px 14px; padding: 12px; min-height: 0; flex: none; font-size: 0.875rem; }
   .chores-empty .emoji { display: none; }
@@ -1351,6 +1331,49 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   .lb-spend { font-size: 0.625rem; margin-top: 0; line-height: 1.2; }
   .lb-points { font-size: 0.875rem; }
   .leaderboard-strip .lb-period { font-size: 0.75rem; padding-left: 8px; padding-right: 30px; background-position: right 8px center; }
+}
+
+/* Chores: a compact toolbar, then equal people and day tracks sharing the content edges. */
+.chores-header .period-label { margin-right: auto; }
+.chores-header .meal-actions { flex: none; gap: 8px; }
+.chores-header .meal-actions .btn { flex: none; min-height: 44px; }
+.chores-scroll > .leaderboard-strip { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; padding: 4px var(--pad); gap: 8px; }
+.chores-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.chores-toolbar-alone { padding: 4px var(--pad); }
+.chores-toolbar .lb-period { padding: 0; max-width: 100%; }
+.chores-scroll .chores-toolbar .chore-category-filter { margin: 0 0 0 auto; max-width: min(100%, 18rem); min-width: 0; }
+.chores-toolbar .pick-btn { min-height: 44px; padding: 8px 12px; }
+.chores-scroll .leaderboard-pills { width: 100%; gap: var(--gap); padding: 4px 2px 8px; }
+.chores-scroll > .leaderboard-strip .leaderboard-pills { flex: none; }
+.chores-scroll .leaderboard-pill { flex: 1 0 0; min-width: 13rem; max-width: none; }
+.chores-scroll .lb-name { flex-shrink: 0; } /* the name first; a crown or streak gives way */
+.chores-scroll > .date-strip { padding-inline: var(--pad); justify-content: flex-start; gap: 8px; }
+.chores-scroll > .date-strip .date-chip { max-width: none; flex: 1 0 56px; }
+.chore-col-head-rewards { grid-template-rows: auto auto 44px; }
+.chore-category-name { font-weight: 700; margin-top: 4px; }
+.sheet-body .approve-card { margin: 0; padding: 0; box-shadow: none; background: none; }
+.sheet-body .approve-heading { display: none; } /* the sheet supplies the heading */
+.sheet-body .approve-list { gap: 16px; }
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) {
+  .chores-header { flex-wrap: wrap; padding-inline: 14px; }
+  .chores-header .meal-actions { margin-left: auto; flex-wrap: wrap; }
+  .chores-header .meal-actions .btn { padding: 6px 10px; font-size: 0.8125rem; }
+  .chores-scroll > .leaderboard-strip, .chores-toolbar-alone { padding-inline: 10px; }
+  .chores-scroll > .date-strip { padding-inline: 10px; }
+  /* Avatar only, so the whole family fits; each pill's name says the rank, points and streak, and a tap opens the person. */
+  .chores-scroll .leaderboard-pill { flex: none; min-width: 0; width: 52px; height: 52px; padding: 4px; justify-content: center; border-radius: 50%; }
+  .chores-scroll .leaderboard-pill > :not(.lb-avatar) { display: none; }
+  .chores-scroll .leaderboard-pill .lb-avatar { width: 40px; height: 40px; font-size: 1.25rem; }
+  .chores-scroll .leaderboard-pills { gap: 8px; flex-wrap: wrap; overflow: visible; }
+  /* Smaller controls so the period and Filters share a row and nothing touches. */
+  .chores-header .meal-actions { gap: 6px; }
+  .chores-toolbar { flex-wrap: nowrap; gap: 6px; }
+  .chores-toolbar .segmented button { padding-inline: 8px; font-size: 0.75rem; }
+  .chores-toolbar .pick-btn { padding: 6px 10px; font-size: 0.8125rem; gap: 4px; }
+  .chores-scroll > .date-strip .date-chip { flex: 1 0 auto; min-width: 48px; padding-inline: 6px; }
+  .approve-actions { gap: 6px; }
+  .approve-actions .btn { padding: 6px 12px; font-size: 0.875rem; }
+  .chore-col-head-rewards { grid-template-rows: none; }
 }
 
 /* ---------- Settings ---------- */
@@ -2064,13 +2087,9 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   .chore-title { font-size: 0.875rem; }
   .chore-pts { font-size: 0.6875rem; }
   .chore-check { width: 32px; height: 32px; border-width: 2px; }
-  /* Date, period switch and Rewards share one row; the day strip is slimmer. */
-  /* The buttons keep a short word each ("💡 Idea", "🧰 Library") and wrap under the date when they don't fit. */
+  /* The title and its buttons share one row; the day strip is slimmer. */
   .chores-header { padding: 4px 14px 2px; gap: 6px 8px; }
   .chores-header .period-label { flex: 1 0 auto; }
-  .chores-header .chores-rewards-btn { flex: none; min-height: 44px; padding: 6px 12px; gap: 4px; font-size: 0.875rem; }
-  .chores-header .chores-rewards-label { display: none; }
-  .chores-header .chores-short-label { display: inline; }
   .date-strip { padding: 2px 14px 6px; gap: 6px; }
   .date-chip { min-width: 40px; min-height: 44px; padding: 3px 2px; border-radius: 12px; line-height: 1.15; }
   .date-chip .dn { font-size: 0.9375rem; }
@@ -2817,9 +2836,6 @@ button.notif-item:active { transform: scale(0.99); }
 .rewards-empty p { margin: 0 0 10px; }
 .rewards-suggestions { justify-content: center; margin-bottom: 14px; }
 .rewards-suggestions .chip { min-height: 44px; }
-.chores-rewards-btn + .chores-rewards-btn { margin-left: 0; } /* the buttons (Give points … Rewards, or Suggest a chore and Rewards) sit together at the end */
-.chores-short-label { display: none; }
-.chores-rewards-btn { flex: none; margin-left: auto; min-height: 44px; padding: 8px 16px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 /* Chore library (ChoreLibrary.tsx): a row per saved chore, with "Again" beside it. */
 .lib-intro { margin: 0 0 12px; }
 .lib-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
