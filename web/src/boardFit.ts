@@ -3,6 +3,7 @@
 
 import { t, tm } from './i18n.ts'
 import { asShown, showsFor, type Shown } from './family.ts'
+import { blocksTime } from './leadTime.ts'
 
 /** Rows in order, each with its bottom edge (px from the top of the card's body) and whether it's a
  *  heading (a day in Coming up). Returns how many rows to show: all of them when they fit in `space`,
@@ -162,6 +163,42 @@ export function stripFit(widths: number[], room: number, more: number, gap = 6):
   if (widths.reduce((t, w) => t + w + gap, -gap) <= room + 0.5) return widths.map(() => true)
   let used = more
   return widths.map(w => used + gap + w <= room + 0.5 ? (used += gap + w, true) : false)
+}
+
+/** How pressing a status chip is: 0 now (a dose due, time to leave), 1 needs someone today (a lunch
+ *  to pick, a vote), 2 today's state (the default), 3 good to know (a trip, a goal). `at`: when it
+ *  stops mattering (ms), the sooner first; `for`: whose it is (member ids), none for everyone's. */
+export type StripRank = { tier?: 0 | 1 | 2 | 3; at?: number; for?: string[] }
+
+/** The status strip's chips, most pressing first (stripFit then keeps that order): by tier, then on a
+ *  person's own device (`me`) theirs first, then the sooner `at`; ties keep the order given. A chip
+ *  whose `at` has come (`now`) goes. */
+export function rankStrip<T extends StripRank>(items: T[], now: number, me?: string | null): T[] {
+  const mine = (x: T) => me && x.for?.includes(me) ? 0 : 1
+  return items.map((x, i) => ({ x, i })).filter(({ x }) => x.at === undefined || x.at > now)
+    .sort((a, b) => (a.x.tier ?? 2) - (b.x.tier ?? 2) || mine(a.x) - mine(b.x) || (a.x.at ?? Infinity) - (b.x.at ?? Infinity) || a.i - b.i)
+    .map(({ x }) => x)
+}
+
+/** A leave-by (or start-prep) time's chip: none more than an hour out (Today's row has it), then
+ *  needs-you, then now in its last 15 minutes and once it's passed (`lead`, `now`: ms). */
+export function leadTier(lead: number, now: number): 0 | 1 | null {
+  const left = lead - now
+  return left > 60 * 60_000 ? null : left > 15 * 60_000 ? 1 : 0
+}
+
+type Timed = { start: string; end: string; allDay: boolean; busy?: boolean }
+/** Now / Next as status chips (the Board's strip stands in for the Now / Next bar): what's on, the
+ *  one ending soonest, gone when it ends; and what starts next, Now in its last 15 minutes, gone when
+ *  it starts. All-day and free events don't count, as on the bar. `now`: ms. */
+export function nowAndNext<T extends Timed>(events: T[], now: number): { now: { e: T; tier: 2; at: number } | null; next: { e: T; tier: 0 | 2; at: number } | null } {
+  const timed = events.filter(blocksTime)
+  const on = timed.filter(e => Date.parse(e.start) <= now && now < Date.parse(e.end)).sort((a, b) => Date.parse(a.end) - Date.parse(b.end))[0]
+  const next = timed.filter(e => Date.parse(e.start) > now).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]
+  return {
+    now: on ? { e: on, tier: 2, at: Date.parse(on.end) } : null,
+    next: next ? { e: next, tier: Date.parse(next.start) - now <= 15 * 60_000 ? 0 : 2, at: Date.parse(next.start) } : null,
+  }
 }
 
 /** Today's events on the Board, for a glance late in the day: what's on now (all-day ones too), then

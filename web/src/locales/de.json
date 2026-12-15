@@ -6711,5 +6711,12 @@
   "Planned for {dates}": "Geplant für {dates}",
   "Nothing ready to cook. Add a meal kit, or food you prepped or froze.": "Nichts bereit zum Kochen. Füge eine Kochbox hinzu oder Essen, das du vorbereitet oder eingefroren hast.",
   "Ready to cook, {n} meal": "Bereit zum Kochen, {n} Gericht",
-  "Ready to cook, {n} meals": "Bereit zum Kochen, {n} Gerichte"
+  "Ready to cook, {n} meals": "Bereit zum Kochen, {n} Gerichte",
+  "in {time}": "in {time}",
+  "Leave by {time} for {title}": "Losgehen um {time} zu {title}",
+  "Leave now for {title}": "Jetzt losgehen zu {title}",
+  "Start prep by {time} for {title}": "Um {time} mit der Vorbereitung für {title} anfangen",
+  "Start prep now for {title}": "Jetzt mit der Vorbereitung für {title} anfangen",
+  "Next: {title} at {time}": "Danach: {title} um {time}",
+  "Now: {title}": "Jetzt: {title}"
 }

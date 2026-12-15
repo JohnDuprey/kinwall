@@ -86,6 +86,12 @@ Things about today come in this order. On a wall or a tablet, they're one line o
 * **📝 Due today**: to-dos due today and overdue ones (in red), and how many more are due later this week. Tap it to go to Lists, for the whole week. Not with **Full lists**, where Due soon is its own card.
 * **🗳 An open [family poll](polls.md)**: the question, its choices with who voted, and "3 of 4 voted". Tap it to vote.
 
+On a wall or a tablet, **Today at a glance** puts what's most pressing first. Things to do now come first: a dose due, or time to leave. Next is what needs someone today: a lunch to pick, late chores, a poll, or to-dos past their date. Then comes today's state: chores left, free time, meals ready to cook. Last is what's good to know: a trip, who's away, goals and milestones, and the grocery counts. On a person's own device, their own things come first within each group. Things with the same priority keep the order above.
+
+From an hour before an event's [leave-by time](events.md#travel-time-and-leave-by) (or a meal's start-prep time), a **🚗 Leave by 3:40 PM for Soccer practice · in 25 min** button with who's going joins the line, ahead of the rest. In the last 15 minutes it turns solid. Once the time has passed it reads **Leave now for Soccer practice**, and it goes when the event starts. Tap it to open the event. A phone already shows the leave-by time on the event's row in **Today**.
+
+The same line has what's on now and what's next today, in place of the [Now / Next strip](#now--next) there: **▶️ Now: Reading time · ends in 25 min** and **⏭️ Next: Soccer practice at 4:00 PM · in 30 min**, with who it's for. Next moves to the front in its last 15 minutes, and it's left out while a leave-by button already covers that event.
+
 On a wall or a tablet, each button says what it counts (**💊 3 to take**, **✅ 7 chores**, **⏰ 5 late chores**, **📝 3 to-dos due**, **🛒 Groceries 14**) and opens its screen or sheet. The ones that don't fit on the line go behind **+N more**, which opens them whole in a sheet; one too long for the space left goes there too, and the shorter ones after it still show. Each kid's free time is a button of its own. So the **Today** card keeps its whole column for the day's events. On a phone, each shows as one row under today's events ("🗳 Where are we eating Friday? · 3 of 4 voted"), and the card grows to fit them. On a [layout](#board-layouts) without Today, Take now, Chores and Due soon stay tiles across the top, and a poll moves under the events in **Coming up** (or a slim strip above the cards without that either). A layout with the tiles row turned off leaves Take now, Chores and Due soon off, but still shows a poll in Today.
 
 Below them are the cards:
@@ -155,7 +161,7 @@ The browser tab or window title shows the screen and your family name, for examp
 
 ### Now / Next
 
-A strip above the calendar shows what's on now and what's next today, with a countdown and any 🚗 leave-by time. It shows on every view. Events shown as [free](events.md#free-or-busy), like a delivery window, are left out, so a 12-hour window never sits there as "Now" all day. On a cast screen, Now and Next share one line when they fit.
+A strip above the calendar shows what's on now and what's next today, with a countdown and any 🚗 leave-by time. It shows on every view, except the Board on a wall or a tablet, where **Today at a glance** says the same in its own buttons. Events shown as [free](events.md#free-or-busy), like a delivery window, are left out, so a 12-hour window never sits there as "Now" all day. On a cast screen, Now and Next share one line when they fit.
 
 * On a wall display it hides when nothing is left today.
 * On a phone it's always two lines, so the screen never jumps. When the day is done it reads "Nothing more today".
