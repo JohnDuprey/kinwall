@@ -164,6 +164,28 @@ export function stripFit(widths: number[], room: number, more: number, gap = 6):
   return widths.map(w => used + gap + w <= room + 0.5 ? (used += gap + w, true) : false)
 }
 
+/** How pressing a status chip is: 0 now (a dose due, time to leave), 1 needs someone today (a lunch
+ *  to pick, a vote), 2 today's state (the default), 3 good to know (a trip, a goal). `at`: when it
+ *  stops mattering (ms), the sooner first; `for`: whose it is (member ids), none for everyone's. */
+export type StripRank = { tier?: 0 | 1 | 2 | 3; at?: number; for?: string[] }
+
+/** The status strip's chips, most pressing first (stripFit then keeps that order): by tier, then on a
+ *  person's own device (`me`) theirs first, then the sooner `at`; ties keep the order given. A chip
+ *  whose `at` has come (`now`) goes. */
+export function rankStrip<T extends StripRank>(items: T[], now: number, me?: string | null): T[] {
+  const mine = (x: T) => me && x.for?.includes(me) ? 0 : 1
+  return items.map((x, i) => ({ x, i })).filter(({ x }) => x.at === undefined || x.at > now)
+    .sort((a, b) => (a.x.tier ?? 2) - (b.x.tier ?? 2) || mine(a.x) - mine(b.x) || (a.x.at ?? Infinity) - (b.x.at ?? Infinity) || a.i - b.i)
+    .map(({ x }) => x)
+}
+
+/** A leave-by (or start-prep) time's chip: none more than an hour out (Today's row has it), then
+ *  needs-you, then now in its last 15 minutes and once it's passed (`lead`, `now`: ms). */
+export function leadTier(lead: number, now: number): 0 | 1 | null {
+  const left = lead - now
+  return left > 60 * 60_000 ? null : left > 15 * 60_000 ? 1 : 0
+}
+
 /** Today's events on the Board, for a glance late in the day: what's on now (all-day ones too), then
  *  what's next, in start order; the ones already over go to `earlier`, which the card folds into one
  *  "3 earlier" row, so they never push what's on now behind "+N more". */

@@ -35,9 +35,10 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit } from './boardFit.ts'
+import { boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, type StripRank } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
-import { leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
+import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
+import { durationLabel as untilLabel } from './NowNext.tsx'
 import { onMinute } from './minuteTick.ts'
 import { clockTimeZone } from './timezone.ts'
 import { Face } from './Face'
@@ -161,7 +162,7 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, chi
  *  small chip sharing one line with the others when space is very tight (`chip`: its icon, then a
  *  `.board-slot-chip-short` count and a `.board-slot-chip-long` one in words, used when they fit: boardFit.ts chipWords). All plain elements
  *  (their sheets live with their owner), since they're also drawn unseen to measure. */
-type SlotItem = { key: string; full: React.ReactNode; row: React.ReactNode; chip: React.ReactNode }
+type SlotItem = { key: string; full: React.ReactNode; row: React.ReactNode; chip: React.ReactNode } & StripRank
 
 /** The "in Today" slot at the foot of a Board card (Today; Coming up or a strip above the cards for a
  *  poll without Today): the small things about today (Take now, today's chores, what's due today, an
@@ -616,13 +617,39 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
     ...(tiles.includes('rewards') ? [{ key: 'rewards', href: '#/rewards', icon: <span aria-hidden="true">🎁 </span>, name: t('Rewards'), value: t('{n} waiting', { n: rewardRequests }), count: `${rewardRequests}` }] : []),
   ]
 
+  // Time to leave (or start prep) for one of today's events, from an hour before until it starts:
+  // the strip's most pressing chip in its last 15 minutes (boardFit.ts leadTier). Not on a phone,
+  // whose Today card already says it on the event's row.
+  const leaveBy: SlotItem[] = events.filter(e => e.date === today && blocksTime(e) && Date.parse(e.start) > now.getTime()).flatMap(e => {
+    const lead = leadOf(e), tier = lead && leadTier(Date.parse(lead.at), now.getTime())
+    if (!lead || tier === null) return []
+    const left = Date.parse(lead.at) - now.getTime(), time = formatTime(lead.at, tz)
+    const text = left > 0
+      ? lead.prep ? t('Start prep by {time} for {title}', { time, title: e.title }) : t('Leave by {time} for {title}', { time, title: e.title })
+      : lead.prep ? t('Start prep now for {title}', { title: e.title }) : t('Leave now for {title}', { title: e.title })
+    const until = left > 0 && t('in {time}', { time: untilLabel(left) })
+    const who = e.memberIds.map(id => byId.get(id)).filter((m): m is Member => !!m)
+    const label = [text, until, new Intl.ListFormat(intlLocale()).format(who.map(m => m.name))].filter(Boolean).join(', ')
+    const body = <><span aria-hidden="true">{leadIcon(lead)}</span><span aria-hidden="true" className="board-slot-chip-text">{text}</span>{until && <span aria-hidden="true" className="board-slot-chip-text board-slot-chip-meta">{until}</span>}{who.map(m => <Avatar key={m.id} m={m} />)}</>
+    const row = <button type="button" className="board-slot-row" aria-label={label} onClick={() => onTap(e)}>{body}</button>
+    return [{ key: `leave:${e.id}:${e.start}`, tier, at: Date.parse(e.start), for: e.memberIds, row, full: row,
+      chip: <button type="button" className={`board-slot-chip ${tier === 0 ? 'board-slot-chip-now' : 'attn'}`} aria-label={label} onClick={() => onTap(e)}>{body}</button> }]
+  })
+  // How pressing each of the strip's chips is, which orders them (boardFit.ts rankStrip): a dose due
+  // first, then what needs someone today, today's state, then what's good to know. Count tiles are
+  // places to go, not things to do: last in the strip, and the toolbar's chips stay out of it.
+  const rank = (it: SlotItem): SlotItem => {
+    const tier = ({ meds: 0, 'late-chores': 1, 'school-lunch': 1, polls: 1, goals: 3, milestones: 3, away: 3, trip: 3 } as Record<string, 0 | 1 | 2 | 3>)[it.key]
+      ?? (it.key === 'due' && overdue ? 1 : it.key === 'upkeep' && !upkeepLate ? 3 : it.tier)
+    return { ...it, tier, for: it.key.startsWith('routine:') ? [it.key.slice(8)] : it.for }
+  }
   // On a wall or tablet board, today's slot is one strip of chips above the cards (with the count
   // tiles too when the board fits the screen), so Today keeps its height for the day's events; a
   // phone keeps the slot at Today's foot.
-  const stripItems: SlotItem[] = [...todaySlot, ...(tilesInStrip ? countTiles : []).map(c => {
+  const stripItems: SlotItem[] = rankStrip([...leaveBy, ...todaySlot.map(rank), ...(tilesInStrip ? countTiles : []).map(c => {
     const row = <a className="board-slot-row" href={c.href} aria-label={`${c.name}: ${c.value}`}>{c.icon}<span className="board-slot-row-text" aria-hidden="true">{c.name} · {c.value}</span></a>
-    return { key: c.key, row, full: row, chip: <a className="board-slot-chip" href={c.href} aria-label={`${c.name}: ${c.value}`}>{c.icon}<span aria-hidden="true" className="board-slot-chip-text board-slot-chip-long">{c.name}</span><span aria-hidden="true" className="board-slot-chip-text">{c.count}</span></a> }
-  })]
+    return { key: c.key, tier: 3 as const, row, full: row, chip: <a className="board-slot-chip" href={c.href} aria-label={`${c.name}: ${c.value}`}>{c.icon}<span aria-hidden="true" className="board-slot-chip-text board-slot-chip-long">{c.name}</span><span aria-hidden="true" className="board-slot-chip-text">{c.count}</span></a> }
+  })], now.getTime(), meMemberId)
   const slotStrip = (fixed || boardW >= 700) && stripItems.length > 0
   return (
     <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined}>

@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit } from '../src/boardFit.ts'
+import { boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -224,4 +224,45 @@ test('stripFit: every chip on one line when they fit, else the ones that fit in 
   assert.deepEqual(stripFit([100, 300, 80], 300, 40), [true, false, true], 'a chip too wide for what is left goes behind +N; a later one that fits still shows')
   assert.deepEqual(stripFit([300, 20], 200, 40), [false, true], 'a first chip wider than the line: the rest, then +N')
   assert.deepEqual(stripFit([], 100, 40), [])
+})
+
+test('rankStrip: by tier, then whose on a person\'s own device, then the sooner deadline, else as given', () => {
+  const now = 1000
+  const keys = (xs: { key: string }[]) => xs.map(x => x.key)
+  const items = [
+    { key: 'meal-kits' }, // tier 2 by default
+    { key: 'trip', tier: 3 as const },
+    { key: 'lunch', tier: 1 as const },
+    { key: 'leave-later', tier: 1 as const, at: 9000 },
+    { key: 'leave-soon', tier: 1 as const, at: 5000 },
+    { key: 'meds', tier: 0 as const },
+    { key: 'chores' },
+  ]
+  assert.deepEqual(keys(rankStrip(items, now)), ['meds', 'leave-soon', 'leave-later', 'lunch', 'meal-kits', 'chores', 'trip'])
+  assert.deepEqual(keys(rankStrip([], now)), [])
+  // Nothing ranked: today's order, untouched.
+  assert.deepEqual(keys(rankStrip([{ key: 'a' }, { key: 'b' }, { key: 'c' }], now)), ['a', 'b', 'c'])
+})
+
+test('rankStrip: someone\'s own things first on their device, not on a shared one', () => {
+  const items = [{ key: 'maya', for: ['maya'] }, { key: 'leo', for: ['leo'] }, { key: 'all' }]
+  assert.deepEqual(rankStrip(items, 0, 'leo').map(x => x.key), ['leo', 'maya', 'all'])
+  assert.deepEqual(rankStrip(items, 0, null).map(x => x.key), ['maya', 'leo', 'all'])
+  // Never ahead of a more pressing tier.
+  assert.deepEqual(rankStrip([{ key: 'now', tier: 0 as const }, { key: 'mine', for: ['leo'] }], 0, 'leo').map(x => x.key), ['now', 'mine'])
+})
+
+test('rankStrip: a chip whose time is up goes', () => {
+  const items = [{ key: 'gone', at: 1000 }, { key: 'stays', at: 1001 }, { key: 'no deadline' }]
+  assert.deepEqual(rankStrip(items, 1000).map(x => x.key), ['stays', 'no deadline'])
+})
+
+test('leadTier: a leave-by chip from an hour out, Now in the last 15 minutes and once it is past', () => {
+  const min = 60_000, now = 0
+  assert.equal(leadTier(61 * min, now), null, 'more than an hour out: the Today card has it')
+  assert.equal(leadTier(60 * min, now), 1)
+  assert.equal(leadTier(16 * min, now), 1)
+  assert.equal(leadTier(15 * min, now), 0)
+  assert.equal(leadTier(0, now), 0)
+  assert.equal(leadTier(-5 * min, now), 0, 'leave-by passed, event not started: leave now')
 })
