@@ -4,6 +4,7 @@
 import { t, tm } from './i18n.ts'
 import { asShown, showsFor, type Shown } from './family.ts'
 import { blocksTime } from './leadTime.ts'
+import { zonedDayKey } from './date.ts'
 
 /** Rows in order, each with its bottom edge (px from the top of the card's body) and whether it's a
  *  heading (a day in Coming up). Returns how many rows to show: all of them when they fit in `space`,
@@ -86,17 +87,45 @@ export function boardColumns(shown: string[], short = false): string[][] {
   return [0, 1, 2].map(col => [...new Set(cells.map(row => row[col]).filter(id => shown.includes(id) && id !== 'tiles'))])
 }
 
-/** Keep shorter lists whole when they fit alongside every other card's minimum. Large lists
- * share the remaining space instead of making every card lose a row for a More button.
- * `space` excludes column gaps; a picture has no full height (Infinity) and uses what's left. */
-export function wholeCardsThatFit(cards: { full: number; min: number }[], space: number): boolean[] {
-  let left = space - cards.reduce((sum, card) => sum + card.min, 0)
-  const whole = cards.map(() => false)
-  for (const { card, i } of cards.map((card, i) => ({ card, i })).sort((a, b) => a.card.full - b.card.full)) {
-    const extra = Math.max(0, card.full - card.min)
-    if (extra <= left + 0.5) { whole[i] = true; left -= extra }
+export type CardHeightChoice = { height: number; rows: number; full: boolean }
+
+/** Only useful card heights: complete rows with More, or the complete content without More.
+ * Drop a partial height when showing everything would be shorter than reserving the button. */
+export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], content: number, chrome: number, moreSpace: number): CardHeightChoice[] {
+  const full = Math.ceil(chrome + content)
+  let count = 0
+  const choices: CardHeightChoice[] = []
+  rows.forEach((row, i) => {
+    if (row.heading) return
+    count++
+    if (i < rows.length - 1) choices.push({ height: Math.ceil(chrome + row.bottom + moreSpace), rows: count, full: false })
+  })
+  choices.push({ height: full, rows: count, full: true })
+  return choices.filter((choice, i) => !choices.slice(i + 1).some(later => later.height <= choice.height))
+}
+
+/** Pack whole rows across one column. Empty/short cards have one content-sized choice, never
+ * a stretchy remainder. Prefer the most visible rows, then complete cards, then less space. */
+export function packBoardColumn(cards: CardHeightChoice[][], space: number): number[] {
+  type Fit = { rows: number; whole: number; heights: number[] }
+  const budget = Math.max(0, Math.floor(space))
+  let fits = new Map<number, Fit>([[0, { rows: 0, whole: 0, heights: [] }]])
+  const better = (a: Fit, b: Fit) => a.rows > b.rows || a.rows === b.rows && a.whole > b.whole
+  for (const choices of cards) {
+    const next = new Map<number, Fit>()
+    for (const [used, fit] of fits) for (const choice of choices) {
+      const height = used + choice.height
+      if (height > budget) continue
+      const candidate = { rows: fit.rows + choice.rows, whole: fit.whole + +choice.full, heights: [...fit.heights, choice.height] }
+      const previous = next.get(height)
+      if (!previous || better(candidate, previous)) next.set(height, candidate)
+    }
+    if (!next.size) return cards.map(choices => choices[0].height) // minimums scroll rather than clip
+    fits = next
   }
-  return whole
+  let result: Fit | undefined, used = Infinity
+  for (const [height, fit] of fits) if (!result || better(fit, result) || fit.rows === result.rows && fit.whole === result.whole && height < used) { result = fit; used = height }
+  return result?.heights ?? []
 }
 
 /** How many tidbit cards a Board this size (CSS px) has room for: one on a phone (one column) and on
@@ -218,10 +247,14 @@ export function leadTier(lead: number, now: number): 0 | 1 | null {
 type Timed = { start: string; end: string; allDay: boolean; busy?: boolean }
 /** Now / Next as status chips (the Board's strip stands in for the Now / Next bar): what's on, the
  *  one ending soonest, gone when it ends; and what starts next, Now in its last 15 minutes, gone when
- *  it starts. All-day and free events don't count, as on the bar. `now`: ms. */
-export function nowAndNext<T extends Timed>(events: T[], now: number): { now: { e: T; tier: 2; at: number } | null; next: { e: T; tier: 0 | 2; at: number } | null } {
+ *  it starts. All-day and free events do not count. Now also skips multi-day events and events over 12 hours. `now`: ms. */
+export function nowAndNext<T extends Timed>(events: T[], now: number, timezone = 'UTC'): { now: { e: T; tier: 2; at: number } | null; next: { e: T; tier: 0 | 2; at: number } | null } {
   const timed = events.filter(blocksTime)
-  const on = timed.filter(e => Date.parse(e.start) <= now && now < Date.parse(e.end)).sort((a, b) => Date.parse(a.end) - Date.parse(b.end))[0]
+  const on = timed.filter(e => {
+    const start = Date.parse(e.start), end = Date.parse(e.end)
+    return start <= now && now < end && end - start <= 12 * 60 * 60_000
+      && zonedDayKey(e.start, timezone) === zonedDayKey(new Date(end - 1).toISOString(), timezone)
+  }).sort((a, b) => Date.parse(a.end) - Date.parse(b.end))[0]
   const next = timed.filter(e => Date.parse(e.start) > now).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]
   return {
     now: on ? { e: on, tier: 2, at: Date.parse(on.end) } : null,

@@ -4390,12 +4390,10 @@ html:root[data-cast] {
 .board-custom-column > .board-card { grid-area: auto !important; min-height: var(--board-min-height, 0px); }
 .board-custom-columns > .board-tiles { grid-area: auto; grid-column: 1 / -1; }
 
-/* Fixed Board columns share their own height. Short cards keep their content when busy cards
-   need room; once everything fits, cards grow to fill their column. More follows the last row. */
+/* Fixed Board columns pack measured whole rows. Short/empty cards keep their content height;
+   spare height goes to more rows, with any unusable remainder at the column bottom. */
 .board-auto-columns > .board-custom-column { display: flex; flex-direction: column; }
-.board-auto-columns .board-card { flex: 1 var(--board-shrink, 1) var(--board-content-height, 0px); min-height: var(--board-min-height, 0px); }
-.board-auto-columns .board-clock { flex: none; }
-.board-auto-columns .board-photo { flex: 1 1 200px; min-height: 100px; max-height: none; }
+.board-auto-columns .board-card { flex: none; height: var(--board-height, auto); min-height: var(--board-height, 0px); max-height: var(--board-height, none); }
 .board-auto-columns .board-fit { flex: 1; }
 .board-auto-columns .board-body { flex: 0 1 auto; }
 .board-body > .board-routine-indicators { margin-top: 8px; }

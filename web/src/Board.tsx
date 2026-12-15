@@ -35,7 +35,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { minimumRowSpace, wholeCardsThatFit, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -98,17 +98,22 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
     if (!automatic || !column) return
     const fit = () => {
       const cards = [...column.children] as HTMLElement[]
-      const budgets = cards.map(card => {
-        const full = parseFloat(card.style.getPropertyValue('--board-content-height'))
-        const min = parseFloat(getComputedStyle(card).minHeight) || 0
-        // The clock always keeps its measured height; pictures share the remainder.
-        return { full: Number.isFinite(full) ? full : card.matches('.board-clock') ? card.offsetHeight : Infinity, min }
+      const choices = cards.map(card => {
+        const measured = card.getAttribute('data-board-choices')
+        if (measured) return JSON.parse(measured) as CardHeightChoice[]
+        if (card.matches('.board-photo')) {
+          const empty = card.querySelector<HTMLElement>('.board-photo-empty')
+          if (empty) return [{ height: Math.ceil(empty.offsetHeight + 16), rows: 0, full: true }]
+          return [{ height: 100, rows: 0, full: false }, { height: Math.max(100, Math.ceil(card.clientWidth * 10 / 16)), rows: 0, full: true }]
+        }
+        const height = Math.ceil(parseFloat(card.style.minHeight) || card.scrollHeight)
+        return [{ height, rows: 0, full: true }]
       })
       const gap = parseFloat(getComputedStyle(column).gap) || 0
-      const whole = wholeCardsThatFit(budgets, column.clientHeight - gap * Math.max(0, cards.length - 1))
+      const heights = packBoardColumn(choices, column.clientHeight - gap * Math.max(0, cards.length - 1))
       cards.forEach((card, i) => {
-        const shrink = whole[i] ? '0' : '1'
-        if (card.style.getPropertyValue('--board-shrink') !== shrink) card.style.setProperty('--board-shrink', shrink)
+        const height = `${heights[i]}px`
+        if (card.style.getPropertyValue('--board-height') !== height) card.style.setProperty('--board-height', height)
       })
     }
     fit()
@@ -116,7 +121,7 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
     resize.observe(column)
     // FitBody publishes new intrinsic budgets after content, text size or footer changes.
     const content = new MutationObserver(fit)
-    content.observe(column, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true })
+    content.observe(column, { attributes: true, attributeFilter: ['style', 'data-board-choices'], childList: true, subtree: true })
     return () => { resize.disconnect(); content.disconnect() }
   }, [automatic, children])
   return <div ref={ref} className="board-custom-column" style={style}>{children}</div>
@@ -176,6 +181,8 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scr
     const full = `${Math.ceil(chrome + content)}px`, min = `${Math.ceil(chrome + minimum)}px`
     if (card.style.getPropertyValue('--board-content-height') !== full) card.style.setProperty('--board-content-height', full)
     if (card.style.getPropertyValue('--board-min-height') !== min) card.style.setProperty('--board-min-height', min)
+    const choices = JSON.stringify(boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE))
+    if (card.getAttribute('data-board-choices') !== choices) card.setAttribute('data-board-choices', choices)
     if (scroll) return // Trivia keeps every answer in its own scrolling body.
     const fill = fillers.map(e => e.getBoundingClientRect().bottom - top)
     // A card with bigger or smaller text is zoomed: measure the space as drawn, like the rows.
@@ -691,7 +698,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   })
   // What's on now and what's next (boardFit.ts nowAndNext): where the strip shows, it stands in for the
   // Now / Next bar, which styles.css hides then. Next goes when a leave-by chip already has it.
-  const nn = nowAndNext(todays, nowMs)
+  const nn = nowAndNext(todays, nowMs, tz)
   const nowNext: SlotItem[] = [
     nn.now && eventChip(nn.now.e, `now:${nn.now.e.id}`, nn.now, '▶️', t('Now: {title}', { title: nn.now.e.title }), t('ends in {time}', { time: untilLabel(nn.now.at - nowMs) })),
     nn.next && !leaveBy.some(c => c.key === `leave:${nn.next!.e.id}:${nn.next!.e.start}`) && eventChip(nn.next.e, `next:${nn.next.e.id}`, nn.next, '⏭️',
