@@ -803,6 +803,7 @@ button.month-cell .month-daynum { flex: none; }
   flex-shrink: 0;
 }
 .sheet-title { font-size: 1.1875rem; font-weight: 800; }
+.sheet-header-action { margin: 0 auto 0 12px; }
 /* Leave room above the first field for its outside focus ring, including increased contrast. */
 .sheet-body { padding: 6px 20px 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .sheet-actions { display: flex; gap: 10px; padding: 10px 20px 4px; flex-shrink: 0; }
@@ -4854,8 +4855,9 @@ html:root[data-cast] {
 .meal-plan-facts { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .meal-strip .meal-plan-facts { flex-basis: 100%; margin-bottom: 0; }
 .meal-kit-tag { align-self: flex-start; width: fit-content; }
-/* The narrow week columns: a long tag ends in … (its full words are in the row's accessible name). */
-.meal-week:not(.meal-agenda) .kit-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The narrow week columns show a short tag (📦 Meal kit, 🔪 Prep Mon) that wraps rather than ending in …;
+   the full words are in the row's accessible name. */
+.meal-week:not(.meal-agenda) .kit-tag { max-width: 100%; white-space: normal; border-radius: 8px; }
 .use-it-up-recipes + .use-it-up-head { margin-top: 20px; }
 .meal-kit-recipe { flex-direction: column; }
 .meal-kit-recipe .use-it-up-open { flex: auto; }

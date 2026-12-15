@@ -24,6 +24,7 @@ import { boardSources, nightFieldsFor } from './saverSources.ts'
 import { tidbitCardTitle, tidbitCards, tidbitFor, tidbitQuery, tidbitSlot, type Tidbit } from './tidbits.ts'
 import { BirthdayRow, ItemRow, dayName } from './Snapshot.tsx'
 import PrepToday from './PrepToday.tsx'
+import { BoardReadyToCook } from './ReadyToCook.tsx'
 import TodaysMeals from './TodaysMeals.tsx'
 import { boardGoals } from './tempCheck.ts'
 import { TakeNowTile, useDueDoses, useTakeNowSlot } from './TakeNow.tsx'
@@ -324,6 +325,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const rewards = rewardsOn(settings) && !helperDevice // a helper has no points or rewards (family.ts)
   const [lists, setLists] = useState<List[]>([])
   const [earlierOpen, setEarlierOpen] = useState(false) // Today's events that are over, in a sheet
+  const [readyOpen, setReadyOpen] = useState(false) // the Ready to cook sheet (ReadyToCook.tsx)
   const [doing, setDoing] = useHashParam('gsd') // the Checklist card's list, in Get stuff done (in the link: back after a reload)
   const [milestones, setMilestones] = useState<Milestone[]>([])
   const [redemptions, setRedemptions] = useState<Redemption[]>([])
@@ -586,9 +588,9 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
     },
     f.meals && !!data.mealKitCount && {
       key: 'meal-kits',
-      chip: <a className="board-slot-chip" href="#/meals"><span aria-hidden="true">📦</span><span className="board-slot-chip-text">{tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</span></a>,
-      row: <a className="board-slot-chip" href="#/meals">📦 {tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</a>,
-      full: <a className="board-slot-chip" href="#/meals">📦 {tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</a>,
+      chip: <button type="button" className="board-slot-chip" aria-haspopup="dialog" onClick={() => setReadyOpen(true)}><span aria-hidden="true">📦</span><span className="board-slot-chip-text">{tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</span></button>,
+      row: <button type="button" className="board-slot-chip" aria-haspopup="dialog" onClick={() => setReadyOpen(true)}>📦 {tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</button>,
+      full: <button type="button" className="board-slot-chip" aria-haspopup="dialog" onClick={() => setReadyOpen(true)}>📦 {tn(data.mealKitCount, '{n} meal ready to cook', '{n} meals ready to cook')}</button>,
     },
     // Who's away and a trip that's close (tripGlance.tsx): after the day's own things.
     ...(todayTiles ? travel : []),
@@ -630,6 +632,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
       {pollHost(shown) === 'strip' && pollAlone.length > 0 && <div className="board-polls"><TodaySlot fixed={false} items={pollAlone} /></div>}
       {slotStrip && <div className="board-polls"><StatusStrip items={stripItems} /></div>}
       {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
+      {readyOpen && <BoardReadyToCook admin={parentDevice} onClose={() => setReadyOpen(false)} />}
       <BoardGrid columns={cast && fixed && custom?.columns.length === 2 ? custom.columns : undefined}
         compact={new Set(cast && short ? tidbitAreas.filter((_, i) => tidbits[i] && tidbits[i]?.kind !== 'trivia') : [])}
         style={custom ? custom.style : boardAreas(shown, short)}>

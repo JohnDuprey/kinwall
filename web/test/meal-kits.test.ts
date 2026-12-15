@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kitArriving, kitDate, kitPlanLabel, kitWhen, kitPlannedFor, kitPlans, plannedMealKit } from '../src/meal-kits.ts'
+import { kitArriving, kitDate, kitPlanLabel, kitWhen, kitPlannedFor, kitPlans, plannedMealKit, readyToCook, readyBadge, readyPlanDraft } from '../src/meal-kits.ts'
 
 test('planner kit tags appear only on planned meals after a box arrived with units left', () => {
   const kits = [{ id: 'old', provider: 'Box service', receivedOn: '2026-11-20', cookBy: '2026-11-27', quantity: 2, left: 0 }, { id: 'new', provider: 'Box service', receivedOn: '2026-11-23', cookBy: '2026-11-30', quantity: 2, left: 1 }]
@@ -49,4 +49,26 @@ test('a ready to cook item lists its planned meals soonest first and is all plan
   assert.equal(kitPlans(kit, []).allPlanned, false)
   assert.equal(kitPlannedFor(['2026-12-16']), `Planned for ${kitDate('2026-12-16')}`)
   assert.equal(kitPlannedFor(['2026-12-16', '2026-12-18']), `Planned for ${kitDate('2026-12-16')} and ${kitDate('2026-12-18')}`)
+})
+
+test('ready to cook counts meals left on hand, not boxes still on the way', () => {
+  const kits = [{ receivedOn: '2026-12-09', left: 2 }, { receivedOn: '2026-12-14', left: 1 }, { receivedOn: '2026-12-16', left: 3 }]
+  assert.equal(readyToCook(kits, '2026-12-14'), 3)
+  assert.equal(readyToCook(kits, '2026-12-16'), 6)
+  assert.equal(readyToCook([], '2026-12-14'), 0)
+})
+
+test('the ready to cook badge caps at 9+ and hides at 0', () => {
+  assert.equal(readyBadge(0), '')
+  assert.equal(readyBadge(3), '3')
+  assert.equal(readyBadge(9), '9')
+  assert.equal(readyBadge(12), '9+')
+})
+
+test('planning a ready item drafts tonight’s dinner from it, named after it when it has no recipe', () => {
+  const recipe = { id: 'r1', name: 'Tacos' }
+  const kit = { id: 'k1', recipeId: 'r1', recipeName: 'Tacos' }
+  assert.deepEqual(readyPlanDraft(kit, [recipe], '2026-12-14'), { date: '2026-12-14', slot: 'dinner', recipe, readyId: 'k1' })
+  const frozen = { id: 'k2', recipeId: null, recipeName: 'Chili' }
+  assert.deepEqual(readyPlanDraft(frozen, [recipe], '2026-12-14'), { date: '2026-12-14', slot: 'dinner', recipe: undefined, readyId: 'k2', title: 'Chili' })
 })

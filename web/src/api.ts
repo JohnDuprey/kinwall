@@ -12,6 +12,7 @@ import { mediaTokenStale } from './mediaToken.ts'
 import { mock, mockPlugins } from './mock.ts'
 import { SECURITY_PAGE } from './securityActivity.ts'
 import { libraryQuery } from './library.ts'
+import { readyToCook } from './meal-kits.ts'
 import { readCache } from './readCache.ts'
 import { applyChoreOps, applyListOps, cacheGet, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
@@ -647,7 +648,7 @@ export const api = {
       ({ ...s, meals: mockMeals(s.from, s.to), tomorrow: s.tomorrow && { ...s.tomorrow, meals: mockMeals(s.tomorrow.date, s.tomorrow.date) } }))
     : get<Snapshot>(`api/snapshot?member=${encodeURIComponent(memberId)}&range=${range}`),
   // Server-side lookup (Open-Meteo): the browser never talks to the geocoder itself.
-  getBoard: (days = 7) => MOCK ? Promise.all([mock.getBoard(days), import('./mock-meals.ts'), mock.getSettings()]).then(async ([b, { mockMeals, mockMealKits }, settings]) => ({ ...b, mealKitCount: settings.features.meals ? (await mockMealKits()).filter(k => k.receivedOn <= b.today).reduce((n, k) => n + k.left, 0) : 0, meals: settings.features.meals ? mockMeals(b.today, b.to) : [] })) : get<Board>(`api/board?days=${days}`),
+  getBoard: (days = 7) => MOCK ? Promise.all([mock.getBoard(days), import('./mock-meals.ts'), mock.getSettings()]).then(async ([b, { mockMeals, mockMealKits }, settings]) => ({ ...b, mealKitCount: settings.features.meals ? readyToCook(await mockMealKits(), b.today) : 0, meals: settings.features.meals ? mockMeals(b.today, b.to) : [] })) : get<Board>(`api/board?days=${days}`),
   // `query`: a display's own sources and categories (tidbitQuery); none = the family's.
   getTidbits: (query?: string) => MOCK ? mock.getTidbits() : get<OnlineTidbits>(query ? `api/tidbits?${query}` : 'api/tidbits'),
 

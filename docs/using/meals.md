@@ -6,7 +6,7 @@ The **Meals** tab answers two questions: what are we eating this week, and what 
 
 The week planner shows the household week (it starts on Sunday or Monday, per [General](../settings/general.md)). On a wall display or a tablet in landscape it's a column per day, like the [calendar](calendar.md)'s week, with today's date circled; each meal is a row with its time, its meal (**Breakfast**, **Lunch**, **Dinner** or **Snack**, each with its own color) and its name, in the order you'll eat them, and dinner shows its recipe's photo. On a phone or a tablet in portrait it's a list, a card per day, each meal with who's cooking and a small photo, and it opens at today. Use the arrows to page through weeks and **This week** (**Today** on a phone) to come back. Servings, who's eating and notes are in the meal's sheet: tap a meal to open it.
 
-To add a meal, tap **+ Dinner** (or **+ Add** once dinner is planned) at the bottom of a day's column, or on a phone a day's **+ Breakfast**, **+ Lunch**, **+ Dinner** or **+ Snack**. You can also use the **+** beside **Today** on a phone, or **Plan meal** on larger screens. This starts on today (in this week's view, else the week's first day) in its first empty slot, dinner first, and the sheet starts with **What's for dinner on Tuesday?** (or breakfast, lunch or snack, and the day): type to find a recipe by name or ingredient and tap it (Enter picks the first one). Not a recipe? Tap **Something else** to plan it by name (like "Leftover soup"; what you typed becomes its name) or **Eating out**. Then the rest of the meal:
+To add a meal, tap **+ Dinner** (or **+ Add** once dinner is planned) at the bottom of a day's column, or on a phone a day's **+ Breakfast**, **+ Lunch**, **+ Dinner** or **+ Snack**. You can also use the round **+** button in the bottom corner of the week planner. This starts on today (in this week's view, else the week's first day) in its first empty slot, dinner first, and the sheet starts with **What's for dinner on Tuesday?** (or breakfast, lunch or snack, and the day): type to find a recipe by name or ingredient and tap it (Enter picks the first one). Not a recipe? Tap **Something else** to plan it by name (like "Leftover soup"; what you typed becomes its name) or **Eating out**. Then the rest of the meal:
 
 * **What are we eating?**: **A recipe** (from the library), **Something else** (just a name) or **Eating out** (like "Pizza place"). Change it here if you picked the wrong one.
 * For eating out, **Restaurant** picks a place from the [binder](#restaurants) (its name becomes the meal's name) or **Somewhere else**, and **How** is **Eating there**, **Pickup** or **Delivery**. A night from the binder gets everyone's [orders](#ordering-together).
@@ -524,8 +524,10 @@ In the grocery preview, tap ingredient rows to include or leave them out. **Add 
 
 ## Ready to cook
 
-Keep meal kits, food you made ahead, frozen meals, and leftovers together in **Ready to cook**
-in Meals. Each item has a type, the day it arrived or was prepped, how many meals
+Keep meal kits, food you made ahead, frozen meals, and leftovers together in **Ready to cook**.
+In the week planner, the 📦 button at the right end of the week's controls (with the words
+**Ready to cook** on tablets and larger) opens it in a sheet; its number is how many meals are ready to cook now, the same as the
+Board's, and shows 9+ past nine. Each item has a type, the day it arrived or was prepped, how many meals
 it covers, and a date to use it by. Prepped food starts with 4 days; frozen food starts with
 90 days (about 3 months). Meal kits use the family's window below. These are planning dates:
 you can change an individual item's date when adding or editing it.
@@ -548,7 +550,8 @@ and says “Arriving Wed, Dec 16” until that day. You can plan or edit it befo
 planned from an item, the card shows the day (“Planned for Tue, Dec 15”), and **Plan it** turns off
 when every meal it covers has a day.
 
-The Board counts every kind as **ready to cook** once it has arrived. Planned meals show 📦 **Meal kit**,
+The Board counts every kind as **ready to cook** once it has arrived; tap the count to open the
+same sheet there. **Plan it** or a recipe from the Board's sheet goes on in Meals. Planned meals show 📦 **Meal kit**,
 🥡 **Prepped**, or ❄️ **Frozen**, and recipe and swap pickers put ready food first.
 **Plan the week** includes ready food directly in each night's Dinner choices, on dates from
 arrival or prep through its use-by date. The recipe library's **Ready to cook** filter shows

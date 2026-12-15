@@ -4,12 +4,12 @@
 /* The header's buttons match: same height, one line, icon + label. */
 .meals-heading .meal-actions .btn { box-sizing: border-box; height: 48px; min-height: 48px; padding-block: 0; white-space: nowrap; gap: 8px; flex: none; }
 .meals-heading .meal-actions .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
-.meals-heading .meals-heading-add { display: flex; justify-content: flex-end; min-width: 172px; }
-.meals-import-placeholder { visibility: hidden; }
 .meals-phone-groceries, .meals-add-recipe, .recipe-import-entry { display: none; }
 .meals-heading h1 { margin: 0; font-size: 1.75rem; }
 .meals-toolbar { margin-top: 20px; }
 .meals-toolbar h2 { margin: 0; font-size: 1.125rem; }
+/* Tablets and larger: the week's arrows and dates on the left, Ready to cook on the right. */
+.meals-toolbar .meals-week-range { flex: 1; min-width: 0; }
 .meals-toolbar .field { margin: 0; }
 .meals-navigation { --recipe-toolbar-height: max(52px, var(--ctl-h)); display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 16px; }
 .meals-navigation > .segmented { min-width: 0; max-width: 100%; height: var(--recipe-toolbar-height); box-sizing: border-box; }
@@ -60,13 +60,29 @@
   .meals-navigation .meals-planner-controls { display: flex; grid-column: 1 / -1; grid-row: 2; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
   .meals-planner-controls .meal-actions { flex-wrap: nowrap; gap: 0; }
   .meals-planner-controls .meal-actions .btn { flex: none; padding-inline: 8px; }
-  .meals-planner-controls .icon-btn, .meals-planner-controls .meals-plan { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; }
+  .meals-planner-controls .icon-btn { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .meals-planner-controls .btn { height: 44px; min-height: 44px; }
+  .meals-planner-controls .meals-ready { width: 44px; padding: 0; border-radius: 50%; }
+  .meals-ready-label { display: none; }
   .meals-view .meals-toolbar { margin-top: 12px; margin-bottom: 16px; }
   .restaurant-count { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .recipe-import-entry { display: flex; margin-bottom: 16px; }
 }
 .meal-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* Ready to cook: 📦 and a count like the header's; the words show where there's room. */
+.meals-ready { position: relative; flex: none; gap: 6px; }
+.meals-ready > span:first-child { font-size: 1.25rem; line-height: 1; }
+/* The week's add button is the shared .fab: room below the last meal to scroll it clear. */
+.meals-view:has(~ .fab) { padding-bottom: calc(60px * var(--screen-k) + 22px + var(--pad)); }
+/* Ready to cook's sheet: on phones a list with + Add above it; wider, two columns, + Add by the title
+   and smaller buttons in each card. */
+.ready-add-head { display: none; }
+@media (min-width: 601px) {
+  .ready-sheet .ready-add-head { display: inline-flex; flex: none; width: auto; min-height: 44px; padding: 8px 16px; }
+  .ready-sheet .ready-add-row { display: none; }
+  .ready-sheet .ready-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); margin-top: 0; }
+  .ready-sheet .meal-kit-actions .btn { min-height: 44px; padding: 8px 14px; font-size: 0.875rem; }
+}
 .recipe-card { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px; text-align: left; color: var(--text); border: 1px solid var(--border); border-radius: 12px; background: var(--card-soft); overflow-wrap: anywhere; }
 .recipe-card > span { color: var(--text-dim); font-size: 0.8125rem; }
 .meal-add { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; width: 100%; color: var(--text-dim); font-weight: 700; border: 1px dashed var(--border); border-radius: 10px; background: transparent; }
@@ -85,7 +101,7 @@
 .meal-day-head .wd, .meal-day-head .dn { display: block; }
 .meal-day-head.today .dn { display: flex; }
 .meal-row { flex-wrap: wrap; gap: 8px; padding: 8px; border-radius: 12px; }
-.meal-row .snap-title { font-size: 0.9375rem; overflow-wrap: break-word; hyphens: auto; }
+.meal-row .snap-title { font-size: 0.9375rem; overflow-wrap: break-word; } /* no hyphens: names break between words */
 .meal-row .board-when { font-size: 0.75rem; }
 .meal-row .board-bar { background: var(--slot); }
 .meal-breakfast { --slot: var(--slot-breakfast); }

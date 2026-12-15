@@ -25,9 +25,10 @@ import { RestaurantBinder, RestaurantEditSheet, RestaurantSheet } from './Restau
 import { ORDER_TYPE_LABEL, ordersLabel } from './orders.ts'
 import { PollSheet, usePolls } from './Polls.tsx'
 import { useTripLinks } from './tripLinks.tsx'
-import { kitDate, kitIcon, kitPlanLabel, plannedMealKit } from './meal-kits.ts'
+import { kitDate, kitIcon, kitLabel, kitPlanLabel, plannedMealKit, readyBadge, readyPlanDraft, readyToCook } from './meal-kits.ts'
 import PrepToday from './PrepToday.tsx'
 import UseItUp from './UseItUp.tsx'
+import ReadyToCook from './ReadyToCook.tsx'
 import type { Me } from './types.ts'
 import './meals.css'
 
@@ -49,6 +50,7 @@ export default function Meals() {
   const [authError, setAuthError] = useState('')
   const [data, setData] = useState<{ from: string; to: string; meals: Meal[]; error?: string } | null>(null)
   const [readyItems, setReadyItems] = useState<MealKitDetail[]>([])
+  const [showReady, setShowReady] = useState(false)
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [recipesLoaded, setRecipesLoaded] = useState(false)
   const [recipeError, setRecipeError] = useState('')
@@ -81,6 +83,7 @@ export default function Meals() {
   const [pendingMeal, setPendingMeal] = useState<string | null>(null)
   const [pendingOrders, setPendingOrders] = useState(false) // #/meals?meal=<id>&orders=1: "Ask for orders" opens the order sheet
   const [pendingRecipe, setPendingRecipe] = useState<string | null>(null) // #/meals?recipe=<id> (Spotlight, Siri)
+  const [pendingPlan, setPendingPlan] = useState<string | null>(null) // #/meals?plan=<ready item id> (the Board's Ready to cook sheet)
   const [pendingPlace, setPendingPlace] = useState<string | null>(null) // #/meals?restaurant=<id> (the Add to Kinwall Shortcut)
   const admin = me?.scope === 'admin'
   // An open family poll about a meal shows in its cell (polls off: none come back).
@@ -97,6 +100,7 @@ export default function Meals() {
       if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))) setAnchor(date)
       if (query.get('meal')) { setPendingMeal(query.get('meal')); setPendingOrders(query.get('orders') === '1'); setView('week') }
       if (query.get('recipe')) setPendingRecipe(query.get('recipe'))
+      if (query.get('plan')) { setPendingPlan(query.get('plan')); setView('week') }
       if (query.get('restaurant')) setPendingPlace(query.get('restaurant'))
       // cook=<id>: cooking mode was open before a reload. Its recipe opens, and the param stays for RecipeSheet to reopen it.
       const cook = query.get('cook')
@@ -146,6 +150,13 @@ export default function Meals() {
     if (recipe) { setView('recipes'); setRecipeSheet({ recipe }) }
     setPendingRecipe(null)
   }, [pendingRecipe, recipesLoaded, recipes])
+  // "Plan it" from the Board: the meal sheet opens once the item and the recipes have loaded.
+  useEffect(() => {
+    const item = recipesLoaded && readyItems.find(k => k.id === pendingPlan)
+    if (!item) return
+    setEditing({ meal: null, initial: readyPlanDraft(item, recipes, today) })
+    setPendingPlan(null)
+  }, [pendingPlan, recipesLoaded, readyItems, recipes, today])
   useEffect(() => {
     if (!pendingPlace || !restaurantsLoaded) return
     const restaurant = restaurants.find(r => r.id === pendingPlace)
@@ -237,10 +248,16 @@ export default function Meals() {
   const restaurantSearchField = <div className="field meals-search"><label className={isPhone ? 'sr-only' : undefined} htmlFor="restaurant-search">{t('Find a restaurant')}</label><input id="restaurant-search" type="search" placeholder={t('Pizza, lo mein…')} value={restaurantSearch} onChange={e => setRestaurantSearch(e.target.value)} /></div>
   // Today: this week, then (in the day-by-day list) scroll to today's meals.
   const showToday = () => { setAnchor(today); if (agenda) requestAnimationFrame(() => document.getElementById(`meal-day-${today}`)?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })) }
+  // Meals ready to cook now, the Board's count; the list itself opens in a sheet. A grown-up always
+  // sees the button (to add one); everyone else, once there's something on hand or on the way.
+  const readyCount = readyToCook(readyItems, today)
+  const readyButton = settings.features.meals && (admin || readyItems.length > 0) && <button type="button" className="btn btn-secondary meals-ready" aria-haspopup="dialog" aria-label={tn(readyCount, 'Ready to cook, {n} meal', 'Ready to cook, {n} meals')} onClick={() => setShowReady(true)}>
+    <span aria-hidden="true">📦</span><span className="meals-ready-label">{t('Ready to cook')}</span>{readyCount > 0 && <span className="bell-badge inbox-badge" aria-hidden="true">{readyBadge(readyCount)}</span>}
+  </button>
   const plannerControls = <>
     <div className="meal-actions"><button className="icon-btn" aria-label={t('Previous meal week')} onClick={() => setAnchor(moveMealDate(anchor, -7))}><ChevronLeft /></button><button className="btn btn-secondary" onClick={showToday}>{agenda ? t('Today') : t('This week')}</button><button className="icon-btn" aria-label={t('Next meal week')} onClick={() => setAnchor(moveMealDate(anchor, 7))}><ChevronRight /></button></div>
   </>
-  const useItUp = settings.features.meals && <UseItUp recipes={recipes} admin={admin} reload={tick} poll={refreshTick} onOpen={recipe => setRecipeSheet({ recipe })} onPlan={(recipe, item) => setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe, readyId: item?.id, ...(!recipe && item ? { title: item.recipeName } : {}) } })} />
+  const useItUp = settings.features.meals && <UseItUp recipes={recipes} admin={admin} reload={tick} poll={refreshTick} onOpen={recipe => setRecipeSheet({ recipe })} onPlan={recipe => setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } })} />
   // The day's meals in clock order: a 3:30 snack before a 6:00 dinner. Without a time, a meal sits
   // where its slot usually falls.
   const mealClock = (meal: Meal, slot: MealSlot) => meal.plannedTime ?? { breakfast: '08:00', lunch: '12:00', snack: '15:00', dinner: '18:00' }[slot]
@@ -259,8 +276,8 @@ export default function Meals() {
       <span className="snap-main" aria-hidden="true">
         <span className="board-when">{[meal.plannedTime && formatTime(meal.plannedTime), tm(SLOT_LABEL[slot])].filter(Boolean).join(' · ')}</span>
         <span className="snap-title">{meal.mealKind === 'dining_out' && '↗ '}{meal.title}</span>
-        {meal.prepOn && <span className="kit-tag meal-kit-tag">🔪 {t('Prep {date}', { date: kitDate(meal.prepOn) })}</span>}
-        {kit && <span className="kit-tag meal-kit-tag">{kitIcon(kit)} {kitPlanLabel(kit)}</span>}
+        {meal.prepOn && <span className="kit-tag meal-kit-tag">🔪 {t('Prep {date}', { date: agenda ? kitDate(meal.prepOn) : mealDayLabel(meal.prepOn, { weekday: 'short' }) })}</span>}
+        {kit && <span className="kit-tag meal-kit-tag">{kitIcon(kit)} {agenda ? kitPlanLabel(kit) : kitLabel(kit)}</span>}
         {meta && <span className="snap-meta">{meta}</span>}
         {trip && <span className="meal-trip-tag">{trip.emoji || '✈️'} {trip.title}</span>}
       </span>
@@ -268,10 +285,11 @@ export default function Meals() {
     </button>
   }
 
-  return <div className="meals-view scroll-y">
+  return <>
+    <div className="meals-view scroll-y">
     <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
       {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
-      <div className="meal-actions meals-desktop-actions">{admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}{admin && <button className={`btn btn-secondary meals-import ${view !== 'recipes' ? 'meals-import-placeholder' : ''}`} disabled={view !== 'recipes'} onClick={() => setImporting({ url: '' })}><LinkIcon /> {t('Import from a link')}</button>}{admin && <div className="meals-heading-add"><button className="btn btn-primary" onClick={() => view === 'week' ? planMeal() : view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true })}><PlusIcon /> {view === 'week' ? t('Plan meal') : view === 'recipes' ? t('New recipe') : t('New restaurant')}</button></div>}</div>
+      <div className="meal-actions meals-desktop-actions">{admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}{admin && view === 'recipes' && <button className="btn btn-secondary meals-import" onClick={() => setImporting({ url: '' })}><LinkIcon /> {t('Import from a link')}</button>}{admin && view !== 'week' && <button className="btn btn-primary" onClick={() => view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true })}><PlusIcon /> {view === 'recipes' ? t('New recipe') : t('New restaurant')}</button>}</div>
     </div>
     <div className="meals-navigation">
       <Segmented tabs idBase="meals-tab" label={t('Meals sections')} value={view} onChange={setView} options={[{ key: 'week', label: t('Week planner') }, { key: 'recipes', label: t('Recipe library') }, { key: 'restaurants', label: t('Restaurants') }]} />
@@ -282,7 +300,7 @@ export default function Meals() {
         </button>
         {admin && <button type="button" className="btn btn-primary meals-add-recipe" aria-label={t('Add a recipe')} onClick={() => setRecipeSheet({ recipe: null })}><PlusIcon /></button>}
       </>}
-      {isPhone && view === 'week' && <div className="meals-planner-controls">{plannerControls}{admin && <button type="button" className="btn btn-primary meals-plan" aria-label={t('Plan a meal')} onClick={planMeal}><PlusIcon /></button>}</div>}
+      {isPhone && view === 'week' && <div className="meals-planner-controls">{plannerControls}{readyButton}</div>}
       {isPhone && view === 'restaurants' && <>
         {restaurantSearchField}
         <button type="button" className={`btn btn-secondary filter-btn meals-filters-btn ${restaurantFilter !== 'active' ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(restaurantFilter !== 'active' ? 1 : 0)} onClick={() => setShowRestaurantFilters(true)}><FilterIcon width={20} height={20} />{restaurantFilter !== 'active' && <span className="filter-badge" aria-hidden="true">1</span>}</button>
@@ -294,7 +312,8 @@ export default function Meals() {
     {view === 'week' ? <section role="tabpanel" aria-labelledby="meals-tab-week">
       <div className="meals-toolbar">
         {!isPhone && plannerControls}
-        <h2 aria-live="polite">{t('{from} – {to}', { from: mealDayLabel(from, { month: 'short', day: 'numeric' }), to: mealDayLabel(to, { month: 'short', day: 'numeric', year: 'numeric' }) })}</h2>
+        <h2 className="meals-week-range" aria-live="polite">{t('{from} – {to}', { from: mealDayLabel(from, { month: 'short', day: 'numeric' }), to: mealDayLabel(to, { month: 'short', day: 'numeric', year: 'numeric' }) })}</h2>
+        {!isPhone && readyButton}
       </div>
       {recipeError && <p className="field-error" role="alert">{t('The recipe library could not refresh.')} <button className="link-btn" onClick={() => setTick(n => n + 1)}>{t('Retry')}</button></p>}
       {mealError ? <LoadError what="the meal plan" error={mealError} onRetry={() => setTick(n => n + 1)} /> : !meals ? <p role="status">{t('Loading meals…')}</p>
@@ -317,6 +336,8 @@ export default function Meals() {
           </section>
         })}</div>}
       <PrepToday date={today} />{useItUp}
+      {showReady && <ReadyToCook items={readyItems} recipes={recipes} admin={admin} reload={tick + refreshTick} onChanged={() => setTick(n => n + 1)} onClose={() => setShowReady(false)}
+        onOpen={recipe => setRecipeSheet({ recipe })} onPlan={item => setEditing({ meal: null, initial: readyPlanDraft(item, recipes, today) })} />}
     </section> : view === 'restaurants' ? <RestaurantBinder restaurants={shownRestaurants} search={restaurantSearch} filter={restaurantFilter} controls={!isPhone && <div className="meals-toolbar">{restaurantSearchField}{restaurantFilters}</div>} loaded={restaurantsLoaded} error={restaurantError} onRetry={() => setTick(n => n + 1)} onOpen={restaurant => setPlace({ restaurant, editing: false })} /> : <section role="tabpanel" aria-labelledby="meals-tab-recipes">
       {showFilters && <Sheet title={t('Filter and sort')} onClose={() => setShowFilters(false)} actions={<>
         {filterCount > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setKind(''); setFilter('active'); setCategory(''); setLoved(''); setCooked('all'); setSort('name'); setTagIds([]) }}>{t('Clear filters')}</button>}
@@ -365,7 +386,10 @@ export default function Meals() {
     {place?.editing && <RestaurantEditSheet restaurant={place.restaurant} onClose={() => setPlace(place.restaurant ? { ...place, editing: false } : null)} onSaved={saved => { setTick(n => n + 1); setPlace({ restaurant: saved, editing: false }) }} />}
     {openPoll && <PollSheet id={openPoll} onClose={() => { setOpenPoll(null); setTick(n => n + 1) }} />}
     {projection && <MealProjection from={from} to={to} admin={admin} onClose={() => setProjection(false)} />}
-  </div>
+    </div>
+    {/* The week's add button floats like Calendar's and Chores' (.fab), outside the scrolling page. */}
+    {admin && view === 'week' && <button type="button" className="fab" aria-label={t('Plan a meal')} onClick={planMeal}><PlusIcon /></button>}
+  </>
 }
 
 /** The library's search, finishing names from the family's recipes as you type, like the shopping

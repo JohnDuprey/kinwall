@@ -10,11 +10,12 @@ import { t } from './i18n.ts'
 
 let nextToken = 0
 
-export default function Sheet({ title, onClose, children, actions, variant, className, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone }: {
+export default function Sheet({ title, onClose, children, actions, headerAction, variant, className, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone }: {
   title: string
   onClose: () => void
   children: ReactNode
   actions?: ReactNode
+  headerAction?: ReactNode // a small button beside the title (Ready to cook's + Add)
   className?: string
   variant?: 'dialog' | 'full' // dialog: compact card, centered on wide screens (still a bottom sheet on phones) - see dialog.tsx; full: the whole screen (a document viewer)
   role?: 'dialog' | 'alertdialog'
@@ -173,6 +174,7 @@ export default function Sheet({ title, onClose, children, actions, variant, clas
           <div className="sheet-grabber" />
           <div className="sheet-header">
             <h2 className="sheet-title" id={titleId}>{title}</h2>
+            {headerAction && <div className="sheet-header-action">{headerAction}</div>}
             <button className="icon-btn" onClick={() => void dismissRef.current(onCancel ?? onClose)} aria-label={onCancel ? t('Cancel') : t('Close')}><XIcon width={20} height={20} /></button>
           </div>
         </div>

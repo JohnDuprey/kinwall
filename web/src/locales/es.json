@@ -2974,7 +2974,6 @@
   "Plan a meal for {day}": "Planificar una comida para {day}",
   "Plan a night here": "Planificar una noche aquí",
   "Plan it": "Planificarla",
-  "Plan meal": "Planificar comida",
   "Plan this meal": "Planificar esta comida",
   "Plan to buy it there": "Prever comprarlo allí",
   "Plan {meal} for {day}": "Planificar {meal} para {day}",
@@ -5348,5 +5347,9 @@
   "Past days are recalculated using recent answers.": "Los días anteriores se recalculan con las respuestas recientes.",
   "Arriving {arrived} · cook by {date}": "Llega {arrived} · cocinar antes del {date}",
   "On the way": "En camino",
-  "Planned for {dates}": "Planeado para {dates}"
+  "Planned for {dates}": "Planeado para {dates}",
+  "Nothing ready to cook. Add a meal kit, or food you prepped or froze.": "Nada listo para cocinar. Añade un kit de comida, o comida que preparaste o congelaste.",
+  "Ready to cook, {n} meal": "Listo para cocinar, {n} comida",
+  "Ready to cook, {n} meals": "Listo para cocinar, {n} comidas",
+  "Ready to cook": "Listo para cocinar"
 }

@@ -1,6 +1,6 @@
 import { todayKeyInTz } from './date.ts'
 import { formatDate, intlLocale, t } from './i18n.ts'
-import type { MealKit } from './meal-types.ts'
+import type { MealKit, MealKitDetail } from './meal-types.ts'
 
 export const plannedMealKit = (meal: { status: string; date: string; readyId?: string | null }, kits: MealKit[] = []) =>
   meal.status === 'planned' ? kits.find(kit => kit.left > 0 && (meal.readyId ? kit.id === meal.readyId : kit.receivedOn <= meal.date)) : undefined
@@ -27,3 +27,12 @@ export const kitPlans = <M extends { status: string; date: string; readyId?: str
 }
 /** "Planned for Tue, Dec 16" (and more days, as a list). */
 export const kitPlannedFor = (dates: string[]) => t('Planned for {dates}', { dates: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(dates.map(kitDate)) })
+/** Meals ready to cook now (the Board's count): meals left on hand, not boxes still on the way. */
+export const readyToCook = (kits: Pick<MealKit, 'receivedOn' | 'left'>[], today: string) => kits.filter(k => !kitArriving(k, today)).reduce((n, k) => n + k.left, 0)
+/** The count on the Ready to cook button, like the header's: none at 0, 9+ past 9. */
+export const readyBadge = (n: number) => n > 9 ? '9+' : n > 0 ? String(n) : ''
+/** "Plan it" on a ready item: tonight's dinner from it, named after it when it has no recipe. */
+export const readyPlanDraft = <R extends { id: string }>(item: Pick<MealKitDetail, 'id' | 'recipeId' | 'recipeName'>, recipes: R[], today: string) => {
+  const recipe = recipes.find(r => r.id === item.recipeId)
+  return { date: today, slot: 'dinner' as const, recipe, readyId: item.id, ...(!recipe ? { title: item.recipeName } : {}) }
+}
