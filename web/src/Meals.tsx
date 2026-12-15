@@ -8,7 +8,7 @@ import { todayKeyInTz } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import { ChevronLeft, ChevronRight, FilterIcon, LinkIcon, ListIcon, PlusIcon, XIcon } from './icons.tsx'
 import { t, tm, tn } from './i18n.ts'
-import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel } from './meal-date.ts'
+import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, mealWeekRange, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel } from './meal-date.ts'
 import MealSheet, { EaterAvatars, type MealDraft } from './MealSheet.tsx'
 import RecipeSheet, { Stars, ratingOwner } from './RecipeSheet.tsx'
 import Sheet from './Sheet.tsx'
@@ -17,7 +17,7 @@ import RecipePhoto from './RecipePhoto.tsx'
 import { RecipeTagFilter, RecipeTagManager, type RecipeTagChange } from './RecipeTags.tsx'
 import MealProjection from './MealProjection.tsx'
 import { PlannedMealSheet } from './MealQuickSheet.tsx'
-import { useIsPhone, useMediaQuery, usePhoneHeader, SHORT_LANDSCAPE } from './useIsPhone.ts'
+import { useMediaQuery, usePhoneHeader, SHORT_LANDSCAPE } from './useIsPhone.ts'
 import { availableRecipeTagIds, browseRecipes, recipeSuggestions, type RecipeSort, type CookedFilter } from './recipe-search.ts'
 import RecipeBrowseControls from './RecipeBrowseControls.tsx'
 import type { MealKitDetail, Meal, MealSlot, Recipe, RecipeKind, RecipeTag, Restaurant } from './meal-types.ts'
@@ -39,9 +39,7 @@ export default function Meals() {
   const [anchor, setAnchor] = useState(today)
   const days = mealWeek(anchor, settings.weekStart)
   const from = days[0], to = days[6]
-  const narrow = useIsPhone()
   const shortLandscape = useMediaQuery(SHORT_LANDSCAPE)
-  const isPhone = narrow || shortLandscape
   // Phones and portrait tablets list the week day by day (like the Board's Coming up); wider screens
   // show it as day columns (like Calendar's week).
   const agenda = usePhoneHeader() || shortLandscape
@@ -245,7 +243,7 @@ export default function Meals() {
     && (!restaurantQuery || [r.name, r.cuisine ?? '', ...r.menu.map(i => i.name)].some(s => s.toLocaleLowerCase().includes(restaurantQuery))))
   const restaurantFilters = <div className="field"><label htmlFor="restaurant-filter">{t('Show')}</label><Choose hideLabel label={t('Show')} id="restaurant-filter" value={restaurantFilter} onChange={setRestaurantFilter}
     options={[{ value: 'active', label: t('Active') }, { value: 'archived', label: t('Archived') }, { value: 'all', label: t('All') }]} /></div>
-  const restaurantSearchField = <div className="field meals-search"><label className={isPhone ? 'sr-only' : undefined} htmlFor="restaurant-search">{t('Find a restaurant')}</label><input id="restaurant-search" type="search" placeholder={t('Pizza, lo mein…')} value={restaurantSearch} onChange={e => setRestaurantSearch(e.target.value)} /></div>
+  const restaurantSearchField = <div className="field meals-search"><label className="sr-only" htmlFor="restaurant-search">{t('Find a restaurant')}</label><input id="restaurant-search" type="search" placeholder={t('Pizza, lo mein…')} value={restaurantSearch} onChange={e => setRestaurantSearch(e.target.value)} /></div>
   // Today: this week, then (in the day-by-day list) scroll to today's meals.
   const showToday = () => { setAnchor(today); if (agenda) requestAnimationFrame(() => document.getElementById(`meal-day-${today}`)?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })) }
   // Meals ready to cook now, the Board's count; the list itself opens in a sheet. A grown-up always
@@ -288,8 +286,14 @@ export default function Meals() {
   return <>
     <div className="meals-view scroll-y">
     <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
-      {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
-      <div className="meal-actions meals-desktop-actions">{admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}{admin && view === 'recipes' && <button className="btn btn-secondary meals-import" onClick={() => setImporting({ url: '' })}><LinkIcon /> {t('Import from a link')}</button>}{admin && view !== 'week' && <button className="btn btn-primary" onClick={() => view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true })}><PlusIcon /> {view === 'recipes' ? t('New recipe') : t('New restaurant')}</button>}</div>
+      <div className="meal-actions meals-header-actions">
+        {view === 'week' && readyButton}
+        <div className="meal-actions meals-desktop-actions">
+          {admin && view === 'recipes' && <button className="btn btn-secondary meals-import" onClick={() => setImporting({ url: '' })}><LinkIcon /> {t('Import from a link')}</button>}
+          {admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}
+        </div>
+        {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
+      </div>
     </div>
     <div className="meals-navigation">
       <Segmented tabs idBase="meals-tab" label={t('Meals sections')} value={view} onChange={setView} options={[{ key: 'week', label: t('Week planner') }, { key: 'recipes', label: t('Recipe library') }, { key: 'restaurants', label: t('Restaurants') }]} />
@@ -298,23 +302,22 @@ export default function Meals() {
         <button type="button" className={`btn btn-secondary filter-btn meals-filters-btn ${filterCount ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(filterCount)} onClick={() => setShowFilters(true)}>
           <FilterIcon width={20} height={20} /><span className="meals-filters-label">{t('Filters')}</span>{filterCount > 0 && <span className="filter-badge" aria-hidden="true">{filterCount}</span>}
         </button>
-        {admin && <button type="button" className="btn btn-primary meals-add-recipe" aria-label={t('Add a recipe')} onClick={() => setRecipeSheet({ recipe: null })}><PlusIcon /></button>}
       </>}
-      {isPhone && view === 'week' && <div className="meals-planner-controls">{plannerControls}{readyButton}</div>}
-      {isPhone && view === 'restaurants' && <>
+      {view === 'week' && <div className="meals-planner-controls">
+        <h2 className="meals-week-range" aria-live="polite" aria-label={mealWeekRange(from, to, today)}>
+          <span className="meals-week-range-full" aria-hidden="true">{mealWeekRange(from, to, today)}</span>
+          <span className="meals-week-range-compact" aria-hidden="true">{mealWeekRange(from, to, today, false)}</span>
+        </h2>
+        {plannerControls}
+      </div>}
+      {view === 'restaurants' && <>
         {restaurantSearchField}
-        <button type="button" className={`btn btn-secondary filter-btn meals-filters-btn ${restaurantFilter !== 'active' ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(restaurantFilter !== 'active' ? 1 : 0)} onClick={() => setShowRestaurantFilters(true)}><FilterIcon width={20} height={20} />{restaurantFilter !== 'active' && <span className="filter-badge" aria-hidden="true">1</span>}</button>
-        {admin && <button type="button" className="btn btn-primary meals-add-recipe" aria-label={t('Add a restaurant')} onClick={() => setPlace({ restaurant: null, editing: true })}><PlusIcon /></button>}
+        <button type="button" className={`btn btn-secondary filter-btn meals-filters-btn ${restaurantFilter !== 'active' ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(restaurantFilter !== 'active' ? 1 : 0)} onClick={() => setShowRestaurantFilters(true)}><FilterIcon width={20} height={20} /><span className="meals-filters-label">{t('Filters')}</span>{restaurantFilter !== 'active' && <span className="filter-badge" aria-hidden="true">1</span>}</button>
       </>}
     </div>
     {authError && <p role="alert" className="field-error">{authError} <button className="link-btn" onClick={() => setTick(n => n + 1)}>{t('Retry')}</button></p>}
     {me && !admin && <p className="field-hint">{t('A grown-up plans the meals. You can rate recipes, add your order on a takeout night and mark a meal you cook as done.')}</p>}
     {view === 'week' ? <section role="tabpanel" aria-labelledby="meals-tab-week">
-      <div className="meals-toolbar">
-        {!isPhone && plannerControls}
-        <h2 className="meals-week-range" aria-live="polite">{t('{from} – {to}', { from: mealDayLabel(from, { month: 'short', day: 'numeric' }), to: mealDayLabel(to, { month: 'short', day: 'numeric', year: 'numeric' }) })}</h2>
-        {!isPhone && readyButton}
-      </div>
       {recipeError && <p className="field-error" role="alert">{t('The recipe library could not refresh.')} <button className="link-btn" onClick={() => setTick(n => n + 1)}>{t('Retry')}</button></p>}
       {mealError ? <LoadError what="the meal plan" error={mealError} onRetry={() => setTick(n => n + 1)} /> : !meals ? <p role="status">{t('Loading meals…')}</p>
         : <div className={agenda ? 'meal-week meal-agenda' : 'meal-week'} role="region" aria-label={t('Weekly meal plan')}>{days.map(date => {
@@ -338,7 +341,7 @@ export default function Meals() {
       <PrepToday date={today} />{useItUp}
       {showReady && <ReadyToCook items={readyItems} recipes={recipes} admin={admin} reload={tick + refreshTick} onChanged={() => setTick(n => n + 1)} onClose={() => setShowReady(false)}
         onOpen={recipe => setRecipeSheet({ recipe })} onPlan={item => setEditing({ meal: null, initial: readyPlanDraft(item, recipes, today) })} />}
-    </section> : view === 'restaurants' ? <RestaurantBinder restaurants={shownRestaurants} search={restaurantSearch} filter={restaurantFilter} controls={!isPhone && <div className="meals-toolbar">{restaurantSearchField}{restaurantFilters}</div>} loaded={restaurantsLoaded} error={restaurantError} onRetry={() => setTick(n => n + 1)} onOpen={restaurant => setPlace({ restaurant, editing: false })} /> : <section role="tabpanel" aria-labelledby="meals-tab-recipes">
+    </section> : view === 'restaurants' ? <RestaurantBinder controls={null} restaurants={shownRestaurants} search={restaurantSearch} filter={restaurantFilter} loaded={restaurantsLoaded} error={restaurantError} onRetry={() => setTick(n => n + 1)} onOpen={restaurant => setPlace({ restaurant, editing: false })} /> : <section role="tabpanel" aria-labelledby="meals-tab-recipes">
       {showFilters && <Sheet title={t('Filter and sort')} onClose={() => setShowFilters(false)} actions={<>
         {filterCount > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setKind(''); setFilter('active'); setCategory(''); setLoved(''); setCooked('all'); setSort('name'); setTagIds([]) }}>{t('Clear filters')}</button>}
         <button type="button" className="btn btn-primary" onClick={() => setShowFilters(false)}>{tn(shownRecipes.length, 'Show {n} recipe', 'Show {n} recipes')}</button>
@@ -365,7 +368,7 @@ export default function Meals() {
         </button>)}</div>
       </>}
     </section>}
-    {isPhone && showRestaurantFilters && <Sheet title={t('Filters')} onClose={() => setShowRestaurantFilters(false)} actions={<>
+    {showRestaurantFilters && <Sheet title={t('Filters')} onClose={() => setShowRestaurantFilters(false)} actions={<>
       {restaurantFilter !== 'active' && <button type="button" className="btn btn-secondary" onClick={() => setRestaurantFilter('active')}>{t('Clear filters')}</button>}
       <button type="button" className="btn btn-primary" onClick={() => setShowRestaurantFilters(false)}>{tn(shownRestaurants.length, 'Show {n} restaurant', 'Show {n} restaurants')}</button>
     </>}>{restaurantFilters}</Sheet>}
@@ -387,8 +390,8 @@ export default function Meals() {
     {openPoll && <PollSheet id={openPoll} onClose={() => { setOpenPoll(null); setTick(n => n + 1) }} />}
     {projection && <MealProjection from={from} to={to} admin={admin} onClose={() => setProjection(false)} />}
     </div>
-    {/* The week's add button floats like Calendar's and Chores' (.fab), outside the scrolling page. */}
-    {admin && view === 'week' && <button type="button" className="fab" aria-label={t('Plan a meal')} onClick={planMeal}><PlusIcon /></button>}
+    {/* The current tab's add action uses the shared FAB outside the scrolling page. */}
+    {admin && <button type="button" className="fab" aria-label={view === 'week' ? t('Plan a meal') : view === 'recipes' ? t('Add a recipe') : t('Add a restaurant')} onClick={() => view === 'week' ? planMeal() : view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true })}><PlusIcon /></button>}
   </>
 }
 

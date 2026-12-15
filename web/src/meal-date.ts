@@ -54,6 +54,15 @@ export function planDay(today: string, from: string, to: string) {
 export function mealDayLabel(date: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) {
   return formatDate(new Date(`${date}T12:00:00`), options)
 }
+/** Keep ordinary weeks short; identify a different year and both sides of New Year when room allows. */
+export function mealWeekRange(from: string, to: string, today: string, includeYear = true) {
+  const crossYear = from.slice(0, 4) !== to.slice(0, 4)
+  const otherYear = to.slice(0, 4) !== today.slice(0, 4)
+  return t('{from} – {to}', {
+    from: mealDayLabel(from, { month: 'short', day: 'numeric', ...(includeYear && crossYear ? { year: 'numeric' } : {}) }),
+    to: mealDayLabel(to, { month: 'short', day: 'numeric', ...(includeYear && (crossYear || otherYear) ? { year: 'numeric' } : {}) }),
+  })
+}
 export const servingsLabel = (n: number) => tn(n, '{n} serving', '{n} servings')
 // Kitchen fractions for what recipes print (0.5 -> ½, 1.25 -> 1¼); anything else as a plain number.
 const FRACTIONS: Record<string, string> = { '0.125': '⅛', '0.250': '¼', '0.333': '⅓', '0.375': '⅜', '0.500': '½', '0.625': '⅝', '0.667': '⅔', '0.750': '¾', '0.875': '⅞' }
