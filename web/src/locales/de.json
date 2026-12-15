@@ -6708,5 +6708,8 @@
   "Past days are recalculated using recent answers.": "Vergangene Tage werden mit den letzten Antworten neu berechnet.",
   "Arriving {arrived} · cook by {date}": "Kommt {arrived} an · bis {date} kochen",
   "On the way": "Unterwegs",
-  "Planned for {dates}": "Geplant für {dates}"
+  "Planned for {dates}": "Geplant für {dates}",
+  "Nothing ready to cook. Add a meal kit, or food you prepped or froze.": "Nichts bereit zum Kochen. Füge eine Kochbox hinzu oder Essen, das du vorbereitet oder eingefroren hast.",
+  "Ready to cook, {n} meal": "Bereit zum Kochen, {n} Gericht",
+  "Ready to cook, {n} meals": "Bereit zum Kochen, {n} Gerichte"
 }

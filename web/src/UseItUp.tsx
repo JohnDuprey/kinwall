@@ -1,18 +1,14 @@
 // Meals' "Use it up" strip: food on pantry lists that expires soon, and the family's recipes that use
-// it (GET /api/pantry/suggestions), alongside meal kits on hand.
+// it (GET /api/pantry/suggestions). Meal kits on hand are in ReadyToCook.tsx.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from './AppContext.tsx'
-import { useDialog } from './dialog.tsx'
-import { kitArriving, kitIcon, kitLabel, kitPast, kitPlannedFor, kitPlans, kitWhen } from './meal-kits.ts'
-import { todayKeyInTz } from './date.ts'
 import Sheet from './Sheet.tsx'
 import { chipsThatFit, stripFood } from './pantry-strip.ts'
-import ReadyItemSheet from './ReadyItemSheet.tsx'
 import { api } from './api.ts'
 import { t, tn } from './i18n.ts'
 import { expiryShort } from './pantry.ts'
 import type { PantryItem, PantrySuggestions } from './types.ts'
-import type { Meal, MealKitDetail, Recipe } from './meal-types.ts'
+import type { Recipe } from './meal-types.ts'
 
 /** The family-wide refresh (any change anywhere) refetches at most this often: suggestions read every recipe. */
 const POLL_EVERY = 5 * 60_000
@@ -61,31 +57,11 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
   recipes: Recipe[]; admin: boolean
   reload: number // a change made here (a meal planned, a recipe saved): refetch now
   poll: number // the app's refresh after a change anywhere: refetch, at most every POLL_EVERY
-  onOpen: (recipe: Recipe) => void; onPlan: (recipe: Recipe | undefined, item?: MealKitDetail) => void
+  onOpen: (recipe: Recipe) => void; onPlan: (recipe: Recipe) => void
 }) {
-  const { settings, toast, reloadCore } = useApp()
-  const dialog = useDialog()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { settings } = useApp()
   const [data, setData] = useState<PantrySuggestions | null>(null)
   const [ideas, setIdeas] = useState(false)
-  const [ready, setReady] = useState<MealKitDetail[]>([])
-  const [planned, setPlanned] = useState<Meal[]>([])
-  const [adding, setAdding] = useState(false)
-  const [editing, setEditing] = useState<MealKitDetail | null>(null)
-  const [readyTick, setReadyTick] = useState(0)
-  useEffect(() => {
-    let canceled = false
-    api.getMealKits().then(async items => {
-      if (canceled) return
-      setReady(items)
-      // The meals planned from these items, between the first one's arrival and the last one's date.
-      const dates = items.flatMap(k => [k.receivedOn, k.cookBy]).sort()
-      const meals = dates.length ? await api.getMeals(dates[0], dates.at(-1)!).catch(() => []) : []
-      if (!canceled) setPlanned(meals)
-    }).catch(() => {})
-    return () => { canceled = true }
-  }, [reload, poll, readyTick])
   const fetched = useRef<{ reload: number; at: number } | null>(null)
   useEffect(() => {
     if (!settings.features.lists) { setData(null); return }
@@ -98,37 +74,11 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
     api.getPantrySuggestions(7).then(d => { if (!canceled) { setData(d); done() } }).catch(() => { if (!canceled) { setData(null); done() } })
     return () => { canceled = true }
   }, [reload, poll, settings.features.lists])
-  const today = todayKeyInTz(settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
-  const kits = ready.map(kit => ({ recipe: recipes.find(r => r.id === kit.recipeId), kit, arriving: kitArriving(kit, today), ...kitPlans(kit, planned) }))
-  const markDone = async (id: string, name: string) => {
-    if (!await dialog.confirm({ title: t('Done with “{name}”?', { name }), body: t('Mark the remaining food used or tossed.'), confirmLabel: t('Done') })) return
-    setBusy(true); setError('')
-    try { await api.markMealKitDone(id); toast(t('Saved: {name}', { name })); reloadCore(); setReadyTick(n => n + 1) }
-    catch (e) { setError(e instanceof Error ? e.message : t('Could not save meal kit.')) }
-    finally { setBusy(false) }
-  }
-  if (!admin && !kits.length && !data?.expiring.length) return null
-  const expired = data?.expiring.filter(i => i.status === 'expired').length ?? 0
-  const shown = data?.suggestions ?? []
+  if (!data?.expiring.length) return null
+  const expired = data.expiring.filter(i => i.status === 'expired').length
+  const shown = data.suggestions
   return (
     <section className="use-it-up" aria-labelledby="use-it-up-title">
-      {(admin || kits.length > 0) && <>
-        <div className="use-it-up-head"><h2 id={data?.expiring.length ? undefined : 'use-it-up-title'}>📦 {t('Ready to cook')}</h2>{admin && <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>{t('+ Add')}</button>}</div>
-        {error && <p className="field-error" role="alert">{error}</p>}
-        <ul className="use-it-up-recipes">{kits.map(({ recipe, kit, arriving, plans, allPlanned }) => <li key={kit.id} className={`use-it-up-recipe meal-kit-recipe${arriving ? ' meal-kit-arriving' : ''}`}>
-          <button type="button" className="use-it-up-open" disabled={!recipe && !admin} onClick={() => recipe ? onOpen(recipe) : setEditing(kit)}>
-            <strong>{kit.recipeName}</strong>
-            <span>{kitIcon(kit)} {kitLabel(kit)}{arriving && <span className="chip chip-static meal-kit-on-the-way">🚚 {t('On the way')}</span>}</span>
-            <span>{kitWhen(kit, today)}</span>
-            <span>{tn(kit.left, '{n} meal left', '{n} meals left')}</span>
-            {plans.length > 0 && <span id={`${kit.id}-planned`} className="meal-kit-planned">📅 {kitPlannedFor(plans.map(m => m.date))}</span>}
-            {kitPast(kit, settings.timezone) && <span className="list-overdue">⚠ {t('Past its date')}</span>}
-          </button>
-          {admin && <div className="meal-kit-actions"><button type="button" className="btn btn-secondary" disabled={allPlanned} aria-describedby={allPlanned ? `${kit.id}-planned` : undefined} onClick={() => onPlan(recipe, kit)}>{t('Plan it')}</button><button type="button" className="btn btn-secondary" onClick={() => setEditing(kit)}>{t('Edit')}</button>{!arriving && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void markDone(kit.id, kit.recipeName)}>{t('Done')}</button>}</div>}
-        </li>)}</ul>
-      </>}
-      {(adding || editing) && <ReadyItemSheet recipes={recipes} item={editing ?? undefined} onClose={() => { setAdding(false); setEditing(null) }} onSaved={() => { setAdding(false); setEditing(null); setReadyTick(n => n + 1) }} />}
-      {!!data?.expiring.length && <>
       <PantryStrip items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} />
       {ideas && <Sheet title={t('Use it up')} onClose={() => setIdeas(false)}>
         <div className="use-it-up-head">
@@ -166,7 +116,6 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
         )}
         <p className="field-hint">{t('Ask an AI assistant connected over MCP for more ideas for food to use up.')}</p>
       </Sheet>}
-      </>}
     </section>
   )
 }

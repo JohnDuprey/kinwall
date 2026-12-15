@@ -524,8 +524,10 @@ In the grocery preview, tap ingredient rows to include or leave them out. **Add 
 
 ## Ready to cook
 
-Keep meal kits, food you made ahead, frozen meals, and leftovers together in **Ready to cook**
-in Meals. Each item has a type, the day it arrived or was prepped, how many meals
+Keep meal kits, food you made ahead, frozen meals, and leftovers together in **Ready to cook**.
+In the week planner, the 📦 button beside **Today** (with the words **Ready to cook** on tablets and
+larger) opens it in a sheet; its number is how many meals are ready to cook now, the same as the
+Board's, and shows 9+ past nine. Each item has a type, the day it arrived or was prepped, how many meals
 it covers, and a date to use it by. Prepped food starts with 4 days; frozen food starts with
 90 days (about 3 months). Meal kits use the family's window below. These are planning dates:
 you can change an individual item's date when adding or editing it.
@@ -548,7 +550,8 @@ and says “Arriving Wed, Dec 16” until that day. You can plan or edit it befo
 planned from an item, the card shows the day (“Planned for Tue, Dec 15”), and **Plan it** turns off
 when every meal it covers has a day.
 
-The Board counts every kind as **ready to cook** once it has arrived. Planned meals show 📦 **Meal kit**,
+The Board counts every kind as **ready to cook** once it has arrived; tap the count to open the
+same sheet there. **Plan it** or a recipe from the Board's sheet goes on in Meals. Planned meals show 📦 **Meal kit**,
 🥡 **Prepped**, or ❄️ **Frozen**, and recipe and swap pickers put ready food first.
 **Plan the week** includes ready food directly in each night's Dinner choices, on dates from
 arrival or prep through its use-by date. The recipe library's **Ready to cook** filter shows
