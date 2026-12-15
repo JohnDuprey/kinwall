@@ -196,7 +196,7 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scr
     setMore(shown < els.length ? moreLabel(info, shown, what) : null)
     setNone(shown === 0 && els.length > 0)
   }, [rows, what, scroll])
-  useBoardMeasure(wrap, fit, children)
+  useBoardMeasure(wrap, fit, children, true, rows)
   return (
     <div ref={wrap} className="board-fit">
       <div ref={body} className={bodyClass}>{children}</div>
