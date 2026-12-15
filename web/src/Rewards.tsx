@@ -21,6 +21,7 @@ import { PointsStepper } from './ChoreSuggest.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
 import RewardsOverview from './RewardsOverview.tsx'
 import HolidayShopSection from './HolidayShop.tsx'
+import { CountdownDays } from './CountdownGift.tsx'
 import type { Countdown, HolidayShop } from './countdown.ts'
 import { EditIcon, MinusIcon, PlusIcon } from './icons.tsx'
 import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
@@ -32,7 +33,7 @@ import { everyoneWord, familyOf } from './family.ts'
 const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `${r.emoji} ${r.title}` : r.title)
 /** A translated sentence with its {placeholders} filled by elements (a bold name, a link). */
 const allGone = (r: Reward) => r.stock === 0 // the family's stock is used up
-/** A drop still ahead: kids see it coming and can save for it, but can't get it yet. */
+/** A drop still ahead: kids see a surprise (cost and time, not what it is) and can save for it, but can't get it yet. */
 const isComing = (r: Reward) => !!r.dropsAt && Date.parse(r.dropsAt) > Date.now()
 /** A time as a datetime-local input's value, in this device's time. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
@@ -222,22 +223,24 @@ function RewardsPanel({ member }: { member: Member }) {
   const card = (r: Reward) => {
     const short = r.cost - balance
     const isGoal = goalId === r.id
+    // Not dropped yet: a surprise here even on a grown-up's device, which a kid may be looking at.
+    const surprise = isComing(r)
     return (
-      <li key={r.id} className={`sticker-pack reward-card ${isGoal ? 'goal' : ''}`}>
-        <span className="sticker-pack-cover" aria-hidden="true">{r.emoji ?? '🎁'}</span>
-        <span className="sticker-pack-name">{r.title}</span>
+      <li key={r.id} className={`sticker-pack reward-card ${isGoal ? 'goal' : ''} ${surprise ? 'reward-surprise' : ''}`}>
+        <span className="sticker-pack-cover" aria-hidden="true">{surprise ? '🎁' : r.emoji ?? '🎁'}</span>
+        <span className="sticker-pack-name">{surprise ? t('Surprise') : r.title}</span>
         <span className="reward-meta">
           {tn(r.cost, '{n} point', '{n} points')}
-          {!!r.freeMinutes && <> · {t('{n} min of Free time', { n: r.freeMinutes })}</>}
+          {!!r.freeMinutes && !surprise && <> · {t('{n} min of Free time', { n: r.freeMinutes })}</>}
           {r.stock != null && r.stock > 0 && <> · {tn(r.stock, '{n} left', '{n} left')}</>}
           {r.limit && !usedUp(r) && <> · {r.limit.period === 'day' ? t('{used} of {n} today', { used: r.used ?? 0, n: r.limit.count }) : t('{used} of {n} this week', { used: r.used ?? 0, n: r.limit.count })}</>}
         </span>
         {short > 0 && !usedUp(r) && <Meter have={balance} need={r.cost} color={member.color} />}
-        <button className={`reward-goal-btn ${isGoal ? 'on' : ''}`} aria-pressed={isGoal} onClick={() => setGoal(r)}>
+        <button className={`reward-goal-btn ${isGoal ? 'on' : ''}`} aria-pressed={isGoal} onClick={() => setGoal(surprise ? { ...r, title: t('Surprise') } : r)}>
           <span aria-hidden="true">{isGoal ? '★' : '☆'}</span> {isGoal ? t('Saving for this') : t('Save for this')}
         </button>
         {isComing(r)
-          ? <span className="reward-state reward-coming">{t('Coming {when}', { when: dropText(r.dropsAt!) })}</span>
+          ? <span className="reward-state reward-coming">{t('Drops {when}', { when: dropText(r.dropsAt!) })}</span>
           : usedUp(r)
           ? <span className="reward-state">{allGone(r) ? t('All gone for now') : r.limit!.period === 'day' ? t("That's all for today") : t("That's all for this week")}</span>
           : short > 0
@@ -267,6 +270,7 @@ function RewardsPanel({ member }: { member: Member }) {
           </div>
         )}
       </section>
+      <CountdownDays member={member} />
       {shopItems.length > 0 && shop?.open && <HolidayShopSection shop={shop} member={member}>{shopItems.map(card)}</HolidayShopSection>}
       {parentDevice && <ApprovalQueue only="rewards" />}
 

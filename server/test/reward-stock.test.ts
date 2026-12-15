@@ -137,3 +137,48 @@ test('reward drops: coming until its time (save for it, not get it), then in the
   try { await runNotifications(env, new Date()); } finally { console.log = log; }
   assert.equal(await said(), 1);
 });
+
+test('reward drops: before its time a reward is a surprise to kids and walls (cost and date only); grown-ups see it all', async () => {
+  const db = openDb(':memory:');
+  applyMigrations(db, MIGRATIONS);
+  const env = { DB: db as unknown as D1Database, ADMIN_API_KEY: ADMIN, ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } as Env;
+  const req = async (p: string, method = 'GET', body?: unknown, key = ADMIN) => {
+    const res = await createApp().request(p, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' } }, env);
+    return { status: res.status, json: (await res.json().catch(() => null)) as any };
+  };
+  const maya = (await req('/api/members', 'POST', { name: 'Maya', color: '#7ED9A6' })).json;
+  const display = async (owner: string) => {
+    const k = (await req('/api/keys', 'POST', { name: `k-${owner}`, scope: 'display' })).json;
+    await req(`/api/keys/${k.id}`, 'PATCH', { owner });
+    return k.key as string;
+  };
+  const mine = await display(maya.id), wall = await display('shared');
+  const soon = new Date(Date.now() + 60 * 60_000).toISOString();
+  const kit = (await req('/api/rewards', 'POST', { title: 'Secret art kit', emoji: '🎨', cost: 40, freeMinutes: 30, dropsAt: soon })).json;
+  const kite = (await req('/api/rewards', 'POST', { title: 'Kite', emoji: '🪁', cost: 5 })).json;
+  assert.equal((await req(`/api/members/${maya.id}/reward-goal`, 'PUT', { rewardId: kit.id }, mine)).status, 200);
+
+  const secrets = ['Secret art kit', '🎨', '"freeMinutes":30', 'freeTime'];
+  for (const k of [mine, wall]) {
+    for (const q of ['', '?archived=true', `?memberId=${maya.id}`]) {
+      const list = (await req(`/api/rewards${q}`, 'GET', undefined, k)).json;
+      const surprise = list.find((r: any) => r.id === kit.id);
+      assert.deepEqual([surprise.surprise, surprise.title, surprise.emoji, surprise.freeMinutes, surprise.cost, surprise.dropsAt], [true, '', null, null, 40, soon], q);
+      assert.equal(list.find((r: any) => r.id === kite.id).title, 'Kite');
+      for (const s of secrets) assert.ok(!JSON.stringify(list).includes(s), s);
+    }
+    const members = (await req('/api/members', 'GET', undefined, k)).json;
+    for (const s of secrets.slice(0, 2)) assert.ok(!JSON.stringify(members).includes(s), s);
+    const goal = members.find((m: any) => m.id === maya.id).rewardGoal;
+    assert.deepEqual([goal.rewardId, goal.title, goal.emoji, goal.cost, goal.surprise], [kit.id, '', null, 40, true]);
+  }
+
+  // Grown-ups managing rewards see everything.
+  const all = (await req('/api/rewards')).json.find((r: any) => r.id === kit.id);
+  assert.deepEqual([all.title, all.emoji, all.freeMinutes, all.surprise], ['Secret art kit', '🎨', 30, undefined]);
+
+  // Once it drops, it's itself again.
+  await req(`/api/rewards/${kit.id}`, 'PATCH', { dropsAt: null });
+  assert.equal((await req(`/api/rewards?memberId=${maya.id}`, 'GET', undefined, mine)).json.find((r: any) => r.id === kit.id).title, 'Secret art kit');
+  assert.equal((await req('/api/members', 'GET', undefined, mine)).json.find((m: any) => m.id === maya.id).rewardGoal.title, 'Secret art kit');
+});

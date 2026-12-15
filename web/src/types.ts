@@ -263,7 +263,7 @@ export interface Member {
   helper?: boolean // helps the family (a nanny, a sitter) but isn't in it: not in "everyone", always a grown-up (family.ts)
   looksAfter?: string[] // a helper's kids: their things show on the helper's own devices too
   transitionReminders?: TransitionReminders // pushes to their own devices before their events (admin sets)
-  rewardGoal?: { rewardId: string; title: string; emoji: string | null; cost: number } | null // the reward they're saving for
+  rewardGoal?: { rewardId: string; title: string; emoji: string | null; cost: number; surprise?: boolean } | null // the reward they're saving for (surprise: not dropped yet, so no name)
   tempCheck?: TempCheckSettings // their daily questions (a parent sets them)
   todayGoal?: string | null // their Temp check goal for today
   language?: Lang | null // their own language, on their own devices and in activities; null = the device's, then the family's (i18n.ts)
@@ -602,6 +602,7 @@ export interface Reward {
   holiday?: boolean // holiday shop: kids see it only while the holiday countdown is on
   stock?: number | null // how many are left for the whole family; null = no limit
   dropsAt?: string | null // when it comes into the shop (ISO); before then kids see it as coming
+  surprise?: boolean // not dropped yet, on a wall or kid's device: the server leaves out what it is
   sort: number
   createdAt: string
   used?: number // with ?memberId=: how much of the limit they've used this day/week

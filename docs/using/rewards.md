@@ -60,11 +60,16 @@ per day or week). API: `stock` on a reward (`null` = no limit); getting one at 0
 `stock` on `create_reward` and `update_reward`. Exports include it.
 
 **In the shop** schedules a drop: **Now** (the default), or **Drops later** with a date and time.
-Until then kids see the reward under **Coming soon**, with its date ("Coming Sat, Dec 12, 5:00 PM"),
-and can **Save for this**, but can't get it yet (`409`). When it drops, the kids it's for get a
-notification on their own devices ("🎁 New in the shop: Art kit"), once. A holiday shop reward only
-shows, and only announces itself, while the shop is open. API: `dropsAt` on a reward (an ISO time;
-`null` = in the shop now). MCP: `dropsAt` on `create_reward` and `update_reward`. Exports include it.
+Until then it's a surprise: kids see a 🎁 **Surprise** card under **Coming soon** with its cost and
+when it drops ("Drops Sat, Dec 12, 5:00 PM"), but not its name, emoji or Free time minutes. They can
+**Save for this** (the goal shows as "Saving for 🎁 Surprise" on the Board, their snapshot and
+profile, for everyone), but can't get it yet (`409`). When it drops, the kids it's for get a
+notification on their own devices ("🎁 New in the shop: Art kit"), once, and the card shows what it
+is. **Manage rewards** always shows grown-ups the whole thing. A holiday shop reward only shows, and
+only announces itself, while the shop is open. API: `dropsAt` on a reward (an ISO time; `null` = in
+the shop now); before it drops, wall screens and kids' devices get `surprise: true` with an empty
+`title`, no `emoji` or `freeMinutes` and no `kind`, and a goal on it has `surprise: true` and an
+empty `title` for everyone. MCP: `dropsAt` on `create_reward` and `update_reward`. Exports include it.
 
 Tap a reward in **Manage rewards** to edit it. At the bottom, **Archive reward** hides it from everyone but keeps it for history; **Restore reward** brings it back. **Delete reward** removes it after you confirm; past requests stay in everyone's history.
 
@@ -233,8 +238,10 @@ change that day:
   Kinwall fetches the picture itself, so it shows only once the day is opened. Hand the gift over
   yourself. A gift can come with points too (**Points with the gift**): they're added when the day
   opens, and the kid sees "And 20 points!" under the gift.
-* **Message** (optional, either kind): a short note shown under the points or the gift when they
-  open it, like "Thanks for helping with dinner!"
+* **Message** (optional, either kind): a note shown under the points or the gift when they open
+  it, like "Thanks for helping with dinner!" Up to 200 characters, on as many lines as you like
+  (the box grows as you type); a gift's name is up to 120. However long, the whole message shows
+  when they open it: on a small screen it scrolls inside the present's card.
 
 Below the grid, give it a name (or keep "Holiday Countdown") and pick the **First day**.
 
@@ -272,11 +279,18 @@ time. Days still ahead can't be opened or peeked at. **Later** keeps it wrapped 
 they open their snapshot or profile. Missed days stay openable until a week after the last day. The countdown never pops up
 on someone else's device, and it's only for kids.
 
+**Looking again:** the countdown's days are also on the kid's **Rewards** page, one tile per day:
+**✓ Opened**, **🎁 Open it** (waiting, unwraps like the pop-up) or **🔒 Not yet**. Tap an opened
+day to see what it held again (the points or gift, its picture and message). Looking again never
+adds points, and days not opened yet say nothing about what's inside. A grown-up's device shows the
+same on that kid's Rewards page.
+
 API: `GET`/`PUT /api/countdown` (parent devices) read and set `{ title, start, days }` (`start`
 `null` = off; each day `{ kind: "points" | "gift", points?, title?, imageUrl?, message? }`, where a gift day's `points` are extra points with the gift; `styles`, any of
 `stripes`, `snow`, `stars`, `plaid`, and `styleOrder`, `rotate` or `random`; each day comes back with its `style`; `GET` also has `today` and `opens`, `[{ memberId, day }]`, who has opened which day; `gate`, `{ needsOk, afterChores, opensAt }`, is set and read the same way, and `GET` has today's `asks`, `[{ memberId, asked, approved }]`). The waiting list has `lock`: `null`, or `{ kind: "time" | "chores" | "ok", opensAt, choresLeft, asked }`; opening a locked day is `409`. `POST /api/members/{id}/countdown/ask` asks a grown-up (a kid's own device only for them), and `POST /api/members/{id}/countdown/approve` is the OK (parent devices).
-`GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }] }`,
-never their contents). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
+`GET /api/members/{id}/countdown` lists the days waiting (`{ title, waiting: [{ day, date, style }], days: [{ day, date, style, state }] }`,
+`state` being `opened`, `waiting` or `later`; never their contents). `GET /api/members/{id}/countdown/{day}` shows a day
+that kid already opened again, read-only (`awarded` is always 0; `404` for a day they haven't opened). `POST /api/members/{id}/countdown/{day}/open` opens one (`{ day, date, kind,
 points, title, message, image, awarded, balance }`; `awarded` is 0 the second time). A gift's picture is
 `GET /api/countdown/{day}/image`. Points from the countdown are in the points history with reason
 `countdown`. MCP: `get_countdown` and `set_countdown`. The countdown's setup and which days were

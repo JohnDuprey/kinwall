@@ -71,7 +71,6 @@ function GiftSheet({ member, title, day, more, lock, onAsk, onNext, onClose }: {
     if (next === UNWRAP_TAPS) { open(); setTimeout(() => setUnwrapped(true), calm() ? 400 : 1500) }
   }
   const hint = [t('Tap the present to open it!'), t('The bow came off! Tap again.'), t('One more ribbon!'), t('Tap to tear off the paper!')][taps] ?? ''
-  const image = opened?.image ? api.countdownImageUrl(opened.day, opened.image) : null
   const revealed = opened && unwrapped
 
   return (
@@ -93,25 +92,83 @@ function GiftSheet({ member, title, day, more, lock, onAsk, onNext, onClose }: {
             </div>
             <p className={`cd-hint ${lock ? 'cd-hint-locked' : ''}`} aria-live="polite">{error || (lock ? lockText(lock) : taps >= UNWRAP_TAPS ? t('Opening…') : hint)}</p>
           </>
-        : <div className="cd-reveal" aria-live="polite">
-            <span className="cd-reveal-rays" aria-hidden="true" />
-            {!calm() && <Burst color={member.color} />}
-            {opened.kind === 'points'
-              ? <>
-                  <span className="cd-big" aria-hidden="true">⭐</span>
-                  <p className="cd-what cd-reveal-pop">{tn(opened.points, '{n} point!', '{n} points!')}</p>
-                  {opened.message && <p className="cd-note">{opened.message}</p>}
-                  <p className="cd-hint">{t('You have {balance} points to spend.', { balance: opened.balance })}</p>
-                </>
-              : <>
-                  {image ? <img className="cd-image cd-reveal-pop" src={image} alt="" /> : <span className="cd-big" aria-hidden="true">🎁</span>}
-                  <p className="cd-what cd-reveal-pop">{opened.title}</p>
-                  {opened.points > 0 && <p className="cd-plus cd-reveal-pop">{tn(opened.points, '⭐ And {n} point!', '⭐ And {n} points!')}</p>}
-                  {opened.message && <p className="cd-note">{opened.message}</p>}
-                  <p className="cd-hint">{opened.points > 0 ? t('Ask a grown-up for your gift. You have {balance} points to spend.', { balance: opened.balance }) : t('Ask a grown-up for your gift.')}</p>
-                </>}
-          </div>}
+        : <Reveal opened={opened} member={member} burst />}
     </Sheet>
+  )
+}
+
+/** What an opened day held: the points or the gift, its picture and its message, however long. */
+function Reveal({ opened, member, burst }: { opened: CountdownOpened; member: Member; burst?: boolean }) {
+  const image = opened.image ? api.countdownImageUrl(opened.day, opened.image) : null
+  return (
+    <div className="cd-reveal" aria-live="polite">
+      <span className="cd-reveal-rays" aria-hidden="true" />
+      {burst && !calm() && <Burst color={member.color} />}
+      {opened.kind === 'points'
+        ? <>
+            <span className="cd-big" aria-hidden="true">⭐</span>
+            <p className="cd-what cd-reveal-pop">{tn(opened.points, '{n} point!', '{n} points!')}</p>
+            {opened.message && <p className="cd-note">{opened.message}</p>}
+            <p className="cd-hint">{t('You have {balance} points to spend.', { balance: opened.balance })}</p>
+          </>
+        : <>
+            {image ? <img className="cd-image cd-reveal-pop" src={image} alt="" /> : <span className="cd-big" aria-hidden="true">🎁</span>}
+            <p className="cd-what cd-reveal-pop">{opened.title}</p>
+            {opened.points > 0 && <p className="cd-plus cd-reveal-pop">{tn(opened.points, '⭐ And {n} point!', '⭐ And {n} points!')}</p>}
+            {opened.message && <p className="cd-note">{opened.message}</p>}
+            <p className="cd-hint">{opened.points > 0 ? t('Ask a grown-up for your gift. You have {balance} points to spend.', { balance: opened.balance }) : t('Ask a grown-up for your gift.')}</p>
+          </>}
+    </div>
+  )
+}
+
+const dayDate = (date: string, opts: Intl.DateTimeFormatOptions) => formatDate(new Date(`${date}T12:00:00`), opts)
+
+/** The kid's countdown as a row of days (their Rewards page): opened ones open again to look at,
+ * read-only; a waiting one unwraps like the pop-up; days still ahead stay shut and say nothing. */
+export function CountdownDays({ member }: { member: Member }) {
+  const { meMemberId, refreshTick, toast } = useApp()
+  const shown = !member.grownUp && (!meMemberId || meMemberId === member.id)
+  const [cd, setCd] = useState<CountdownWaiting | null>(null)
+  const [looking, setLooking] = useState<CountdownOpened | null>(null)
+  const [opening, setOpening] = useState<CountdownWaiting['waiting'][number] | null>(null)
+  const load = () => { api.getCountdownWaiting(member.id).then(setCd).catch(() => setCd(null)) }
+  useEffect(() => { if (shown) load() }, [member.id, shown, refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!shown || !cd?.days.some(d => d.state !== 'later')) return null
+  const look = (day: number) => api.getCountdownDay(member.id, day).then(setLooking).catch(() => toast(t("Couldn't open it. Try again."), true))
+  const ask = () => api.askCountdown(member.id).then(r => setCd(c => c && { ...c, lock: r.lock }))
+  return (
+    <section className="cd-days" aria-labelledby="cd-days-h">
+      <h3 id="cd-days-h" className="snap-heading">{cd.title}</h3>
+      <p className="snap-meta">{t('Tap a present you opened to see it again.')}</p>
+      <ol className="cd-tiles">
+        {cd.days.map(d => {
+          const date = dayDate(d.date, { weekday: 'short', day: 'numeric' }), long = dayDate(d.date, { weekday: 'long', month: 'long', day: 'numeric' })
+          if (d.state === 'later') return (
+            <li key={d.day}><span className="cd-tile later" aria-label={t('Day {n}, {date}: not yet', { n: d.day, date: long })}>
+              <span className="cd-tile-date" aria-hidden="true">{date}</span><span className="cd-tile-value" aria-hidden="true">🔒 {t('Not yet')}</span>
+            </span></li>
+          )
+          const opened = d.state === 'opened'
+          return (
+            <li key={d.day}><button type="button" className={`cd-tile ${d.state}`} style={{ ['--m' as string]: member.color }}
+              onClick={() => (opened ? look(d.day) : setOpening(d))}
+              aria-label={opened ? t('Day {n}, {date}: opened. See it again', { n: d.day, date: long }) : t('Day {n}, {date}: ready to open', { n: d.day, date: long })}>
+              <span className="cd-tile-date" aria-hidden="true">{date}</span>
+              <span className="cd-tile-value" aria-hidden="true">{opened ? `✓ ${t('Opened')}` : `🎁 ${t('Open it')}`}</span>
+            </button></li>
+          )
+        })}
+      </ol>
+      {looking && (
+        <Sheet variant="dialog" title={cd.title} onClose={() => setLooking(null)} actions={<button className="btn btn-primary" onClick={() => setLooking(null)}>{t('Done')}</button>}>
+          <p className="cd-day">{t('Day {n}: {date}', { n: looking.day, date: dayDate(looking.date, { weekday: 'long', month: 'long', day: 'numeric' }) })}</p>
+          <Reveal opened={looking} member={member} />
+        </Sheet>
+      )}
+      {opening && <GiftSheet member={member} title={cd.title} day={opening} more={0} lock={cd.lock} onAsk={ask} onNext={() => {}} onClose={() => { setOpening(null); load() }} />}
+    </section>
   )
 }
 

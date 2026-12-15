@@ -186,6 +186,10 @@ export function openableDays(start: string | null, count: number, today: string)
 }
 
 const imagePath = (day: number) => `/api/countdown/${day}/image`;
+const opened = async (db: KinwallDb, memberId: string, start: string, day: number) => !!(await db.prepare('SELECT 1 FROM countdown_opens WHERE member_id = ? AND date = ?').bind(memberId, addDays(start, day - 1)).first());
+/** What an opened day held, as a kid sees it. An open's date is never after the day it was opened,
+ * so whatever day it maps to now is never one still ahead. */
+const openedOut = (row: DayRow, start: string, awarded: number, balance: number) => ({ day: row.day, date: addDays(start, row.day - 1), kind: row.kind, points: row.points, title: row.title, message: row.message, image: row.image_url ? imagePath(row.day) : null, awarded, balance });
 
 /** The holiday shop (rewards marked holiday) is open from the countdown's first day until GRACE_DAYS
  * after its last, like missed days. Its look follows the countdown: its name and today's paper. */
@@ -268,11 +272,15 @@ countdownRoutes.openapi(
     method: 'get',
     path: '/api/members/{id}/countdown',
     tags: ['Chores'],
-    summary: "A kid's holiday countdown: its title and the days waiting to be opened (today's and any missed). Never says what a day holds. Empty while the countdown is off or over, and for grown-ups.",
+    summary: "A kid's holiday countdown: its title, the days waiting to be opened (today's and any missed) and every day's state (opened, waiting or later). Never says what a day holds. Empty while the countdown is off, and for grown-ups.",
     security: [{ Bearer: [] }],
     request: { params: z.object({ id: z.string() }) },
     responses: {
-      200: json(z.object({ title: z.string(), waiting: z.array(z.object({ day: z.number(), date: z.string(), style: z.enum(STYLES).openapi({ description: "the day's wrapping paper" }) })), lock: LockSchema.nullable().openapi({ description: "what they still need before opening (the countdown's gate); null = open now" }) }).openapi('CountdownWaiting')),
+      200: json(z.object({
+        title: z.string(),
+        waiting: z.array(z.object({ day: z.number(), date: z.string(), style: z.enum(STYLES).openapi({ description: "the day's wrapping paper" }) })),
+        days: z.array(z.object({ day: z.number(), date: z.string(), style: z.enum(STYLES), state: z.enum(['opened', 'waiting', 'later']).openapi({ description: 'opened: they can look at it again (GET .../countdown/{day}); waiting: they can open it now; later: not yet, or missed for good' }) })).openapi({ description: 'every day of the countdown, from its first day on (empty before then)' }),
+        lock: LockSchema.nullable().openapi({ description: "what they still need before opening (the countdown's gate); null = open now" }) }).openapi('CountdownWaiting')),
       404: err('member not found'),
     },
   }),
@@ -282,14 +290,17 @@ countdownRoutes.openapi(
     const member = await db.prepare('SELECT grown_up FROM members WHERE id = ?').bind(id).first<{ grown_up: number }>();
     if (!member) return c.json({ error: 'member not found' }, 404);
     const { title, start, styles, styleOrder, days, gate } = await readConfig(db);
-    if (member.grown_up || !start) return c.json({ title, waiting: [], lock: null }, 200);
+    if (member.grown_up || !start) return c.json({ title, waiting: [], days: [], lock: null }, 200);
     const looks = dayStyles(styles, styleOrder, start, days.length);
     const today = todayInTz((await household(db)).tz);
     const opened = new Set((await db.prepare('SELECT date FROM countdown_opens WHERE member_id = ?').bind(id).all<{ date: string }>()).results.map((r) => r.date));
-    const waiting = openableDays(start, days.length, today)
-      .map((day) => ({ day, date: addDays(start, day - 1), style: looks[day - 1] }))
-      .filter((d) => !opened.has(d.date));
-    return c.json({ title, waiting, lock: waiting.length ? await countdownLock(db, id, gate) : null }, 200);
+    const openable = new Set(openableDays(start, days.length, today));
+    const all = today < start ? [] : days.map((_, i) => {
+      const day = i + 1, date = addDays(start, i);
+      return { day, date, style: looks[i], state: opened.has(date) ? ('opened' as const) : openable.has(day) ? ('waiting' as const) : ('later' as const) };
+    });
+    const waiting = all.filter((d) => d.state === 'waiting').map(({ day, date, style }) => ({ day, date, style }));
+    return c.json({ title, waiting, days: all, lock: waiting.length ? await countdownLock(db, id, gate) : null }, 200);
   },
 );
 
@@ -320,9 +331,10 @@ countdownRoutes.openapi(
     const { start, days, gate } = await readConfig(db);
     const row = days.find((d) => d.day === day);
     if (!row || !start) return c.json({ error: 'day not found' }, 404);
+    // One already open shows again, and gives nothing (even if a grown-up has changed the day since).
+    if (await opened(db, id, start, day)) return c.json(openedOut(row, start, 0, await balanceOf(db, id)), 200);
     if (!openableDays(start, days.length, todayInTz((await household(db)).tz)).includes(day)) return c.json({ error: stored('error', "That day can't be opened yet.") }, 400);
-    const already = await db.prepare('SELECT 1 FROM countdown_opens WHERE member_id = ? AND date = ?').bind(id, addDays(start, day - 1)).first();
-    const lock = already ? null : await countdownLock(db, id, gate); // reopening one already open shows it again
+    const lock = await countdownLock(db, id, gate);
     if (lock) {
       return c.json({ error: lock.kind === 'time' ? stored('error', 'It opens at {time}.', { time: lock.opensAt! }) : lock.kind === 'chores' ? stored('error', "Finish today's chores first.") : stored('error', 'A grown-up needs to say OK first.') }, 409);
     }
@@ -339,7 +351,29 @@ countdownRoutes.openapi(
     const fresh = inserted.results.length > 0;
     const awarded = fresh ? row.points : 0; // a gift day can give points too
     if (awarded) emit(c, 'points.awarded', { memberId: id, points: awarded, date, countdown: day });
-    return c.json({ day, date, kind: row.kind, points: row.points, title: row.title, message: row.message, image: row.image_url ? imagePath(day) : null, awarded, balance: await balanceOf(db, id) }, 200);
+    return c.json(openedOut(row, start, awarded, await balanceOf(db, id)), 200);
+  },
+);
+
+countdownRoutes.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/members/{id}/countdown/{day}',
+    tags: ['Chores'],
+    summary: "A day a kid has already opened, to look at again: what it held, read-only (adds no points). A day they haven't opened is 404, so nothing ahead is ever shown.",
+    security: [{ Bearer: [] }],
+    request: { params: z.object({ id: z.string(), day: z.coerce.number().int().min(1).max(MAX_DAYS) }) },
+    responses: { 200: json(OpenedSchema), 403: err('this device belongs to someone else'), 404: err('not opened by them (or no such day)') },
+  }),
+  async (c) => {
+    const { id, day } = c.req.valid('param');
+    const db = c.env.DB;
+    const blocked = await ownerBlock(c, id);
+    if (blocked) return c.json({ error: blocked }, 403);
+    const { start, days } = await readConfig(db);
+    const row = days.find((d) => d.day === day);
+    if (!row || !start || !(await opened(db, id, start, day))) return c.json({ error: 'not opened' }, 404);
+    return c.json(openedOut(row, start, 0, await balanceOf(db, id)), 200);
   },
 );
 
@@ -411,7 +445,7 @@ countdownRoutes.openapi(
     method: 'get',
     path: '/api/countdown/{day}/image',
     tags: ['Chores'],
-    summary: "A countdown gift's picture (its picture address, fetched by the server). Only once the day can be opened, except on parent devices.",
+    summary: "A countdown gift's picture (its picture address, fetched by the server). Only from the day's date on, except on parent devices.",
     security: [{ Bearer: [] }],
     request: { params: z.object({ day: z.coerce.number().int().min(1).max(MAX_DAYS) }) },
     responses: {
@@ -428,7 +462,7 @@ countdownRoutes.openapi(
     const row = days.find((d) => d.day === day);
     if (!row?.image_url) return c.json({ error: 'no picture' }, 404);
     const parent = (await requestKey(c))?.scope === 'admin';
-    if (!parent && !openableDays(start, days.length, todayInTz((await household(db)).tz)).includes(day)) return c.json({ error: 'no picture' }, 404);
+    if (!parent && (!start || addDays(start, day - 1) > todayInTz((await household(db)).tz))) return c.json({ error: 'no picture' }, 404); // days already here only, so opened ones show again
     const result = await fetchRecipeImage(c.env, row.image_url, 'gift picture');
     if ('error' in result) return c.json({ error: result.error }, result.status);
     return c.body(result.image, 200, { 'Content-Type': result.type, 'Cache-Control': 'private, max-age=3600', ...(result.etag && { ETag: result.etag }) });

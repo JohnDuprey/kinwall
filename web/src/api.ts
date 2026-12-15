@@ -157,6 +157,8 @@ function mediaUrl(path: string, more = ''): string {
 
 export { ApiError } from './apiError.ts'
 import { ApiError } from './apiError.ts'
+/** A goal that hasn't dropped yet comes without a name (the server hides it): everywhere it shows, it's a 🎁 Surprise. */
+const surpriseGoal = (m: Member): Member => (m.rewardGoal?.surprise ? { ...m, rewardGoal: { ...m.rewardGoal, title: t('Surprise'), emoji: '🎁' } } : m)
 
 // Server may be mounted under a sub-path (e.g. Home Assistant ingress); resolve API paths
 // (no leading slash) against the page's own base rather than assuming the origin root.
@@ -617,7 +619,7 @@ export const api = {
   // No-auth subset of Settings for the pre-pairing screen (useTheme.ts) — see GET /api/appearance.
   getAppearance: (): Promise<Appearance> => MOCK ? mock.getSettings() : get<Appearance>('api/appearance'),
 
-  getMembers: (useAdmin?: boolean) => MOCK ? mock.getMembers() : get<Member[]>('api/members', useAdmin),
+  getMembers: (useAdmin?: boolean) => (MOCK ? mock.getMembers() : get<Member[]>('api/members', useAdmin)).then(ms => ms.map(surpriseGoal)),
   // useAdmin: the setup wizard creates/removes members with the in-memory admin key when this
   // device only just claimed a display-scope key (member create/delete aren't display-allowed).
   createMember: (body: Partial<Member>, useAdmin?: boolean) => MOCK ? mock.createMember(body) : post<Member>('api/members', body, useAdmin),
@@ -823,6 +825,7 @@ export const api = {
   saveCountdown: (input: { title: string; start: string | null; days: CountdownDayInput[]; styles: WrapStyle[]; styleOrder: StyleOrder; gate: CountdownGate }) => MOCK ? mock.saveCountdown(input) : put<Countdown>('api/countdown', input),
   getHolidayShop: () => MOCK ? mock.getHolidayShop() : req<HolidayShop>('api/countdown/shop'),
   getCountdownWaiting: (memberId: string) => MOCK ? mock.getCountdownWaiting(memberId) : req<CountdownWaiting>(`api/members/${encodeURIComponent(memberId)}/countdown`),
+  getCountdownDay: (memberId: string, day: number) => MOCK ? mock.getCountdownDay(memberId, day) : req<CountdownOpened>(`api/members/${encodeURIComponent(memberId)}/countdown/${day}`),
   openCountdownDay: (memberId: string, day: number) => MOCK ? mock.openCountdownDay(memberId, day) : post<CountdownOpened>(`api/members/${encodeURIComponent(memberId)}/countdown/${day}/open`),
   countdownImageUrl: (day: number, imageUrl?: string | null) => MOCK ? imageUrl ?? null : mediaUrl(`api/countdown/${day}/image`) || null,
   getStickerPacks: (memberId: string) => MOCK ? mock.getStickerPacks(memberId) : get<StickerPack[]>(`api/stickers/packs?memberId=${encodeURIComponent(memberId)}`),

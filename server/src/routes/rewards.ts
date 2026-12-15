@@ -45,6 +45,14 @@ export const toRedemptionApi = (r: RedemptionRow): z.infer<typeof RedemptionSche
   id: r.id, rewardId: r.reward_id, memberId: r.member_id, title: r.title, emoji: r.emoji, cost: r.cost, shares: r.shares ? (JSON.parse(r.shares) as Share[]) : null, status: r.status as Status,
   note: r.note, date: r.date, requestedAt: r.requested_at, decidedAt: r.decided_at, givenAt: r.given_at, freeMinutes: r.free_minutes ?? null,
 });
+/** A reward that hasn't dropped yet, as kids and wall screens see it: a surprise with its cost and
+ * drop time, nothing that says what it is (its name, emoji or Free time minutes). */
+const isComing = (r: { drops_at: string | null }) => !!r.drops_at && new Date(r.drops_at) > new Date();
+const forKids = (r: RewardRow): z.infer<typeof RewardSchema> => {
+  if (!isComing(r)) return toRewardApi(r);
+  const { kind: _kind, ...rest } = toRewardApi(r);
+  return { ...rest, title: '', emoji: null, freeMinutes: null, surprise: true };
+};
 /** Free time rewards' events also wake that child's routine devices (routine-refresh.ts). */
 const routineHint = (r: { free_minutes?: number | null; member_id: string }) => (r.free_minutes ? { routineMemberId: r.member_id } : {});
 
@@ -87,7 +95,7 @@ rewardsRoutes.openapi(
     method: 'get',
     path: '/api/rewards',
     tags: ['Rewards'],
-    summary: "Rewards, in order. ?memberId= only the ones for that member (holiday shop ones only while the shop is open); ?archived=true includes archived ones.",
+    summary: "Rewards, in order. ?memberId= only the ones for that member (holiday shop ones only while the shop is open); ?archived=true includes archived ones. On wall screens and kids' devices a reward that hasn't dropped yet is a surprise: surprise true, an empty title, no emoji or Free time minutes.",
     security: [{ Bearer: [] }],
     request: { query: z.object({ memberId: z.string().optional(), archived: z.enum(['true', 'false']).optional() }) },
     responses: { 200: json(z.array(RewardSchema)) },
@@ -99,7 +107,8 @@ rewardsRoutes.openapi(
     // see them all year, to set them up.
     const parent = (await requestKey(c))?.scope === 'admin';
     const shopOpen = (!memberId && parent) || !results.some((r) => r.holiday) || (await holidayShop(c.env.DB)).open;
-    if (!memberId) return c.json(results.filter((r) => shopOpen || !r.holiday).map(toRewardApi), 200);
+    const shown = parent ? toRewardApi : forKids; // grown-ups set them up, so they see what's coming
+    if (!memberId) return c.json(results.filter((r) => shopOpen || !r.holiday).map(shown), 200);
     // For one member: how much of each limit they've used this day / week (for "2 of 3 today").
     const h = await household(c.env.DB);
     const [day, week] = [periodStart('day', h)!, periodStart('week', h)!];
@@ -108,7 +117,7 @@ rewardsRoutes.openapi(
     ).bind(day, week, memberId, day < week ? day : week).all<{ reward_id: string; day: number; week: number }>();
     const used = new Map(counts.map((r) => [r.reward_id, r]));
     return c.json(
-      results.filter((r) => forMember(r, memberId) && (shopOpen || !r.holiday)).map((r) => ({ ...toRewardApi(r), used: r.limit_period === 'day' || r.limit_period === 'week' ? Number(used.get(r.id)?.[r.limit_period] ?? 0) : 0 })),
+      results.filter((r) => forMember(r, memberId) && (shopOpen || !r.holiday)).map((r) => ({ ...shown(r), used: r.limit_period === 'day' || r.limit_period === 'week' ? Number(used.get(r.id)?.[r.limit_period] ?? 0) : 0 })),
       200,
     );
   },

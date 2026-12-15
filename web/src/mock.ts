@@ -274,6 +274,8 @@ rewards.push(
   // The holiday shop: hidden until the demo's countdown is turned on.
   reward('rw5', '🎨', 'Art kit', 80, { holiday: true }),
   reward('rw6', '⛸️', 'Ice skating trip', 150, { holiday: true }),
+  // A drop two days out, so the shop shows a surprise.
+  reward('rw7', '🪁', 'Kite', 60, { dropsAt: new Date(Date.now() + 2 * 86_400_000).toISOString() }),
 )
 const redemption = (r: Reward, memberId: string, status: Redemption['status'], daysAgo: number): Redemption => {
   const at = new Date(Date.now() - daysAgo * 86_400_000)
@@ -321,6 +323,7 @@ const pointAwards: PointAward[] = [
 const goals = new Map<string, string | null>([['m3', 'rw1'], ['m4', 'rw2']])
 const goalOf = (memberId: string) => {
   const r = rewards.find(x => x.id === goals.get(memberId) && x.active)
+  if (r?.dropsAt && Date.parse(r.dropsAt) > Date.now()) return { rewardId: r.id, title: '', emoji: null, cost: r.cost, surprise: true } // as the server: not dropped yet
   return r ? { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost } : null
 }
 const usedOf = (r: Reward, memberId: string) => {
@@ -1862,9 +1865,17 @@ export const mock = {
   getCountdownWaiting: async (memberId: string): Promise<CountdownWaiting> => {
     const m = members.find(x => x.id === memberId)
     const title = countdown.title || 'Holiday Countdown'
-    if (!m || m.grownUp || !countdown.start) return { title, waiting: [], lock: null }
-    const waiting = countdownOpenable().filter(n => !countdownOpens.has(`${memberId}:${n}`)).map(day => ({ day, date: countdownDate(day), style: countdownStyles()[day - 1] }))
-    return { title, waiting, lock: waiting.length ? countdownLockFor(memberId) : null }
+    if (!m || m.grownUp || !countdown.start) return { title, waiting: [], days: [], lock: null }
+    const openable = countdownOpenable()
+    const days = dateKey(new Date()) < countdown.start ? [] : countdown.days.map((_, i) => ({ day: i + 1, date: countdownDate(i + 1), style: countdownStyles()[i],
+      state: countdownOpens.has(`${memberId}:${i + 1}`) ? 'opened' as const : openable.includes(i + 1) ? 'waiting' as const : 'later' as const }))
+    const waiting = days.filter(d => d.state === 'waiting').map(({ day, date, style }) => ({ day, date, style }))
+    return { title, waiting, days, lock: waiting.length ? countdownLockFor(memberId) : null }
+  },
+  getCountdownDay: async (memberId: string, day: number): Promise<CountdownOpened> => {
+    const m = members.find(x => x.id === memberId), d = countdown.days[day - 1]
+    if (!m || !d || !countdownOpens.has(`${memberId}:${day}`)) throw new Error('not opened')
+    return { day, date: countdownDate(day), kind: d.kind, points: d.points, title: d.title, message: d.message, image: d.imageUrl, awarded: 0, balance: m.balance }
   },
   openCountdownDay: async (memberId: string, day: number): Promise<CountdownOpened> => {
     const m = members.find(x => x.id === memberId), d = countdown.days[day - 1]

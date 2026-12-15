@@ -130,15 +130,16 @@ async function pointsByMember(db: KinwallDb, tz: string, weekStart: 0 | 1): Prom
 type Points = { pointsToday: number; pointsWeek: number; balance: number };
 const NO_POINTS: Points = { pointsToday: 0, pointsWeek: 0, balance: 0 };
 
-type Goal = { rewardId: string; title: string; emoji: string | null; cost: number };
+type Goal = { rewardId: string; title: string; emoji: string | null; cost: number; surprise?: true };
 
 // Active rewards by id, for members' goals (an archived or deleted goal reads as none, and so does a
-// holiday shop reward while the shop is closed: the goal comes back with the next countdown).
-type GoalRewardRow = { id: string; title: string; emoji: string | null; cost: number; holiday: number };
-const GOALS_SQL = 'SELECT id, title, emoji, cost, holiday FROM rewards WHERE active = 1';
+// holiday shop reward while the shop is closed: the goal comes back with the next countdown). One
+// that hasn't dropped yet is a surprise to everyone here, since goals show on the Board.
+type GoalRewardRow = { id: string; title: string; emoji: string | null; cost: number; holiday: number; drops_at: string | null };
+const GOALS_SQL = 'SELECT id, title, emoji, cost, holiday, drops_at FROM rewards WHERE active = 1';
 async function toGoals(db: KinwallDb, rows: GoalRewardRow[]): Promise<Map<string, Goal>> {
   const shopOpen = rows.some((r) => r.holiday) && (await holidayShop(db)).open; // only looked up when it matters
-  return new Map(rows.filter((r) => !r.holiday || shopOpen).map((r) => [r.id, { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost }]));
+  return new Map(rows.filter((r) => !r.holiday || shopOpen).map((r) => [r.id, r.drops_at && new Date(r.drops_at) > new Date() ? { rewardId: r.id, title: '', emoji: null, cost: r.cost, surprise: true } : { rewardId: r.id, title: r.title, emoji: r.emoji, cost: r.cost }]));
 }
 const goalRewards = async (db: KinwallDb) => toGoals(db, (await db.prepare(GOALS_SQL).all<GoalRewardRow>()).results);
 
