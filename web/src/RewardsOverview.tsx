@@ -1,5 +1,5 @@
 // Rewards on a parent's device, for the whole family (#/rewards; a person's own page is
-// #/rewards/{id}): the holiday countdown at the top (today's day, who has opened it, what's coming,
+// #/rewards/{id}): the holiday countdown at the top (today's day, who has opened it, what's coming behind a tap,
 // and its setup a tap away), reward requests waiting for an OK, then everyone's points and what
 // they're saving for. Tapping a person opens their page.
 import { useEffect, useState } from 'react'
@@ -66,6 +66,9 @@ function PersonCard({ m }: { m: Member }) {
 
 /** The countdown at a glance: off (with a way to set it up), coming, running or just finished. */
 function CountdownCard({ cd, people, onManage, onApprove }: { cd: Countdown | null; people: Member[]; onManage: () => void; onApprove: (m: Member) => void }) {
+  // What's inside today's and the next days stays hidden until a grown-up taps: a wall with grown-up
+  // access shouldn't spoil them for the kids walking by. Leaving Rewards hides them again.
+  const [peek, setPeek] = useState(false)
   if (!cd) return null
   const manage = <button type="button" className="btn btn-secondary rw-cd-manage" onClick={onManage}>{cd.start ? t('Change days') : t('Set it up')}</button>
   if (!cd.start || !cd.days.length) return (
@@ -92,7 +95,12 @@ function CountdownCard({ cd, people, onManage, onApprove }: { cd: Countdown | nu
         <span className="rw-cd-text"><strong id="rw-cd-title">{cd.title}</strong><span className="snap-meta">{status}</span></span>
         {manage}
       </div>
-      {today && (
+      {(today || coming.length > 0) && (
+        <button type="button" className="btn btn-secondary rw-cd-peek" aria-expanded={peek} onClick={() => setPeek(p => !p)}>
+          {peek ? t("🙈 Hide what's coming") : t("👀 Show what's coming")}
+        </button>
+      )}
+      {peek && today && (
         <p className="rw-cd-today">
           <span className="rw-cd-label">{t('Today')}</span> {dayValue(today)}
           {today.message && <span className="rw-cd-msg">💬 {today.message}</span>}
@@ -119,7 +127,7 @@ function CountdownCard({ cd, people, onManage, onApprove }: { cd: Countdown | nu
           })}
         </ul>
       )}
-      {coming.length > 0 && (
+      {peek && coming.length > 0 && (
         <p className="rw-cd-coming">
           <span className="rw-cd-label">{t('Coming up')}</span>
           {coming.map(d => <span key={d.day} className="rw-cd-chip">{formatDate(asDate(d.date!), { weekday: 'short' })} · {dayValue(d)}</span>)}

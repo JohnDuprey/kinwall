@@ -18,9 +18,11 @@ Pick whose rewards from the avatar chips. A parent's device opens on **Everyone*
 
 A parent's device opens Rewards on **🌟 Everyone**, the whole family at a glance:
 
-* The [holiday countdown](#holiday-countdown) on top: which day it is, what today holds (and its
-  message), each kid's status (**3 to open**, **1 missed day waiting**, **✓ All opened**), the next
-  few days, and **Change days** (or **Set it up** while it's off).
+* The [holiday countdown](#holiday-countdown) on top: which day it is, each kid's status (**3 to
+  open**, **1 missed day waiting**, **✓ All opened**) and **Change days** (or **Set it up** while
+  it's off). What today holds (and its message) and the next few days stay hidden until you tap
+  **👀 Show what's coming**, so a wall screen with grown-up access doesn't spoil them; leaving
+  Rewards hides them again.
 * **Reward requests** waiting for your OK, for everyone.
 * **Everyone's points:** each kid's points to spend and what they're saving for, with how far to
   go. Tap one to open their rewards.
@@ -49,14 +51,14 @@ On a parent's device, open Rewards and tap the **✏️** button in the corner, 
 | **For** | **Everyone** (**Family** when the family has a [helper](../settings/family.md#helpers)), or just the people you pick. Others don't see it. Helpers have no points or rewards. |
 | **Needs a parent's OK** | **Yes** (the default) or **No**, the same menu as a chore's. With **Yes**, redeeming on a wall screen or kid's device waits for a parent (see below). With **No**, it's approved as soon as it's redeemed. |
 | **Type** | **A treat** (the default), or **Free time**: minutes of [routine mode](routine-mode.md#bonus-free-time) Free time. Under **How long**, pick **15 min**, **30 min** or **60 min**, or pick **Custom** to type an amount from 5 to 240 or use **−** and **+**. See [Free time rewards](#free-time-rewards). |
-| **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day** or **a week**, for each person. "📺 15 min screen time, up to 3 a day." |
+| **Limit** | **No limit**, or **Up to** a number (1 to 20) **a day**, **a week** or **in total**, for each person. "📺 15 min screen time, up to 3 a day." **In total** is for good: "🎟️ Movie pick, up to 2 in total" means each kid can get it twice, ever. For a holiday shop reward it counts this holiday season only (from the countdown's first day), so last year's don't use it up. |
 
 **How many** sets a stock for the whole family, for things you only have so many of, like gifts you
 bought: leave it on **No limit**, or pick **This many** and a number. Each one a kid gets takes one,
 and a request waiting for your OK holds one, so two kids can't both get the last one. Saying not this
 time, or a kid taking their request back, puts it back. Cards show "3 left"; at 0 a reward shows
 **All gone for now** and can't be gotten until you add more. It works alongside **Limit** (per person,
-per day or week). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
+per day, week or in total). API: `stock` on a reward (`null` = no limit); getting one at 0 is `409`. MCP:
 `stock` on `create_reward` and `update_reward`. Exports include it.
 
 **In the shop** schedules a drop: **Now** (the default), or **Drops later** with a date and time.
@@ -82,7 +84,8 @@ Each reward card shows its cost and, for a limited one, how much is used ("1 of 
 * **Get it** asks first: "Spend 50 points on 🍦 Ice cream trip? Leo will have 20 left." When they're saving for something else, it says how far that goal will be ("Saving for 🍿 Movie night pick will be 80 points away"), and when they've promised points to someone's split that's still waiting, that the spend leaves too few for it.
 * The points come off right away. If the reward needs a parent's OK, they're set aside while it waits, and come back if a parent says not this time.
 * Short of points, the card shows a progress bar and how many more points it needs instead.
-* Once a limit is used up, the card says "That's all for today" (or "this week") until the next day or week starts. Days and weeks follow the family's timezone and first day of the week. Requests a parent said no to don't count.
+* Cards with a limit say how much is used ("1 of 3 today", "1 of 2" for one in total). Once a limit is used up, the card says "That's all for today" (or "this week") until the next day or week starts, or "That's all for you" for one in total. Days and weeks follow the family's timezone and first day of the week. Requests a parent said no to, and ones taken back, don't count. Getting one past its limit is refused (`409`).
+* API and MCP: `limit` on a reward is `{ count, period }` with `period` `day`, `week` or `total` (`null` = no limit); with `?memberId=`, `used` says how much of it they've used. Exports include it.
 * A redeem from a parent's device is approved straight away.
 * A device that belongs to one person can only redeem for that person. A shared wall screen can redeem for anyone.
 

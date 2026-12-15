@@ -510,3 +510,37 @@ test('rewards: MCP tools wrap the routes', async () => {
     await t.restore();
   }
 });
+
+test('rewards: up to N in total per person, for all time; a declined one frees a slot; with stock; exported', async () => {
+  const t = await setup();
+  try {
+    await t.earn(t.leo.id, 100);
+    await t.earn(t.maya.id, 100);
+    const r = await t.reward({ cost: 10, needsApproval: false, stock: 4, limit: { count: 2, period: 'total' } });
+    assert.deepEqual(r.limit, { count: 2, period: 'total' });
+    const used = async (id: string) => (await t.req(`/api/rewards?memberId=${id}`, 'GET', undefined, t.wallKey)).json.find((x: any) => x.id === r.id).used;
+    const first = (await t.redeem(r.id, t.leo.id)).json.redemption;
+    assert.equal(await used(t.leo.id), 1);
+    // Long ago still counts.
+    t.db.prepare("UPDATE reward_redemptions SET date = '2000-01-01' WHERE id = ?").bind(first.id).run();
+    assert.equal((await t.redeem(r.id, t.leo.id)).status, 201);
+    assert.equal(await used(t.leo.id), 2);
+    const third = await t.redeem(r.id, t.leo.id);
+    assert.deepEqual([third.status, third.json.error], [409, "That's all for you"]);
+    assert.equal(await t.balance(t.leo.id), 80);
+    // Per person: Maya still has hers.
+    assert.equal((await t.redeem(r.id, t.maya.id, t.wallKey)).status, 201);
+    assert.equal(await used(t.maya.id), 1);
+    // A declined one frees a slot.
+    await t.req(`/api/rewards/redemptions/${first.id}/decline`, 'POST', {});
+    assert.equal(await used(t.leo.id), 1);
+    assert.equal((await t.redeem(r.id, t.leo.id)).status, 201);
+    assert.equal((await t.redeem(r.id, t.leo.id)).status, 409);
+    // Stock still applies: 4, less the 3 still held, leaves 1; Maya takes it and it's gone for everyone.
+    assert.equal((await t.redeem(r.id, t.maya.id, t.wallKey)).status, 201);
+    assert.equal((await t.req('/api/rewards')).json.find((x: any) => x.id === r.id).stock, 0);
+
+    const file = (await t.req('/api/export')).json;
+    assert.deepEqual(file.rewards.find((x: any) => x.id === r.id).limit, { count: 2, period: 'total' });
+  } finally { await t.restore(); }
+});

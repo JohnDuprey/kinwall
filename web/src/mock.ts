@@ -270,7 +270,7 @@ rewards.push(
   reward('rw1', '🍿', 'Movie night pick', 100),
   reward('rw2', '🍦', 'Ice cream trip', 50, { limit: { count: 1, period: 'week' } }),
   reward('rw3', '📺', '15 min screen time', 10, { needsApproval: false, limit: { count: 3, period: 'day' }, freeMinutes: 15, kind: 'freeTime' }),
-  reward('rw4', '🌙', 'Stay up 30 min late', 40, { memberIds: ['m3', 'm4'] }),
+  reward('rw4', '🌙', 'Stay up 30 min late', 40, { memberIds: ['m3', 'm4'], limit: { count: 2, period: 'total' } }),
   // The holiday shop: hidden until the demo's countdown is turned on.
   reward('rw5', '🎨', 'Art kit', 80, { holiday: true }),
   reward('rw6', '⛸️', 'Ice skating trip', 150, { holiday: true }),
@@ -328,7 +328,8 @@ const goalOf = (memberId: string) => {
 }
 const usedOf = (r: Reward, memberId: string) => {
   const from = new Date(); from.setDate(from.getDate() - (r.limit?.period === 'week' ? (from.getDay() - settings.weekStart + 7) % 7 : 0))
-  return redemptions.filter(x => x.rewardId === r.id && x.memberId === memberId && x.status !== 'declined' && x.date >= dateKey(from)).length
+  const since = r.limit?.period === 'total' ? (r.holiday ? countdown.start ?? '' : '') : dateKey(from) // as the server: in total, or this holiday season
+  return redemptions.filter(x => x.rewardId === r.id && x.memberId === memberId && x.status !== 'declined' && x.date >= since).length
 }
 
 // Mirrors server/src/stickers.ts (the real list comes from GET /api/stickers/packs).
@@ -1780,7 +1781,7 @@ export const mock = {
     const pay = shares ?? [{ memberId, points: r.cost }]
     const now = waits && shares ? pay.filter(s => s.memberId === memberId) : pay
     if (now.some(s => members.find(x => x.id === s.memberId)!.balance < s.points)) throw new Error('Not enough points')
-    if (r.limit && usedOf(r, memberId) >= r.limit.count) throw new Error(`That's all for ${r.limit.period === 'day' ? 'today' : 'this week'}`)
+    if (r.limit && usedOf(r, memberId) >= r.limit.count) throw new Error(`That's all for ${r.limit.period === 'day' ? 'today' : r.limit.period === 'week' ? 'this week' : 'you'}`)
     if (r.dropsAt && Date.parse(r.dropsAt) > Date.now()) throw new Error("It isn't in the shop yet.")
     if (r.stock === 0) throw new Error('All gone. A grown-up can add more.')
     if (r.stock != null) r.stock -= 1

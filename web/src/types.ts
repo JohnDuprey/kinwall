@@ -588,7 +588,7 @@ export interface LeaderboardEntry {
   rank: number
 }
 
-export interface RewardLimit { count: number; period: 'day' | 'week' }
+export interface RewardLimit { count: number; period: 'day' | 'week' | 'total' } // total: for good (a holiday shop reward: this season)
 /** Something a parent set up that a member spends points on (server: routes/rewards.ts). */
 export interface Reward {
   id: string

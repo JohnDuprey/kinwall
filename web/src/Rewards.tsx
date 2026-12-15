@@ -233,7 +233,7 @@ function RewardsPanel({ member }: { member: Member }) {
           {tn(r.cost, '{n} point', '{n} points')}
           {!!r.freeMinutes && !surprise && <> · {t('{n} min of Free time', { n: r.freeMinutes })}</>}
           {r.stock != null && r.stock > 0 && <> · {tn(r.stock, '{n} left', '{n} left')}</>}
-          {r.limit && !usedUp(r) && <> · {r.limit.period === 'day' ? t('{used} of {n} today', { used: r.used ?? 0, n: r.limit.count }) : t('{used} of {n} this week', { used: r.used ?? 0, n: r.limit.count })}</>}
+          {r.limit && !usedUp(r) && <> · {r.limit.period === 'day' ? t('{used} of {n} today', { used: r.used ?? 0, n: r.limit.count }) : r.limit.period === 'week' ? t('{used} of {n} this week', { used: r.used ?? 0, n: r.limit.count }) : t('{used} of {n}', { used: r.used ?? 0, n: r.limit.count })}</>}
         </span>
         {short > 0 && !usedUp(r) && <Meter have={balance} need={r.cost} color={member.color} />}
         <button className={`reward-goal-btn ${isGoal ? 'on' : ''}`} aria-pressed={isGoal} onClick={() => setGoal(surprise ? { ...r, title: t('Surprise') } : r)}>
@@ -242,7 +242,7 @@ function RewardsPanel({ member }: { member: Member }) {
         {isComing(r)
           ? <span className="reward-state reward-coming">{t('Drops {when}', { when: dropText(r.dropsAt!) })}</span>
           : usedUp(r)
-          ? <span className="reward-state">{allGone(r) ? t('All gone for now') : r.limit!.period === 'day' ? t("That's all for today") : t("That's all for this week")}</span>
+          ? <span className="reward-state">{allGone(r) ? t('All gone for now') : r.limit!.period === 'day' ? t("That's all for today") : r.limit!.period === 'week' ? t("That's all for this week") : t("That's all for you")}</span>
           : short > 0
             ? <span className="reward-state">{tn(short, '{n} more point', '{n} more points')}</span>
             : <button className="btn btn-primary" onClick={() => redeem(r)} aria-label={t('Get {title} for {points}', { title: r.title, points: tn(r.cost, '{n} point', '{n} points') })}>{t('Get it')}</button>}
@@ -504,7 +504,7 @@ function RewardsManageSheet({ onClose }: { onClose: () => void }) {
   }
   useEffect(load, [refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
   const forWho = (r: Reward) => r.memberIds.length ? r.memberIds.map(id => members.find(m => m.id === id)?.name).filter(Boolean).join(', ') : t('Everyone')
-  const limitText = (r: Reward) => !r.limit ? '' : r.limit.period === 'day' ? t('up to {n} a day', { n: r.limit.count }) : t('up to {n} a week', { n: r.limit.count })
+  const limitText = (r: Reward) => !r.limit ? '' : r.limit.period === 'day' ? t('up to {n} a day', { n: r.limit.count }) : r.limit.period === 'week' ? t('up to {n} a week', { n: r.limit.count }) : t('up to {n} in total each', { n: r.limit.count })
   return (
     <>
       <Sheet title={t('Rewards')} onClose={onClose} actions={<button className="btn btn-primary" onClick={() => setEditing('new')}>{t('Add reward')}</button>}>
@@ -661,20 +661,20 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
         <Segmented label={t('Limit')} value={limited ? 'on' : 'off'} onChange={v => setLimited(v === 'on')} options={[{ key: 'off', label: t('No limit') }, { key: 'on', label: t('Up to…') }]} />
         {limited && (
           <div className="reward-limit-row">
-            {rich(tc('reward-limit', 'Up to {count} a {period}'), {
+            {rich(tc('reward-limit', 'Up to {count} {period}'), {
               count: <input aria-label={t('How many')} type="number" inputMode="numeric" min={1} max={20} value={count}
                 onChange={e => setCount(Math.min(20, Number(e.target.value.replace(/\D/g, '')) || 0))} onBlur={() => setCount(c => Math.max(1, c))} />,
-              period: <Segmented label={t('Per')} value={period} onChange={setPeriod} options={[{ key: 'day', label: tc('reward-limit', 'day') }, { key: 'week', label: tc('reward-limit', 'week') }]} />,
+              period: <Segmented label={t('Per')} value={period} onChange={setPeriod} options={[{ key: 'day', label: tc('reward-limit', 'a day') }, { key: 'week', label: tc('reward-limit', 'a week') }, { key: 'total', label: tc('reward-limit', 'in total') }]} />,
             })}
           </div>
         )}
-        <p className="field-hint">{t("For each person. Requests you say not this time to don't count.")}</p>
+        <p className="field-hint">{period === 'total' && limited ? t("For each person, for good (a holiday shop reward: each holiday season). Requests you say not this time to don't count.") : t("For each person. Requests you say not this time to don't count.")}</p>
       </div>
       <div className="field">
         <label id="reward-drop-label">{t('In the shop')}</label>
         <Segmented label={t('In the shop')} value={later ? 'later' : 'now'} onChange={v => setLater(v === 'later')} options={[{ key: 'now', label: t('Now') }, { key: 'later', label: t('Drops later') }]} />
         {later && <input className="reward-drop-at" type="datetime-local" aria-label={t('When it drops')} value={dropAt} onChange={e => setDropAt(e.target.value)} />}
-        <p className="field-hint">{later ? t("Until then kids see it as Coming, with the date, and can save for it. When it drops, they get a notification.") : t('Schedule a drop to bring it into the shop at a set time.')}</p>
+        <p className="field-hint">{later ? t("Until then kids see a surprise with its cost and when it drops, not what it is, and can save for it. When it drops, they get a notification.") : t('Schedule a drop to bring it into the shop at a set time.')}</p>
       </div>
       <div className="field">
         <label id="reward-stock-label">{t('How many')}</label>

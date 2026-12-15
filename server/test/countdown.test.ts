@@ -33,7 +33,7 @@ async function setup() {
     if (owner) assert.equal((await req(`/api/keys/${k.id}`, 'PATCH', { owner })).status, 200);
     return k.key as string;
   };
-  return { req, maya, leo, alex, key };
+  return { req, maya, leo, alex, key, db };
 }
 
 const DAYS = [
@@ -320,4 +320,20 @@ test('countdown: kid devices and walls get nothing about a day still ahead, any 
     assert.deepEqual(answers.slice(1).map((a) => a.status), [400, 404, 404]);
     for (const a of answers) for (const s of secrets) assert.ok(!JSON.stringify(a.json).includes(s), s);
   }
+});
+
+test('holiday shop: "in total" counts this season only, so last year\'s don\'t use it up', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, maya, key, db } = await setup();
+  const wall = await key();
+  await req('/api/countdown', 'PUT', { start: '2026-12-01', days: DAYS });
+  await req('/api/points/awards', 'POST', { memberId: maya.id, points: 100 });
+  const art = (await req('/api/rewards', 'POST', { title: 'Art kit', cost: 10, holiday: true, needsApproval: false, limit: { count: 1, period: 'total' } })).json;
+  const first = (await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).json.redemption;
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).json.error, "That's all for you");
+  // Last year's season (before this countdown's first day) doesn't count toward this one.
+  db.prepare("UPDATE reward_redemptions SET date = '2025-12-05' WHERE id = ?").bind(first.id).run();
+  assert.equal((await req(`/api/rewards?memberId=${maya.id}`, 'GET', undefined, wall)).json.find((r: any) => r.id === art.id).used, 0);
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).status, 201);
+  assert.equal((await req(`/api/rewards/${art.id}/redeem`, 'POST', { memberId: maya.id }, wall)).status, 409);
 });

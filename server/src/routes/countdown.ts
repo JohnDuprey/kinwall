@@ -191,6 +191,9 @@ const opened = async (db: KinwallDb, memberId: string, start: string, day: numbe
  * so whatever day it maps to now is never one still ahead. */
 const openedOut = (row: DayRow, start: string, awarded: number, balance: number) => ({ day: row.day, date: addDays(start, row.day - 1), kind: row.kind, points: row.points, title: row.title, message: row.message, image: row.image_url ? imagePath(row.day) : null, awarded, balance });
 
+/** The countdown's first day (null = off): a holiday shop reward's "in total" limit counts from it. */
+export const countdownStart = async (db: KinwallDb) => (await readConfig(db)).start;
+
 /** The holiday shop (rewards marked holiday) is open from the countdown's first day until GRACE_DAYS
  * after its last, like missed days. Its look follows the countdown: its name and today's paper. */
 export async function holidayShop(db: KinwallDb): Promise<{ open: boolean; title: string; until: string | null; style: WrapStyle }> {
