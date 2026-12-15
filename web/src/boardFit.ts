@@ -105,8 +105,12 @@ export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], 
 }
 
 /** Pack whole rows across one column. Empty/short cards have one content-sized choice, never
- * a stretchy remainder. Prefer the most visible rows, then complete cards, then less space. */
-export function packBoardColumn(cards: CardHeightChoice[][], space: number): number[] {
+ * a stretchy remainder. Prefer the most visible rows, then complete cards, then less space.
+ * `stretch` cards (the picture, tidbits) pack at their smallest, then share what's left in column order,
+ * each up to its full height: the picture above a tidbit gets it first, so answering trivia (which
+ * then scrolls) or a longer quote never takes height from the picture or another card's rows. */
+export function packBoardColumn(all: CardHeightChoice[][], space: number, stretch: boolean[] = []): number[] {
+  const cards = all.map((choices, i) => stretch[i] ? choices.slice(0, 1) : choices)
   type Fit = { rows: number; whole: number; heights: number[] }
   const budget = Math.max(0, Math.floor(space))
   let fits = new Map<number, Fit>([[0, { rows: 0, whole: 0, heights: [] }]])
@@ -125,7 +129,12 @@ export function packBoardColumn(cards: CardHeightChoice[][], space: number): num
   }
   let result: Fit | undefined, used = Infinity
   for (const [height, fit] of fits) if (!result || better(fit, result) || fit.rows === result.rows && fit.whole === result.whole && height < used) { result = fit; used = height }
-  return result?.heights ?? []
+  let spare = budget - used
+  return (result?.heights ?? []).map((height, i) => {
+    const grow = stretch[i] ? Math.max(0, Math.min(spare, all[i][all[i].length - 1].height - height)) : 0
+    spare -= grow
+    return height + grow
+  })
 }
 
 /** How many tidbit cards a Board this size (CSS px) has room for: one on a phone (one column) and on
