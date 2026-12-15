@@ -16,6 +16,13 @@ export function rowsThatFit(rows: { bottom: number; heading?: boolean }[], space
   return n
 }
 
+/** A busy card keeps its first complete row (and its heading) above More. Empty messages and
+ * single-row cards stop at their content instead. Scrollable trivia passes no trimmable rows. */
+export function minimumRowSpace(rows: { bottom: number; heading?: boolean }[], content: number, moreSpace: number): number {
+  const first = rows.findIndex(row => !row.heading)
+  return Math.min(content, first < 0 ? moreSpace : rows[first].bottom + (first < rows.length - 1 ? moreSpace : 0))
+}
+
 /** The More button's label: how many rows (not headings) the sheet adds, "+4 more"; when none fit and
  * the card says what its rows are (`what`: msg() texts for one and many, with {n}), "4 meals". */
 export function moreLabel(rows: { heading?: boolean }[], shown: number, what?: [string, string]): string {
@@ -69,6 +76,27 @@ export function boardAreas(shown: string[], short = false): Record<string, strin
     '--board-areas-2': two.join(' '),
     '--board-areas-3': three.join(' '),
   }
+}
+
+/** Fixed boards share height within each column, never across unrelated cards.
+ * Reuse the default area ordering, including the short-screen meal placement. */
+export function boardColumns(shown: string[], short = false): string[][] {
+  const rows = boardAreas(shown, short)['--board-areas-3'].match(/"[^"]+"/g) ?? []
+  const cells = rows.map(row => row.slice(1, -1).split(' '))
+  return [0, 1, 2].map(col => [...new Set(cells.map(row => row[col]).filter(id => shown.includes(id) && id !== 'tiles'))])
+}
+
+/** Keep shorter lists whole when they fit alongside every other card's minimum. Large lists
+ * share the remaining space instead of making every card lose a row for a More button.
+ * `space` excludes column gaps; a picture has no full height (Infinity) and uses what's left. */
+export function wholeCardsThatFit(cards: { full: number; min: number }[], space: number): boolean[] {
+  let left = space - cards.reduce((sum, card) => sum + card.min, 0)
+  const whole = cards.map(() => false)
+  for (const { card, i } of cards.map((card, i) => ({ card, i })).sort((a, b) => a.card.full - b.card.full)) {
+    const extra = Math.max(0, card.full - card.min)
+    if (extra <= left + 0.5) { whole[i] = true; left -= extra }
+  }
+  return whole
 }
 
 /** How many tidbit cards a Board this size (CSS px) has room for: one on a phone (one column) and on

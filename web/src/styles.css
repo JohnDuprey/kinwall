@@ -4387,8 +4387,17 @@ html:root[data-cast] {
 /* Each custom Cast column fits independently. Text-only quote/tip rows use their content height,
    leaving the rest for trivia; the other columns keep their own clock and Today minimums. */
 .board-custom-column { min-width: 0; min-height: 0; display: grid; gap: var(--gap); }
-.board-custom-column > .board-card { grid-area: auto !important; }
+.board-custom-column > .board-card { grid-area: auto !important; min-height: var(--board-min-height, 0px); }
 .board-custom-columns > .board-tiles { grid-area: auto; grid-column: 1 / -1; }
+
+/* Fixed Board columns share their own height. Sparse cards stop at their measured full
+   content; busy cards use the remainder, keeping a whole first row above the overflow button. */
+.board-auto-columns > .board-custom-column { display: flex; flex-direction: column; }
+.board-auto-columns .board-card { flex: 1 var(--board-shrink, 1) var(--board-content-height, 0px); max-height: var(--board-content-height, none); min-height: var(--board-min-height, 0px); }
+.board-auto-columns .board-clock { flex: none; }
+.board-auto-columns .board-photo { flex: 1 1 200px; min-height: 100px; max-height: none; }
+.board-auto-columns .board-fit { flex: 1; }
+.board-body > .board-routine-indicators { margin-top: 8px; }
 
 .recipe-tag-suggestions > .field-hint { margin: 0 0 8px; } /* the Suggested label, clear of its chips */
 .recipe-suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

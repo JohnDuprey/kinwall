@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext } from '../src/boardFit.ts'
+import { minimumRowSpace, wholeCardsThatFit, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -283,4 +283,33 @@ test('nowAndNext: what is on (ending first) and what starts next, each with its 
   const quiet = nowAndNext([ev('day', 0, 1000, { allDay: true }), ev('delivery', 90, 200, { busy: false })], now)
   assert.equal(quiet.now, null)
   assert.equal(quiet.next, null)
+})
+
+test('fixed columns keep each card once and isolate unrelated height budgets', () => {
+  const shown = ['clock', 'photo', 'today', 'chores', 'meals', 'coming', 'due']
+  assert.deepEqual(boardColumns(shown), [['clock', 'photo'], ['today', 'chores', 'meals'], ['coming', 'due']])
+  assert.deepEqual(boardColumns(shown, true), [['clock', 'photo', 'meals'], ['today', 'chores'], ['coming', 'due']])
+  assert.deepEqual(boardColumns(['clock', 'today', 'coming']), [['clock'], ['today'], ['coming']])
+  assert.deepEqual(boardColumns(['photo', 'meals', 'due']), [['photo'], ['meals'], ['due']], 'missing leading cards leave no phantom slots')
+  const extra = boardColumns([...shown, 'tiles', 'tidbit', 'tidbit2', 'tidbit3'])
+  assert.deepEqual(extra, [['clock', 'photo', 'tidbit'], ['today', 'chores', 'meals', 'tidbit3'], ['coming', 'due', 'tidbit2']])
+  assert.equal(new Set(extra.flat()).size, extra.flat().length)
+})
+
+// Meal lists should not lose a row just because larger lists share their column.
+test('a column keeps short lists whole while reserving usable space for busy cards', () => {
+  const cards = [{ full: 326, min: 90 }, { full: 434, min: 90 }, { full: 260, min: 90 }]
+  assert.deepEqual(wholeCardsThatFit(cards, 662), [false, false, true])
+  assert.deepEqual(wholeCardsThatFit(cards, 1100), [true, true, true])
+  assert.deepEqual(wholeCardsThatFit(cards, 200), [false, false, false], 'minimums do not fit: no card claims extra room')
+  assert.deepEqual(wholeCardsThatFit([{ full: 304, min: 90 }, { full: 72, min: 72 }], 662), [true, true], 'an empty card takes only its message')
+  assert.deepEqual(wholeCardsThatFit([{ full: 192, min: 192 }, { full: Infinity, min: 100 }, { full: 183, min: 90 }], 662), [true, false, true], 'a picture uses the space left by clock and trivia')
+})
+
+test('a busy card reserves one complete row and More before short cards claim space', () => {
+  assert.equal(minimumRowSpace(rows(44, 100, 160), 160, 50), 94)
+  assert.equal(rowsThatFit(rows(44, 100, 160), minimumRowSpace(rows(44, 100, 160), 160, 50), 50), 1)
+  assert.equal(minimumRowSpace([{ bottom: 30, heading: true }, { bottom: 100 }, { bottom: 180 }], 180, 50), 150, 'a heading stays with its first event')
+  assert.equal(minimumRowSpace(rows(80), 80, 50), 80, 'one row needs no More button')
+  assert.equal(minimumRowSpace([], 30, 50), 30, 'empty messages stay short')
 })
