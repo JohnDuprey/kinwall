@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { frameMeasure } from '../src/useBoardMeasure.ts'
+import { boardMeasureTargets, frameMeasure } from '../src/useBoardMeasure.ts'
 
 function frames() {
   let id = 0
@@ -35,4 +35,18 @@ test('a content measurement replaces a pending resize, and cleanup cancels pendi
   assert.equal(reads, 1)
   measure.schedule(); clock.run()
   assert.equal(reads, 2, 'Strict Mode can set up the observer again after cleanup')
+})
+
+test('row height changes remain observable when the card and its body cannot grow', () => {
+  const body = {}, heading = {}, footer = {}, row = {}, replacement = {}
+  let rows = [row]
+  const root = { children: [body], querySelectorAll: () => rows } as unknown as HTMLElement
+  const card = { children: [heading, root, footer] } as unknown as HTMLElement
+  const targets = boardMeasureTargets(root, card, '.snap-list > li')
+  assert.ok(targets.has(row as Element), 'a late-loading font can resize a row inside a constrained body')
+  assert.ok(targets.has(footer as Element), 'footer changes still take room from the rows')
+  rows = [replacement]
+  const next = boardMeasureTargets(root, card, '.snap-list > li')
+  assert.ok(next.has(replacement as Element), 'new rows join the observer')
+  assert.ok(!next.has(row as Element), 'removed rows leave the observer')
 })

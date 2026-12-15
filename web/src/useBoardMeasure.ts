@@ -15,9 +15,14 @@ export function frameMeasure(measure: () => void, requestFrame: (callback: Frame
   }
 }
 
+/** Include the rows themselves: a constrained body can keep its size when their text grows. */
+export function boardMeasureTargets(root: HTMLElement, card: HTMLElement, rows?: string): Set<Element> {
+  return new Set([root, card, ...card.children, ...root.children, ...(rows ? root.querySelectorAll(rows) : [])])
+}
+
 /** Fit only new content before paint; fitting state must not trigger another synchronous fit.
  * Keep observers attached across renders and track siblings added or removed by conditional slots. */
-export function useBoardMeasure(ref: RefObject<HTMLElement | null>, measure: () => void, content: unknown, enabled = true) {
+export function useBoardMeasure(ref: RefObject<HTMLElement | null>, measure: () => void, content: unknown, enabled = true, rows?: string) {
   const queued = useMemo(() => frameMeasure(measure), [measure])
   useLayoutEffect(() => { queued.flush() }, [queued, content])
   useEffect(() => {
@@ -28,7 +33,8 @@ export function useBoardMeasure(ref: RefObject<HTMLElement | null>, measure: () 
     const resize = new ResizeObserver(schedule)
     let observed = new Set<Element>()
     const watch = () => {
-      const next = new Set<Element>([root, card, ...card.children])
+      // Fonts and images can resize rows inside an unchanged, height-constrained card.
+      const next = boardMeasureTargets(root, card, rows)
       for (const element of observed) if (!next.has(element)) resize.unobserve(element)
       for (const element of next) if (!observed.has(element)) resize.observe(element)
       observed = next
@@ -37,5 +43,5 @@ export function useBoardMeasure(ref: RefObject<HTMLElement | null>, measure: () 
     const children = new MutationObserver(() => { watch(); schedule() })
     children.observe(card, { childList: true, subtree: true })
     return () => { active = false; children.disconnect(); resize.disconnect(); queued.cancel() }
-  }, [ref, queued, enabled])
+  }, [ref, queued, enabled, rows])
 }

@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext } from '../src/boardFit.ts'
+import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -283,4 +283,56 @@ test('nowAndNext: what is on (ending first) and what starts next, each with its 
   const quiet = nowAndNext([ev('day', 0, 1000, { allDay: true }), ev('delivery', 90, 200, { busy: false })], now)
   assert.equal(quiet.now, null)
   assert.equal(quiet.next, null)
+})
+
+test('fixed columns keep each card once and isolate unrelated height budgets', () => {
+  const shown = ['clock', 'photo', 'today', 'chores', 'meals', 'coming', 'due']
+  assert.deepEqual(boardColumns(shown), [['clock', 'photo'], ['today', 'chores', 'meals'], ['coming', 'due']])
+  assert.deepEqual(boardColumns(shown, true), [['clock', 'photo', 'meals'], ['today', 'chores'], ['coming', 'due']])
+  assert.deepEqual(boardColumns(['clock', 'today', 'coming']), [['clock'], ['today'], ['coming']])
+  assert.deepEqual(boardColumns(['photo', 'meals', 'due']), [['photo'], ['meals'], ['due']], 'missing leading cards leave no phantom slots')
+  const extra = boardColumns([...shown, 'tiles', 'tidbit', 'tidbit2', 'tidbit3'])
+  assert.deepEqual(extra, [['clock', 'photo', 'tidbit'], ['today', 'chores', 'meals', 'tidbit3'], ['coming', 'due', 'tidbit2']])
+  assert.equal(new Set(extra.flat()).size, extra.flat().length)
+})
+
+test('a busy card reserves one complete row and More before short cards claim space', () => {
+  assert.equal(minimumRowSpace(rows(44, 100, 160), 160, 50), 94)
+  assert.equal(rowsThatFit(rows(44, 100, 160), minimumRowSpace(rows(44, 100, 160), 160, 50), 50), 1)
+  assert.equal(minimumRowSpace([{ bottom: 30, heading: true }, { bottom: 100 }, { bottom: 180 }], 180, 50), 150, 'a heading stays with its first event')
+  assert.equal(minimumRowSpace(rows(80), 80, 50), 80, 'one row needs no More button')
+  assert.equal(minimumRowSpace([], 30, 50), 30, 'empty messages stay short')
+})
+
+
+test('column packing fills whole chore rows before leaving unused card space', () => {
+  const chores = boardCardChoices(rows(44, 94, 154, 214), 214, 30, 50)
+  assert.deepEqual(packBoardColumn([chores], 240), [234])
+  assert.equal(rowsThatFit(rows(44, 94, 154, 214), 234 - 30, 50), 3)
+})
+
+test('Coming up receives spare height before an empty Due soon card', () => {
+  const coming = boardCardChoices(rows(50, 110, 170, 230), 230, 30, 50)
+  const empty = boardCardChoices([], 30, 30, 50)
+  assert.deepEqual(packBoardColumn([coming, empty], 320), [260, 60])
+})
+
+test('short tips, empty messages and empty pictures never stretch to fill a column', () => {
+  const cards = [80, 60, 70].map(height => [{ height, rows: 0, full: true }])
+  assert.deepEqual(packBoardColumn(cards, 700), [80, 60, 70])
+  assert.deepEqual(packBoardColumn([...cards, boardCardChoices(rows(44, 94, 154), 154, 30, 50)], 420), [80, 60, 70, 184])
+})
+
+test('Now chips exclude all-day, multi-day and very long events', () => {
+  const now = Date.parse('2026-12-15T12:00:00Z')
+  const e = (start: string, end: string, extra = {}) => ({ start, end, allDay: false, ...extra })
+  for (const event of [
+    e('2026-12-15T10:00:00Z', '2026-12-17T10:00:00Z'),
+    e('2026-12-14T23:00:00Z', '2026-12-15T13:00:00Z'),
+    e('2026-12-15T00:00:00Z', '2026-12-15T23:00:00Z'),
+    e('2026-12-15T10:00:00Z', '2026-12-15T13:00:00Z', { allDay: true }),
+  ]) assert.equal(nowAndNext([event], now).now, null)
+  const overnight = e('2026-12-14T23:00:00Z', '2026-12-15T01:00:00Z')
+  assert.equal(nowAndNext([overnight], Date.parse('2026-12-15T00:00:00Z')).now, null)
+  assert.ok(nowAndNext([overnight], Date.parse('2026-12-15T00:00:00Z'), 'America/New_York').now, 'a local evening event can cross UTC midnight')
 })

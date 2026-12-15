@@ -35,7 +35,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -69,10 +69,10 @@ function fitCastBoard(el: HTMLElement) {
   if (z !== current) el.style.setProperty('--board-fit', String(z))
 }
 
-/** Cast two-column custom layouts share height within each column, so the clock's minimum height cannot
- * inflate a tip in another column. Unplaced children are sheets, which keep their normal owner. */
-function BoardGrid({ columns, compact, style, children }: {
-  columns?: BoardCardSpec[][]; compact: ReadonlySet<string>; style: React.CSSProperties; children: React.ReactNode
+/** Fixed boards share height independently in each column. Unplaced children are sheets,
+ * which keep their normal owner. Scrolling boards retain their row-by-row reading order. */
+function BoardGrid({ columns, automatic, compact, style, children }: {
+  columns?: BoardCardSpec[][]; automatic?: boolean; compact: ReadonlySet<string>; style: React.CSSProperties; children: React.ReactNode
 }) {
   if (!columns) return <div className="board" style={style}>{children}</div>
   const slots = new Map<string, React.ReactNode>(), sheets: React.ReactNode[] = []
@@ -82,13 +82,49 @@ function BoardGrid({ columns, compact, style, children }: {
     if (area) slots.set(area, child); else sheets.push(child)
   })
   const tiles = slots.get('tiles')
-  return <div className="board board-custom-columns" style={{ ...style, gridTemplateAreas: 'none', gridTemplateRows: tiles ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
+  return <div className={`board board-custom-columns${automatic ? ' board-auto-columns' : ''}`} style={{ ...style, gridTemplateAreas: 'none', gridTemplateRows: tiles ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
     {tiles}
-    {columns.map((col, i) => <div className="board-custom-column" key={i} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: columnRows(col, compact) }}>
+    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col, compact) }}>
       {col.map(c => slots.get(c.id))}
-    </div>)}
+    </BoardColumn>)}
     {sheets}
   </div>
+}
+
+function BoardColumn({ automatic, style, children }: { automatic?: boolean; style: React.CSSProperties; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const column = ref.current
+    if (!automatic || !column) return
+    const fit = () => {
+      const cards = [...column.children] as HTMLElement[]
+      const choices = cards.map(card => {
+        const measured = card.getAttribute('data-board-choices')
+        if (measured) return JSON.parse(measured) as CardHeightChoice[]
+        if (card.matches('.board-photo')) {
+          const empty = card.querySelector<HTMLElement>('.board-photo-empty')
+          if (empty) return [{ height: Math.ceil(empty.offsetHeight + 16), rows: 0, full: true }]
+          return [{ height: 100, rows: 0, full: false }, { height: Math.max(100, Math.ceil(card.clientWidth * 10 / 16)), rows: 0, full: true }]
+        }
+        const height = Math.ceil(parseFloat(card.style.minHeight) || card.scrollHeight)
+        return [{ height, rows: 0, full: true }]
+      })
+      const gap = parseFloat(getComputedStyle(column).gap) || 0
+      const heights = packBoardColumn(choices, column.clientHeight - gap * Math.max(0, cards.length - 1))
+      cards.forEach((card, i) => {
+        const height = `${heights[i]}px`
+        if (card.style.getPropertyValue('--board-height') !== height) card.style.setProperty('--board-height', height)
+      })
+    }
+    fit()
+    const resize = new ResizeObserver(fit)
+    resize.observe(column)
+    // FitBody publishes new intrinsic budgets after content, text size or footer changes.
+    const content = new MutationObserver(fit)
+    content.observe(column, { attributes: true, attributeFilter: ['style', 'data-board-choices'], childList: true, subtree: true })
+    return () => { resize.disconnect(); content.disconnect() }
+  }, [automatic, children])
+  return <div ref={ref} className="board-custom-column" style={style}>{children}</div>
 }
 
 /** `foot`: something right under the rows that always shows (the "in Today" slot), taking its space from them. */
@@ -103,12 +139,13 @@ function Card({ title, area, link, density, foot, what, rows, children }: { titl
 }
 
 const ROWS = '.snap-list > li, .snap-day-heading'
+const CHORE_ROWS = '.snap-list > li, .snap-day-heading, .board-routine-indicators > a'
 const MEALS: [string, string] = [msg('{n} meal'), msg('{n} meals')] // Today's meals' More button: "4 meals"
 const MORE_SPACE = 50 // the More button (44px) and the gap above it
 /** A card's body that shows the rows that fit its space and a "+3 more" button for the rest, which
  *  opens the whole card in a sheet. Only a wall or tablet Board gives a card a fixed space; on a phone
  *  the card grows to its rows, so everything fits and nothing is cut. */
-function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, children }: { title: string; rows?: string; bodyClass?: string; head?: React.ReactNode; what?: [string, string]; children: React.ReactNode }) {
+function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scroll = false, children }: { title: string; rows?: string; bodyClass?: string; head?: React.ReactNode; what?: [string, string]; scroll?: boolean; children: React.ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState<string | null>(null)
@@ -128,6 +165,25 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, chi
     for (const e of extras) e.hidden = true
     const top = b.getBoundingClientRect().top
     const info = els.map(e => ({ bottom: e.getBoundingClientRect().bottom - top, heading: e.matches('.snap-day-heading') }))
+    const card = w.parentElement!
+    const css = getComputedStyle(card)
+    const zoom = card.offsetWidth ? card.getBoundingClientRect().width / card.offsetWidth : 1
+    const siblings = [...card.children].filter(e => e !== w)
+    const chrome = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + siblings.reduce((sum, e) => {
+      const style = getComputedStyle(e)
+      return sum + e.getBoundingClientRect().height / zoom + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
+    }, 0)
+    const content = Math.max(0, ...(els.length ? info.map(row => row.bottom) : [...b.children].map(e =>
+      e.getBoundingClientRect().bottom - top + parseFloat(getComputedStyle(e).marginBottom) * zoom))) / zoom
+    // Restore every row before measuring: a previous fit must never become the next height budget.
+    // Sparse cards stop at their full content height; busy cards share the remaining column space.
+    const minimum = minimumRowSpace(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, MORE_SPACE)
+    const full = `${Math.ceil(chrome + content)}px`, min = `${Math.ceil(chrome + minimum)}px`
+    if (card.style.getPropertyValue('--board-content-height') !== full) card.style.setProperty('--board-content-height', full)
+    if (card.style.getPropertyValue('--board-min-height') !== min) card.style.setProperty('--board-min-height', min)
+    const choices = JSON.stringify(boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE))
+    if (card.getAttribute('data-board-choices') !== choices) card.setAttribute('data-board-choices', choices)
+    if (scroll) return // Trivia keeps every answer in its own scrolling body.
     const fill = fillers.map(e => e.getBoundingClientRect().bottom - top)
     // A card with bigger or smaller text is zoomed: measure the space as drawn, like the rows.
     const box = w.getBoundingClientRect(), scale = w.clientHeight ? box.height / w.clientHeight : 1
@@ -146,8 +202,8 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, chi
     for (const d of days) d.hidden = !!d.querySelector('.snap-day-heading[hidden]') // a day whose rows all went
     setMore(shown < els.length ? moreLabel(info, shown, what) : null)
     setNone(shown === 0 && els.length > 0)
-  }, [rows, what])
-  useBoardMeasure(wrap, fit, children)
+  }, [rows, what, scroll])
+  useBoardMeasure(wrap, fit, children, true, rows)
   return (
     <div ref={wrap} className="board-fit">
       <div ref={body} className={bodyClass}>{children}</div>
@@ -642,7 +698,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   })
   // What's on now and what's next (boardFit.ts nowAndNext): where the strip shows, it stands in for the
   // Now / Next bar, which styles.css hides then. Next goes when a leave-by chip already has it.
-  const nn = nowAndNext(todays, nowMs)
+  const nn = nowAndNext(todays, nowMs, tz)
   const nowNext: SlotItem[] = [
     nn.now && eventChip(nn.now.e, `now:${nn.now.e.id}`, nn.now, '▶️', t('Now: {title}', { title: nn.now.e.title }), t('ends in {time}', { time: untilLabel(nn.now.at - nowMs) })),
     nn.next && !leaveBy.some(c => c.key === `leave:${nn.next!.e.id}:${nn.next!.e.start}`) && eventChip(nn.next.e, `next:${nn.next.e.id}`, nn.next, '⏭️',
@@ -673,7 +729,8 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
       {slotStrip && <div className="board-polls"><StatusStrip items={stripItems} /></div>}
       {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
       {readyOpen && <BoardReadyToCook admin={parentDevice} onClose={() => setReadyOpen(false)} />}
-      <BoardGrid columns={cast && fixed && custom?.columns.length === 2 ? custom.columns : undefined}
+      <BoardGrid columns={fixed ? custom?.columns ?? boardColumns(shown, short).map(col => col.map(id => ({ id: id as BoardCardId, size: 'm', density: 'normal' }))) : undefined}
+        automatic={!custom}
         compact={new Set(cast && short ? tidbitAreas.filter((_, i) => tidbits[i] && tidbits[i]?.kind !== 'trivia') : [])}
         style={custom ? custom.style : boardAreas(shown, short)}>
         {has('tiles') && (
@@ -816,7 +873,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
           )}
         </Card>}
 
-        {has('chores') && <Card title={t('Chores today')} area="chores" density={dense('chores')} foot={<RoutineHomeIndicator rows={routineRows} parent={parentDevice} />} link={rewards && <a className="board-card-link" href="#/rewards">🎁 {t('Rewards')}</a>}>
+        {has('chores') && <Card title={t('Chores today')} area="chores" density={dense('chores')} rows={CHORE_ROWS} link={rewards && <a className="board-card-link" href="#/rewards">🎁 {t('Rewards')}</a>}>
           {(chores.length > 0 || goalsOnly.length > 0 || lateSlot.item || milestonesLink) && (
             <ul className="snap-list">
               {/* Rows FitBody counts, first in the list, so a tight card shows them whole or folds them into "+3 more", never cuts them. */}
@@ -858,6 +915,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
             </ul>
           )}
           {chores.length === 0 && !goalsOnly.length && <p className="snap-empty">{t('No chores today.')}</p>}
+          <RoutineHomeIndicator rows={routineRows} parent={parentDevice} />
         </Card>}
 
         {has('checklist') && checklist && (() => {
@@ -903,8 +961,7 @@ function goalText(m: Member | undefined): { text: string; label: string } | null
 
 /** `head`: the card's title when nothing else would say what it is (FitBody shows it once no row fits). */
 function TidbitBody({ trivia, fitKey, title, head, children }: { trivia: boolean; fitKey: string; title: string; head?: React.ReactNode; children: React.ReactNode }) {
-  if (trivia) return <div className="board-fit"><div className="board-tidbit-body board-trivia-body">{children}</div></div>
-  return <FitBody key={fitKey} title={title} rows=".board-tidbit-body > *" bodyClass="board-tidbit-body" head={head}>{children}</FitBody>
+  return <FitBody key={fitKey} title={title} rows=".board-tidbit-body > *" bodyClass={trivia ? 'board-tidbit-body board-trivia-body' : 'board-tidbit-body'} scroll={trivia} head={head}>{children}</FitBody>
 }
 
 /** A quote / fact card. Trivia shows its question as tappable choices: a tap marks that guess

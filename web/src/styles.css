@@ -4387,8 +4387,16 @@ html:root[data-cast] {
 /* Each custom Cast column fits independently. Text-only quote/tip rows use their content height,
    leaving the rest for trivia; the other columns keep their own clock and Today minimums. */
 .board-custom-column { min-width: 0; min-height: 0; display: grid; gap: var(--gap); }
-.board-custom-column > .board-card { grid-area: auto !important; }
+.board-custom-column > .board-card { grid-area: auto !important; min-height: var(--board-min-height, 0px); }
 .board-custom-columns > .board-tiles { grid-area: auto; grid-column: 1 / -1; }
+
+/* Fixed Board columns pack measured whole rows. Short/empty cards keep their content height;
+   spare height goes to more rows, with any unusable remainder at the column bottom. */
+.board-auto-columns > .board-custom-column { display: flex; flex-direction: column; }
+.board-auto-columns .board-card { flex: none; height: var(--board-height, auto); min-height: var(--board-height, 0px); max-height: var(--board-height, none); }
+.board-auto-columns .board-fit { flex: 1; }
+.board-auto-columns .board-body { flex: 0 1 auto; }
+.board-body > .board-routine-indicators { margin-top: 8px; }
 
 .recipe-tag-suggestions > .field-hint { margin: 0 0 8px; } /* the Suggested label, clear of its chips */
 .recipe-suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
