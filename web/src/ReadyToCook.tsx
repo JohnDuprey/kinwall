@@ -42,11 +42,12 @@ export default function ReadyToCook({ items, recipes, admin, reload, onChanged, 
     finally { setBusy(false) }
   }
   return <>
-    <Sheet title={t('Ready to cook')} onClose={onClose}>
-      {admin && <div className="use-it-up-head"><button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>{t('+ Add')}</button></div>}
+    {/* + Add sits beside the title on tablets and larger, in its own row on phones (ready-add-*). */}
+    <Sheet title={t('Ready to cook')} onClose={onClose} className="ready-sheet" headerAction={admin && <button type="button" className="btn btn-secondary ready-add-head" onClick={() => setAdding(true)}>{t('+ Add')}</button>}>
+      {admin && <div className="use-it-up-head ready-add-row"><button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>{t('+ Add')}</button></div>}
       {error && <p className="field-error" role="alert">{error}</p>}
       {!kits.length && <p className="field-hint">{t('Nothing ready to cook. Add a meal kit, or food you prepped or froze.')}</p>}
-      <ul className="use-it-up-recipes">{kits.map(({ recipe, kit, arriving, plans, allPlanned }) => <li key={kit.id} className={`use-it-up-recipe meal-kit-recipe${arriving ? ' meal-kit-arriving' : ''}`}>
+      <ul className="use-it-up-recipes ready-list">{kits.map(({ recipe, kit, arriving, plans, allPlanned }) => <li key={kit.id} className={`use-it-up-recipe meal-kit-recipe${arriving ? ' meal-kit-arriving' : ''}`}>
         <button type="button" className="use-it-up-open" disabled={!recipe && !admin} onClick={() => recipe ? (onClose(), onOpen(recipe)) : setEditing(kit)}>
           <strong>{kit.recipeName}</strong>
           <span>{kitIcon(kit)} {kitLabel(kit)}{arriving && <span className="chip chip-static meal-kit-on-the-way">🚚 {t('On the way')}</span>}</span>
