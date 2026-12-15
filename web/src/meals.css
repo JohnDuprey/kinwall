@@ -4,12 +4,16 @@
 /* The header's buttons match: same height, one line, icon + label. */
 .meals-heading .meal-actions .btn { box-sizing: border-box; height: 48px; min-height: 48px; padding-block: 0; white-space: nowrap; gap: 8px; flex: none; }
 .meals-heading .meal-actions .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
-.meals-phone-groceries, .meals-add-recipe, .recipe-import-entry { display: none; }
+.meals-phone-groceries, .recipe-import-entry { display: none; }
 .meals-heading h1 { margin: 0; font-size: 1.75rem; }
 .meals-toolbar { margin-top: 20px; }
 .meals-toolbar h2 { margin: 0; font-size: 1.125rem; }
-/* Tablets and larger: the week's arrows and dates on the left, Ready to cook on the right. */
-.meals-toolbar .meals-week-range { flex: 1; min-width: 0; }
+/* Keep the week beside the tabs when it fits; each group can wrap on smaller screens. */
+.meals-navigation:has(.meals-planner-controls) { display: flex; flex-wrap: wrap; }
+.meals-planner-controls { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.meals-planner-controls .meal-actions { flex: none; flex-wrap: nowrap; }
+.meals-week-range { flex: 1; min-width: min(100%, 180px); margin: 0; font-size: 1rem; }
+.meals-planner-controls .btn { flex: none; }
 .meals-toolbar .field { margin: 0; }
 .meals-navigation { --recipe-toolbar-height: max(52px, var(--ctl-h)); display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 16px; }
 .meals-navigation > .segmented { min-width: 0; max-width: 100%; height: var(--recipe-toolbar-height); box-sizing: border-box; }
@@ -22,15 +26,10 @@
 .recipe-filter-tags { display: flex; align-items: center; gap: 12px; }
 .recipe-filter-tags .recipe-tag-filter { flex: 1; }
 .recipe-filter-tags .recipe-tag-action { flex: none; }
-@media (max-width: 999px) {
+@media (max-width: 740px) {
   .meals-navigation { grid-template-columns: minmax(0, 1fr) auto; }
   .meals-navigation .meals-search { grid-column: 1 / -1; grid-row: 2; }
   .meals-navigation .meals-filters-btn { grid-column: 2; grid-row: 1; }
-}
-@media (min-width: 800px) and (max-width: 999px) and (orientation: landscape) {
-  .meals-navigation { grid-template-columns: auto minmax(160px, 1fr) auto; }
-  .meals-navigation .meals-search { grid-column: 2; grid-row: 1; }
-  .meals-navigation .meals-filters-btn { grid-column: 3; }
 }
 @media (max-width: 480px) {
   .meals-navigation > .segmented { grid-column: 1 / -1; width: 100%; }
@@ -49,20 +48,21 @@
   .meals-heading .field-hint, .meals-heading .meals-desktop-actions { display: none; }
   .meals-heading .meals-phone-groceries { display: flex; flex: none; width: 44px; height: 44px; min-height: 44px; }
   .meals-navigation { position: sticky; top: 0; z-index: 3; background: var(--bg); grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; margin: 0 calc(var(--pad) * -1) 8px; padding: 4px var(--pad) 8px; }
-  .meals-navigation:has(.meals-add-recipe) { grid-template-columns: minmax(0, 1fr) 44px 44px; }
   .meals-navigation > .segmented { grid-column: 1 / -1; grid-row: 1; width: 100%; height: 52px; }
   .meals-navigation > .segmented button { flex: 1; min-width: 0; min-height: 44px; padding-inline: 8px; }
   .meals-navigation .meals-search { grid-column: 1; grid-row: 2; }
   .meals-view .meals-navigation .meals-search input[type="search"] { height: 44px; min-height: 44px; padding-inline: 12px; }
   .meals-navigation .meals-filters-btn { grid-column: 2; grid-row: 2; width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .meals-filters-label { display: none; }
-  .meals-navigation .meals-add-recipe { display: flex; grid-column: 3; grid-row: 2; flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; }
-  .meals-navigation .meals-planner-controls { display: flex; grid-column: 1 / -1; grid-row: 2; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+  .meals-navigation:has(.meals-planner-controls) > .segmented { flex-basis: 100%; }
+  .meals-navigation .meals-planner-controls { flex-basis: 100%; gap: 4px; }
+  .meals-planner-controls .meals-week-range { font-size: 0.9375rem; }
   .meals-planner-controls .meal-actions { flex-wrap: nowrap; gap: 0; }
   .meals-planner-controls .meal-actions .btn { flex: none; padding-inline: 8px; }
   .meals-planner-controls .icon-btn { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .meals-planner-controls .btn { height: 44px; min-height: 44px; }
-  .meals-planner-controls .meals-ready { width: 44px; padding: 0; border-radius: 50%; }
+  .meals-header-actions .meals-ready { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
+  .meals-heading .meals-header-actions { flex: none; gap: 8px; }
   .meals-ready-label { display: none; }
   .meals-view .meals-toolbar { margin-top: 12px; margin-bottom: 16px; }
   .restaurant-count { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -72,7 +72,7 @@
 /* Ready to cook: 📦 and a count like the header's; the words show where there's room. */
 .meals-ready { position: relative; flex: none; gap: 6px; }
 .meals-ready > span:first-child { font-size: 1.25rem; line-height: 1; }
-/* The week's add button is the shared .fab: room below the last meal to scroll it clear. */
+/* Every tab uses the shared .fab: room below the last item to scroll it clear. */
 .meals-view:has(~ .fab) { padding-bottom: calc(60px * var(--screen-k) + 22px + var(--pad)); }
 /* Ready to cook's sheet: on phones a list with + Add above it; wider, two columns, + Add by the title
    and smaller buttons in each card. */
@@ -216,7 +216,7 @@
 .today-meal-past { opacity: 0.6; } /* already eaten: quieter, Next stands out */
 @media (max-width: 600px) {
   .meals-heading { align-items: flex-start; }
-  .meals-heading .meal-actions { width: 100%; }
+  .meals-heading .meals-header-actions { width: auto; }
   .meals-heading .btn { flex: 1 1 0; }
   .meals-toolbar > .field { flex: 1; min-width: 160px; }
   .meals-toolbar .segmented button { min-width: 72px; min-height: 44px; }
