@@ -781,7 +781,7 @@ function PickEventSheet({ linked, tz, onClose, onPick }: { linked: Set<string>; 
     <Sheet title={t('Add from the calendar')} onClose={onClose}>
       <p className="field-hint">{t("Events from the last month and the next three that look like a doctor's or dentist's visit.")}</p>
       {events === null ? <div className="state-card">{t('Loading…')}</div>
-        : events.length === 0 ? <div className="empty-card"><span className="emoji">📅</span>{t('No events look like a visit. Open one on the calendar and tap "Make it a health visit".')}</div>
+        : events.length === 0 ? <div className="empty-card"><span className="emoji">📅</span>{t('No events look like a visit. Open one on the calendar to make it a health visit.')}</div>
         : <div className="sheet-links">{events.map(ev => (
           <button key={`${ev.id}:${ev.start}`} type="button" className="sheet-link" onClick={() => onPick(ev)}>
             <span className="lib-emoji" aria-hidden="true">🩺</span><span>{ev.title}<small>{eventWhen(ev, tz)}{ev.location ? ` · ${ev.location}` : ''}</small></span>
@@ -791,9 +791,10 @@ function PickEventSheet({ linked, tz, onClose, onPick }: { linked: Set<string>; 
   )
 }
 
-/** On a calendar event's sheet (parents' and grown-ups' own devices, Health on): its health visit,
- * or "Make it a health visit". A repeating event's visit is the one on that day. */
-export function EventHealthVisit({ event }: { event: EventInstance }) {
+/** Parents' and grown-ups' own devices, Health on: an event's health visit (on its sheet), or a quiet
+ * "Make it a health visit" (in its edit sheet, or on the sheet of an event Kinwall can't change).
+ * A repeating event's visit is the one on that day. */
+export function EventHealthVisit({ event, show }: { event: EventInstance; show: 'visit' | 'make' | 'both' }) {
   const { settings, members } = useApp()
   const tz = settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const [visits, setVisits] = useState<TrackerEntry[] | null>(null)
@@ -806,13 +807,15 @@ export function EventHealthVisit({ event }: { event: EventInstance }) {
   const repeats = !!(event.rrule || event.seriesId)
   const visit = visits.find(v => (v.data as HealthData).eventId === event.id && (!repeats || v.date === day))
   if (visit) {
+    if (show === 'make') return null
     const ty = HEALTH_TYPES.find(x => x.key === (visit.data as HealthData).type) ?? HEALTH_TYPES[5]
     const who = members.find(m => m.id === visit.memberId)?.name ?? visit.formerMember ?? t('Family')
     return <a className="sheet-link" href={`#/trackers/health?visit=${encodeURIComponent(visit.id)}`}><span className="lib-emoji" aria-hidden="true">{ty.emoji}</span>
       <span>{t('Health visit: {type}', { type: tm(ty.label) })} · {who}<small>{t('Open the health visit')}</small></span><ChevronRight /></a>
   }
+  if (show === 'visit') return null
   return <>
-    <button type="button" className="btn btn-secondary trk-small-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setMaking(true)}>{t('🩺 Make it a health visit')}</button>
+    <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setMaking(true)}>{t('🩺 Make it a health visit')}</button>
     {making && <EntrySheet kind="health" entry={null} admin kid={null} photos={[]} memberId={null} prefill={{ draft: visitFromEvent(event, tz), eventId: event.id }}
       onClose={() => setMaking(false)} onSaved={() => { setMaking(false); announce(t('Saved as a health visit')); load() }} />}
   </>

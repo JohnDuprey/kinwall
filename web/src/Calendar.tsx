@@ -638,6 +638,7 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
           categories={categories}
           onClose={() => setEditState(null)}
           onSave={saveEvent}
+          parent={parentDevice}
         />
       )}
       {checkInMember && <SnapshotSheet member={checkInMember} toCheckIn={morningCheckIn ? 'morning' : true} onClose={() => setCheckIn(null)} />}
@@ -1214,8 +1215,9 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         {settings.features.meals !== false && <EventOrders eventId={event.id} />}
         {settings.features.outings !== false && <EventOuting eventId={event.id} />}
         {!!settings.features.trips && <EventTrip eventId={event.id} />}
-        {/* Health never on a wall or a kid's device: parents' and grown-ups' own devices only (the server refuses the rest). */}
-        {parent && trackerKinds(settings).includes('health') && <EventHealthVisit event={event} />}
+        {/* Health never on a wall or a kid's device: parents' and grown-ups' own devices only (the server refuses the rest).
+            Its linked visit shows here; "Make it a health visit" is in the edit sheet, or here when there's none. */}
+        {parent && trackerKinds(settings).includes('health') && <EventHealthVisit event={event} show={canEdit && !event.readOnly ? 'visit' : 'both'} />}
         {settings.features.lists && <EventTasks eventId={event.id} canAdd={canEdit} />}
         {/* The family's back-and-forth, kept apart from the event's own Notes above. */}
         {settings.features.notes && <NotesThread target={`event:${event.id}`} title={t('Discussion')} />}
@@ -1399,8 +1401,10 @@ function TravelFields({ minutes, remind, onChange }: { minutes: number | null; r
   )
 }
 
-export function EventEditSheet({ event, prefill, shared, calendars, offerNewLocal, members, categories, onClose, onSave }: {
+export function EventEditSheet({ event, prefill, shared, calendars, offerNewLocal, members, categories, onClose, onSave, parent }: {
   event: EventInstance | null; prefill?: Partial<EventInstance>; calendars: CalendarEntry[]; offerNewLocal: boolean
+  /** A parent's or grown-up's own device: a saved event can be made a health visit (with Health on). */
+  parent?: boolean
   /** Opened from a share (a flyer or invite): Save to Outings sits beside Add event, with what the flyer said. */
   shared?: OutingExtras
   members: { id: string; name: string; color: string; avatar: string; helper?: boolean }[]; categories: Category[]
@@ -1653,6 +1657,7 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
         )}
       </div>
       </details>
+      {event && parent && trackerKinds(appSettings).includes('health') && <EventHealthVisit event={event} show="make" />}
     </Sheet>
   )
 }

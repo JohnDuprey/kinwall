@@ -168,7 +168,7 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   return createPortal(
     <div className={`sheet-backdrop ${variant === 'dialog' ? 'sheet-backdrop-dialog' : ''}`} ref={backdropRef} onClick={onBackdrop}>
       <div className={`sheet ${variant ? `sheet-${variant}` : ''} ${className ?? ''}`} ref={sheetRef} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy}
-        tabIndex={-1} onClick={e => e.stopPropagation()} onInput={dirty === 'auto' && !typed ? () => setTyped(true) : undefined}
+        tabIndex={-1} onClick={e => e.stopPropagation()} onInput={dirty === 'auto' && !typed ? e => { if (e.currentTarget.contains(e.target as Node)) setTyped(true) } : undefined /* not a sheet opened from this one: React bubbles its typing through the portal */}
         style={keyboard ? { paddingBottom: 8, maxHeight: 'calc(100% - var(--safe-t))', borderRadius: '20px 20px 0 0' } : undefined}>
         <div className={`sheet-drag ${dismissable ? '' : 'no-drag'}`} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
           <div className="sheet-grabber" />

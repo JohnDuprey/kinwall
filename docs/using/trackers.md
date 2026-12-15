@@ -86,7 +86,7 @@ Doctor, dentist and other visits: the date and time, the type (checkup, dentist,
 
 **Add to calendar** on an upcoming visit adds a normal calendar event, like "🦷 Dentist · Maya", at the visit's time with the office as its location. Only the type and the person go on the calendar; the reason, notes and measurements stay in Trackers.
 
-**Make it a health visit** goes the other way: on a calendar event's sheet (parents' devices and a grown-up's own device, with Health on), it opens the Health visit form filled in from the event. The event can come from Google, Outlook, an iCal link or a Kinwall calendar, even one Kinwall can't change.
+**Make it a health visit** goes the other way: open a calendar event, tap **Edit**, and it's at the bottom (parents' devices and a grown-up's own device, with Health on). It opens the Health visit form filled in from the event. The event can come from Google, Outlook, an iCal link or a Kinwall calendar. An event Kinwall can't change has no **Edit**, so **Make it a health visit** is on its sheet instead, under the notes.
 
 * **Date and time**: the event's. An all-day event gives a visit with no time.
 * **Whose visit**: the event's person when it has exactly one; otherwise pick one (or Family).
@@ -95,7 +95,7 @@ Doctor, dentist and other visits: the date and time, the type (checkup, dentist,
 
 The visit and the event stay linked. The event's sheet then shows **Health visit: Checkup · Maya**, which opens the visit, and the visit shows **Open on the calendar**. The link is kept with the visit, encrypted like the rest of it; nothing about the visit is written to the event, so nothing syncs back to Google or Outlook. If the event moves later, the visit keeps its own date.
 
-**Add from the calendar**, near the top of the Health tab, lists the last month's and the next three months' events that look like a visit (the same words as above) and aren't one yet. Pick one to open the same filled-in form. For an event with any other title, open it on the calendar and tap **Make it a health visit**.
+**Add from the calendar**, near the top of the Health tab, lists the last month's and the next three months' events that look like a visit (the same words as above) and aren't one yet. Pick one to open the same filled-in form. For an event with any other title, open it on the calendar and use **Make it a health visit**.
 
 When [medication reminders](medications.md) are on, the Health tab also has **💊 Medicines**: each person's medicines, where parents add and change them, **Show medicine names on shared screens**, and **Delete all medication data**.
 

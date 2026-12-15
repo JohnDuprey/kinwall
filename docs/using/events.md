@@ -16,7 +16,7 @@ Tap an event to open its sheet. It shows:
 * **Notes**: the event's own notes (its description), as plain text with its line breaks. Links in them open in a new tab. See [Event notes](#event-notes).
 * **Tasks**: list items linked to this event. See [Linked tasks](#linked-tasks).
 * **Discussion**: the family's back-and-forth on this event, separate from its notes. See [Discussion](#discussion).
-* **Make it a health visit**, on parents' devices and a grown-up's own device when the Health tracker is on: a Health visit filled in from the event and linked to it. Once there is one, this reads **Health visit: Checkup · Maya** and opens it. Never on a wall screen or a kid's device. See [Trackers](trackers.md#health-).
+* **Health visit: Checkup · Maya**, on parents' devices and a grown-up's own device when the Health tracker is on and the event has been made a health visit: opens the visit. **Make it a health visit** is in the event's **Edit** sheet, or on the sheet itself for an event Kinwall can't change. Never on a wall screen or a kid's device. See [Trackers](trackers.md#health-).
 * **Hide…**, on parents' devices: hide this event, every one in its series, or every event like it, from the whole family. See [Hiding events](calendar.md#hiding-events). A hidden event (with the calendar's **Show hidden** eye on) says "Hidden" with **Show again** instead.
 * **Edit**, and **Delete event** at the bottom of the sheet, only on writable calendars this device may change (see [Who can change events](#who-can-change-events)). Delete asks first. An event from Google or Outlook is deleted there too.
 
@@ -41,6 +41,7 @@ Tap **+**, or tap an empty slot in the time grid (this pre-fills the time). Afte
 | **Reminder** | Local, Google and Outlook calendars only. Options: None, 5, 10, 15 or 30 minutes, 1 hour, 1 day, plus **Family default** (local) or **Google calendar default** (Google). Outlook has no "default" to write back. Reminders that came from the provider and don't match a preset stay as they are. |
 | **Repeat** | Does not repeat, Daily, Weekly, Monthly or Yearly (a birthday, an anniversary, a yearly checkup). More complex rules from a provider or the API are kept as long as you don't change this menu. |
 | **Category** | **Automatic** (keyword or calendar default, with a hint showing which) or a specific category. On a recurring event, **Apply the category to** offers **All events** or **This event**. |
+| **🩺 Make it a health visit** | At the bottom when you edit an event, on parents' devices and a grown-up's own device with the Health tracker on. Opens a Health visit filled in from the event and linked to it; see [Trackers](trackers.md#health-). Gone once the event is a health visit. |
 
 When you edit, only the fields you changed are sent. An unrelated edit never pins an inherited member list or category onto the event, and never restarts a repeating series.
 
