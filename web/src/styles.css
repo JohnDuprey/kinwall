@@ -3044,6 +3044,8 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 /* Time to leave now (Board.tsx leaveBy): solid, ahead of everything else in the strip; its words say so too. */
 .board-slot-chip.board-slot-chip-now { background: var(--accent-strong); color: var(--accent-ink); }
 .board-slot-chip-meta { font-weight: 600; opacity: 0.85; }
+/* Where the Board's strip shows (a wall or a tablet), its now and next chips stand in for the Now / Next bar. */
+.content:has(.board-status) > .now-next { display: none; }
 .board-slot-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Each chip has its count alone and in words. With words, chips wrap whole onto a second line
    rather than cut ("3 to t…"); Board.tsx TodaySlot measures both and picks (boardFit.ts chipWords). */

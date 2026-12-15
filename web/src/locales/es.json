@@ -5357,5 +5357,7 @@
   "Leave by {time} for {title}": "Salir a las {time} para {title}",
   "Leave now for {title}": "Salir ahora para {title}",
   "Start prep by {time} for {title}": "Empezar a preparar {title} a las {time}",
-  "Start prep now for {title}": "Empezar a preparar {title} ahora"
+  "Start prep now for {title}": "Empezar a preparar {title} ahora",
+  "Next: {title} at {time}": "Después: {title} a las {time}",
+  "Now: {title}": "Ahora: {title}"
 }

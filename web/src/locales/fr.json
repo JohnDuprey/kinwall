@@ -6673,5 +6673,7 @@
   "Leave by {time} for {title}": "Partir à {time} pour {title}",
   "Leave now for {title}": "Partir maintenant pour {title}",
   "Start prep by {time} for {title}": "Commencer à préparer {title} à {time}",
-  "Start prep now for {title}": "Commencer à préparer {title} maintenant"
+  "Start prep now for {title}": "Commencer à préparer {title} maintenant",
+  "Next: {title} at {time}": "Ensuite : {title} à {time}",
+  "Now: {title}": "Maintenant : {title}"
 }

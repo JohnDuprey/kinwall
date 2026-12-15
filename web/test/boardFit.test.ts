@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier } from '../src/boardFit.ts'
+import { boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -265,4 +265,22 @@ test('leadTier: a leave-by chip from an hour out, Now in the last 15 minutes and
   assert.equal(leadTier(15 * min, now), 0)
   assert.equal(leadTier(0, now), 0)
   assert.equal(leadTier(-5 * min, now), 0, 'leave-by passed, event not started: leave now')
+})
+
+test('nowAndNext: what is on (ending first) and what starts next, each with its tier and when it goes', () => {
+  const min = 60_000, now = 100 * min
+  const ev = (id: string, start: number, end: number, extra = {}) => ({ id, start: new Date(start * min).toISOString(), end: new Date(end * min).toISOString(), allDay: false, ...extra })
+  const events = [ev('long', 0, 300), ev('reading', 90, 125), ev('soccer', 130, 220), ev('piano', 150, 160), ev('done', 10, 20)]
+  const r = nowAndNext(events, now)
+  assert.equal(r.now?.e.id, 'reading', 'the one ending soonest')
+  assert.equal(r.now?.tier, 2)
+  assert.equal(r.now?.at, 125 * min, 'gone when it ends')
+  assert.equal(r.next?.e.id, 'soccer')
+  assert.equal(r.next?.tier, 2, 'more than 15 minutes out')
+  assert.equal(r.next?.at, 130 * min, 'gone when it starts')
+  assert.equal(nowAndNext(events, 115 * min).next?.tier, 0, 'starts within 15 minutes: Now')
+  // All-day and free events never count, as on Now / Next.
+  const quiet = nowAndNext([ev('day', 0, 1000, { allDay: true }), ev('delivery', 90, 200, { busy: false })], now)
+  assert.equal(quiet.now, null)
+  assert.equal(quiet.next, null)
 })
