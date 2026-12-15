@@ -19,7 +19,7 @@ import { byListOrder, reorderWithin } from './listSections.ts'
 import { dateKey } from './date.ts'
 import { dayStyles, starterDays, type CountdownGate, type CountdownLock, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
-import type { PantryItem, PantrySuggestions } from './types.ts'
+import type { PantryItem, PantrySuggestions, PendingApproval } from './types.ts'
 import type { Recipe } from './meal-types.ts'
 import { mealWeek, moveMealDate } from './meal-date.ts'
 import { setLogDay } from './reading.ts'
@@ -574,6 +574,9 @@ for (const c of chores.filter(x => x.rrule && !x.repeatGoal)) {
   const n = [1, 2, 3, 4, 5, 6, 7].find(n => dueOn(c, dateOnly(-n)))
   if (n) completions.set(`${c.id}:${dateOnly(-n)}`, { completedAt: at(-n, 18), memberId: c.memberId, points: c.points })
 }
+// Maya ticked Feed the dog on the kitchen wall this morning, so the demo has a chore waiting for an OK.
+completions.set(`ch2:${dateOnly(0)}`, { completedAt: at(0, 7), memberId: 'm3', pending: true, points: 0 })
+const choreRejections = new Map<string, { note: string | null; at: string }>() // a parent's "Not yet", key `${choreId}:${date}`
 // Older kids whose own devices show the whole family (Settings → Family), kept like the suggestions below.
 const SEES_FAMILY_KEY = 'kinwall.demoSeesFamily'
 const seesFamilyFromSession = (m: Member) => {
@@ -1568,7 +1571,8 @@ export const mock = {
       const its = list ? listItems.filter(i => i.listId === list.id && (!c.memberId || !i.memberId || i.memberId === c.memberId)) : []
       const p = c.pluginId ? plugins.find(x => x.id === c.pluginId) : undefined
       const activity = c.pluginId ? { pluginId: c.pluginId, name: p?.name ?? null, emoji: p?.emoji ?? null, available: !!p?.enabled, needSeconds: (c.pluginMinutes ?? 5) * 60, doneSeconds: playtime.get(`${date}:${c.memberId}:${c.pluginId}`) ?? 0 } : null
-      return { ...c, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
+      const rejection = comp ? null : choreRejections.get(`${c.id}:${date}`) ?? null
+      return { ...c, rejection, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
     })
   },
   getChores: async () => chores.filter(c => schoolworkVisible(c) && !c.sourceId).map(c => ({ ...c })),
@@ -1653,15 +1657,33 @@ export const mock = {
     // Like the server: off a parent's device, an activity chore whose activity is gone waits for an OK.
     const gone = !!c?.pluginId && !(await installedPlugins()).some(p => p.id === c.pluginId && p.enabled)
     const key = `${id}:${date}`, prev = completions.get(key), who = memberId ?? c?.memberId ?? null
-    const pending = gone && !!mock.demoKid()
+    const asks = c?.needsApproval ?? members.find(m => m.id === who)?.needsApproval
+    const pending = (gone || !!asks) && !!mock.demoKid()
     // Like the server: a re-tick keeps the points it earned (moving them to whoever it names); a new
     // one earns the chore's points, the late share for a past day, or nothing while it waits.
     const points = pending ? 0 : prev && !prev.pending ? prev.points ?? 0 : date < dateKey(new Date()) ? Math.round((c?.points ?? 0) * settings.lateCompletionCredit / 100) : c?.points ?? 0
     if (prev && !prev.pending) credit(prev.memberId, -(prev.points ?? 0), date)
     credit(who, points, date)
-    completions.set(key, { completedAt: new Date().toISOString(), memberId: who, pending, points }); choreDismissals.delete(key); bump()
+    completions.set(key, { completedAt: new Date().toISOString(), memberId: who, pending, points }); choreDismissals.delete(key); choreRejections.delete(key); bump()
     if (c?.schoolSubjectId && !pending) (await import('./mock-school.ts')).logFromChore(c, date, who) // like the server: schoolwork logs its time
     return { ok: true, pending } // like the server's answer
+  },
+  // Like the server's /api/chores/pending, /approve and /reject: oldest first, paid once, "Not yet" leaves its note.
+  getPendingApprovals: async (): Promise<PendingApproval[]> => [...completions].filter(([, v]) => v.pending).sort(([, a], [, b]) => a.completedAt.localeCompare(b.completedAt)).flatMap(([key, v]) => {
+    const [id, date] = key.split(':'), c = chores.find(x => x.id === id)
+    return c && schoolworkVisible(c) ? [{ choreId: id, schoolKind: c.schoolKind ?? null, title: c.title, emoji: c.emoji, date, memberId: v.memberId, completedAt: v.completedAt, points: date < dateKey(new Date(v.completedAt)) ? Math.round(c.points * settings.lateCompletionCredit / 100) : c.points }] : []
+  }),
+  approveChore: async (id: string, date: string) => {
+    const p = (await mock.getPendingApprovals()).find(x => x.choreId === id && x.date === date)
+    if (!p) throw new ApiError(404, 'nothing waiting for approval')
+    completions.set(`${id}:${date}`, { completedAt: p.completedAt, memberId: p.memberId, points: p.points }); credit(p.memberId, p.points, date); bump()
+    return { ok: true, points: p.points }
+  },
+  rejectChore: async (id: string, date: string, note?: string) => {
+    const key = `${id}:${date}`
+    if (!completions.get(key)?.pending) throw new ApiError(404, 'nothing waiting for approval')
+    completions.delete(key); choreRejections.set(key, { note: note?.trim() || null, at: new Date().toISOString() }); bump()
+    return { ok: true }
   },
   uncompleteChore: async (id: string, date: string) => {
     const chore = chores.find(c => c.id === id)

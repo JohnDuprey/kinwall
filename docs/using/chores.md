@@ -13,7 +13,8 @@ Don't use chores? An admin can turn off **Chores & points** in **Settings → Ge
 * **Tap** a card to mark it done (with a check and a small confetti burst). Tapping a done chore asks **Mark "…" not done?** first, so a stray tap can't take points back.
 * A **date strip** lets you look at 4 days back and 9 days ahead. Beneath each date, **N left** counts unfinished chores; an hourglass means some are waiting for a parent’s OK. **✓ Done** means every chore for that date is approved. Dates without chores stay blank. The counts follow the member filter, including Anyone chores unless this display hides shared chores, and update when chores change. Flexible goals stop adding work on other dates once their interval is full; actual ticks stay on the dates they happened. You can complete chores for any day shown.
 * Completing a chore credits the chore's assignee. Ticking off an **Anyone** chore on the Chores tab asks **Who did it?**: pick the person who earns the points, or **Nobody in particular**. It doesn't ask when the family is filtered to one person or the display is pinned to one; the chore counts for that person. Through the API, an **Anyone** chore completed without naming anyone counts for the device's owner: a kid's device, or a grown-up's own phone or computer (picked under **Whose device is this?**). Unticking never asks. A done **Anyone** chore says who got the points, such as "Done by Sam", or "Done by nobody in particular".
-* To edit a chore, tap **✏️ Edit chores** at the top, then tap the chore. While it's on, a tap edits instead of ticking; tap **Done** to go back (it also turns off when you leave Chores). On a computer you can also right-click a chore, or tab to it and use its **Edit** button. Adding, editing and deleting chores works on parent devices only: wall screens and kids' devices tick chores off (and undo), with no **+** button and no editor.
+* The top of Chores keeps two buttons on a parent's device: **3 to approve** (only while something waits) and **Actions**, which holds **Free time**, **Give points**, **Edit chores**, **Library**, **Away days** and **Rewards**. The **+** button adds a chore: a new one, one from the library, or time away. Wall screens show **Rewards**; kids' devices add **Free time** and **Suggest a chore**.
+* To edit a chore, tap **Actions → Edit chores**, then tap the chore. While it's on, a tap edits instead of ticking; tap **Done** to go back (it also turns off when you leave Chores). On a computer you can also right-click a chore, or tab to it and use its **Edit** button. Adding, editing and deleting chores works on parent devices only: wall screens and kids' devices tick chores off (and undo), with no **+** button and no editor.
 * A link that opens a chore to tick off (such as one from the app's Chores widget) asks first, for example **Mark "Dishes" done for Leo?**, unless it opens **Who did it?** or the chore's checklist anyway.
 * Ticking a chore off (or undoing it) works while offline: the tick shows at once and waits on the device, even mid-outage. The header's crossed-out cloud icon (next to the bell) shows how many changes are still waiting to sync. See [Offline shopping](lists.md#offline-shopping) for how this works.
 
@@ -151,7 +152,7 @@ A chore can be "*N* minutes of an activity", such as **🔤 5 min of Sight words
 * Leaving asks first. While a chore's time is counting, the **Leave?** question says so ("Your 10 minutes of Spelling practice will stop counting"). See [Activities](activities.md#playing-an-activity).
 * Play adds up across the day, per person and activity, in the household timezone, up to 4 hours a day. The chore completes once, on a day it's due, and earns its points, events and notifications like a tick. An **Anyone** chore goes to whoever reaches the time first.
 * If the activity is removed or turned off, the card says so. On a parent's device it reads "This chore's activity isn't installed." (or "Sight words is turned off.") with a link, **Install it from Get more activities** (or **Turn it on in Get more activities**), that opens **Activities → Get more activities**. A parent's device can still tick it off as usual. On a wall screen or a kid's device the card says "Do it with a grown-up, and a parent will okay it.", and ticking it always waits for a parent's OK (see [Parent approval](#parent-approval)), whatever the chore's own approval setting, so nobody earns the points for an activity that isn't there. The API enforces this too: `POST /api/chores/{id}/complete` from a display key comes back `pending: true`.
-* **Reset the time** (parent devices only): if you opened an activity as your child to check something and their time started counting, reset it. On **Chores**, tap **✏️ Edit chores** and then the chore, then pick **Reset today's time…** (for an **Anyone** chore, filter to the person first). In the activity itself, tap the chore's progress at the top. Either way you confirm first. That person's time for that activity and day goes back to 0, and the 4-hour daily limit starts over with it. A chore their play already completed **stays done** with its points; untick it as well if it shouldn't count. Wall screens and kids' devices never see this.
+* **Reset the time** (parent devices only): if you opened an activity as your child to check something and their time started counting, reset it. On **Chores**, tap **Actions → Edit chores** and then the chore, then pick **Reset today's time…** (for an **Anyone** chore, filter to the person first). In the activity itself, tap the chore's progress at the top. Either way you confirm first. That person's time for that activity and day goes back to 0, and the 4-hour daily limit starts over with it. A chore their play already completed **stays done** with its points; untick it as well if it shouldn't count. Wall screens and kids' devices never see this.
 
 **API and MCP:** `pluginId` and `pluginMinutes` on `POST/PATCH /api/chores`, `activity` progress (`needSeconds`, `doneSeconds`, `available`) on `GET /api/chores/day`. The player sends `POST /api/plugins/{id}/playtime {member, seconds}` about every 30 seconds (at most 60 seconds a call; display keys may). It returns that person's activity chores due today with their progress. `DELETE /api/plugins/{id}/playtime?member=&date=` resets one person's time for a day (default today; full access only) and returns the same progress for that day. In MCP, `reset_activity_time` does the same; use the `activity` and `minutes` arguments on `create_chore` and `update_chore`.
 
@@ -171,7 +172,8 @@ A chore can wait for a parent's OK before it counts. Ticks from wall screens and
 * A tick from a parent's device is approved straight away.
 * While it waits, the chore earns no points. It doesn't count toward streaks, the leaderboard, balances or the done counts on the Board, a person's day or widgets. The Board's chores card shows the waiting count (for example, `2 left · 1 ⏳`).
 * Parent devices get a notification ("Leo finished Make bed. Approve?") and a feed entry, once per chore and day.
-* Parent devices show a **To approve** count on the **Chores** tab and a **To approve** section at the top of the Chores screen. It shows the first two; **Show all (*N*)** opens the rest. The whole Chores screen scrolls, with the date strip staying at the top. **Approve** awards the points. **Not yet** opens a sheet for an optional note ("Please make the bed properly") and sends the chore back unticked.
+* Parent devices show a **To approve** count on the **Chores** tab and a **3 to approve** button at the top of the Chores screen. It opens a sheet with everything waiting: chores, kids' chore ideas and reward requests. **Approve** awards the points in one tap. **Not yet** sends the chore back unticked in one tap; **Not yet, with a note…** first asks for a note ("Please make the bed properly").
+* On a wall or tablet Board, a parent's device also shows **👍 3 to approve** in **Today at a glance**, with what needs someone today. It opens the same sheet. Wall screens and kids' devices never show it.
 * After **Not yet**, the kid's card shows the note, such as "Not yet: Please make the bed properly", until they tick the chore again for that day. Their own devices (devices whose owner is that person, set in **Settings → Access**) get a notification with the note. On an activity chore, more play time doesn't send it back on its own; the kid ticks it.
 * Points are judged by when the chore was ticked, not when it was approved. A chore ticked on its day earns full points even if a parent approves it the next morning; one ticked late earns the [late completion credit](#points-late-completion-credit).
 
@@ -201,7 +203,7 @@ When a grown-up answers, your device gets a notification and **Chore ideas** sho
 
 **For parents**
 
-* New ideas wait in **To approve** at the top of Chores, counted in the **Chores** badge, and parent devices get a notification ("Maya suggests a chore: Piano practice").
+* New ideas wait in **To approve** (the button at the top of Chores), counted in the **Chores** badge, and parent devices get a notification ("Maya suggests a chore: Piano practice").
 * **Say yes…** shows what they asked for. Keep their points or change them, change the days, start time or timer, add a note, and tap **Approve**. Quick notes like **Great idea!** or **Love the initiative!** fill in with one tap (**Proud of you for practicing!** for an idea with a timer, **Thanks for helping out!** otherwise). Approving makes a normal chore for that kid. If they said they already did it, it's marked done today and they get the points now, once.
 * **Not this time** sends your note (optional) to the kid instead, with one-tap kind ones such as **Let's do it on Saturday.**
 * The kid sees your name when you answer from a device that's yours (**Settings → General → This device**, "Whose device is this?"). Otherwise it says "A grown-up".
@@ -217,7 +219,7 @@ When a grown-up answers, your device gets a notification and **Chore ideas** sho
 
 ## Chore library
 
-Some jobs don't fit a schedule: clean out the car, wash the windows, flip the mattress. The **chore library** keeps them ready to hand out. On a phone, tap **+ → From the library**; on a tablet or wall display, use **🧰 Library** at the top of Chores (parent devices only).
+Some jobs don't fit a schedule: clean out the car, wash the windows, flip the mattress. The **chore library** keeps them ready to hand out. Tap **+ → From the library**, or **Actions → Library** at the top of Chores (parent devices only).
 
 * Each saved chore has a title, emoji, points, and optionally a checklist, the person it usually goes to, notes, whether it needs a parent's OK, and **About every** a number of days, weeks or months.
 * **About every** is not a schedule. It's a hint: once a chore has been about that long since it was last done (90% of the way there), it moves to the top with **⏰ Due-ish**. Each row says how it's going, for example "Last done 5 weeks ago · usually every 4 weeks", "Not done yet" or "To do: Maya, Sat".
@@ -232,7 +234,7 @@ Some jobs don't fit a schedule: clean out the car, wash the windows, flip the ma
 
 ## Away days
 
-When someone's away (band camp, a trip), a grown-up sets [away days](away.md) from **+ → Plan time away** on a phone, or **✈️ Away days** at the top of Chores on a tablet or wall display. The compact away notice groups people by return date; on a parent's device, tap it to open Away days. Their own chores pause on those days, stay due, or go to someone at home for a while ("From Maya until Tue" on the recipient's list) and come back afterward. Nothing piles up as late when they're back. While someone's away, the leaderboard marks them ✈️ **Away**.
+When someone's away (band camp, a trip), a grown-up sets [away days](away.md) from **+ → Plan time away** or **Actions → Away days** at the top of Chores. The compact away notice groups people by return date; on a parent's device, tap it to open Away days. Their own chores pause on those days, stay due, or go to someone at home for a while ("From Maya until Tue" on the recipient's list) and come back afterward. Nothing piles up as late when they're back. While someone's away, the leaderboard marks them ✈️ **Away**.
 
 ## Points, late completion credit
 
@@ -268,7 +270,7 @@ Above the columns, a leaderboard ranks members by points, each shown with "pts".
 Points are also a currency. A member's **balance** is every point they've ever earned from chores, check-ins and [bonus points](#bonus-points), minus what they've spent in the [sticker shop](activities.md#sticker-book) and on [rewards](rewards.md). A reward a parent says no to gives its points back.
 
 * The leaderboard and the member's today/week points always count what was **earned**. Spending never lowers a rank.
-* Each leaderboard pill also shows the balance, such as "22 to spend", and so does each person's column ("⭐ 22 to spend"). Tap the column's balance, **Rewards** from **More**, or **🎁 Rewards** next to the date on a tablet or wall display, to open [Rewards](rewards.md) for that person.
+* Each leaderboard pill also shows the balance, such as "22 to spend", and so does each person's column ("⭐ 22 to spend"). Tap the column's balance, **Rewards** from **More**, or **Actions → Rewards** on Chores, to open [Rewards](rewards.md) for that person.
 * Spending is recorded in a points ledger. **Points history** on [Rewards](rewards.md#whats-on-the-screen), under the balance, shows it. `GET /api/members/{id}/points` returns `{ balance, earnedTotal, spentTotal, entries }`, with the last 50 ledger entries. The member list (`GET /api/members`) includes `balance` too.
 * Unticking a completed chore takes its points back out of the balance (deleting a chore doesn't: its history stays). A balance can end up below zero that way. New purchases then wait until it's back up.
 * **Settings → Family → Chores** has **Rewards** (on/off), **Sticker shop** (on/off) and **Sticker prices** (Free, 50%, 100% or 150%).
@@ -278,7 +280,7 @@ Points are also a currency. A member's **balance** is every point they've ever e
 
 Sometimes a kid earns points for something that isn't a chore: carrying the groceries, helping a sibling. A parent can give them directly.
 
-* On a parent's device, tap a person on the Chores leaderboard, then **Give points** on a phone; use **⭐ Give points** next to the date on a tablet or wall display, or **Give points** under someone's points on their [profile](profiles.md). Pick who, how many (+5, +10, +25 or any whole number up to 500), an optional note ("Helped carry groceries", up to 80 characters) and the day it counts on (today or earlier).
+* On a parent's device, tap a person on the Chores leaderboard, then **Give points**; use **Actions → Give points** on Chores, or **Give points** under someone's points on their [profile](profiles.md). Pick who, how many (+5, +10, +25 or any whole number up to 500), an optional note ("Helped carry groceries", up to 80 characters) and the day it counts on (today or earlier).
 * Bonus points count like chore points: the balance to spend, today's and this week's points, the [leaderboard](#leaderboard) and the profile's points earned. They aren't a chore, so they don't change [streaks](#streaks-and-grace-days) or the number of chores done.
 * The kid's own devices get a notification ("🎉 You got 10 bonus points") with the note.
 * Gave it by mistake? Tap **Undo** on the "Gave Maya 10 points" message, or tap the bonus under **Bonus points** on their profile to take it back.
@@ -315,7 +317,7 @@ A per-device **Chore reminder** at a set time lists chores still open today for 
 
 ![Edit chores on the wall display: Up and Down below each card, Set the table under Kitchen and Put a wash on under Household, available anytime](../screenshots/ipad-chores-order.png)
 
-On a parent's device, turn on **Edit chores** (the pencil button next to the date on a phone). On a phone, **+ → New chore** adds a chore; an empty day stays compact, and explains when everyone's away. Drag chores within a person's column, or use
+On a parent's device, turn on **Actions → Edit chores**. **+ → New chore** adds a chore; an empty day stays compact, and explains when everyone's away. Drag chores within a person's column, or use
 **Up** and **Down** on a touchscreen or with a keyboard: below each card in a narrow column, as on
 a tablet or wall display, or beside it (↑ and ↓) on a phone. The order is saved
 for future days too. Each person's linked copy keeps its own order. A saved order takes
@@ -326,7 +328,7 @@ editing. Chores with the same order use their start time, then their original or
 
 Give a chore a **Category (optional)**, such as **Household**, **Kitchen**, or **Garden**.
 Pick an existing category or type a new name. The category appears above its card. On the
-Chores tab, open **Chore category** to see just that category, or choose **All chores**.
+Chores tab, open **Filters** (beside the leaderboard's period) to see just that category, or choose **All chores**.
 Categories work alongside assignments, so shared chores stay in **Anyone** and personal
 chores stay with their person. Editing a linked chore changes the category for every copy.
 Clear the name in the editor to take a chore out of its category.

@@ -758,9 +758,9 @@ export const api = {
   uncompleteChore: (id: string, date: string) =>
     MOCK ? mock.uncompleteChore(id, date) : del(`api/chores/${id}/complete?date=${date}`),
   // Parent approval (parent devices only).
-  getPendingApprovals: () => MOCK ? Promise.resolve([] as PendingApproval[]) : get<PendingApproval[]>('api/chores/pending'),
-  approveChore: (id: string, date: string) => post<{ ok: boolean; points: number }>(`api/chores/${id}/approve`, { date }),
-  rejectChore: (id: string, date: string, note?: string) => post<{ ok: boolean }>(`api/chores/${id}/reject`, { date, note }),
+  getPendingApprovals: () => MOCK ? mock.getPendingApprovals() : get<PendingApproval[]>('api/chores/pending'),
+  approveChore: (id: string, date: string) => MOCK ? mock.approveChore(id, date) : post<{ ok: boolean; points: number }>(`api/chores/${id}/approve`, { date }),
+  rejectChore: (id: string, date: string, note?: string) => MOCK ? mock.rejectChore(id, date, note) : post<{ ok: boolean }>(`api/chores/${id}/reject`, { date, note }),
   // Chores kids suggest: they send and dismiss answers; a parent's device says yes or not this time.
   getChoreSuggestions: (memberId?: string) => MOCK ? mock.getChoreSuggestions(memberId) : get<ChoreSuggestion[]>(`api/chore-suggestions${memberId ? `?memberId=${encodeURIComponent(memberId)}` : ''}`),
   suggestChore: (body: ChoreSuggestionInput) => MOCK ? mock.suggestChore(body) : post<ChoreSuggestion>('api/chore-suggestions', body),

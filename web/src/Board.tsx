@@ -1,3 +1,4 @@
+import { ApprovalSheet, useApprovals } from './Approvals.tsx'
 import FamilyAnnouncements from './FamilyAnnouncements.tsx'
 // Board view: the calendar as a family bulletin board - clock + weather, today, the week ahead,
 // what's due, chores, a rotating picture and a quote or fact. Read-mostly; rows open the same
@@ -355,6 +356,8 @@ function ToolbarChips({ host, tiles }: { host: HTMLElement | null | undefined; t
  *  `chipHost`: a spot on the toolbar for one or two count tiles as chips (boardFit.ts tileChips). */
 export default function Board({ show, onTap, chipHost }: { show: (e: EventInstance) => boolean; onTap: (e: EventInstance) => void; chipHost?: HTMLElement | null }) {
   const { settings, members, refreshTick, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, parentDevice, meMemberId } = useApp()
+  const approvals = useApprovals()
+  const [approvalsOpen, setApprovalsOpen] = useState(false)
   const kidDevice = !parentDevice && !!meMemberId && members.find(m => m.id === meMemberId)?.grownUp === false
   const device = useDeviceAppearance()
   const upkeepDue = useUpkeepDue() // Home upkeep jobs late or due soon, shown in Due soon
@@ -715,7 +718,11 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   // On a wall or tablet board, today's slot is one strip of chips above the cards (with the count
   // tiles too when the board fits the screen), so Today keeps its height for the day's events; a
   // phone keeps the slot at Today's foot.
-  const stripItems: SlotItem[] = rankStrip([...leaveBy, ...nowNext, ...todaySlot.map(rank), ...(tilesInStrip ? countTiles : []).map(c => {
+  const approvalChip = <button type="button" className="board-slot-chip" aria-haspopup="dialog" onClick={() => setApprovalsOpen(true)}><span aria-hidden="true">👍</span><span className="board-slot-chip-text">{t('{n} to approve', { n: approvals.count })}</span></button>
+  const approvalItems: SlotItem[] = parentDevice && approvals.count > 0
+    ? [{ key: 'approvals', tier: 1, for: meMemberId ? [meMemberId] : undefined, chip: approvalChip, row: approvalChip, full: approvalChip }]
+    : []
+  const stripItems: SlotItem[] = rankStrip([...approvalItems, ...leaveBy, ...nowNext, ...todaySlot.map(rank), ...(tilesInStrip ? countTiles : []).map(c => {
     const row = <a className="board-slot-row" href={c.href} aria-label={`${c.name}: ${c.value}`}>{c.icon}<span className="board-slot-row-text" aria-hidden="true">{c.name} · {c.value}</span></a>
     return { key: c.key, tier: 3 as const, row, full: row, chip: <a className="board-slot-chip" href={c.href} aria-label={`${c.name}: ${c.value}`}>{c.icon}<span aria-hidden="true" className="board-slot-chip-text board-slot-chip-long">{c.name}</span><span aria-hidden="true" className="board-slot-chip-text">{c.count}</span></a> }
   })], now.getTime(), meMemberId)
@@ -723,6 +730,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   return (
     <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined}>
       <ToolbarChips host={chips ? chipHost : null} tiles={countTiles} />
+      {parentDevice && <ApprovalSheet queue={approvals} open={approvalsOpen} onClose={() => setApprovalsOpen(false)} />}
       <FamilyAnnouncements />
       <GetStarted />
       {pollHost(shown) === 'strip' && pollAlone.length > 0 && <div className="board-polls"><TodaySlot fixed={false} items={pollAlone} /></div>}
@@ -800,7 +808,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
           )}
         </section>}
 
-        {has('today') && <Card title={t('Today')} area="today" density={dense('today')} foot={!slotStrip && <TodaySlot fixed={fixed} items={todaySlot} />}>
+        {has('today') && <Card title={t('Today')} area="today" density={dense('today')} foot={!slotStrip && <TodaySlot fixed={fixed} items={[...approvalItems, ...todaySlot]} />}>
           {(() => {
             const bdays = data.birthdays.filter(b => b.date === today)
             const todays = todayOrder(events.filter(e => e.date === today), now.getTime())
