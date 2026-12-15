@@ -8,7 +8,7 @@ import { todayKeyInTz } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import { ChevronLeft, ChevronRight, FilterIcon, LinkIcon, ListIcon, PlusIcon, XIcon } from './icons.tsx'
 import { t, tm, tn } from './i18n.ts'
-import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel } from './meal-date.ts'
+import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, mealWeekRange, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel } from './meal-date.ts'
 import MealSheet, { EaterAvatars, type MealDraft } from './MealSheet.tsx'
 import RecipeSheet, { Stars, ratingOwner } from './RecipeSheet.tsx'
 import Sheet from './Sheet.tsx'
@@ -286,7 +286,14 @@ export default function Meals() {
   return <>
     <div className="meals-view scroll-y">
     <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
-      <div className="meal-actions meals-header-actions">{admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}{view === 'week' && readyButton}<div className="meal-actions meals-desktop-actions">{admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}{admin && view === 'recipes' && <button className="btn btn-secondary meals-import" onClick={() => setImporting({ url: '' })}><LinkIcon /> {t('Import from a link')}</button>}</div></div>
+      <div className="meal-actions meals-header-actions">
+        {view === 'week' && readyButton}
+        <div className="meal-actions meals-desktop-actions">
+          {admin && view === 'recipes' && <button className="btn btn-secondary meals-import" onClick={() => setImporting({ url: '' })}><LinkIcon /> {t('Import from a link')}</button>}
+          {admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}
+        </div>
+        {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
+      </div>
     </div>
     <div className="meals-navigation">
       <Segmented tabs idBase="meals-tab" label={t('Meals sections')} value={view} onChange={setView} options={[{ key: 'week', label: t('Week planner') }, { key: 'recipes', label: t('Recipe library') }, { key: 'restaurants', label: t('Restaurants') }]} />
@@ -296,8 +303,12 @@ export default function Meals() {
           <FilterIcon width={20} height={20} /><span className="meals-filters-label">{t('Filters')}</span>{filterCount > 0 && <span className="filter-badge" aria-hidden="true">{filterCount}</span>}
         </button>
       </>}
-      {view === 'week' && <div className="meals-planner-controls">{plannerControls}
-        <h2 className="meals-week-range" aria-live="polite">{t('{from} – {to}', { from: mealDayLabel(from, { month: 'short', day: 'numeric' }), to: mealDayLabel(to, { month: 'short', day: 'numeric', year: 'numeric' }) })}</h2>
+      {view === 'week' && <div className="meals-planner-controls">
+        <h2 className="meals-week-range" aria-live="polite" aria-label={mealWeekRange(from, to, today)}>
+          <span className="meals-week-range-full" aria-hidden="true">{mealWeekRange(from, to, today)}</span>
+          <span className="meals-week-range-compact" aria-hidden="true">{mealWeekRange(from, to, today, false)}</span>
+        </h2>
+        {plannerControls}
       </div>}
       {view === 'restaurants' && <>
         {restaurantSearchField}

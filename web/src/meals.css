@@ -8,11 +8,12 @@
 .meals-heading h1 { margin: 0; font-size: 1.75rem; }
 .meals-toolbar { margin-top: 20px; }
 .meals-toolbar h2 { margin: 0; font-size: 1.125rem; }
-/* Keep the week beside the tabs when it fits; each group can wrap on smaller screens. */
+/* Keep the date and arrows together at the right; the entire group can move below the tabs. */
 .meals-navigation:has(.meals-planner-controls) { display: flex; flex-wrap: wrap; }
-.meals-planner-controls { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.meals-planner-controls { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 8px; margin-left: auto; max-width: 100%; }
 .meals-planner-controls .meal-actions { flex: none; flex-wrap: nowrap; }
-.meals-week-range { flex: 1; min-width: min(100%, 180px); margin: 0; font-size: 1rem; }
+.meals-week-range { flex: none; margin: 0; font-size: 1rem; white-space: nowrap; }
+.meals-week-range-compact { display: none; }
 .meals-planner-controls .btn { flex: none; }
 .meals-toolbar .field { margin: 0; }
 .meals-navigation { --recipe-toolbar-height: max(52px, var(--ctl-h)); display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -55,9 +56,11 @@
   .meals-navigation .meals-filters-btn { grid-column: 2; grid-row: 2; width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .meals-filters-label { display: none; }
   .meals-navigation:has(.meals-planner-controls) > .segmented { flex-basis: 100%; }
-  .meals-navigation .meals-planner-controls { flex-basis: 100%; gap: 4px; }
+  .meals-navigation .meals-planner-controls { gap: 8px; }
   .meals-planner-controls .meals-week-range { font-size: 0.9375rem; }
-  .meals-planner-controls .meal-actions { flex-wrap: nowrap; gap: 0; }
+  .meals-week-range-full { display: none; }
+  .meals-week-range-compact { display: inline; }
+  .meals-planner-controls .meal-actions { flex-wrap: nowrap; gap: 8px; }
   .meals-planner-controls .meal-actions .btn { flex: none; padding-inline: 8px; }
   .meals-planner-controls .icon-btn { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; }
   .meals-planner-controls .btn { height: 44px; min-height: 44px; }

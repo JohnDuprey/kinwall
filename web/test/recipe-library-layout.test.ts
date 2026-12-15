@@ -74,5 +74,20 @@ test('week controls and live date range belong to the tabs row at every width', 
   assert.match(header, /Groceries/)
   const panel = meals.slice(meals.indexOf("view === 'week' ? <section"))
   assert.doesNotMatch(panel, /className="meals-week-range"/)
-  assert.match(css, /\.meals-planner-controls\s*\{[^}]*flex-wrap: wrap/)
+  assert.match(css, /\.meals-planner-controls\s*\{[^}]*flex-wrap: nowrap/)
+})
+
+test('week dates lead the arrows and the whole group aligns right without wrapping', () => {
+  const controls = meals.match(/className="meals-planner-controls">([\s\S]*?)<\/div>}/)?.[1] ?? ''
+  assert.ok(controls.indexOf('meals-week-range') < controls.indexOf('{plannerControls}'))
+  assert.match(css, /\.meals-planner-controls\s*\{[^}]*margin-left: auto/)
+  assert.match(css, /\.meals-week-range\s*\{[^}]*white-space: nowrap/)
+})
+
+test('header groceries follow ready food and import actions, with breathing room around Today', () => {
+  const header = meals.slice(meals.indexOf('<div className="meals-heading">'), meals.indexOf('<div className="meals-navigation">'))
+  assert.ok(header.indexOf('readyButton') < header.indexOf('meals-desktop-actions'))
+  assert.ok(header.indexOf('meals-import') < header.indexOf('setProjection(true)'))
+  assert.ok(header.indexOf('meals-desktop-actions') < header.indexOf('meals-phone-groceries'))
+  assert.match(css, /\.meals-planner-controls \.meal-actions\s*\{[^}]*gap: 8px/)
 })
