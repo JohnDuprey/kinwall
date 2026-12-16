@@ -46,6 +46,15 @@ export const mealMinutes = (meal: { slot: MealSlot; plannedTime?: string | null 
 export function byMealTime<M extends { slot: MealSlot; plannedTime?: string | null }>(meals: M[], mealTimes: Record<MealSlot, string>): M[] {
   return [...meals].sort((a, b) => mealMinutes(a, mealTimes) - mealMinutes(b, mealTimes) || MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot))
 }
+/** How long a meal is "on" after its time, in minutes: 7:30 breakfast until 10:00, a 3:00 snack until 4:00. */
+const MEAL_LASTS: Record<MealSlot, number> = { breakfast: 150, lunch: 150, dinner: 150, snack: 60 }
+/** The Board's Today's meals, like its Today card's events (boardFit.ts todayOrder): the ones still on or
+ *  to come, in time order, and the earlier ones (cooked, or past their time) folded away. `minute`: now, after midnight. */
+export function todaysMealOrder<M extends { slot: MealSlot; plannedTime?: string | null; status: MealStatus }>(meals: M[], mealTimes: Record<MealSlot, string>, minute: number): { shown: M[]; earlier: M[] } {
+  const over = (m: M) => m.status === 'prepared' || mealMinutes(m, mealTimes) + MEAL_LASTS[m.slot] <= minute
+  const sorted = byMealTime(meals, mealTimes)
+  return { shown: sorted.filter(m => !over(m)), earlier: sorted.filter(over) }
+}
 export function moveMealDate(date: string, days: number) { return dateKey(addDays(new Date(`${date}T12:00:00`), days)) }
 /** The day "Plan meal" starts on: the day on screen, or in a week view today when it's in the week, else the week's first day. */
 export function planDay(today: string, from: string, to: string) {
