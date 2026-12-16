@@ -520,6 +520,28 @@ test('heads-up push: nothing when the day ahead looks fine, battery is off, or t
   assert.equal(none.db.prepare("SELECT COUNT(*) AS n FROM sent_notifications WHERE key LIKE 'battery:%'").first<{ n: number }>()!.n, 0);
 });
 
+test('heads-up push: a calm day ahead is worked out again only once something changed', async (t) => {
+  t.after(() => mock.timers.reset());
+  const s = await setup(at('18:00'));
+  const tick = await devices(s, [['maya-phone', await s.key(s.maya.id)]]);
+  // Hosted pays per row read: the forecast reads the calendar and chores, every 5 minutes otherwise.
+  const forecasts = async (when: Date) => {
+    const prepare = s.db.prepare.bind(s.db);
+    let n = 0;
+    s.db.prepare = ((sql: string) => { if (/FROM chore_completions cc JOIN chores c/.test(sql)) n++; return prepare(sql); }) as typeof s.db.prepare;
+    try { return { sent: await tick(when), n }; } finally { s.db.prepare = prepare; }
+  };
+  const first = await forecasts(at('19:02'));
+  assert.deepEqual(first.sent, {}, 'a calm day ahead');
+  assert.ok(first.n > 0, 'worked out');
+  assert.deepEqual(await forecasts(at('19:10')), { sent: {}, n: 0 }, 'nothing changed: not worked out again');
+  await busyTomorrow(s);
+  const busy = await forecasts(at('19:20'));
+  assert.equal(busy.sent['maya-phone']?.[0].title, '🔋 Heads-up for tomorrow', 'the calendar changed: worked out again');
+  const checks = s.db.prepare("SELECT key FROM sent_notifications WHERE key LIKE 'batterycheck:%'").all<{ key: string }>().results;
+  assert.ok(checks.length && checks.every((r) => /^batterycheck:[0-9a-f]{64}$/.test(r.key)), 'the mark never says who or which day');
+});
+
 // ---------- "How drained do you feel?" (the evening check) ----------
 
 const tcPath = (id: string, date?: string) => `/api/members/${id}/temp-check${date ? `?date=${date}` : ''}`;

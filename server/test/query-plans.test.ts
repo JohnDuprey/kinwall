@@ -82,3 +82,8 @@ test('the notifications feed, reward requests and active chores read in index or
   assert.match(plan('SELECT * FROM reward_redemptions ORDER BY requested_at DESC LIMIT 50'), /USING INDEX idx_reward_redemptions_requested/);
   assert.match(plan('SELECT * FROM chores WHERE active = 1 ORDER BY sort, created_at'), /SCAN chores USING INDEX idx_chores_active/);
 });
+
+test("a sign-in's live check (push devices on every reminder pass, media tokens) reads only unused refresh tokens", () => {
+  const live = "SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id = 'g' AND r.used_at IS NULL AND r.expires_at > '2026-12-15'";
+  assert.match(plan(live), /SEARCH r USING (COVERING )?INDEX idx_oauth_refresh_live \(grant_id=\? AND expires_at>\?\)/, plan(live));
+});

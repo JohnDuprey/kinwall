@@ -1119,6 +1119,8 @@ export async function runMedicineReminders(env: Env, now: Date): Promise<void> {
 // before, or held through night hours until they end (by noon, then it says "today"). Once per person
 // per day: claimed in one insert, keyed by a hash so sent_notifications never says who or which day.
 // The text is from the calendar and chores only, never sleep or feelings; not in the family feed.
+// A day ahead that looks fine is marked checked at the household's rev, and worked out again only
+// once something changes: every 5 minutes, the forecast was most of a hosted family's rows read.
 export const BATTERY_PUSH_AT = '19:00';
 export const BATTERY_PUSH_UNTIL = '12:00'; // a push held by night hours still goes out the morning of the day
 async function runBatteryHeadsUp(env: Env, db: KinwallDb, now: Date, tz: string): Promise<void> {
@@ -1126,6 +1128,7 @@ async function runBatteryHeadsUp(env: Env, db: KinwallDb, now: Date, tz: string)
   const today = todayInTz(tz, now);
   const day = clock >= BATTERY_PUSH_AT ? addDays(today, 1) : clock < BATTERY_PUSH_UNTIL ? today : null;
   if (!day) return;
+  const rev = (await db.prepare("SELECT value FROM settings WHERE key = 'rev'").first<{ value: string }>())?.value ?? '0';
   const { results: members } = await db.prepare('SELECT id, temp_check FROM members WHERE temp_check IS NOT NULL').all<{ id: string; temp_check: string }>();
   for (const m of members) {
     const s = parseTempCheck(m.temp_check);
@@ -1134,10 +1137,12 @@ async function runBatteryHeadsUp(env: Env, db: KinwallDb, now: Date, tz: string)
     if (!subs.length) continue;
     const key = `battery:${await sha256Hex(`${m.id}:${day}`)}`;
     if (await db.prepare('SELECT 1 FROM sent_notifications WHERE key = ?').bind(key).first()) continue;
+    const checked = `batterycheck:${await sha256Hex(`${m.id}:${day}:${rev}`)}`;
+    if (await alreadySent(db, checked)) continue;
     // The heads-up in each device's language (the battery's words come from batteryFor).
     const warnings = new Map<Lang, string | undefined>();
     for (const lang of new Set(subs.map((s) => s.lang))) warnings.set(lang, (await batteryFor(env, m.id, tz, now, lang)).warnings.find((w) => w.date === day)?.text);
-    if (![...warnings.values()].some(Boolean)) continue;
+    if (![...warnings.values()].some(Boolean)) { await markSent(db, checked, now); continue; }
     if (!(await db.prepare('INSERT INTO sent_notifications (key, sent_at) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').bind(key, now.toISOString()).run()).meta.changes) continue;
     for (const sub of subs) {
       const body = warnings.get(sub.lang);
