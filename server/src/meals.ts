@@ -160,7 +160,7 @@ export async function readRecipes(db: KinwallDb, opts: { id?: string; search?: s
   }
   return (recipes.results as RecipeRow[]).map((r) => ({
     ...recipeApi(r, byRecipe.get(r.id) ?? []),
-    kits: kits.filter(k => k.recipeId === r.id).map(({ id, kind, title, provider, receivedOn, cookBy, quantity, left }) => ({ id, kind, title, provider, receivedOn, cookBy, quantity, left })),
+    kits: kits.filter(k => k.recipeId === r.id).map(({ id, kind, title, provider, receivedOn, cookBy, quantity, servings, left }) => ({ id, kind, title, provider, receivedOn, cookBy, quantity, servings, left })),
     ...(includeTags && { tags: tagsByRecipe.get(r.id) ?? [] }),
     cookedCount: cookedBy.get(r.id)?.cooked_count ?? 0,
     lastCookedDate: cookedBy.get(r.id)?.last_cooked_date ?? null,

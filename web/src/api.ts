@@ -410,7 +410,7 @@ export const api = {
   importContacts: (body: { contacts: ContactInput[]; strategy: 'create' | 'merge'; mergeTargets?: string[]; confirmMerge?: true }) => MOCK ? mock.importContacts(body) : post<{ created: number; merged: number; skipped: number; ids: string[] }>('api/contacts/import', body),
   getMealKits: () => get<MealKitDetail[]>('api/meal-kits'),
   addReadyItem: (input: ReadyInput) => post<MealKitDetail>('api/meal-kits', input),
-  updateReadyItem: (id: string, input: Partial<Pick<ReadyInput, 'kind' | 'title' | 'quantity' | 'cookBy'>>) => patch<{ ok: boolean }>('api/meal-kits/' + encodeURIComponent(id), input),
+  updateReadyItem: (id: string, input: Partial<Pick<ReadyInput, 'kind' | 'title' | 'quantity' | 'servings' | 'cookBy'>>) => patch<{ ok: boolean }>('api/meal-kits/' + encodeURIComponent(id), input),
   getMealPrep: (date: string) => get<Meal[]>('api/meals/prep?date=' + encodeURIComponent(date)),
   finishMealPrep: (date: string, mealIds: string[]) => post<{ ok: boolean }>('api/meals/prep', { date, mealIds }),
   markMealKitDone: (id: string, count?: number) => post<{ ok: boolean }>('api/meal-kits/' + encodeURIComponent(id) + '/done', { count }),

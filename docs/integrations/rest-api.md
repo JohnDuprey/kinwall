@@ -791,8 +791,8 @@ family window changes. Items with no remaining units are omitted from reads.
 
 | Method | Path | Body and behavior |
 | --- | --- | --- |
-| POST | `/api/meal-kits` | Parent only. `{ kind, recipeId?, title?, receivedOn, quantity, cookBy?, provider? }`; recipe or title required, quantity integer 1–20. `receivedOn` is the prep/freezing date for homemade food. Returns the item (201). |
-| PATCH | `/api/meal-kits/{id}` | Parent only. `{ quantity?, cookBy?, title?, kind? }`; `cookBy: null` restores the type's default window. Returns `{ ok: true }`. |
+| POST | `/api/meal-kits` | Parent only. `{ kind, recipeId?, title?, receivedOn, quantity, servings?, cookBy?, provider? }`; recipe or title required, quantity integer 1–20. `receivedOn` is the prep/freezing date for homemade food. Returns the item (201). |
+| PATCH | `/api/meal-kits/{id}` | Parent only. `{ quantity?, servings?, cookBy?, title?, kind? }`; `cookBy: null` restores the type's default window. Returns `{ ok: true }`. |
 | GET | `/api/meals/prep?date=YYYY-MM-DD` | Planned meals whose `prepOn` is that day and have no `readyId`. |
 | POST | `/api/meals/prep` | Parent only. `{ date, mealIds }` (1–100 IDs). Groups selected meals by recipe (up to 20 units per item), creates prepped items with one unit per meal, and links `readyId` atomically. Repeated completion is safe. Returns `{ ok: true }`. |
 
@@ -808,23 +808,31 @@ Full export/import preserves item kind, title, date overrides, Done counts, and 
 Weekly planning includes `readyItems` and accepts `readyId` in dinner choices. Board
 `mealKitCount` counts all kinds, and is 0 when Meals is off.
 
+For meal kits, `servings` is the number of servings per box (an integer from 1 to 100), or
+`null` when unknown. `POST /api/meal-kits`, `PATCH /api/meal-kits/{id}` and
+`add_ready_item` accept it; PATCH with `null` clears it. Recipe import accepts
+`kit.servings` alongside `kit.quantity`; omitting it on reimport preserves the known size.
+Ready-item and recipe-kit reads return `servings`, and backups preserve it.
+Cooked meals use enough whole boxes to cover the meal's servings, spilling into arrived
+boxes of the same recipe if needed. If either size is unknown, one unit is used as before.
+
 ### Imported meal kits
 
 `POST /api/recipes/import` accepts optional
-`kit: { receivedOn: 'YYYY-MM-DD', quantity?: integer 1–20, provider?: string }`.
+`kit: { receivedOn: 'YYYY-MM-DD', quantity?: integer 1–20, servings?: integer 1–100, provider?: string }`.
 `receivedOn` must be a real date; quantity defaults to 1; provider is nonempty, up to 50
 characters, and defaults to the import's `source`. The recipe is still keyed by
 `(source, externalId)`. One box is upserted per `(recipe, provider, receivedOn)`; reimporting
 updates quantity, never adds another box. Omitting `kit` keeps existing import behavior.
 
-Recipe reads include `kits: [{ id, provider, receivedOn, cookBy, quantity, left }]`, only
+Recipe reads include `kits: [{ id, provider, receivedOn, cookBy, quantity, servings, left }]`, only
 entries with `left > 0`, oldest first. Imported items default to kind `kit`.
 `mealKitDays` is a family setting, integer 1–14, default 7, in `GET` / `PATCH /api/settings`.
 Updating it recalculates existing boxes' dates unless an item has its own override.
 
 | Method | Path | Behavior |
 | --- | --- | --- |
-| GET | `/api/meal-kits` | On-hand boxes, oldest first: `[{ id, recipeId, recipeName, provider, receivedOn, cookBy, quantity, left, imageUrl }]`. |
+| GET | `/api/meal-kits` | On-hand boxes, oldest first: `[{ id, recipeId, recipeName, provider, receivedOn, cookBy, quantity, servings, left, imageUrl }]`. |
 | POST | `/api/meal-kits/{id}/done` | Parent only. Body `{ count?: integer }`, 1–20 and no more than `left`; omitted means all left. Marks units used or tossed; returns `{ ok: true }`. |
 | DELETE | `/api/meal-kits/{id}` | Parent only. Removes a mistaken box; returns `{ ok: true }`, or 404 if missing. |
 

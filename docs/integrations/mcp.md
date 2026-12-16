@@ -399,8 +399,8 @@ Trip `packingListIds` retains its original field name for compatibility, but acc
 ## Ready to cook
 
 `add_ready_item` requires parent access and accepts `{ kind, recipeId?, title?, receivedOn,
-quantity, cookBy?, provider? }`. Kinds are `kit`, `prepped`, and `frozen`; choose a recipe or
-name the food (for example, leftovers). Quantity is 1–20 meals. `receivedOn` means prepped
+quantity, servings?, cookBy?, provider? }`. Kinds are `kit`, `prepped`, and `frozen`; choose a recipe or
+name the food (for example, leftovers). Quantity is 1–20 kits or meals. `receivedOn` means prepped
 or frozen on for homemade food. The default window is the family setting for kits, 4 days
 for prepped food, and 90 days for frozen food; `cookBy` overrides the item date.
 
@@ -411,12 +411,20 @@ the recipe or leftover name. Marking the meal `prepared` uses that item first; u
 the unit. Unlinked recipe meals use the oldest arrived item of any kind. Prep completion
 is available in the app and through `POST /api/meals/prep` (see the REST API).
 
+For meal kits, `servings` is the number of servings per box (an integer from 1 to 100), or
+`null` when unknown. `POST /api/meal-kits`, `PATCH /api/meal-kits/{id}` and
+`add_ready_item` accept it; PATCH with `null` clears it. Recipe import accepts
+`kit.servings` alongside `kit.quantity`; omitting it on reimport preserves the known size.
+Ready-item and recipe-kit reads return `servings`, and backups preserve it.
+Cooked meals use enough whole boxes to cover the meal's servings, spilling into arrived
+boxes of the same recipe if needed. If either size is unknown, one unit is used as before.
+
 ### Imported meal kits
 
 `list_meal_kits` reads on-hand boxes oldest first, with recipe, provider, arrived and cook-by
 dates, quantity and units left. A `receivedOn` after the family's today is a box that hasn't
 arrived yet (imports record the delivery day). `import_recipe` accepts optional
-`kit: { receivedOn: 'YYYY-MM-DD', quantity?: 1–20, provider?: string }`; quantity defaults to 1
+`kit: { receivedOn: 'YYYY-MM-DD', quantity?: 1–20, servings?: integer 1–100, provider?: string }`; quantity defaults to 1
 and provider to `source`. Reimporting a recipe/provider/arrived-date updates that box's quantity.
 Recipe reads include `kits` with units left. `mark_meal_kit_done` takes `{ id, count? }` and
 marks units used or tossed; leaving out count marks all remaining units done. It requires

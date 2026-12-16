@@ -31,6 +31,60 @@ test('meal kits allocate cooked meals to arrived boxes oldest first and return u
   assert.deepEqual(kitBalances(boxes, [...meals, { date: '2026-11-23', status: 'prepared' }]).map(k => k.left), [0, 1]);
 });
 const imported = { source: 'box-service', externalId: 'tacos', name: 'Tacos', ingredients: [], kit: { receivedOn: '2026-11-20' } };
+test('kit servings consume doubled dinners, spill to matching boxes and keep unknown behavior', () => {
+  const kits = [{ ...box('a', '2026-11-20'), recipe_id: 'tacos', servings: 2 }, { ...box('b', '2026-11-21'), recipe_id: 'tacos', servings: 2 }];
+  const meal = { date: '2026-11-22', status: 'prepared', recipe_id: 'tacos', servings: 4 };
+  assert.deepEqual(kitBalances(kits, [meal]).map(k => k.left), [0, 0]);
+  assert.deepEqual(kitBalances(kits, [{ ...meal, ready_id: 'a' }]).map(k => k.left), [0, 0]);
+  assert.deepEqual(kitBalances(kits.map(k => ({ ...k, servings: null })), [meal]).map(k => k.left), [0, 1]);
+  assert.deepEqual(kitBalances(kits, [{ ...meal, servings: null }]).map(k => k.left), [0, 1]);
+  assert.deepEqual(kitBalances(kits, [{ ...meal, servings: 20 }]).map(k => k.left), [0, 0]);
+  assert.deepEqual(kitBalances([{ ...kits[0], quantity: 2 }], [meal]).map(k => k.left), [0]);
+});
+
+test('kit servings round up and respect different box sizes, arrivals and recipes', () => {
+  const kits = [
+    { ...box('a', '2026-11-20'), recipe_id: 'tacos', servings: 2 },
+    { ...box('b', '2026-11-21'), recipe_id: 'tacos', servings: 4 },
+    { ...box('c', '2026-11-21'), recipe_id: 'soup', servings: 2 },
+    { ...box('d', '2026-11-25'), recipe_id: 'tacos', servings: 2 },
+  ];
+  assert.deepEqual(kitBalances(kits, [{ date: '2026-11-22', status: 'prepared', recipe_id: 'tacos', servings: 5 }]).map(k => k.left), [0, 0, 1, 1]);
+});
+
+test('kit servings import, edit, export and cooked-meal reads', async () => {
+  const { json, request } = fixture();
+  const input = { ...imported, servings: 4, kit: { ...imported.kit, quantity: 2, servings: 2 } };
+  const { recipeId } = await json('/api/recipes/import', 'POST', input);
+  const kit = (await json('/api/meal-kits'))[0];
+  assert.equal(kit.servings, 2);
+  await json('/api/recipes/import', 'POST', { ...input, kit: { ...input.kit, servings: 3 } });
+  assert.equal((await json('/api/meal-kits'))[0].servings, 3);
+  await json('/api/meal-kits/' + kit.id, 'PATCH', { servings: 2 });
+  const backup = await json('/api/export');
+  assert.equal(backup.mealKits[0].servings, 2);
+  await json('/api/import', 'POST', backup);
+  assert.equal((await json('/api/meal-kits'))[0].servings, 2);
+  const meal = await json('/api/meals', 'POST', { recipeId, date: '2026-11-21', slot: 'dinner', servings: 4, readyId: kit.id });
+  await json('/api/meals/' + meal.id, 'PATCH', { status: 'prepared' });
+  assert.deepEqual(await json('/api/meal-kits'), []);
+  await json('/api/meals/' + meal.id, 'PATCH', { status: 'planned' });
+  await json('/api/meals/' + meal.id, 'PATCH', { readyId: null, status: 'prepared' });
+  assert.deepEqual(await json('/api/meal-kits'), []);
+  await json('/api/meals/' + meal.id, 'PATCH', { status: 'planned' });
+  await json('/api/meal-kits/' + kit.id, 'PATCH', { servings: null });
+  assert.equal((await json('/api/meal-kits'))[0].servings, null);
+  await json('/api/meals/' + meal.id, 'PATCH', { status: 'prepared' });
+  assert.equal((await json('/api/meal-kits'))[0].left, 1);
+  const manual = await json('/api/meal-kits', 'POST', { kind: 'kit', title: 'Soup', receivedOn: '2026-11-20', quantity: 2, servings: 2 });
+  assert.equal(manual.servings, 2);
+  await json('/api/meal-kits/' + manual.id, 'PATCH', { servings: 100 });
+  assert.equal((await json('/api/meal-kits')).find((k: any) => k.id === manual.id).servings, 100);
+  for (const servings of [0, -1, 1.5, 101]) {
+    assert.equal((await request('/api/meal-kits/' + kit.id, 'PATCH', { servings })).status, 400);
+    assert.equal((await request('/api/recipes/import', 'POST', { ...input, kit: { ...input.kit, servings } })).status, 400);
+  }
+});
 test('meal kit imports upsert the box, expose reads and consume only Cooked meals', async () => {
   const { json, request } = fixture();
   const { recipeId } = await json('/api/recipes/import', 'POST', imported);

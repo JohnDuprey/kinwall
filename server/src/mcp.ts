@@ -471,7 +471,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     return res.status >= 400 ? errorResult(res.json, 'failed to apply the plan') : okResult('Reviewed choices added to the week.', res.json as Record<string, unknown>);
   });
 
-  tool('add_ready_item', { title: 'Add ready to cook food', description: 'Full access: record a meal kit, prepped food or frozen food. Choose a recipe or name leftovers. Dates default to 4 days for prepped food, 90 days for frozen food and the family window for kits; cookBy overrides it.', inputSchema: ReadyInputSchema.shape }, async input => {
+  tool('add_ready_item', { title: 'Add ready to cook food', description: 'Full access: record a meal kit, prepped food or frozen food. Choose a recipe or name leftovers. For kits, servings is the number of servings per box; omit it when unknown. Dates default to 4 days for prepped food, 90 days for frozen food and the family window for kits; cookBy overrides it.', inputSchema: ReadyInputSchema.shape }, async input => {
     const result = await call(app, env, auth, 'POST', '/api/meal-kits', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to add ready food') : okResult('Ready to cook', result.json as Record<string, unknown>);
   });

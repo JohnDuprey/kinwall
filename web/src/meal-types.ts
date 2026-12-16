@@ -22,9 +22,9 @@ export interface StepTimer { name: string | null; minutes: number }
 export interface RecipeStep { text: string; bullets: string[]; imageUrl?: string | null; title?: string | null; timers?: StepTimer[] }
 export interface RecipeTag { id: string; name: string }
 export type ReadyKind = 'kit' | 'prepped' | 'frozen'
-export interface MealKit { id: string; kind?: ReadyKind; title?: string | null; provider: string; receivedOn: string; cookBy: string; quantity: number; left: number }
+export interface MealKit { id: string; kind?: ReadyKind; title?: string | null; provider: string; receivedOn: string; cookBy: string; quantity: number; servings?: number | null; left: number }
 export interface MealKitDetail extends MealKit { recipeId: string | null; recipeName: string; imageUrl: string | null }
-export interface ReadyInput { kind: ReadyKind; recipeId?: string; title?: string; receivedOn: string; quantity: number; cookBy?: string | null; provider?: string }
+export interface ReadyInput { kind: ReadyKind; recipeId?: string; title?: string; receivedOn: string; quantity: number; servings?: number | null; cookBy?: string | null; provider?: string }
 export interface RecipeInput {
   tagIds?: string[]
   name: string
@@ -72,7 +72,7 @@ export interface RecipePreview {
 export interface RecipePreviewResult { recipe: RecipePreview; warnings: string[]; updates?: { id: string; name: string } }
 /** POST /api/recipes/import: upserts by source + externalId (a web recipe is keyed by its address). */
 export interface RecipeImport {
-  kit?: { receivedOn: string; quantity?: number; provider?: string }
+  kit?: { receivedOn: string; quantity?: number; servings?: number; provider?: string }
   tagIds?: string[]
   source: string; externalId: string; name: string; description?: string | null; sourceUrl?: string | null; imageUrl?: string
   servings?: number; prepMinutes?: number | null; totalMinutes?: number | null; kind?: RecipeKind; makes?: string | null; ingredients: (string | RecipePreview['ingredients'][number])[]; steps?: RecipeStep[]

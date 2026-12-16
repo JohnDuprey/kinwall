@@ -13,11 +13,11 @@ import type { MealKitDetail, ReadyKind, Recipe } from './meal-types.ts'
 
 const plusDays = (date: string, days: number) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10)
 
-function MealCount({ name, value, onChange }: { name: string; value: number; onChange: (n: number) => void }) {
+function MealCount({ name, value, onChange, kit = false }: { name: string; value: number; kit?: boolean; onChange: (n: number) => void }) {
   return <div className="recipe-servings"><span>{name}</span><div className="recipe-stepper" role="group" aria-label={name}>
-    <button type="button" className="icon-btn" aria-label={t('Fewer meals for {name}', { name })} disabled={value <= 1} onClick={() => onChange(value - 1)}><MinusIcon width={20} height={20} /></button>
-    <span aria-live="polite">{tn(value, '{n} meal', '{n} meals')}</span>
-    <button type="button" className="icon-btn" aria-label={t('More meals for {name}', { name })} disabled={value >= 20} onClick={() => onChange(value + 1)}><PlusIcon width={20} height={20} /></button>
+    <button type="button" className="icon-btn" aria-label={kit ? t('Fewer kits for {name}', { name }) : t('Fewer meals for {name}', { name })} disabled={value <= 1} onClick={() => onChange(value - 1)}><MinusIcon width={20} height={20} /></button>
+    <span aria-live="polite">{kit ? tn(value, '{n} kit', '{n} kits') : tn(value, '{n} meal', '{n} meals')}</span>
+    <button type="button" className="icon-btn" aria-label={kit ? t('More kits for {name}', { name }) : t('More meals for {name}', { name })} disabled={value >= 20} onClick={() => onChange(value + 1)}><PlusIcon width={20} height={20} /></button>
   </div></div>
 }
 
@@ -32,6 +32,7 @@ export default function ReadyItemSheet({ recipes, recipe, item, onClose, onSaved
   const [several, setSeveral] = useState(false)
   const [ids, setIds] = useState<string[]>(recipe ? [recipe.id] : [])
   const [title, setTitle] = useState(item?.title ?? '')
+  const [servings, setServings] = useState(item?.servings?.toString() ?? '')
   const [counts, setCounts] = useState<Record<string, number>>({ '': item?.quantity ?? 1 })
   const [savedIds, setSavedIds] = useState<string[]>([])
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
@@ -39,11 +40,12 @@ export default function ReadyItemSheet({ recipes, recipe, item, onClose, onSaved
   const save = async () => {
     setBusy(true); setError('')
     try {
-      if (item) await api.updateReadyItem(item.id, { kind, quantity: counts[''], ...(customDate ? { cookBy } : kind !== item.kind ? { cookBy: null } : {}), ...(title.trim() ? { title: title.trim() } : {}) })
+      const size = { servings: kind === 'kit' && servings ? Number(servings) : null }
+      if (item) await api.updateReadyItem(item.id, { kind, ...size, quantity: counts[''], ...(customDate ? { cookBy } : kind !== item.kind ? { cookBy: null } : {}), ...(title.trim() ? { title: title.trim() } : {}) })
       else {
         // Keep successful rows when a later row fails, so retrying cannot duplicate the batch.
         for (const id of ids.length ? ids : ['']) if (!savedIds.includes(id)) {
-          await api.addReadyItem({ kind, receivedOn: date, ...(customDate ? { cookBy } : {}), quantity: counts[id] ?? 1, ...(id ? { recipeId: id } : { title: title.trim() }) })
+          await api.addReadyItem({ kind, ...size, receivedOn: date, ...(customDate ? { cookBy } : {}), quantity: counts[id] ?? 1, ...(id ? { recipeId: id } : { title: title.trim() }) })
           setSavedIds(old => [...old, id])
         }
       }
@@ -68,7 +70,8 @@ export default function ReadyItemSheet({ recipes, recipe, item, onClose, onSaved
         </>}
         <div className="field"><label id={`${formId}-kind`}>{t('Type')}</label><Segmented aria-labelledby={`${formId}-kind`} label={t('Type')} value={kind} onChange={value => changedDate(date, value as ReadyKind)} options={(['prepped', 'frozen', 'kit'] as const).map(value => ({ key: value, label: kitLabel({ kind: value }) }))} /></div>
         <div className="field"><label htmlFor={`${formId}-date`}>{kind === 'kit' ? t('Arrived on') : kind === 'frozen' ? t('Frozen on') : t('Prepped on')}</label><input id={`${formId}-date`} type="date" required value={date} disabled={!!item} onChange={e => changedDate(e.target.value)} /></div>
-        {(item ? [''] : ids.length ? ids : ['']).map(id => <MealCount key={id} name={several ? recipes.find(r => r.id === id)?.name ?? t('How many meals does it cover?') : t('How many meals does it cover?')} value={counts[id] ?? 1} onChange={value => setCounts(old => ({ ...old, [id]: value }))} />)}
+        {kind === 'kit' && <div className="field"><label htmlFor={`${formId}-servings`}>{t('Servings per kit (optional)')}</label><input id={`${formId}-servings`} name="servings" type="number" min="1" max="100" step="1" value={servings} onChange={e => setServings(e.target.value)} /></div>}
+        {(item ? [''] : ids.length ? ids : ['']).map(id => <MealCount key={id} kit={kind === 'kit'} name={several ? recipes.find(r => r.id === id)?.name ?? (kind === 'kit' ? t('How many kits?') : t('How many meals does it cover?')) : (kind === 'kit' ? t('How many kits?') : t('How many meals does it cover?'))} value={counts[id] ?? 1} onChange={value => setCounts(old => ({ ...old, [id]: value }))} />)}
         <div className="field"><label htmlFor={`${formId}-until`}>{kind === 'kit' ? t('Cook by') : kind === 'frozen' ? t('Use by') : t('Eat by')}</label><input id={`${formId}-until`} type="date" required value={cookBy} onChange={e => { setCookBy(e.target.value); setCustomDate(true) }} /></div>
         {item && !item.recipeId && <div className="field"><label htmlFor={`${formId}-name`}>{t('What is it?')}</label><input id={`${formId}-name`} type="text" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></div>}
       </fieldset>
