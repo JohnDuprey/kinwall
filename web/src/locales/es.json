@@ -5358,5 +5358,8 @@
   "Start prep by {time} for {title}": "Empezar a preparar {title} a las {time}",
   "Start prep now for {title}": "Empezar a preparar {title} ahora",
   "Next: {title} at {time}": "Después: {title} a las {time}",
-  "Now: {title}": "Ahora: {title}"
+  "Now: {title}": "Ahora: {title}",
+  "meal|Now": "Ahora",
+  "{n} meal earlier today": "{n} comida anterior de hoy",
+  "{n} meals earlier today": "{n} comidas anteriores de hoy"
 }
