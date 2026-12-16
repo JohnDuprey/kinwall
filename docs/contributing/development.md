@@ -83,6 +83,15 @@ change, including imports, so a subsequent read opens the updated history. A res
 or cache eviction rebuilds the count from encrypted logs; no health totals are stored
 in plaintext. Each process retains at most 128 cached counts per database.
 
+### Background and away reads
+
+Migration 0176 adds range indexes for actual chore completion times, expired checked shopping
+items, upkeep notification claims and away overlap windows. Away history remains stored. Routine
+polls read a single `away_source` revision instead of aggregating every period; triggers advance it
+on period, person and rule writes, including imports and cascades. Chore duty guards compare that
+revision in the same transaction as completion writes. This derived metadata is not exported or
+imported. Query-plan and behavior tests cover the bounded reads and transaction rollback.
+
 ### Recipe reads
 
 Single-recipe reads use direct equality filters for the recipe and related rows, including tags,
