@@ -32,6 +32,8 @@ The bars keep member avatars and endpoint times, wrapping onto a second line whe
 
 The Day, Week and 3 Day grids open at 7 AM, or on today an hour before now (with now always on screen). A screen 1280 pixels wide or more, and a [cast screen](../settings/this-display.md), shrinks the hour rows so 7 AM to 9 PM fits without scrolling, as far as it can while staying readable. An event too short for two lines shows its time after its title ("Team Meeting · 4:30 PM"), and the line for now runs under the events, marked by a dot at the left edge.
 
+In **Day** on a tablet or wall screen, a small month calendar sits to the left of the time grid. Tap a date to open that day. Its arrows browse months without moving the day you are viewing; **Today** and the main day arrows bring the month calendar back to the selected day. Today has a filled circle, and the selected day has a ring. Phones keep the full-width time grid.
+
 In **Week** and **3 Day**, crowded time slots show two event names and a **+N more** button that opens the group. Shared events use a solid color with avatars in the time grid. Compact previews use member colors, and the group sheet shows the avatars and event times.
 
 Every device opens Home on **Board**. A display can be locked to any view (Settings → General → This screen → [Lock view](../settings/this-display.md#this-screen)), which hides the tabs: locked to Board or Newscast, it has no Calendar button; locked to Day, Week, Month or Schedule, Calendar takes Home's place in the navigation and is where the screen goes back to when idle.

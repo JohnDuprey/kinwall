@@ -45,6 +45,8 @@ import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
 import { DAY, LONG_DAY, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
 import { InlineFaces, ChipFace } from './Face'
 import { familyOf, showsFor } from './family.ts'
+import MiniMonth from './MiniMonth.tsx'
+import { monthGridDays } from './monthGrid.ts'
 import { HelperChips } from './MemberPicker.tsx'
 
 const WeeklyPlanner = lazy(() => import('./WeeklyPlanner.tsx'))
@@ -575,8 +577,9 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
       )}
       {calendarish && goalLine && <p className="cal-goal"><span className="sr-only">{t("{name}'s goal:", { name: goalLine.name })} </span><span aria-hidden="true">🎯</span> {goalLine.goal}</p>}
 
-      <div className="swipe-area" {...(calendarish ? swipe : {})} role={tabsShown ? 'tabpanel' : 'region'}
+      <div className={`swipe-area${viewMode === 'day' ? ' day-view' : ''}`} {...(calendarish ? swipe : {})} role={tabsShown ? 'tabpanel' : 'region'}
         aria-labelledby={tabsShown ? `${home ? 'homeview' : 'calview'}-${viewMode}` : undefined} aria-label={tabsShown ? undefined : t('{view} view', { view: viewLabel(viewMode, isPhone) })}>
+        {viewMode === 'day' && <MiniMonth selected={anchor} weekStart={settings.weekStart} onPick={setAnchor} />}
         {/* Keyed by view + period so each change re-mounts and plays the slide/fade in. */}
         <div key={calendarish ? `${viewMode}:${dateKey(range.from)}` : viewMode} className={`view-anim ${slideDir === 1 ? 'from-right' : slideDir === -1 ? 'from-left' : ''}`}>
         {viewMode === 'board' ? (
@@ -947,13 +950,7 @@ function MonthView({ anchor, events, tz, weekStart, members, categories, onTap, 
   dayOnly?: boolean
 }) {
   const isPhone = useIsPhone()
-  const days = useMemo(() => {
-    const from = startOfWeek(startOfMonth(anchor), { weekStartsOn: weekStart })
-    const to = addDays(startOfWeek(endOfMonth(anchor), { weekStartsOn: weekStart }), 6)
-    const out: Date[] = []
-    for (let d = from; d <= to; d = addDays(d, 1)) out.push(d)
-    return out
-  }, [anchor, weekStart])
+  const days = useMemo(() => monthGridDays(anchor, weekStart), [anchor, weekStart])
   const todayStr = dateKey(new Date())
   const weeks = days.length / 7
   const roving = useRovingGrid(7, Math.max(days.findIndex(d => dateKey(d) === todayStr), days.findIndex(d => isSameMonth(d, anchor))))

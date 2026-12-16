@@ -478,6 +478,23 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
 .swipe-area { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .grid-scroll { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 
+/* Day's month picker leaves phones (including landscape phones) on the full-width timeline. */
+.mini-month { display: none; }
+@media (min-width: 768px) and (min-height: 501px) {
+  .day-view { display: flex; }
+  .day-view > .view-anim { flex: 1; min-width: 0; }
+  .mini-month { display: block; flex: none; width: calc(308px * var(--screen-k) + 2 * var(--gap)); padding: var(--gap); overflow-y: auto; }
+  .mini-month-head { display: flex; align-items: center; gap: 0; margin-bottom: calc(var(--gap) * 0.5); }
+  .mini-month-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 0.9375rem; padding-inline: 4px; }
+  .mini-month-head .icon-btn { flex: none; width: calc(44px * var(--screen-k)); height: calc(44px * var(--screen-k)); box-shadow: none; }
+  .mini-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .mini-month-weekday { text-align: center; padding-block: 8px; font-size: 0.75rem; font-weight: 700; color: var(--text-dim); }
+  .mini-month-day { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: calc(44px * var(--screen-k)); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); font: inherit; }
+  .mini-month-day.dim { color: var(--text-dim); }
+  .mini-month-day .month-daynum { width: calc(32px * var(--screen-k)); height: calc(32px * var(--screen-k)); }
+  .mini-month-day[aria-pressed="true"] .month-daynum { outline: 2px solid var(--text); outline-offset: 2px; }
+}
+
 /* Day header + all-day row stick as one block, so the all-day row never needs a hard-coded
    offset that larger text or compact density could get wrong (it used to cover today's circle). */
 .grid-head {
@@ -4643,7 +4660,7 @@ html:root[data-cast] {
   /* Everything else: a faint wash of the text color over its own background (darker in light, lighter in dark). */
   :where(.leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
-    .schedule-item, .month-cell, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
+    .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
     .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
