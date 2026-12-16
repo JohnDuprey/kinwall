@@ -7,7 +7,7 @@ import { createRouter } from '../router.ts';
 import { hostTimezone } from '../env.ts';
 import { checkRate } from '../ratelimit.ts';
 import { ErrorSchema, GeocodeResultSchema, WeatherSchema } from '../schemas.ts';
-import { readSettings } from './settings.ts';
+import { readWeatherSettings } from './settings.ts';
 import { msg, requestLang, tm, type Lang } from '../i18n.ts';
 
 export const weatherRoutes = createRouter();
@@ -65,7 +65,7 @@ function shape(raw: OpenMeteo, location: string, unit: Weather['unit'], tz: stri
 
 /** The household's 7-day forecast (null when no location is set, or nothing could be fetched). */
 export async function getWeather(db: KinwallDb, now = new Date()): Promise<Weather | null> {
-  const settings = await readSettings(db);
+  const settings = await readWeatherSettings(db);
   const loc = settings.location;
   if (!loc) return null;
   const tz = settings.timezone ?? hostTimezone();

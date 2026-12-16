@@ -112,6 +112,15 @@ export async function readSettings(db: KinwallDb) {
   };
 }
 
+/** Weather does not need device settings, credentials or Google Photos connection state. */
+export async function readWeatherSettings(db: KinwallDb) {
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('location','timezone','temperatureUnit')").all<{ key: string; value: string }>();
+  const map = new Map(results.map(row => [row.key, row.value]));
+  const location = parseLocation(map.get('location'));
+  return { location, timezone: map.get('timezone') ?? null,
+    temperatureUnit: (map.get('temperatureUnit') || defaultUnit(location, map.get('timezone'))) as 'celsius' | 'fahrenheit' };
+}
+
 /** A stored JSON list of member ids (Newscast's per-person switches), or none. */
 export function parseIds(raw: string | undefined): string[] {
   try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }

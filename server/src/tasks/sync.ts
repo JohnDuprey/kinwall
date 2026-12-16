@@ -136,20 +136,31 @@ async function syncOnce(env: Env, listId: string, execCtx?: WaitCtx): Promise<Sy
   try {
     const app = await taskApp(env, account);
     const keys = app.keys;
-    const [itemsRes, stepsRes, mapsRes, sortRes] = await db.batch<any>([
+    const [itemsRes, mapsRes] = await db.batch<any>([
       db.prepare('SELECT id, title, notes, due_date, done, priority, updated_at, sort FROM list_items WHERE list_id = ?').bind(listId),
-      db.prepare('SELECT s.id, s.item_id, s.title, s.done, s.sort FROM list_item_steps s JOIN list_items i ON i.id = s.item_id WHERE i.list_id = ? ORDER BY s.sort, s.created_at').bind(listId),
-      db.prepare('SELECT item_id, remote_id, base, parent_id, checked_at FROM task_link_items WHERE list_id = ?').bind(listId),
-      db.prepare('SELECT coalesce(max(sort), -1) AS m FROM list_items WHERE list_id = ?').bind(listId),
+      db.prepare('SELECT item_id, remote_id, base, parent_id, checked_at FROM task_link_items WHERE list_id = ? AND parent_id IS NULL').bind(listId),
     ]);
     const items = new Map((itemsRes.results as ItemRow[]).map((r) => [r.id, r]));
-    const stepsOf = new Map<string, StepRow[]>();
-    for (const st of stepsRes.results as StepRow[]) stepsOf.set(st.item_id, [...(stepsOf.get(st.item_id) ?? []), st]);
     const allMaps = mapsRes.results as MapRow[];
-    const stepMaps = new Map<string, MapRow[]>();
-    for (const m of allMaps) if (m.parent_id) stepMaps.set(m.parent_id, [...(stepMaps.get(m.parent_id) ?? []), m]);
     const remote = await app.tasks(remoteList);
     const byRemote = new Map(remote.map((t) => [t.id, t]));
+    const mapByItem = new Map(allMaps.map(m => [m.item_id, m]));
+    const remoteTitles = new Set(remote.map(t => t.fields.title));
+    // Done on both sides and absent from the provider's open list: the bounded history sweep
+    // below owns these tasks. Their steps cannot participate in this reconciliation. Open,
+    // reopened, remotely returned and first-sync title matches still load their full steps.
+    const stepParents = [...items.values()].filter(item => {
+      const map = mapByItem.get(item.id);
+      return !item.done || (map ? !(JSON.parse(map.base) as TaskFields).done || byRemote.has(map.remote_id) : remoteTitles.has(item.title));
+    }).map(item => item.id);
+    const [stepsRes, stepMapsRes] = stepParents.length ? await db.batch<any>([
+      db.prepare('SELECT s.id, s.item_id, s.title, s.done, s.sort FROM json_each(?) p CROSS JOIN list_item_steps s ON s.item_id = p.value ORDER BY s.sort, s.created_at').bind(JSON.stringify(stepParents)),
+      db.prepare('SELECT item_id, remote_id, base, parent_id, checked_at FROM task_link_items WHERE list_id = ? AND parent_id IN (SELECT value FROM json_each(?))').bind(listId, JSON.stringify(stepParents)),
+    ]) : [{ results: [] }, { results: [] }];
+    const stepsOf = new Map<string, StepRow[]>();
+    for (const st of stepsRes.results as StepRow[]) stepsOf.set(st.item_id, [...(stepsOf.get(st.item_id) ?? []), st]);
+    const stepMaps = new Map<string, MapRow[]>();
+    for (const m of stepMapsRes.results as MapRow[]) stepMaps.set(m.parent_id!, [...(stepMaps.get(m.parent_id!) ?? []), m]);
     const usedRemote = new Set<string>();
     // Paired tasks done on both sides that the app didn't list (Todoist): a few are looked up.
     const doneChecks: { m: MapRow; gone: () => void }[] = [];
@@ -318,7 +329,8 @@ async function syncOnce(env: Env, listId: string, execCtx?: WaitCtx): Promise<Sy
         await createRemote(item, fieldsOf(item, app));
       }
     }
-    let sort = ((sortRes.results[0] as { m: number } | undefined)?.m ?? -1) + 1;
+    const itemRows = itemsRes.results as ItemRow[];
+    let sort = itemRows.length ? itemRows.reduce((max, row) => Math.max(max, row.sort), -Infinity) + 1 : 0;
     for (const t of [...unpaired.values()].flat()) {
       if (t.fields.done) continue;
       const id = crypto.randomUUID();

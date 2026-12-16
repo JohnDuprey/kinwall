@@ -1,4 +1,5 @@
 import m0172 from '../migrations/0172_routine_device_platform.sql';
+import m0178 from '../migrations/0178_query_read_sources.sql';
 import m0174 from '../migrations/0174_member_helper.sql';
 import m0175 from '../migrations/0175_oauth_refresh_live_index.sql';
 import m0177 from '../migrations/0177_meal_kit_servings.sql';
@@ -357,4 +358,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0175_oauth_refresh_live_index.sql', sql: m0175 },
   { name: '0176_background_read_indexes.sql', sql: m0176 },
   { name: '0177_meal_kit_servings.sql', sql: m0177 },
+  { name: '0178_query_read_sources.sql', sql: m0178 },
 ];

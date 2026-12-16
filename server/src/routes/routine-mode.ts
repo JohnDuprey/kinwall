@@ -1,4 +1,5 @@
 import type { KinwallDb } from '../db.ts';
+import { cachedChoreRead } from '../chore-read-cache.ts';
 import {loadAway,effectiveChore} from '../away.ts';
 import {zonedTimeToUtc} from '../recurrence.ts';
 import {shiftGoalDate} from '../chore-goal.ts';
@@ -36,13 +37,15 @@ export const routineModeRoutes = createRouter();
  * away from, and those due that day (school-off days dropped unless already ticked). Routine mode and
  * the holiday countdown's chores gate (countdown.ts) both count these. */
 export async function childChoresOn(db: KinwallDb, memberId: string, date: string, timezone: string) {
+  return cachedChoreRead(db, JSON.stringify(['routine', memberId, date, timezone]), async () => {
   const { results: baseActive } = await db.prepare(ROUTINE_CHORES_SQL).bind(date, memberId).all<ChoreRow & { completion_status: string | null; approved_once: number }>();
   const away=await loadAway(db,date,date);
   const incoming=(await db.prepare(`SELECT c.*,cc.status AS completion_status,0 AS approved_once FROM chores c JOIN away_rules r ON r.chore_id=c.id LEFT JOIN chore_completions cc ON cc.chore_id=c.id AND cc.date=? WHERE r.kind='handoff' AND r.to_member_id=? AND r.start_date<=? AND r.end_date>=? AND c.active=1 AND c.archived=0`).bind(date,memberId,date,date).all<ChoreRow & {completion_status:string|null;approved_once:number}>()).results;
   const active=[...new Map([...baseActive,...incoming].map(r=>[r.id,r])).values()].filter(r=>away.forMember(r,date,memberId));
-  const noSchool = await schoolworkOff(db, date, date, active);
+  const noSchool = await schoolworkOff(db, date, date, active, away);
   const chores = active.filter(row => dueOnDate(row, date, timezone) && (row.completion_status === 'approved' || row.completion_status === 'pending' || !noSchool(row, date))).map(row => ({ id: row.id, title: row.title, oneTime: oneTimeRoutineChore(row), completed: row.completion_status === 'approved', pending: row.completion_status === 'pending' }));
   return { active, incoming, chores };
+  });
 }
 const Domains = z.array(z.preprocess(value => typeof value === 'string' ? schoolDomain(value) : value, z.string())).max(40).transform(values => [...new Set(values)]);
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);

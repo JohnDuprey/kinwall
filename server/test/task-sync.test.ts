@@ -10,6 +10,7 @@ import { encryptConfig } from '../src/crypto.ts';
 import { syncDue } from '../src/sync.ts';
 import { runNotifications } from '../src/notify.ts';
 import { syncTaskLink, taskSyncsPending, taskSyncTiming } from '../src/tasks/sync.ts';
+import { traceReads } from './trace-reads.ts';
 
 const MIGRATIONS_DIR = path.join(import.meta.dirname, '..', 'migrations');
 const ADMIN = 'kw_test_tasks_admin';
@@ -165,6 +166,37 @@ async function setup(tz = 'America/New_York') {
   };
   return { db, env, req, todoist, google, ms, restore, list, items, addOAuthAccount };
 }
+
+test('tasks: completed Todoist history does not reload its steps or rescan the sort maximum', async t => {
+  const f = await setup();
+  try {
+    const account = (await f.req('/api/tasks/accounts/todoist', 'POST', { token: GOOD })).json;
+    const list = await f.list();
+    await f.req(`/api/tasks/links/${list.id}`, 'PUT', { accountId: account.id, remoteId: 'p1' });
+    await settle();
+    for (let i = 0; i < 120; i++) {
+      const id = `closed-${i}`, step = `step-${i}`, remote = f.todoist.add({ content: `Closed ${i}`, checked: true });
+      f.db.prepare("INSERT INTO list_items(id,list_id,title,done,sort,created_at,updated_at) VALUES(?,?,?,1,?,'x','x')").bind(id, list.id, `Closed ${i}`, i).run();
+      f.db.prepare("INSERT INTO list_item_steps(id,item_id,title,done,created_at) VALUES(?,?,?,1,'x')").bind(step, id, 'Finished step').run();
+      f.db.prepare('INSERT INTO task_link_items(list_id,item_id,remote_id,base) VALUES(?,?,?,?)').bind(list.id, id, remote, JSON.stringify({ title: `Closed ${i}`, notes: null, due: null, priority: 'normal', done: true })).run();
+      f.db.prepare('INSERT INTO task_link_items(list_id,item_id,remote_id,base,parent_id) VALUES(?,?,?,?,?)').bind(list.id, step, `remote-step-${i}`, JSON.stringify({ title: 'Finished step', done: true, rank: 0 }), id).run();
+    }
+    const { db, reads } = traceReads(f.db);
+    const beforeCalls = f.todoist.state.calls.length;
+    assert.deepEqual(await syncTaskLink({ ...f.env, DB: db }, list.id), { ok: true, pulled: 0, pushed: 0 });
+    const stepsRead = reads.filter(r => /FROM list_item_steps|FROM task_link_items.*parent_id/.test(r.sql) && !/parent_id IS NULL/.test(r.sql)).reduce((n, r) => n + r.rows, 0);
+    assert.equal(stepsRead, 0, 'no step rows or step mappings from completed history are needed');
+    assert.equal(reads.some(r => /max\(sort\)/i.test(r.sql)), false);
+    const lookups = f.todoist.state.calls.slice(beforeCalls).filter(c => /^GET .*\/tasks\/[^/]+$/.test(c));
+    assert.equal(lookups.length, 5, 'the existing bounded history sweep still runs');
+    t.diagnostic(`Completed history: ${stepsRead} step/mapping rows returned for 120 saved tasks`);
+    // A provider-side reopen must still be pulled even though Kinwall itself has not changed.
+    const first = [...f.todoist.tasks.values()][0];
+    f.todoist.edit(first.id, { checked: false });
+    assert.equal((await syncTaskLink({ ...f.env, DB: db }, list.id)).ok, true);
+    assert.equal(f.db.prepare('SELECT done FROM list_items WHERE id=?').bind('closed-0').first<{ done: number }>()!.done, 0);
+  } finally { f.restore(); }
+});
 
 test('tasks: connect Todoist with a token, kept encrypted, never returned', async () => {
   const t = await setup();

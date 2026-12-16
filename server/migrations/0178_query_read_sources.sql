@@ -1,0 +1,25 @@
+-- Derived read metadata and an index only; no family-data backfill, update or deletion.
+CREATE TABLE IF NOT EXISTS routine_read_source (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);
+INSERT OR IGNORE INTO routine_read_source VALUES (1, 0);
+CREATE TRIGGER IF NOT EXISTS routine_read_chores_insert AFTER INSERT ON chores BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chores_update AFTER UPDATE ON chores BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chores_delete AFTER DELETE ON chores BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chore_completions_insert AFTER INSERT ON chore_completions BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chore_completions_update AFTER UPDATE ON chore_completions BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chore_completions_delete AFTER DELETE ON chore_completions BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chore_dismissals_insert AFTER INSERT ON chore_dismissals BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chore_dismissals_update AFTER UPDATE ON chore_dismissals BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_chore_dismissals_delete AFTER DELETE ON chore_dismissals BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_school_kids_insert AFTER INSERT ON school_kids BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_school_kids_update AFTER UPDATE ON school_kids BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_school_kids_delete AFTER DELETE ON school_kids BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_school_day_marks_insert AFTER INSERT ON school_day_marks BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_school_day_marks_update AFTER UPDATE ON school_day_marks BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_school_day_marks_delete AFTER DELETE ON school_day_marks BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_categories_insert AFTER INSERT ON categories BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_categories_update AFTER UPDATE ON categories BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_categories_delete AFTER DELETE ON categories BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_settings_insert AFTER INSERT ON settings WHEN NEW.key IN ('school','language','timezone','features') BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_settings_update AFTER UPDATE ON settings WHEN NEW.key IN ('school','language','timezone','features') OR OLD.key IN ('school','language','timezone','features') BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE TRIGGER IF NOT EXISTS routine_read_settings_delete AFTER DELETE ON settings WHEN OLD.key IN ('school','language','timezone','features') BEGIN UPDATE routine_read_source SET version = version + 1 WHERE id = 1; END;
+CREATE INDEX IF NOT EXISTS idx_task_link_items_parent ON task_link_items(list_id, parent_id);

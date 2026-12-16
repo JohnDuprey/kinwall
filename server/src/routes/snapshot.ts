@@ -1,4 +1,6 @@
 import {loadAway,effectiveChore} from '../away.ts';
+import { cachedChoreRead } from '../chore-read-cache.ts';
+import type { KinwallDb } from '../db.ts';
 import { schoolworkVisibleSql } from '../schoolwork.ts';
 import { schoolworkOff } from '../school-days.ts';
 import { goalProgressFor } from '../chore-goals.ts';
@@ -12,7 +14,7 @@ import { zonedTimeToUtc } from '../recurrence.ts';
 import { readMealKits } from '../meal-kits.ts';
 import { BoardSchema, ErrorSchema, SnapshotSchema } from '../schemas.ts';
 import { readMeals } from '../meals.ts';
-import { checkInPointsFor, readSettings } from './settings.ts';
+import { checkInPointsFor, parseFeatures, readSettings } from './settings.ts';
 import { eventInstances } from './events.ts';
 import { DISPLAY_DAYS_BACK, dueDates, dueOnDate, eligibleOf, type ChoreRow } from './chores.ts';
 import { FLAGGED_OPEN, groupSteps, priorityRankSql, stepsQuery, toItemApi, type ListItemRow, type ListItemStepRow } from './lists.ts';
@@ -80,6 +82,43 @@ function birthdaysInRange(
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const priorityRank = (p: string) => ({ urgent: 0, high: 1, normal: 2, low: 3 } as Record<string, number>)[p] ?? 2;
+
+async function boardSettings(db: KinwallDb) {
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('timezone','features')").all<{ key: string; value: string }>();
+  const values = new Map(results.map(row => [row.key, row.value]));
+  return { timezone: values.get('timezone') ?? null, features: parseFeatures(values.get('features')) };
+}
+
+// The expensive, date-specific chore inputs are independent of the live board's generatedAt,
+// weather, events and list items. Source counters invalidate them on edits/imports/cascades.
+async function boardChores(db: KinwallDb, today: string, tz: string) {
+  return cachedChoreRead(db, JSON.stringify(['board', today, tz]), async () => {
+    const [choresRes, completionsRes] = await db.batch<unknown>([
+      db.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1 ORDER BY sort, created_at`),
+      db.prepare('SELECT chore_id, status FROM chore_completions WHERE date = ?').bind(today),
+    ]);
+    const rows = choresRes.results as ChoreRow[];
+    const completions = completionsRes.results as { chore_id: string; status: string }[];
+    const completedToday = new Set(completions.filter(r => r.status === 'approved').map(r => r.chore_id));
+    const pendingToday = new Set(completions.filter(r => r.status === 'pending').map(r => r.chore_id));
+    const goalStates = await goalProgressFor(db, rows, today);
+    const since = addDays(today, -DISPLAY_DAYS_BACK), yesterday = addDays(today, -1);
+    const away = await loadAway(db, since, today);
+    const noSchool = await schoolworkOff(db, today, today, rows, away);
+    const dueToday = rows.filter(row => dueOnDate(row, today, tz) && (completedToday.has(row.id) || pendingToday.has(row.id) || !noSchool(row, today)) && (!goalStates.get(row.id)?.full || completedToday.has(row.id) || pendingToday.has(row.id))).map(row => effectiveChore(row, today, away));
+    const lastDue = rows.flatMap(r => {
+      if (r.school_kind) return [];
+      const date = r.repeat_goal ? null : [...dueDates(r, since, yesterday, tz)].filter(d => !away.duty(r, d).excused).sort().pop();
+      return date && date >= since && date < today ? [{ r: effectiveChore(r, date, away), date }] : [];
+    });
+    const ticked = !lastDue.length ? new Set<string>() : new Set((await db.prepare(
+      "SELECT chore_id FROM chore_completions WHERE (chore_id, date) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)) UNION ALL SELECT chore_id FROM chore_dismissals WHERE (chore_id, date) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))",
+    ).bind(JSON.stringify(lastDue.map(({ r, date }) => [r.id, date]))).all<{ chore_id: string }>()).results.map(x => x.chore_id));
+    const overdueChores = lastDue.filter(({ r }) => !ticked.has(r.id)).sort((a, b) => a.date.localeCompare(b.date))
+      .map(({ r, date }) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, eligibleMemberIds: eligibleOf(r), points: r.points, date }));
+    return { dueToday, completedToday, pendingToday, overdueChores };
+  });
+}
 
 snapshotRoutes.openapi(
   createRoute({
@@ -217,25 +256,26 @@ snapshotRoutes.openapi(
     const { days } = c.req.valid('query');
     const db = c.env.DB;
     const now = new Date();
-    const settings = await readSettings(db);
+    const settings = await boardSettings(db);
     const tz = settings.timezone ?? hostTimezone();
     const today = todayInTz(tz, now);
     const to = addDays(today, days - 1);
     const dates: string[] = [];
     for (let d = today; d <= to; d = addDays(d, 1)) dates.push(d);
 
-    const [membersRes, choresRes, completionsRes, itemsRes, stepsRes, categoriesRes] = await db.batch<unknown>([
+    const boardRows = await db.batch<unknown>([
       db.prepare('SELECT id, name, color, avatar, birthday FROM members ORDER BY sort, created_at'),
-      db.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1 ORDER BY sort, created_at`),
-      db.prepare('SELECT chore_id, status FROM chore_completions WHERE date = ?').bind(today),
-      db.prepare(
+      ...(settings.features.lists ? [db.prepare(
         `SELECT li.*, l.name AS list_name, l.emoji AS list_emoji FROM list_items li JOIN lists l ON l.id = li.list_id
          WHERE l.archived = 0 AND l.purpose IS NOT 'pantry' AND ${FLAGGED_OPEN}
          ORDER BY li.due_date IS NULL, li.due_date, ${priorityRankSql('li.priority')}, li.sort`,
       ),
-      stepsQuery(db, FLAGGED_OPEN),
+      stepsQuery(db, FLAGGED_OPEN)] : []),
       db.prepare("SELECT id FROM categories WHERE name LIKE '%birthday%'"),
     ]);
+    const membersRes = boardRows[0], categoriesRes = boardRows.at(-1)!;
+    const itemsRes = settings.features.lists ? boardRows[1] : { results: [] };
+    const stepsRes = settings.features.lists ? boardRows[2] : { results: [] };
     const members = membersRes.results as { id: string; name: string; color: string; avatar: string | null; birthday: string | null }[];
 
     const birthdayCats = new Set((categoriesRes.results as { id: string }[]).map((r) => r.id));
@@ -250,13 +290,9 @@ snapshotRoutes.openapi(
 
     const birthdays = birthdaysInRange(members, all, dates, birthdayCats);
 
-    const todays = completionsRes.results as { chore_id: string; status: string }[];
-    const completedToday = new Set(todays.filter((r) => r.status === 'approved').map((r) => r.chore_id));
-    const pendingToday = new Set(todays.filter((r) => r.status === 'pending').map((r) => r.chore_id));
-    const goalStates = await goalProgressFor(db, choresRes.results as ChoreRow[], today);
-    const noSchool = await schoolworkOff(db, today, today, choresRes.results as ChoreRow[]);
-    const away=await loadAway(db,addDays(today,-DISPLAY_DAYS_BACK),today);
-    const dueToday = (choresRes.results as unknown as ChoreRow[]).filter((row) => dueOnDate(row, today, tz) && (completedToday.has(row.id) || pendingToday.has(row.id) || !noSchool(row, today)) && (!goalStates.get(row.id)?.full || completedToday.has(row.id) || pendingToday.has(row.id))).map(row=>effectiveChore(row,today,away));
+    const { dueToday, completedToday, pendingToday, overdueChores } = settings.features.chores
+      ? await boardChores(db, today, tz)
+      : { dueToday: [] as ChoreRow[], completedToday: new Set<string>(), pendingToday: new Set<string>(), overdueChores: [] };
     const memberById = new Map(members.map((m) => [m.id, m]));
     // Each person's count, chores and schoolwork apart: schoolwork opens School, chores the Chores tab.
     const isWork = (r: ChoreRow) => !!(r.school_subject_id || r.school_kind);
@@ -280,23 +316,6 @@ snapshotRoutes.openapi(
       .filter((r) => !((r.due_time && HHMM.test(r.due_time)) || r.timer_minutes) && !completedToday.has(r.id) && !pendingToday.has(r.id))
       .map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, dueTime: null, timerMinutes: null, done: false, pending: false, school: isWork(r) }))
       .sort((a, b) => Number(b.school) - Number(a.school)); // schoolwork first: it's the day's must-dos
-    // Late chores, as far back as a wall screen can tick them: a one-off whose day passed, and a repeating
-    // chore's last time before today. Only that last time, so a missed daily chore doesn't pile up a copy
-    // a day; a goal ("3 times a week") isn't late for a day off. A tick waiting for an OK isn't late.
-    const since = addDays(today, -DISPLAY_DAYS_BACK), yesterday = addDays(today, -1);
-    // Schoolwork is left out: an unfinished lesson isn't a late chore (School shows it).
-    const lastDue = !settings.features.chores ? [] : (choresRes.results as unknown as ChoreRow[]).flatMap((r) => {
-      if (r.school_kind) return [];
-      const date = r.repeat_goal ? null : [...dueDates(r, since, yesterday, tz)].filter(d=>!away.duty(r,d).excused).sort().pop(); // ongoing chores have none
-      return date && date >= since && date < today ? [{ r:effectiveChore(r,date,away), date }] : [];
-    });
-    const ticked = !lastDue.length ? new Set<string>() : new Set((await db.prepare(
-      "SELECT chore_id FROM chore_completions WHERE (chore_id, date) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)) UNION ALL SELECT chore_id FROM chore_dismissals WHERE (chore_id, date) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))",
-    ).bind(JSON.stringify(lastDue.map(({ r, date }) => [r.id, date]))).all<{ chore_id: string }>()).results.map((x) => x.chore_id));
-    const overdueChores = lastDue.filter(({ r }) => !ticked.has(r.id))
-      .sort((a, b) => a.date.localeCompare(b.date)) // stable: chores keep their order within a day
-      .map(({ r, date }) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, eligibleMemberIds: eligibleOf(r), points: r.points, date }));
-
     const steps = groupSteps(stepsRes.results as unknown as ListItemStepRow[]);
     const itemRows = settings.features.lists ? itemsRes.results as unknown as (ListItemRow & { list_name: string; list_emoji: string | null })[] : [];
     const items = itemRows

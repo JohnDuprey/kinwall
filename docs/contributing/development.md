@@ -106,6 +106,29 @@ Home checks each visible child's routine initially and after app changes. Its 15
 poll checks enabled routines only and pauses while the page is hidden. Returning to the
 page checks all visible children again; overlapping requests for a child are skipped.
 
+Routine decisions reuse date-specific chore inputs in a bounded, per-database memory cache.
+Every hit checks transactionally maintained source counters; writes during a fill prevent
+that result from being reused. Existing planning/away counters cover calendar, member and away
+changes. Migration 0178 adds a one-row internal counter with triggers for chores, completions,
+dismissals, school days, categories and relevant settings. It does not backfill, change or delete
+family records. The counter is not exported/imported. Device enrollment, permissions, policies,
+bonus grants and the current time are still read/evaluated on each decision. Midnight and timezone
+changes select a new snapshot; restarts rebuild from the source rows.
+
+Board reads share the same invalidation guard for their date-specific chore counts and late
+occurrences. Events, list items, weather and the response timestamp remain live. Disabled chores
+and lists skip their board queries. Board settings and weather use small key projections rather
+than reading every device setting. Normal settings responses keep their complete fields.
+
+### Task sync reads
+
+Each sync still fetches the provider and reads the linked list's item/root-pairing records, so
+remote edits, reopens and deletions are detected. Step rows and step pairings load only for tasks
+that can take part in reconciliation. Completed tasks absent from the provider's open list keep
+the existing five-item history sweep without rereading their steps. Migration 0178 adds a parent
+pairing index; the next sort position is computed from item rows already loaded. Tests cover all
+three providers, remote reopens, subtask ordering, deletion and the bounded sweep.
+
 ### Calendar window details
 
 Calendar reads fetch event rows with the household metadata in the first database batch,
