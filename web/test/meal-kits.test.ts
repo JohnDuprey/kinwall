@@ -1,6 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { kitArriving, kitDate, kitPlanLabel, kitWhen, kitPlannedFor, kitPlans, plannedMealKit, readyToCook, readyBadge, readyPlanDraft } from '../src/meal-kits.ts'
+import { kitArriving, kitDate, kitUnits, kitUseLabel, kitPlanLabel, kitWhen, kitPlannedFor, kitPlans, plannedMealKit, readyToCook, readyBadge, readyPlanDraft } from '../src/meal-kits.ts'
+
+test('kit plans count box units for doubled dinners', () => {
+  const kit = { id: 'two', left: 2, servings: 2 }
+  const meal = { status: 'planned', date: '2026-12-18', readyId: 'two', servings: 4 }
+  assert.equal(kitPlans(kit, [meal]).allPlanned, true)
+  assert.equal(kitUseLabel(meal, kit), 'Uses 2 kits')
+  assert.equal(kitUnits({ servings: 5 }, kit), 3)
+  assert.equal(kitUnits({ servings: 1 }, kit), 1)
+  assert.equal(kitPlans({ ...kit, servings: null }, [meal]).allPlanned, false)
+})
 
 test('planner kit tags appear only on planned meals after a box arrived with units left', () => {
   const kits = [{ id: 'old', provider: 'Box service', receivedOn: '2026-11-20', cookBy: '2026-11-27', quantity: 2, left: 0 }, { id: 'new', provider: 'Box service', receivedOn: '2026-11-23', cookBy: '2026-11-30', quantity: 2, left: 1 }]
@@ -42,7 +52,7 @@ test('a ready to cook item lists its planned meals soonest first and is all plan
     { status: 'planned', date: '2026-12-15', readyId: 'other' },
     { status: 'planned', date: '2026-12-15', readyId: null },
   ]
-  assert.deepEqual(kitPlans(kit, meals), { plans: [meals[0]], allPlanned: false })
+  assert.deepEqual(kitPlans(kit, meals), { plans: [meals[0]], units: 1, allPlanned: false })
   const both = kitPlans(kit, [...meals, { status: 'planned', date: '2026-12-16', readyId: 'two' }])
   assert.deepEqual(both.plans.map(m => m.date), ['2026-12-16', '2026-12-18'])
   assert.equal(both.allPlanned, true)

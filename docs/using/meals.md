@@ -576,6 +576,11 @@ Cook-by is the arrived date plus **Cook meal kits within** in **Settings → Fam
 7 days by default, adjustable from 1 to 14. Changing it updates kits already on hand unless
 an item has its own date. You can also add a delivery by hand with the **Meal kit** type.
 
-Reimporting the same recipe, provider, and arrived date updates that kit’s quantity. Another
-delivery date records a separate kit. Ingredients marked **In the kit** stay off the grocery
+Set **Servings per kit (optional)** to the number each box feeds. A dinner for four uses two
+2-serving kits, and its planned-meal label says **Uses 2 kits**. Cooking it removes both
+from Ready to cook. Leave the size blank when unknown; cooking then uses one kit as before.
+If one delivery runs out, the remaining servings use arrived kits of the same recipe.
+
+Reimporting the same recipe, provider, and arrived date updates that kit’s quantity and,
+when provided, its servings per kit. Another delivery date records a separate kit. Ingredients marked **In the kit** stay off the grocery
 list as before. All ready food follows the **Meals** switch; pantry suggestions follow **Lists**.

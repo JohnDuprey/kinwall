@@ -46,7 +46,7 @@ test('hosted ready migration preserves populated kits, recipes, done counts, uni
   await runMigrations(db, all);
   const kit = db.prepare('SELECT * FROM meal_kits').first<any>()!;
   assert.equal(kit.id, 'k'); assert.equal(kit.done, 1); assert.equal(kit.quantity, 3);
-  assert.equal(kit.kind, 'kit'); assert.equal(kit.cook_by, null); assert.equal(kit.title, null);
+  assert.equal(kit.servings, null); assert.equal(kit.kind, 'kit'); assert.equal(kit.cook_by, null); assert.equal(kit.title, null);
   assert.deepEqual(db.prepare('SELECT * FROM recipes').all().results, recipes);
   assert.throws(() => db.prepare("INSERT INTO meal_kits(id,recipe_id,provider,received_on,created_at,updated_at) VALUES('duplicate','r','delivery','2026-11-20','now','now')").run(), /UNIQUE/);
   const version = () => db.prepare('SELECT version FROM weekly_plan_source').first<{ version: number }>()!.version;

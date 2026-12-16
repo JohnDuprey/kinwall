@@ -928,6 +928,10 @@ test('mcp: meal kit imports, reads and parent-only Done use the REST contract', 
   assert.notEqual(added.isError, true);
   assert.equal(added.structuredContent.kind, 'prepped');
   assert.equal(added.structuredContent.cookBy, '2026-11-24');
+  const kitWithServings = await call('add_ready_item', { kind: 'kit', title: 'Soup kit', receivedOn: '2026-11-20', quantity: 2, servings: 2 });
+  assert.notEqual(kitWithServings.isError, true);
+  assert.equal(kitWithServings.structuredContent.servings, 2);
+
   const planned = await call('create_meal', { readyId: added.structuredContent.id, date: '2026-11-24', slot: 'dinner', prepOn: '2026-11-23' });
   assert.equal(planned.structuredContent.meal.prepOn, '2026-11-23');
 });

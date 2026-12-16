@@ -145,8 +145,8 @@ async function upsertImport(c: Ctx, input: Omit<z.infer<typeof RecipeImportSchem
   }
   if (input.kit) {
     const now = new Date().toISOString();
-    await db.prepare('INSERT INTO meal_kits (id,recipe_id,provider,received_on,quantity,done,created_at,updated_at) VALUES (?,?,?,?,?,0,?,?) ON CONFLICT(recipe_id,provider,received_on) DO UPDATE SET quantity=excluded.quantity,updated_at=excluded.updated_at')
-      .bind(crypto.randomUUID(), result.recipe.id, input.kit.provider ?? input.source, input.kit.receivedOn, input.kit.quantity, now, now).run();
+    await db.prepare('INSERT INTO meal_kits (id,recipe_id,provider,received_on,quantity,servings,done,created_at,updated_at) VALUES (?,?,?,?,?,?,0,?,?) ON CONFLICT(recipe_id,provider,received_on) DO UPDATE SET quantity=excluded.quantity,servings=coalesce(excluded.servings,meal_kits.servings),updated_at=excluded.updated_at')
+      .bind(crypto.randomUUID(), result.recipe.id, input.kit.provider ?? input.source, input.kit.receivedOn, input.kit.quantity, input.kit.servings ?? null, now, now).run();
     result.recipe = (await readRecipes(db, { id: result.recipe.id, archived: true, includeTags: true }))[0];
   }
   emit(c, 'recipe.changed', { id: result.recipe.id });
@@ -646,8 +646,8 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meal-kits', tags: 
   const input = c.req.valid('json'); const db = c.env.DB;
   if (input.recipeId && !await db.prepare('SELECT id FROM recipes WHERE id = ?').bind(input.recipeId).first()) return c.json({ error: 'recipe not found' }, 400);
   const id = crypto.randomUUID(), now = new Date().toISOString();
-  const result = await db.prepare('INSERT OR IGNORE INTO meal_kits (id,recipe_id,kind,title,provider,received_on,quantity,cook_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, input.recipeId ?? null, input.kind, input.title ?? null, input.provider ?? `manual:${id}`, input.receivedOn, input.quantity, input.cookBy ?? null, now, now).run();
+  const result = await db.prepare('INSERT OR IGNORE INTO meal_kits (id,recipe_id,kind,title,provider,received_on,quantity,servings,cook_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(id, input.recipeId ?? null, input.kind, input.title ?? null, input.provider ?? `manual:${id}`, input.receivedOn, input.quantity, input.servings ?? null, input.cookBy ?? null, now, now).run();
   if (!result.meta.changes) return c.json({ error: stored('error', 'This food is already recorded for that day.') }, 400);
   emit(c, 'meal.changed', { id });
   if (input.recipeId) emit(c, 'recipe.changed', { id: input.recipeId });
@@ -658,8 +658,8 @@ mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meal-kits/{id}', 
   const old = await db.prepare('SELECT * FROM meal_kits WHERE id = ?').bind(id).first<KitRow>();
   if (!old) return c.json({ error: stored('error', 'This food has already been used or removed.') }, 404);
   if (input.quantity !== undefined && input.quantity < old.done) return c.json({ error: stored('error', 'Keep at least the number already used.') }, 400);
-  await db.prepare('UPDATE meal_kits SET quantity=?,cook_by=?,title=?,kind=?,updated_at=? WHERE id=?')
-    .bind(input.quantity ?? old.quantity, input.cookBy === undefined ? old.cook_by : input.cookBy, input.title ?? old.title, input.kind ?? old.kind, new Date().toISOString(), id).run();
+  await db.prepare('UPDATE meal_kits SET quantity=?,cook_by=?,title=?,kind=?,servings=?,updated_at=? WHERE id=?')
+    .bind(input.quantity ?? old.quantity, input.cookBy === undefined ? old.cook_by : input.cookBy, input.title ?? old.title, input.kind ?? old.kind, input.servings === undefined ? old.servings : input.servings, new Date().toISOString(), id).run();
   emit(c, 'meal.changed', { id });
   if (old.recipe_id) emit(c, 'recipe.changed', { id: old.recipe_id });
   return c.json({ ok: true }, 200);

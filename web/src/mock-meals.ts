@@ -337,8 +337,8 @@ async function projection(from: string, to: string, listId: string | null, basic
 export const mockMeals = (from: string, to: string) => meals.filter(m => m.date >= from && m.date <= to)
 
 const arrived = dateKey(new Date(Date.now() - 2 * 86400000))
-let kitBoxes: { id: string; recipe_id: string | null; title: string | null; kind: ReadyKind; cook_by: string | null; provider: string; received_on: string; quantity: number; done: number }[] = [
-  { id: 'demo-box', recipe_id: 'demo-salmon', title: null, kind: 'kit', cook_by: null, provider: 'Meal kit', received_on: arrived, quantity: 1, done: 0 },
+let kitBoxes: { id: string; recipe_id: string | null; title: string | null; kind: ReadyKind; cook_by: string | null; provider: string; received_on: string; quantity: number; servings?: number | null; done: number }[] = [
+  { id: 'demo-box', servings: 2, recipe_id: 'demo-salmon', title: null, kind: 'kit', cook_by: null, provider: 'Meal kit', received_on: arrived, quantity: 2, done: 0 },
   { id: 'demo-prepped', recipe_id: 'demo-tacos', title: null, kind: 'prepped', cook_by: null, provider: 'demo-prepped', received_on: arrived, quantity: 2, done: 0 },
   // A box ordered for later this week: on the card, marked as on the way.
   { id: 'demo-arriving', recipe_id: 'demo-stir-fry', title: null, kind: 'kit', cook_by: null, provider: 'Meal kit', received_on: dateKey(new Date(Date.now() + 2 * 86400000)), quantity: 2, done: 0 },
@@ -351,9 +351,9 @@ const tomorrowPrep = meals.find(m => m.status === 'planned' && m.recipeId && m.d
 if (tomorrowPrep) tomorrowPrep.prepOn = dateKey(new Date())
 export async function mockMealKits(includeUsed = false) {
   const settings = await mock.getSettings()
-  return kitBalances(kitBoxes, meals.map(m => ({ date: m.date, status: m.status, meal_kind: m.mealKind, recipe_id: m.recipeId, ready_id: m.readyId })), settings.mealKitDays ?? 7).filter(k => includeUsed || k.left > 0).sort((a, b) => a.cookBy.localeCompare(b.cookBy) || a.received_on.localeCompare(b.received_on) || a.id.localeCompare(b.id)).map(k => {
+  return kitBalances(kitBoxes, meals.map(m => ({ date: m.date, status: m.status, meal_kind: m.mealKind, recipe_id: m.recipeId, ready_id: m.readyId, servings: m.servings })), settings.mealKitDays ?? 7).filter(k => includeUsed || k.left > 0).sort((a, b) => a.cookBy.localeCompare(b.cookBy) || a.received_on.localeCompare(b.received_on) || a.id.localeCompare(b.id)).map(k => {
     const recipe = recipes.find(r => r.id === k.recipe_id)
-    return { id: k.id, recipeId: k.recipe_id, recipeName: recipe?.name ?? k.title ?? '', title: k.title, kind: k.kind, provider: k.provider, receivedOn: k.received_on, cookBy: k.cookBy, quantity: k.quantity, left: k.left, imageUrl: recipe?.imageUrl ?? null }
+    return { id: k.id, recipeId: k.recipe_id, recipeName: recipe?.name ?? k.title ?? '', title: k.title, kind: k.kind, provider: k.provider, receivedOn: k.received_on, cookBy: k.cookBy, quantity: k.quantity, servings: k.servings ?? null, left: k.left, imageUrl: recipe?.imageUrl ?? null }
   })
 }
 export async function mockMealRequest(path: string, options: RequestInit): Promise<unknown> {
@@ -367,10 +367,10 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
     if (mock.demoKid()) throw new Error('A grown-up must do that.')
     if (method === 'DELETE') { kitBoxes = kitBoxes.filter(k => k.id !== id); meals = meals.map(m => m.readyId === id ? { ...m, readyId: null } : m); return { ok: true } }
     if (method === 'POST' && !id) {
-      const newId = crypto.randomUUID(); kitBoxes.push({ id: newId, recipe_id: body.recipeId ?? null, title: body.title ?? null, kind: body.kind, cook_by: body.cookBy ?? null, provider: body.provider ?? newId, received_on: body.receivedOn, quantity: body.quantity, done: 0 });
+      const newId = crypto.randomUUID(); kitBoxes.push({ id: newId, recipe_id: body.recipeId ?? null, title: body.title ?? null, kind: body.kind, cook_by: body.cookBy ?? null, provider: body.provider ?? newId, received_on: body.receivedOn, quantity: body.quantity, servings: body.servings ?? null, done: 0 });
       return (await mockMealKits(true)).find(k => k.id === newId)
     }
-    if (method === 'PATCH') { kitBoxes = kitBoxes.map(k => k.id === id ? { ...k, kind: body.kind ?? k.kind, title: body.title ?? k.title, quantity: body.quantity ?? k.quantity, cook_by: body.cookBy === undefined ? k.cook_by : body.cookBy } : k); return { ok: true } }
+    if (method === 'PATCH') { kitBoxes = kitBoxes.map(k => k.id === id ? { ...k, kind: body.kind ?? k.kind, title: body.title ?? k.title, quantity: body.quantity ?? k.quantity, servings: body.servings === undefined ? k.servings : body.servings, cook_by: body.cookBy === undefined ? k.cook_by : body.cookBy } : k); return { ok: true } }
     const kit = (await mockMealKits()).find(k => k.id === id)
     if (!kit || action !== 'done') throw new Error('Meal kit not found')
     const count = body.count ?? kit.left

@@ -61,13 +61,13 @@ export const RecipeInputSchema = z.object({
   kind: RecipeKindSchema.optional(), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
 }).strict().openapi('RecipeInput');
 export const ReadyKindSchema = z.enum(['kit', 'prepped', 'frozen']);
-export const MealKitSchema = z.object({ id: z.string(), kind: ReadyKindSchema.default('kit'), title: z.string().nullable().default(null), provider: z.string(), receivedOn: MealDateSchema, cookBy: MealDateSchema, quantity: z.number().int(), left: z.number().int() });
+export const MealKitSchema = z.object({ id: z.string(), kind: ReadyKindSchema.default('kit'), title: z.string().nullable().default(null), provider: z.string(), receivedOn: MealDateSchema, cookBy: MealDateSchema, quantity: z.number().int(), servings: z.number().int().min(1).max(100).nullable().default(null), left: z.number().int() });
 export const MealKitDetailSchema = MealKitSchema.extend({ recipeId: z.string().nullable(), recipeName: z.string(), imageUrl: z.string().nullable() });
-export const ReadyPatchSchema = z.object({ quantity: z.number().int().min(1).max(20).optional(), cookBy: MealDateSchema.nullable().optional(), title: z.string().trim().min(1).max(200).optional(), kind: ReadyKindSchema.optional() }).strict();
+export const ReadyPatchSchema = z.object({ servings: z.number().int().min(1).max(100).nullable().optional(), quantity: z.number().int().min(1).max(20).optional(), cookBy: MealDateSchema.nullable().optional(), title: z.string().trim().min(1).max(200).optional(), kind: ReadyKindSchema.optional() }).strict();
 export const ReadyInputSchema = ReadyPatchSchema.extend({ kind: ReadyKindSchema, recipeId: z.string().min(1).optional(), title: z.string().trim().min(1).max(200).optional(), receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20), provider: z.string().trim().min(1).max(50).optional() }).refine(v => v.recipeId || v.title, 'Choose a recipe or name the food');
 export const MealPrepSchema = z.object({ date: MealDateSchema, mealIds: z.array(z.string().min(1)).min(1).max(100) }).strict();
 export const MealKitDoneSchema = z.object({ count: z.number().int().min(1).max(20).optional() }).strict();
-export const MealKitImportSchema = z.object({ receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20).default(1), provider: z.string().trim().min(1).max(50).optional() }).strict();
+export const MealKitImportSchema = z.object({ servings: z.number().int().min(1).max(100).optional(), receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20).default(1), provider: z.string().trim().min(1).max(50).optional() }).strict();
 export const RecipeSchema = z.object({
   kits: z.array(MealKitSchema).optional(),
   id: z.string(), name: z.string(), description: text, instructions: text, preparationNotes: text, sourceUrl: url,
