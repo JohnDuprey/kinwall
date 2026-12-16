@@ -3033,6 +3033,13 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
    poll at the foot of Today, each whole or one row. The unseen copy is drawn only to measure. */
 .board-slot { flex: none; position: relative; }
 .board-slot-item { padding-top: 8px; }
+/* The strip's hidden chips by area: headings in the +N more sheet (Board.tsx GlanceGroups), and a card
+   each stacked in a spare quote slot (GlanceStack: a bare column of cards; the unseen copy measures them all). */
+.board-glance-group + .board-glance-group { margin-top: 14px; }
+.board-glance-heading { margin-bottom: 0; }
+.board-card.board-glance-stack { background: none; border: 0; box-shadow: none; padding: 0; display: flex; flex-direction: column; gap: var(--gap); overflow: hidden; position: relative; }
+.board-glance-stack .board-card { --board-height: initial; flex: none; }
+.board-glance-measure { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; gap: var(--gap); }
 .board-slot-measure { position: absolute; left: 0; right: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .board-polls .board-slot-item { padding: 0; }
 .board-routine-indicators, .board-chore-tile-stack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

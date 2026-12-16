@@ -241,6 +241,50 @@ export function stripFit(widths: number[], room: number, more: number, gap = 6):
   return widths.map(w => used + gap + w <= room + 0.5 ? (used += gap + w, true) : false)
 }
 
+/** Where a status chip belongs when the strip has no room for it: the +N more sheet and the Board's
+ *  "More today" card list them under these headings (Board.tsx GlanceGroups). */
+export type StripGroup = 'now' | 'chores' | 'school' | 'meals' | 'family' | 'travel' | 'home' | 'other'
+const STRIP_GROUPS: [StripGroup, RegExp][] = [
+  ['now', /^(leave|now|next):|^meds$/],
+  ['chores', /^(approvals|chores|late-chores|goals|milestones|rewards)$|^routine:/],
+  ['school', /^(schoolwork|school-lunch)$/],
+  ['meals', /^meal-kits$/],
+  ['family', /^polls$/],
+  ['travel', /^(trip|away)$/],
+  ['home', /^(due|upkeep|groceries|shopping)$/],
+]
+/** The chips by group, each group where its most pressing chip was (the strip's ranking), chips in order. */
+export function stripGroups<T extends { key: string }>(items: T[]): { group: StripGroup; items: T[] }[] {
+  const out: { group: StripGroup; items: T[] }[] = []
+  for (const it of items) {
+    const group = STRIP_GROUPS.find(([, re]) => re.test(it.key))?.[0] ?? 'other'
+    const g = out.find(o => o.group === group)
+    if (g) g.items.push(it)
+    else out.push({ group, items: [it] })
+  }
+  return out
+}
+
+/** The quote-card slot a fixed Board's "More today" card takes (the strip's hidden chips, grouped):
+ *  the first one no quote card fills, while the screen has room for it (tidbitCardsThatFit). None
+ *  on a short or scrolling board: the strip's +N more holds them there. */
+export function glanceArea({ fixed, hidden, tidbits, roomFor }: { fixed: boolean; hidden: number; tidbits: number; roomFor: number }): string | null {
+  if (!fixed || !hidden || tidbits >= roomFor) return null
+  return ['tidbit', 'tidbit2', 'tidbit3'][tidbits] ?? null
+}
+
+/** How many of the stacked group cards (their `heights`, in order) fit `space` whole, with `gap`
+ *  between them. Never part of a card: the rest stay behind the strip's +N more. */
+export function glanceCardsThatFit(heights: number[], space: number, gap: number): number {
+  let used = -gap, n = 0
+  for (const h of heights) {
+    if (used + gap + h > space + 0.5) break
+    used += gap + h
+    n++
+  }
+  return n
+}
+
 /** How pressing a status chip is: 0 now (a dose due, time to leave), 1 needs someone today (a lunch
  *  to pick, a vote), 2 today's state (the default), 3 good to know (a trip, a goal). `at`: when it
  *  stops mattering (ms), the sooner first; `for`: whose it is (member ids), none for everyone's. */

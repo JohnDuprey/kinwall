@@ -18,7 +18,7 @@ import { dedupeEvents } from './dayLayout.ts'
 import { formatTime } from './timeFormat.ts'
 import { isLate } from './choreDay.ts'
 import { durationLabel } from './timers.ts'
-import { intlLocale, msg, t, tn } from './i18n.ts'
+import { intlLocale, msg, t, tm, tn } from './i18n.ts'
 import { useDeviceAppearance } from './useTheme.ts'
 import { fitPicture, useSlideshowPictures } from './Screensaver.tsx'
 import { boardSources, nightFieldsFor } from './saverSources.ts'
@@ -36,7 +36,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceCardsThatFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -114,7 +114,7 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
       })
       const gap = parseFloat(getComputedStyle(column).gap) || 0
       const space = column.clientHeight - gap * Math.max(0, cards.length - 1)
-      const heights = packBoardColumn(choices, space, cards.map(card => card.matches('.board-photo, .board-tidbit')))
+      const heights = packBoardColumn(choices, space, cards.map(card => card.matches('.board-photo, .board-tidbit, .board-glance-stack')))
       column.dataset.over = String(Math.max(0, Math.ceil(choices.reduce((sum, c) => sum + c[0].height, 0) - space)))
       cards.forEach((card, i) => {
         const height = `${heights[i]}px`
@@ -282,10 +282,69 @@ function TodaySlot({ fixed, items }: { fixed: boolean; items: SlotItem[] }) {
   )
 }
 
+const GROUP_TITLES: Record<StripGroup, string> = {
+  now: msg('Now'), chores: msg('Chores and rewards'), school: msg('School'), meals: msg('Meals'),
+  family: msg('Family'), travel: msg('Trips and time away'), home: msg('Lists and home'), other: msg('More'),
+}
+/** The strip's chips that didn't fit, whole, under a heading for each area (boardFit.ts stripGroups). */
+function GlanceGroups({ items }: { items: SlotItem[] }) {
+  return <>{stripGroups(items).map(g => (
+    <div key={g.group} className="board-glance-group">
+      <h4 className="snap-heading snap-day-heading board-glance-heading">{tm(GROUP_TITLES[g.group])}</h4>
+      {g.items.map(it => <div key={it.key} className="board-slot-item">{it.full}</div>)}
+    </div>
+  ))}</>
+}
+
+/** A group's chips as a card of its own: the strip's chips that didn't fit, under their area's title. */
+function GlanceGroupCard({ group, items }: { group: StripGroup; items: SlotItem[] }) {
+  return (
+    <section className="board-card board-glance" aria-label={tm(GROUP_TITLES[group])}>
+      <h3 className="snap-heading">{tm(GROUP_TITLES[group])}</h3>
+      <div className="board-slot">{items.map(it => <div key={it.key} className="board-slot-item">{it.full}</div>)}</div>
+    </section>
+  )
+}
+
+/** The fixed Board's group cards, stacked in a quote slot nobody uses (boardFit.ts glanceArea): the
+ *  strip's chips that didn't fit, a card per area, as many whole cards as the slot has room for
+ *  (glanceCardsThatFit). `onShown` says which chips they hold; the rest stay behind +N more. The slot
+ *  asks its column for no height of its own, only what's left over, up to all of its cards. */
+function GlanceStack({ area, items, onShown }: { area: string; items: SlotItem[]; onShown: (keys: string) => void }) {
+  const ref = useRef<HTMLElement>(null)
+  const [count, setCount] = useState(0)
+  const groups = stripGroups(items)
+  const measure = useCallback(() => {
+    const el = ref.current, unseen = el?.querySelector<HTMLElement>(':scope > .board-glance-measure')
+    if (!el || !unseen) return
+    const heights = [...unseen.children].map(c => c.getBoundingClientRect().height)
+    const gap = parseFloat(getComputedStyle(el).rowGap) || 0
+    const full = Math.ceil(heights.reduce((sum, h) => sum + h, 0) + gap * Math.max(0, heights.length - 1))
+    const choices = JSON.stringify([{ height: 0, rows: 0, full: false }, { height: full, rows: 0, full: true }])
+    if (el.getAttribute('data-board-choices') !== choices) el.setAttribute('data-board-choices', choices)
+    setCount(glanceCardsThatFit(heights, el.clientHeight, gap))
+  }, [])
+  useBoardMeasure(ref, measure, items)
+  const shown = groups.slice(0, count)
+  const keys = shown.flatMap(g => g.items.map(it => it.key)).join(',')
+  useEffect(() => { onShown(keys) }, [keys, onShown])
+  useEffect(() => () => onShown(''), [onShown])
+  return (
+    <div ref={ref as React.RefObject<HTMLDivElement>} className="board-card board-glance-stack" style={{ gridArea: area }}>
+      {shown.map(g => <GlanceGroupCard key={g.group} group={g.group} items={g.items} />)}
+      <div className="board-glance-measure" aria-hidden="true" inert>
+        {groups.map(g => <GlanceGroupCard key={g.group} group={g.group} items={g.items} />)}
+      </div>
+    </div>
+  )
+}
+
 /** The wall or tablet Board's "Today at a glance" strip above the cards: today's slot items as chips
  *  with their words, on one line (boardFit.ts stripFit). The ones that don't fit go behind a "+N more"
- *  chip that opens them whole in a sheet. Every chip is drawn unseen too, at its own width, to measure. */
-function StatusStrip({ items }: { items: SlotItem[] }) {
+ *  chip that opens them whole in a sheet, grouped by area, or, where the Board has a quote slot to
+ *  spare, into its group cards instead (`onHidden` says which are hidden, `inCards` which the cards hold).
+ *  Every chip is drawn unseen too, at its own width, to measure. */
+function StatusStrip({ items, onHidden, inCards = '' }: { items: SlotItem[]; onHidden?: (keys: string) => void; inCards?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [shown, setShown] = useState<boolean[]>([])
   const [open, setOpen] = useState(false)
@@ -296,7 +355,10 @@ function StatusStrip({ items }: { items: SlotItem[] }) {
     setShown(stripFit(chips, el.getBoundingClientRect().width, more, 8))
   }, [])
   useBoardMeasure(ref, measure, items)
-  const fits = items.map((_, i) => shown[i] ?? true), rest = items.filter((_, i) => !fits[i])
+  const fits = items.map((_, i) => shown[i] ?? true), hidden = items.filter((_, i) => !fits[i])
+  const hiddenKeys = hidden.map(it => it.key).join(',')
+  const carded = new Set(inCards.split(',')), rest = hidden.filter(it => !carded.has(it.key))
+  useEffect(() => { onHidden?.(hiddenKeys) }, [hiddenKeys, onHidden])
   // A tap on something in the sheet goes where it leads (a list, a poll's sheet), so this one closes.
   const leave = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button')) setOpen(false) }
   return (
@@ -308,7 +370,7 @@ function StatusStrip({ items }: { items: SlotItem[] }) {
         {items.map(it => <span key={it.key} className="board-status-item">{it.chip}</span>)}
       </div>
       {open && <Sheet title={t('Today at a glance')} onClose={() => setOpen(false)}>
-        <div className="board-sheet board-slot" onClickCapture={leave}>{rest.map(it => <div key={it.key} className="board-slot-item">{it.full}</div>)}</div>
+        <div className="board-sheet board-slot" onClickCapture={leave}><GlanceGroups items={rest} /></div>
       </Sheet>}
     </div>
   )
@@ -406,6 +468,8 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const scrollRef = useRef<HTMLDivElement>(null)
   const [big, setBig] = useState(false)
   const [roomFor, setRoomFor] = useState(1) // tidbit cards
+  const [stripHidden, setStripHidden] = useState('') // the strip's chips behind +N more (keys), for the group cards
+  const [glanceShown, setGlanceShown] = useState('') // those the group cards hold
   const [boardW, setBoardW] = useState(0)
   const [fixed, setFixed] = useState(false) // the three-column board that shares out the screen's height (styles.css)
   const [short, setShort] = useState(false)
@@ -510,6 +574,8 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
     return tidbitFor(new Date(p.year, p.month - 1, p.day), slot, c, q === null ? null : online[own ? q : ''] ?? null, i)
   })
   const tidbitAreas = ['tidbit', 'tidbit2', 'tidbit3']
+  // The strip's hidden chips take the first quote slot left empty, when the default arrangement has one.
+  const glance = layout ? null : glanceArea({ fixed, hidden: stripHidden ? stripHidden.split(',').length : 0, tidbits: tidbits.length, roomFor })
 
   if (!data) return error ? <LoadError what="the board" onRetry={() => setTick(n => n + 1)} /> : null
   const byId = new Map(members.map(m => [m.id, m]))
@@ -553,7 +619,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
   const checklistId = layout?.columns.flat().find(c => c.id === 'checklist')?.listId
   const checklist = lists.find(l => l.id === checklistId) ?? (checklistId ? undefined : lists.find(l => l.kind === 'reusable'))
   const can = (a: BoardCardId | 'tiles') => a === 'tiles' ? tiles.length > 0 && !chips && !tilesInStrip : !cardOn(a, f) ? false
-    : a === 'checklist' ? !!checklist : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] : true
+    : a === 'checklist' ? !!checklist : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] || a === glance : true
   const custom = layout && layoutAreas(layout, can)
   const shown = custom ? custom.shown : ['clock', 'tiles', 'today', 'meals', 'photo', 'coming', 'due', 'chores', ...tidbitAreas].filter(a =>
     a === 'due' ? f.lists && full : a === 'chores' ? f.chores && full : can(a as BoardCardId | 'tiles'))
@@ -740,7 +806,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
       <FamilyAnnouncements />
       <GetStarted />
       {pollHost(shown) === 'strip' && pollAlone.length > 0 && <div className="board-polls"><TodaySlot fixed={false} items={pollAlone} /></div>}
-      {slotStrip && <div className="board-polls"><StatusStrip items={stripItems} /></div>}
+      {slotStrip && <div className="board-polls"><StatusStrip items={stripItems} onHidden={setStripHidden} inCards={glance && has(glance) ? glanceShown : ''} /></div>}
       {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
       {readyOpen && <BoardReadyToCook admin={parentDevice} onClose={() => setReadyOpen(false)} />}
       <BoardGrid columns={fixed ? custom?.columns ?? boardColumns(shown, short).map(col => col.map(id => ({ id: id as BoardCardId, size: 'm', density: 'normal' }))) : undefined}
@@ -953,6 +1019,7 @@ export default function Board({ show, onTap, chipHost }: { show: (e: EventInstan
 
         {has('photo') && <PhotoCard area="photo" density={dense('photo')} />}
 
+        {glance && has(glance) && slotStrip && <GlanceStack area={glance} items={stripItems.filter(it => stripHidden.split(',').includes(it.key))} onShown={setGlanceShown} />}
         {tidbits.map((t, i) => t && has(tidbitAreas[i]) && (
           <TidbitCard density={dense(tidbitAreas[i])} key={`${i}:${t.kind === 'trivia' ? t.question : t.text}`} tidbit={t} area={tidbitAreas[i]} title={own ? tidbitCardTitle(cards[i]) : undefined} heading={cards[i].sources.length > 1} />
         ))}

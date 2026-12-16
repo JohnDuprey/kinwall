@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext } from '../src/boardFit.ts'
+import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceCardsThatFit } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -372,4 +372,39 @@ test('a card with a tall first row gives up its rows for its More button before 
   const chores = boardCardChoices(rows(44, 94, 144, 194), 194, 30, 50)
   assert.deepEqual(packBoardColumn([meals, chores], 352), [228, 124])
   assert.deepEqual(packBoardColumn([meals, chores], 330), [100, 224], 'room for one card\'s rows: the most rows')
+})
+
+test('stripGroups: the strip\'s hidden chips by area, in the order the strip ranked them', () => {
+  const keys = ['school-lunch', 'late-chores', 'meal-kits', 'routine:m1', 'schoolwork', 'polls', 'leave:e1:x', 'trip', 'groceries', 'approvals', 'away']
+  const groups = stripGroups(keys.map(key => ({ key })))
+  assert.deepEqual(groups.map(g => [g.group, g.items.map(i => i.key)]), [
+    ['school', ['school-lunch', 'schoolwork']],
+    ['chores', ['late-chores', 'routine:m1', 'approvals']],
+    ['meals', ['meal-kits']],
+    ['family', ['polls']],
+    ['now', ['leave:e1:x']],
+    ['travel', ['trip', 'away']],
+    ['home', ['groceries']],
+  ])
+  assert.deepEqual(stripGroups([]), [])
+  assert.equal(stripGroups([{ key: 'something-new' }])[0].group, 'other', 'a chip nobody has grouped yet still shows')
+})
+
+test('glanceArea: the first quote slot left empty, only on a fixed board with something hidden', () => {
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 1, roomFor: 3 }), 'tidbit2')
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 0, roomFor: 3 }), 'tidbit')
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 3, roomFor: 3 }), null, 'every slot has a quote card')
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 0, roomFor: 0 }), null, 'a short board: no room')
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 1, roomFor: 1 }), null)
+  assert.equal(glanceArea({ fixed: true, hidden: 0, tidbits: 1, roomFor: 3 }), null, 'nothing hidden')
+  assert.equal(glanceArea({ fixed: false, hidden: 2, tidbits: 1, roomFor: 3 }), null, 'a board that scrolls keeps +N more')
+})
+
+test('glanceCardsThatFit: whole group cards, in order, never part of one', () => {
+  assert.equal(glanceCardsThatFit([100, 80, 120], 400, 12), 3)
+  assert.equal(glanceCardsThatFit([100, 80, 120], 192, 12), 2, 'exactly two with the gap between them')
+  assert.equal(glanceCardsThatFit([100, 80, 120], 191, 12), 1)
+  assert.equal(glanceCardsThatFit([100, 80, 120], 99, 12), 0, 'a busy board: none, so +N more stays in the strip')
+  assert.equal(glanceCardsThatFit([100, 20], 110, 12), 1, 'a later small card does not jump the ranking')
+  assert.equal(glanceCardsThatFit([], 500, 12), 0)
 })
