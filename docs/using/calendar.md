@@ -161,7 +161,7 @@ The browser tab or window title shows the screen and your family name, for examp
 
 ### Now / Next
 
-A strip above the calendar shows what's on now and what's next today, with a countdown and any 🚗 leave-by time. It shows on every view, except the Board on a wall or a tablet, where **Today at a glance** says the same in its own buttons. Events shown as [free](events.md#free-or-busy), like a delivery window, are left out, so a 12-hour window never sits there as "Now" all day. On a cast screen, Now and Next share one line when they fit.
+A strip above the calendar shows what's on now and what's next today, with a countdown and any 🚗 leave-by time. It shows on every view, except the Board and the Newscast on a wall or a tablet, where the Board's **Today at a glance** says the same in its own buttons. Events shown as [free](events.md#free-or-busy), like a delivery window, are left out, so a 12-hour window never sits there as "Now" all day. On a cast screen, Now and Next share one line when they fit.
 
 * On a wall display it hides when nothing is left today.
 * On a phone it's always two lines, so the screen never jumps. When the day is done it reads "Nothing more today".

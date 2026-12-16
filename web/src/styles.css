@@ -411,6 +411,8 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
 .toolbar-nav .period-label { white-space: nowrap; line-height: 1.2; order: -1; } /* before the paging buttons, so its changing width never moves them */
 .toolbar-end { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 8px; }
 .toolbar-end:empty { display: none; }
+/* Home: the Board's 44px buttons, gone on the Newscast, would otherwise make its row taller and move the tabs. */
+.home-toolbar { grid-auto-rows: minmax(44px, auto); }
 /* Portrait tablets: not room for all three in one row, so paging and the period get the second row,
    at the end. A phone on its side keeps one row: its smaller controls fit, and height is what it's short of. */
 @media (min-width: 601px) and (max-width: 960px) and (min-height: 501px) {
