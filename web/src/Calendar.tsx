@@ -332,7 +332,9 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
     if (loading || range.from > new Date() || range.to <= new Date()) return
     setTodayEvents(visibleEvents.filter(e => !e.hidden && (e.allDay ? isAllDayOnDate(e, todayKey) : isTimedOnDate(e, todayKey, tz))))
   }, [visibleEvents, loading, range.from, range.to, tz])
-  const showNowNext = device.nowNext ?? true
+  // Not on the Newscast past a phone: the Board there has it in its strip instead (styles.css hides
+  // the bar), so the Board / Newscast tabs would move between the two.
+  const showNowNext = (device.nowNext ?? true) && (isPhone || viewMode !== 'newscast')
 
   // Which way the last period change went, so the new period slides in from that side.
   const [slideDir, setSlideDir] = useState<1 | -1 | 0>(0)
