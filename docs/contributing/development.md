@@ -115,6 +115,17 @@ passed as JSON so each related query uses one parameter even for large calendars
 Composite indexes seek individual override and hidden keys; `idx_meals_event` finds
 linked meals without reading meal history. Empty windows skip the details batch.
 
+Near-window and older open-event queries use disjoint start ranges, so repeats and long
+events are not read twice. Activity plans check personal follow rules first: no rules
+means no calendar expansion. Within one notification or deadline-planning pass, devices
+and people share calendar instances for the same exact window while resolving each
+person's own follow choices. The next pass reads fresh data; no cache survives a request
+or tick. Muted occurrence choices still suppress legacy countdowns.
+
+Internal visibility checks omit travel, meal, note and linked-task reads; activity plans
+keep travel and meal preparation but omit UI-only counts. Normal calendar responses keep
+their full details. These changes need no migration or family-data backfill.
+
 Reminder reads reuse their candidate event rows for hidden/filter resolution and limit
 their own travel settings and meal links to those candidates. Query-plan and read-cost
 tests cover historical rows, recurring events and windows with over 100 events.

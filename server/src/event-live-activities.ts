@@ -1,5 +1,5 @@
 import { activityPreferences } from './medicine-live-activities.ts';
-import { eventPlans } from './routes/event-follows.ts';
+import { createEventPlanReader, type EventPlanReader } from './routes/event-follows.ts';
 import { pickEventActivity } from './event-activity-plan.ts';
 import { nativePushConfigured, sendNativeLiveActivity } from './native-push.ts';
 import { familyLang, words } from './i18n.ts';
@@ -7,7 +7,7 @@ import { sha256Hex } from './auth.ts';
 import { unseal } from './crypto.ts';
 import { swiftDate, unixSeconds } from './apns.ts';
 import type { Env } from './env.ts';
-export async function runEventLiveActivities(env: Env, now = new Date()) {
+export async function runEventLiveActivities(env: Env, now = new Date(), readPlans: EventPlanReader = createEventPlanReader(env.DB)) {
   if (!(await nativePushConfigured(env))) return;
   const db = env.DB;
   const { results: tokens } = await db
@@ -41,8 +41,7 @@ export async function runEventLiveActivities(env: Env, now = new Date()) {
       owner = start?.owner;
     const plans =
       owner && owner !== 'shared' && activityPreferences(start!.preferences).events
-        ? await eventPlans(
-            db,
+        ? await readPlans(
             owner,
             new Date(now.getTime() - 8 * 3600000),
             new Date(now.getTime() + 48 * 3600000),

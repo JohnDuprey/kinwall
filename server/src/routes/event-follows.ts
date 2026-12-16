@@ -48,12 +48,51 @@ const errors = {
 export const followRules = async (db: KinwallDb, member: string) =>
   (await db.prepare('SELECT * FROM event_follows WHERE member_id=?').bind(member).all<FollowRule>()).results;
 export async function eventPlans(db: KinwallDb, member: string, from: Date, to: Date) {
-  const [rules, events] = await Promise.all([followRules(db, member), eventInstances(db, from, to)]);
+  const rules = await followRules(db, member);
+  if (!rules.length) return [];
+  // Disabled occurrence rules still return muted plans: they suppress legacy countdowns.
+  const events = await eventInstances(db, from, to, undefined, { purpose: 'activity' });
+  return plansFrom(events, rules);
+}
+function plansFrom(events: Awaited<ReturnType<typeof eventInstances>>, rules: FollowRule[]) {
   return events.flatMap((e) => {
     const r = resolveFollow(e, rules),
       a = r && eventActivity(e, { ...r, enabled: 1 });
     return a ? [{ ...a, muted: !r!.enabled }] : [];
   });
+}
+export type EventPlanReader = (member: string, from: Date, to: Date) => ReturnType<typeof eventPlans>;
+
+/** One notification/planning pass only. Calendar instances are shared by exact window, while
+ * follow rules/plans stay per person. A new pass/request rereads edits and time boundaries. */
+export function createEventPlanReader(db: KinwallDb): EventPlanReader {
+  const plans = new Map<string, ReturnType<typeof eventPlans>>();
+  const rulesByMember = new Map<string, ReturnType<typeof followRules>>();
+  const eventsByWindow = new Map<string, ReturnType<typeof eventInstances>>();
+  return (member, from, to) => {
+    const window = JSON.stringify([from.getTime(), to.getTime()]);
+    const key = JSON.stringify([member, window]);
+    let result = plans.get(key);
+    if (!result) {
+      result = (async () => {
+        let rules = rulesByMember.get(member);
+        if (!rules) {
+          rules = followRules(db, member);
+          rulesByMember.set(member, rules);
+        }
+        const personalRules = await rules;
+        if (!personalRules.length) return [];
+        let events = eventsByWindow.get(window);
+        if (!events) {
+          events = eventInstances(db, from, to, undefined, { purpose: 'activity' });
+          eventsByWindow.set(window, events);
+        }
+        return plansFrom(await events, personalRules);
+      })();
+      plans.set(key, result);
+    }
+    return result;
+  };
 }
 const path = '/api/events/{id}/follow';
 const params = z.object({ id: z.string() });

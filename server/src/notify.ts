@@ -5,7 +5,7 @@ import { lunchAskAt, readLunch, setLunch, shiftDay } from './school-lunch.ts';
 import { loadAway,effectiveChore } from './away.ts';
 import { revokeAndroidGateways } from './android-push-gateway.ts';
 import { runEventLiveActivities } from './event-live-activities.ts';
-import { eventPlans } from './routes/event-follows.ts';
+import { createEventPlanReader, type EventPlanReader } from './routes/event-follows.ts';
 import { activityPreferences, runMedicineLiveActivities } from './medicine-live-activities.ts';
 import { MED_GRACE_MS, REFILL_REMIND_AT, medicineReminderTimes } from './medicine-reminder-times.ts';
 import { goalProgressFor } from './chore-goals.ts';
@@ -385,7 +385,7 @@ export async function sendToSub(env: Env, db: KinwallDb, row: PushSubRow, payloa
 // mealName names a meal's event there ("Tuesday Tacos", not "Dinner · Tuesday Tacos").
 type Occurrence = { eventId: string; occurrenceKey: string; title: string; start: string; allDay: boolean; memberIds: string[]; effective: number[]; leadMinutes: number; travelMinutes: number; location: string | null; prepAt: string | null; prepFor: string[]; category: string | null; step: string | null; mealName: string | null };
 
-async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean, defaultReminders: number[], subs: PushSubRow[], hold: boolean): Promise<void> {
+async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean, defaultReminders: number[], subs: PushSubRow[], hold: boolean, readPlans: EventPlanReader): Promise<void> {
   const eligible = subs.filter((s) => subPrefs(s).eventReminders);
   const fam = await familyLang(db);
 
@@ -541,7 +541,7 @@ async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string,
   }
 
   if (!hold) await runTransitionReminders(env, db, now, tz, h12, occurrences, eligible);
-  await runLiveActivities(env, db, now, tz, h12, occurrences, hold);
+  await runLiveActivities(env, db, now, tz, h12, occurrences, hold, readPlans);
 }
 
 /** A person's transition times: their picked minutes plus every `repeat.every` during the last
@@ -640,7 +640,7 @@ async function runTransitionReminders(env: Env, db: KinwallDb, now: Date, tz: st
 const LIVE_GRACE_MS = 5 * 60000; // web/src/liveActivity.ts GRACE_MIN
 type LiveTokenRow = { id: string; device: string; kind: 'start' | 'update'; activity: string; token: string; ends_at: string | null; preferences: string; owner: string | null };
 
-async function runLiveActivities(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean, occurrences: Occurrence[], hold: boolean): Promise<void> {
+async function runLiveActivities(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean, occurrences: Occurrence[], hold: boolean, readPlans: EventPlanReader): Promise<void> {
   if (!await nativePushConfigured(env)) return;
   const [tokensRes, membersRes] = await db.batch<unknown>([
     db.prepare('SELECT t.id, t.device, t.kind, t.activity, t.token, t.ends_at, t.preferences, COALESCE(k.owner, g.owner) AS owner FROM live_activity_tokens t LEFT JOIN api_keys k ON k.id = t.api_key_id LEFT JOIN oauth_grants g ON g.id = t.oauth_grant_id'),
@@ -682,7 +682,7 @@ async function runLiveActivities(env: Env, db: KinwallDb, now: Date, tz: string,
     const first = cfg.on ? transitionTimes(cfg.minutes, cfg.repeat)[0] : undefined;
     const devices = tokens.filter((t) => t.kind === 'start' && t.owner === m.id && activityPreferences(t.preferences).leaveBy);
     if (!first || !devices.length) continue;
-    const following = devices.some(t=>activityPreferences(t.preferences).events) ? await eventPlans(db,m.id,new Date(now.getTime()-8*3600000),new Date(now.getTime()+48*3600000)) : [];
+    const following = devices.some(t=>activityPreferences(t.preferences).events) ? await readPlans(m.id,new Date(now.getTime()-8*3600000),new Date(now.getTime()+48*3600000)) : [];
     for (const occ of occurrences) {
       if (occ.allDay || !memberMatch([m.id], occ.prepFor)) continue;
       const lead = cfg.leaveBy ? occ.travelMinutes : 0;
@@ -1566,8 +1566,9 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   // Hold reminders at night (on unless the family turned it off): transitions, Live Activities,
   // battery alerts and the morning check-in reminder wait; event and medicine reminders don't.
   const hold = prefs.get('nightHoldReminders') !== 'false' && isNight(prefs.get('quietFrom'), prefs.get('quietTo'), now, tz);
-  await part('event live activities', () => runEventLiveActivities(env,now));
-  await part('event reminders', () => runEventReminders(env, env.DB, now, tz, h12, defaultReminders, subs, hold));
+  const readPlans = createEventPlanReader(env.DB);
+  await part('event live activities', () => runEventLiveActivities(env,now,readPlans));
+  await part('event reminders', () => runEventReminders(env, env.DB, now, tz, h12, defaultReminders, subs, hold,readPlans));
   const features = await readFeatures(env.DB);
   await part('daily summary', () => runDailySummary(env, env.DB, now, tz, subs, windowStart, features), true);
   if (features.chores) await part('chore nudge', () => runChoreNudge(env, env.DB, now, tz, subs, windowStart), true); // Chores turned off: no nudge

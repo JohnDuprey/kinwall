@@ -66,6 +66,8 @@ import { fileURLToPath } from 'node:url';
 import { runEventLiveActivities } from '../src/event-live-activities.ts';
 import { seal } from '../src/crypto.ts';
 import type { Env } from '../src/env.ts';
+import type { KinwallDb } from '../src/db.ts';
+import { runNotifications } from '../src/notify.ts';
 async function setup() {
   const db = openDb(':memory:');
   applyMigrations(db, fileURLToPath(new URL('../migrations', import.meta.url)));
@@ -136,6 +138,26 @@ async function setup() {
     },
   };
 }
+
+test('event activity devices and legacy countdowns share one person’s calendar plan per tick', async () => {
+  const f = await setup();
+  await f.json(`/api/events/${f.event.id}/follow`, 'PUT', { enabled: true }, f.phone.key);
+  const second = await f.json('/api/keys', 'POST', { name: 'Sam tablet', scope: 'display' });
+  await f.json(`/api/keys/${second.id}`, 'PATCH', { owner: f.sam.id });
+  for (const [phone, token] of [[f.phone, 'ab'.repeat(32)], [second, 'cd'.repeat(32)]] as const) {
+    await f.json('/api/live-activities/tokens', 'PUT', { kind: 'start', token, preferences: { events: true, leaveBy: true } }, phone.key);
+  }
+  await f.db.prepare('UPDATE members SET transitions=? WHERE id=?').bind(JSON.stringify({ on: true, minutes: [15], leaveBy: true }), f.sam.id).run();
+  const queries: string[] = [];
+  const db: KinwallDb = {
+    prepare: sql => { queries.push(sql); return f.db.prepare(sql); },
+    batch: f.db.batch.bind(f.db),
+  };
+  await runNotifications({ ...f.env, DB: db }, new Date('2030-03-04T15:45:00Z'));
+  assert.equal(queries.filter(sql => /FROM event_follows/.test(sql)).length, 1, 'two devices and legacy suppression share the follow rules');
+  assert.equal(queries.filter(sql => /FROM events\b/.test(sql)).length, 5, 'two activity window statements plus three reminder statements');
+  assert.equal(f.sent.filter(aps => aps.event === 'start').length, 2, 'both devices still get their activity');
+});
 test('event follows: own device only; wall and admin without owner refused; read-only calendar does not block a personal follow', async () => {
   const f = await setup(),
     path = `/api/events/${f.event.id}/follow`;

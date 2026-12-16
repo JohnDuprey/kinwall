@@ -463,14 +463,15 @@ const OPEN_DAYS = 7;
  * calendar_id) that can have an instance overlapping [from, to): rows starting up to a week before
  * `from`, plus the open ones above. Hosted is billed per row read, and this reads by index instead of
  * the whole table. Bounds are compared as text with a day of slack each way (all-day rows store dates,
- * a synced row may carry an offset), so a row can come back from both or outside the window: pass the
- * results to eventRowsFrom, and callers still check the overlap themselves. */
+ * a synced row may carry an offset), so a row can come back outside the window: pass the
+ * results to eventRowsFrom, and callers still check the overlap themselves. The open query stops
+ * at the near-window lower bound so the two index ranges never read the same row twice. */
 export function eventRowsStmts(db: KinwallDb, calendars: string, binds: unknown[], from: Date, to: Date) {
   const lo = new Date(from.getTime() - (OPEN_DAYS + 1) * 86400000).toISOString();
   const hi = new Date(to.getTime() + 86400000).toISOString();
   return [
     db.prepare(`SELECT * FROM events WHERE calendar_id ${calendars} AND start >= ? AND start < ?`).bind(...binds, lo, hi),
-    db.prepare(`SELECT * FROM events WHERE calendar_id ${calendars} AND start < ? AND ${EVENT_OPEN}`).bind(...binds, hi),
+    db.prepare(`SELECT * FROM events WHERE calendar_id ${calendars} AND start < ? AND ${EVENT_OPEN}`).bind(...binds, lo),
   ];
 }
 export function eventRowsFrom(results: { results: unknown[] }[]): EventRow[] {
@@ -485,7 +486,9 @@ type HiddenReason = 'event' | 'series' | 'filter' | null;
 // and a parent's Show hidden).
 // `rows`: event rows the caller already read with eventRowsStmts for this window (notify.ts), so
 // they aren't read twice.
-export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date, calendarId?: string, opts: { includeHidden?: boolean; rows?: EventRow[] } = {}) {
+// `purpose`: internal projections; activities keep travel/meal prep, visibility only resolves
+// hidden/filter state. The default calendar response still includes every detail and count.
+export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date, calendarId?: string, opts: { includeHidden?: boolean; rows?: EventRow[]; purpose?: 'activity' | 'visibility' } = {}) {
   // calendars, household timezone, member colors and categories (for keyword matching) are
   // independent reads - one batch.
   const calendarsStmt = calendarId
@@ -540,17 +543,30 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
   // at one parameter even for large calendars; no per-event round trips or reads of old details.
   const occurrenceRefs = "SELECT value->>'calendarId', value->>'externalId' FROM json_each(?)";
   const seriesRefs = "SELECT value->>'calendarId', value->>'seriesId' FROM json_each(?)";
-  const [overridesRes, seriesOverridesRes, categoryOverridesRes, categorySeriesOverridesRes, travelOverridesRes, linkedRes, notesRes, mealsRes, hiddenRes] = await db.batch<unknown>([
+  // Internal consumers need less than a calendar screen: activities need travel/prep, while
+  // visibility needs only category overrides and hidden keys. Neither needs task/note counts.
+  const visibilityOnly = opts.purpose === 'visibility', includeCounts = opts.purpose === undefined;
+  const details = await db.batch<unknown>([
     db.prepare(`SELECT calendar_id, external_id, member_ids FROM event_member_overrides WHERE (calendar_id, external_id) IN (${occurrenceRefs})`).bind(refs),
     db.prepare(`SELECT calendar_id, series_id, member_ids FROM event_series_member_overrides WHERE (calendar_id, series_id) IN (${seriesRefs})`).bind(refs),
     db.prepare(`SELECT calendar_id, external_id, category_id FROM event_category_overrides WHERE (calendar_id, external_id) IN (${occurrenceRefs})`).bind(refs),
     db.prepare(`SELECT calendar_id, series_id, category_id FROM event_series_category_overrides WHERE (calendar_id, series_id) IN (${seriesRefs})`).bind(refs),
-    db.prepare(`SELECT calendar_id, external_id, travel_minutes, remind_before_leave FROM event_travel_overrides WHERE (calendar_id, external_id) IN (${occurrenceRefs})`).bind(refs),
-    db.prepare('SELECT event_id, COUNT(*) AS n FROM list_items WHERE done = 0 AND event_id IN (SELECT value FROM json_each(?)) GROUP BY event_id').bind(JSON.stringify(ids)),
-    db.prepare("SELECT target_id, COUNT(*) AS n FROM notes WHERE target_type = 'event' AND target_id IN (SELECT value FROM json_each(?)) GROUP BY target_id").bind(JSON.stringify(ids)),
-    mealLinksQuery(db, ids),
+    ...(!visibilityOnly ? [db.prepare(`SELECT calendar_id, external_id, travel_minutes, remind_before_leave FROM event_travel_overrides WHERE (calendar_id, external_id) IN (${occurrenceRefs})`).bind(refs)] : []),
+    ...(includeCounts ? [
+      db.prepare('SELECT event_id, COUNT(*) AS n FROM list_items WHERE done = 0 AND event_id IN (SELECT value FROM json_each(?)) GROUP BY event_id').bind(JSON.stringify(ids)),
+      db.prepare("SELECT target_id, COUNT(*) AS n FROM notes WHERE target_type = 'event' AND target_id IN (SELECT value FROM json_each(?)) GROUP BY target_id").bind(JSON.stringify(ids)),
+    ] : []),
+    ...(!visibilityOnly ? [mealLinksQuery(db, ids)] : []),
     db.prepare("SELECT calendar_id, scope, key FROM event_hidden WHERE (calendar_id, scope, key) IN (SELECT value->>'calendarId', value->>'scope', value->>'key' FROM json_each(?))").bind(hiddenRefs),
   ]);
+  const [overridesRes, seriesOverridesRes, categoryOverridesRes, categorySeriesOverridesRes] = details;
+  const empty = { results: [] as unknown[] };
+  let detailIndex = 4;
+  const travelOverridesRes = visibilityOnly ? empty : details[detailIndex++];
+  const linkedRes = includeCounts ? details[detailIndex++] : empty;
+  const notesRes = includeCounts ? details[detailIndex++] : empty;
+  const mealsRes = visibilityOnly ? empty : details[detailIndex++];
+  const hiddenRes = details[detailIndex];
   const hiddenSet = new Set((hiddenRes.results as { calendar_id: string; scope: 'occurrence' | 'series'; key: string }[]).map((r) => hiddenKey(r.calendar_id, r.scope, r.key)));
   const noteCounts = new Map((notesRes.results as { target_id: string; n: number }[]).map((r) => [r.target_id, r.n]));
   const linkedCounts = new Map((linkedRes.results as { event_id: string; n: number }[]).map((r) => [r.event_id, r.n]));
@@ -594,7 +610,7 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
 /** notify.ts reads event rows itself (reminders, transitions, Live Activities, the daily summary):
  * the (event id, start) keys of the instances in [from, to) the family doesn't see, to skip. */
 export async function hiddenInstanceKeys(db: KinwallDb, fromDate: Date, toDate: Date, rows: EventRow[]): Promise<Set<string>> {
-  return new Set((await eventInstances(db, fromDate, toDate, undefined, { includeHidden: true, rows })).filter((ev) => ev.hidden).map((ev) => instanceKey(ev.id, ev.start)));
+  return new Set((await eventInstances(db, fromDate, toDate, undefined, { includeHidden: true, rows, purpose: 'visibility' })).filter((ev) => ev.hidden).map((ev) => instanceKey(ev.id, ev.start)));
 }
 export const instanceKey = (id: string, start: string) => `${id}\u0000${start}`;
 
