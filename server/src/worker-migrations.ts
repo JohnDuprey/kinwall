@@ -1,6 +1,7 @@
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0174 from '../migrations/0174_member_helper.sql';
 import m0175 from '../migrations/0175_oauth_refresh_live_index.sql';
+import m0176 from '../migrations/0176_background_read_indexes.sql';
 import m0173 from '../migrations/0173_bonus_free_time.sql';
 import m0171 from '../migrations/0171_school_lunch.sql';
 import m0170 from '../migrations/0170_reward_drops.sql';
@@ -353,4 +354,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0173_bonus_free_time.sql', sql: m0173 },
   { name: '0174_member_helper.sql', sql: m0174 },
   { name: '0175_oauth_refresh_live_index.sql', sql: m0175 },
+  { name: '0176_background_read_indexes.sql', sql: m0176 },
 ];

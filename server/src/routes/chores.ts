@@ -758,7 +758,7 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   const period = goal && chore.due_date ? goalPeriod(goal, chore.due_date, date) : null;
   const capacity = period && goal ? ` WHERE EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ?) OR (SELECT COUNT(*) FROM chore_completions WHERE chore_id = ? AND date BETWEEN ? AND ?) < ?` : ' WHERE 1';
   const capacityArgs = period && goal ? [id, date, id, chore.due_date! > period.from ? chore.due_date! : period.from, period.to, goal.times] : [];
-  const awayVersion=(awayRes[3].results[0] as {version:string}).version;
+  const awayVersion=(awayRes[3].results[0] as {version:number}).version;
   let writeResults:{results:unknown[]}[];
   try{writeResults = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(`SELECT json(CASE WHEN (${AWAY_VERSION_SQL}) = ? AND EXISTS(SELECT 1 FROM chores WHERE id=? AND member_id IS ?) THEN 'true' ELSE 'duty_changed' END)`).bind(awayVersion,id,originalMember),

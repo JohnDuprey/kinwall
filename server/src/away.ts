@@ -153,8 +153,8 @@ export function awayStatements(db: KinwallDb, from: string, to: string) {
     db.prepare(AWAY_VERSION_SQL),
   ];
 }
-// Conservative across periods, but entirely metadata: saves/imports advance revisions atomically.
-export const AWAY_VERSION_SQL="SELECT json_group_array(json_object('id',id,'revision',revision)) AS version FROM (SELECT id,revision FROM away_periods ORDER BY id)";
+// Conservative across periods; source-table triggers advance this metadata atomically.
+export const AWAY_VERSION_SQL = 'SELECT version FROM away_source WHERE id = 1';
 export function awayFromResults(
   results: { results: unknown[] }[],
 ): AwayContext {

@@ -13,10 +13,36 @@ import { ROUTINE_BANKED_SQL, ROUTINE_BONUS_SQL, ROUTINE_CHORES_SQL, ROUTINE_SELE
 import { UNSEALED_NOTES_SQL } from '../src/notify.ts';
 import { UNSHELVED_READING_SQL } from '../src/shelve.ts';
 import { CURRENT_ANNOUNCEMENTS_SQL } from '../src/announcements.ts';
+import { AWAY_VERSION_SQL } from '../src/away.ts';
 
 const db = openDb(':memory:');
 applyMigrations(db, path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations'));
 const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>().results.map((r) => r.detail).join('\n');
+
+test('battery completion windows use both date and actual completion time indexes', () => {
+  const p = plan("SELECT cc.chore_id, cc.date, cc.completed_at, cc.member_id, c.points FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.date BETWEEN '2026-12-01' AND '2026-12-18' OR (cc.completed_at >= '2026-12-01' AND cc.completed_at < '2026-12-19')");
+  assert.match(p, /MULTI-INDEX OR/, p);
+  assert.match(p, /idx_chore_completions_date \(date>\? AND date<\?\)/, p);
+  assert.match(p, /idx_chore_completions_completed \(completed_at>\? AND completed_at<\?\)/, p);
+  assert.doesNotMatch(p, /SCAN cc\b/, p);
+});
+
+test('alarm cleanup seeks expired checked items and upkeep claims', () => {
+  const checked = plan("SELECT DISTINCT list_id FROM list_items WHERE done = 1 AND coalesce(done_at, updated_at) < '2026-12-01' AND list_id IN (SELECT id FROM lists WHERE kind = 'shopping')");
+  assert.match(checked, /idx_list_items_checked_expiry \(list_id=\? AND <expr><\?\)/, checked);
+  const upkeep = plan("DELETE FROM upkeep_sent WHERE sent_at < '2025-11-01'");
+  assert.match(upkeep, /idx_upkeep_sent_at \(sent_at<\?\)/, upkeep);
+});
+
+test('routine away reads seek unexpired history and read one revision row', () => {
+  for (const table of ['away_people', 'away_rules']) {
+    const p = plan(`SELECT * FROM ${table} WHERE start_date <= '2026-12-15' AND end_date >= '2026-12-15'`);
+    assert.match(p, new RegExp(`SEARCH ${table} USING INDEX idx_${table}_end \\(end_date>\\?\\)`), p);
+  }
+  const p = plan(AWAY_VERSION_SQL);
+  assert.match(p, /SEARCH away_source USING INTEGER PRIMARY KEY \(rowid=\?\)/, p);
+  assert.doesNotMatch(p, /SCAN|away_periods/, p);
+});
 
 test('points totals (GET /api/members) read maintained totals through an index', () => {
   for (const sql of [POINT_TOTALS_SQL, `${POINT_TOTALS_SQL} WHERE m.id = 'm1'`]) {
