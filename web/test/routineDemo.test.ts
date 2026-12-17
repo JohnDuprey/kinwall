@@ -13,3 +13,11 @@ test('a declined Apple prompt still walks through the sample preview', () => {
   assert.equal(routineDemoStep({ demo: true, authorized: false, preview: true }), 'choose')
   assert.equal(routineDemoStep({ demo: true, authorized: false, preview: true, hasAppChoices: true }), 'child')
 })
+
+test('the demo routine has the server’s shape, so the app can enforce it (start and day schedules included)', async () => {
+  const { mockRoutine } = await import('../src/mock-routine.ts')
+  const state = await mockRoutine('m3')
+  assert.equal(state.start, '00:00')
+  assert.deepEqual(state.daySchedules, Array(7).fill(null))
+  assert.ok(state.cutoff && state.date && state.timezone && state.validUntil && state.checkedAt)
+})

@@ -89,7 +89,7 @@ export default function RoutineMode() {
 /** Try the demo on an iPhone or iPad: this device plays both the grown-up and the child, so each
  * step says which one you are. Apple's own Screen Time prompt appears in the first step. */
 function DemoGuide({ name, state, native, busy, post }: { name: string; state: RoutineState; native: RoutineNativeStatus | null; busy: boolean; post(action: string, payload?: unknown): void }) {
-  const step = routineDemoStep(native)
+  const step = routineDemoStep(native) // the last step reports what the device enforces (native.locked), not the sample decision
   return <section className="routine-card" aria-labelledby="routine-demo">
     {step === 'approve' ? <>
       <h2 id="routine-demo">{t('Demo: pretend this device belongs to {name}', { name })}</h2>
@@ -101,7 +101,7 @@ function DemoGuide({ name, state, native, busy, post }: { name: string; state: R
       <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
     </> : <>
       <h2 id="routine-demo">{t('Back to {name}', { name })}</h2>
-      <p>{native?.preview ? t('This is a preview, so nothing is blocked on this device.') : state.locked ? t('{name}’s chosen apps are paused. Open one from the Home Screen to see. Finish the chores below to unlock them.', { name }) : state.reason === 'bonus' ? t('{name}’s apps are open during bonus Free time and pause again when it ends. To see them paused now, tap End now below.', { name }) : t('{name}’s chores are done, so the apps stay open until Free time ends.', { name })}</p>
+      <p>{native?.preview ? t('This is a preview, so nothing is blocked on this device.') : native?.locked ? t('{name}’s chosen apps are paused. Open one from the Home Screen to see. Finish the chores below to unlock them.', { name }) : state.reason === 'bonus' ? t('{name}’s apps are open during bonus Free time and pause again when it ends. To see them paused now, tap End now below.', { name }) : t('{name}’s chores are done, so the apps stay open until Free time ends.', { name })}</p>
       <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
       <p className="settings-row-sub">{t('Leave the demo to remove every restriction it set.')}</p>
     </>}
