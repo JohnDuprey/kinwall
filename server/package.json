@@ -18,7 +18,7 @@
     "@hono/zod-openapi": "^1.6.4",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@simplewebauthn/server": "^14.2.0",
-    "hono": "^4.13.23",
+    "hono": "^5.0.3",
     "ical.js": "^2.2.1",
     "rrule": "^2.8.1",
     "tsdav": "^2.5.2",

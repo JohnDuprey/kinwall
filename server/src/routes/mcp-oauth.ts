@@ -231,7 +231,7 @@ mcpOAuthRoutes.get('/oauth/authorize', async (c) => {
     back.searchParams.set('error_description', 'response_type=code with an S256 code_challenge is required');
     return c.redirect(back.toString(), 302);
   }
-  return c.redirect(`/#/authorize?${new URLSearchParams(q).toString()}`, 302);
+  return c.redirect(`/#/authorize?${new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => e[1] !== undefined)).toString()}`, 302);
 });
 
 // What the consent screen shows: the app's name and where it will send you afterwards.
@@ -282,10 +282,16 @@ mcpOAuthRoutes.post('/api/authorizations/approve', async (c) => {
   return c.json({ redirect: back.toString() });
 });
 
+// Token request parameters are strings; anything else in a JSON body counts as missing.
+function stringFields(json: unknown): Record<string, string> {
+  if (!json || typeof json !== 'object') return {};
+  return Object.fromEntries(Object.entries(json).filter((e): e is [string, string] => typeof e[1] === 'string'));
+}
+
 mcpOAuthRoutes.post('/oauth/token', async (c) => {
   const type = c.req.header('Content-Type') ?? '';
   const p: Record<string, string> = type.includes('application/json')
-    ? await c.req.json().catch(() => ({}))
+    ? stringFields(await c.req.json().catch(() => null))
     : Object.fromEntries(Object.entries(await c.req.parseBody().catch(() => ({}))).map(([k, v]) => [k, String(v)]));
   const db = c.env.DB;
   const now = new Date().toISOString();

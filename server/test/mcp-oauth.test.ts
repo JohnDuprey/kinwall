@@ -88,6 +88,19 @@ test('oauth: full flow issues a working token; refresh rotates; revoking in Sett
   assert.equal(dead.status, 400);
 });
 
+test('oauth: a JSON token request that is not an object of strings gets an OAuth error, not a crash', async () => {
+  const t = setup();
+  const a = await authorize(t);
+  const empty = await t.req('/oauth/token', { method: 'POST', body: 'null' });
+  assert.equal(empty.status, 400);
+  assert.equal((await empty.json() as any).error, 'unsupported_grant_type');
+  const numeric = await t.req('/oauth/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code: 123, code_verifier: a.verifier, client_id: a.clientId, redirect_uri: REDIRECT }) });
+  assert.equal(numeric.status, 400);
+  assert.equal((await numeric.json() as any).error, 'invalid_request');
+  const ok = await t.req('/oauth/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code: a.code, code_verifier: a.verifier, client_id: a.clientId, redirect_uri: REDIRECT }) });
+  assert.equal(ok.status, 200);
+});
+
 test('oauth: a reused refresh token revokes the whole connection', async (tc) => {
   const t = setup();
   tc.mock.timers.enable({ apis: ['Date'], now: Date.now() });

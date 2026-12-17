@@ -76,6 +76,9 @@ async function parent(c: C) {
   if ((await requestKey(c))?.scope !== 'admin')
     fail(stored('error', 'A grown-up needs to manage this plan.'), 403);
 }
+// The body as sent, not as parsed: which fields came matters (a change must not fill in defaults).
+// The route's validator has already accepted it as an object.
+const sentFields = async (c: C) => z.record(z.string(), z.unknown()).parse(await c.req.json());
 async function members(c: C, ids: string[]) {
   if (new Set(ids).size !== ids.length) fail(stored('error', 'Choose each person once.'));
   for (const id of ids)
@@ -426,7 +429,7 @@ travelRoutes.openapi(
   async (c) => {
     await parent(c);
     const input = c.req.valid('json');
-    const raw=await c.req.json();
+    const raw=await sentFields(c);
     if (
       (await isConnectedApp(c)) &&
       ('detailsAudience' in raw || 'detailsOnWall' in raw || 'audience' in raw || 'audienceMemberIds' in raw || 'connectedApps' in raw)
@@ -587,8 +590,8 @@ for (const method of ['post','patch','delete'] as const) {
     const t=await trip(c), id=create ? crypto.randomUUID() : c.req.param('childId')!;
     const old=t.care.find(v=>v.id===id);
     if(!create && !old)fail(stored('error', 'Care arrangement not found.'),404);
-    const raw=method==='delete' ? {} : await c.req.json();
-    const expected=method==='delete' ? Number(c.req.query('revision')) : raw.revision;
+    const raw=method==='delete' ? {} : await sentFields(c);
+    const expected=method==='delete' ? Number(c.req.query('revision')) : Number(raw.revision);
     if(create && (await c.env.DB.prepare('SELECT COUNT(*) AS count FROM trip_care WHERE trip_id=?').bind(t.id).first<{count:number}>())!.count>=100)fail(stored('error', 'A trip can have up to 100 care arrangements.'));
     let statement:KinwallStatement;
     if(method==='delete')statement=c.env.DB.prepare('DELETE FROM trip_care WHERE id=? AND trip_id=?').bind(id,t.id);
@@ -643,7 +646,7 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
       async (c) => {
         const t = await trip(c),
           admin = (await requestKey(c))?.scope === 'admin',
-          raw = method === 'delete' ? {} : await c.req.json(),
+          raw = method === 'delete' ? {} : await sentFields(c),
           { revision: rev, ...fields } = raw;
         if (
           !admin &&
@@ -660,7 +663,7 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
         const expected =
           method === 'delete'
             ? Number(c.req.query('revision'))
-            : (rev ?? (!admin ? t.revision : 0));
+            : typeof rev === 'number' ? rev : !admin ? t.revision : 0;
         if (!expected) fail(stored('error', 'Include the current trip revision.'));
         const id =
           method === 'post' ? crypto.randomUUID() : c.req.param('childId')!;
