@@ -205,8 +205,9 @@ tasksRoutes.openapi(
   }),
   async (c) => {
     const { kind } = c.req.valid('param');
-    const body = await c.req.json().catch(() => ({}));
-    const loginHint = typeof body?.loginHint === 'string' && body.loginHint.includes('@') ? body.loginHint : undefined;
+    const body = await c.req.json().catch(() => null);
+    const hint = body && typeof body === 'object' && 'loginHint' in body ? body.loginHint : undefined;
+    const loginHint = typeof hint === 'string' && hint.includes('@') ? hint : undefined;
     const penv = await providerEnv(c.env, c.env.DB);
     const ready = kind === 'google' ? penv.GOOGLE_CLIENT_ID && penv.GOOGLE_CLIENT_SECRET : penv.MS_CLIENT_ID && penv.MS_CLIENT_SECRET;
     if (!ready) return c.json({ error: kind === 'google' ? 'Set up the Google sign-in first, under Calendar providers.' : 'Set up the Microsoft sign-in first, under Calendar providers.' }, 400);
