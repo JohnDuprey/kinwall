@@ -98,8 +98,9 @@ The simulator exposes a clearly labeled preview and sample Games/Videos selectio
 chores and approval screens work there, but simulator status is not proof of real app shielding
 or Family Sharing authorization. The development demo uses fictional family data only.
 
-Apple's Family Controls distribution approval is needed for both the main application and the
-new `family.kinwall.app.routine-monitor` extension. The shared App Group is
+The app and its Screen Time extensions (`family.kinwall.app.routine-monitor`,
+`family.kinwall.app.routine-shield`) need the Family Controls capability. Apple's distribution
+request was needed only once for the team; each new bundle ID then just has the capability ticked. The shared App Group is
 `group.family.kinwall.routine`. Existing bundle identifiers and signing teams are unchanged.
 
 ## School access
