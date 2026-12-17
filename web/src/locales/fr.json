@@ -6682,5 +6682,13 @@
   "Got {date}": "Reçu le {date}",
   "Got-on date cleared": "Date de réception effacée",
   "Clear got-on date": "Effacer la date de réception",
-  "When you bought or received this food.": "Quand vous avez acheté ou reçu cet aliment."
+  "When you bought or received this food.": "Quand vous avez acheté ou reçu cet aliment.",
+  "Add {n} to pantry": "Ajouter {n} au placard",
+  "Added {n} item to {list}": "{n} article ajouté à {list}",
+  "Added {n} items to {list}": "{n} articles ajoutés à {list}",
+  "Already in {list}": "Déjà dans {list}",
+  "Could not add to the pantry": "Impossible d’ajouter au placard",
+  "Got on today. Untick anything that isn’t food, or is already put away.": "Reçu aujourd’hui. Décochez ce qui n’est pas de la nourriture ou qui est déjà rangé.",
+  "Pantry list": "Liste du placard",
+  "Put it in the pantry?": "Ranger dans le placard ?"
 }
