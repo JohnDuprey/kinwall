@@ -3,9 +3,12 @@ import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
-import { ErrorSchema, PantryExpiringSchema, PantryQuerySchema, PantrySuggestionsQuerySchema, PantrySuggestionsSchema } from '../schemas.ts';
+import { ErrorSchema, PantryExpiringSchema, PantryQuerySchema, PantryStockSchema, PantryStockedSchema, PantrySuggestionsQuerySchema, PantrySuggestionsSchema } from '../schemas.ts';
+import { actorOf } from '../auth.ts';
+import { emit } from '../bus.ts';
+import { itemKey } from '../item-memory.ts';
 import { expiringWithin, pantrySuggestions, readPantry } from '../pantry.ts';
-import { householdToday } from './lists.ts';
+import { householdToday, listItemInsert, toItemApi, type ListItemRow } from './lists.ts';
 
 export const pantryRoutes = createRouter();
 const DEFAULT_DAYS = 7;
@@ -60,3 +63,57 @@ pantryRoutes.openapi(
   },
 );
 
+pantryRoutes.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/pantry/stock',
+    tags: ['Lists'],
+    summary: "Put food away after a grocery trip: add bought items to a pantry list, got on today. Food already open on that list (same name) is skipped. A use-by date is filled only when the same food had both a got-on and a use-by date on a pantry list before: that shelf life again, from today.",
+    security: [{ Bearer: [] }],
+    request: { body: { content: { 'application/json': { schema: PantryStockSchema } } } },
+    responses: { 200: { description: 'added and skipped', content: { 'application/json': { schema: PantryStockedSchema } } }, 400: errors[400], 404: errors[404] },
+  }),
+  async (c) => {
+    const { listId, items } = c.req.valid('json');
+    const refused = await wrongList(c, listId);
+    if (refused) return refused;
+    const db = c.env.DB;
+    const keys = [...new Set(items.map((i) => itemKey(i.title)))];
+    const marks = keys.map(() => '?').join(',');
+    const [open, past, max] = await db.batch<unknown>([
+      db.prepare(`SELECT name_key FROM list_items WHERE list_id = ? AND done = 0 AND name_key IN (${marks})`).bind(listId, ...keys),
+      // The latest stay of each food on any pantry list (archived too, ticked but not cleared too).
+      db.prepare(`SELECT li.name_key, li.got_on, li.due_date FROM list_items li JOIN lists l ON l.id = li.list_id
+        WHERE l.purpose = 'pantry' AND li.got_on IS NOT NULL AND li.due_date >= li.got_on AND li.name_key IN (${marks}) ORDER BY li.got_on DESC`).bind(...keys),
+      db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM list_items WHERE list_id = ?').bind(listId),
+    ]);
+    const have = new Set((open.results as { name_key: string }[]).map((r) => r.name_key));
+    const days = new Map<string, number>();
+    for (const r of past.results as { name_key: string; got_on: string; due_date: string }[]) {
+      if (!days.has(r.name_key)) days.set(r.name_key, (Date.parse(r.due_date) - Date.parse(r.got_on)) / 86_400_000);
+    }
+    const today = await householdToday(db);
+    const plus = (n: number) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const by = await actorOf(c);
+    const now = new Date().toISOString();
+    let sort = (max.results as { m: number }[])[0].m + 1;
+    const skipped: string[] = [];
+    const rows: ListItemRow[] = [];
+    for (const i of items) {
+      const key = itemKey(i.title);
+      if (have.has(key)) { skipped.push(i.title); continue; }
+      have.add(key); // the same food twice in one trip goes in once
+      const life = days.get(key);
+      rows.push({
+        id: crypto.randomUUID(), list_id: listId, title: i.title.trim(), notes: null, quantity: i.quantity ?? null, store: null, category: null, aisle: null,
+        member_id: null, for_member_ids: '[]', on_sale: 0, due_date: life === undefined ? null : plus(life), got_on: today, event_id: null, priority: 'normal',
+        done: 0, done_at: null, done_by: null, added_by: by.memberId, added_by_label: by.label, sort: sort++, created_at: now, updated_at: now,
+      });
+    }
+    if (rows.length) {
+      await db.batch(rows.map((r) => listItemInsert(db, r)));
+      emit(c, 'list.changed', { id: listId });
+    }
+    return c.json({ added: rows.map((r) => toItemApi(r)), skipped }, 200);
+  },
+);

@@ -6725,5 +6725,13 @@
   "Got {date}": "Erhalten am {date}",
   "Got-on date cleared": "Erhaltsdatum entfernt",
   "Clear got-on date": "Erhaltsdatum entfernen",
-  "When you bought or received this food.": "Wann du dieses Lebensmittel gekauft oder erhalten hast."
+  "When you bought or received this food.": "Wann du dieses Lebensmittel gekauft oder erhalten hast.",
+  "Add {n} to pantry": "{n} in den Vorrat",
+  "Added {n} item to {list}": "{n} Eintrag zu {list} hinzugefügt",
+  "Added {n} items to {list}": "{n} Einträge zu {list} hinzugefügt",
+  "Already in {list}": "Schon in {list}",
+  "Could not add to the pantry": "Konnte nicht in den Vorrat gelegt werden",
+  "Got on today. Untick anything that isn’t food, or is already put away.": "Heute erhalten. Entferne das Häkchen bei allem, was kein Essen ist oder schon weggeräumt ist.",
+  "Pantry list": "Vorratsliste",
+  "Put it in the pantry?": "In den Vorrat legen?"
 }

@@ -384,3 +384,35 @@ test('pantry: ranking accepts unsorted pantry items without changing their order
   for (const suggestion of suggestions) assert.deepEqual(suggestion.uses.map(i => i.id), ['soonest']);
   assert.deepEqual(pantry.map(i => i.id), ['undated', 'later', 'soonest']);
 });
+
+test('pantry: stocking after a grocery trip adds bought food got today, skips what is already there and reuses a known shelf life', async () => {
+  const { json, request } = fixture();
+  const kitchen = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const old = await json('/api/lists', 'POST', { name: 'Old pantry', kind: 'todo', purpose: 'pantry' });
+  const [, cheese] = await json(`/api/lists/${kitchen.id}/items`, 'POST', [{ title: 'Bread' }, { title: 'Cheese', gotOn: inDays(-20), dueDate: inDays(-6) }]);
+  await json(`/api/lists/${kitchen.id}/items/${cheese.id}`, 'PATCH', { done: true }); // used up, so it can come back
+  // Milk lasted 10 days last time, on another pantry list, used up but not cleared; yogurt had no got-on date.
+  const [milk] = await json(`/api/lists/${old.id}/items`, 'POST', [{ title: 'milk', gotOn: inDays(-30), dueDate: inDays(-20) }, { title: 'Yogurt', dueDate: inDays(3) }]);
+  await json(`/api/lists/${old.id}/items/${milk.id}`, 'PATCH', { done: true });
+
+  const res = await json('/api/pantry/stock', 'POST', { listId: kitchen.id, items: [
+    { title: 'Milk', quantity: '1 gallon' }, { title: 'Yogurt' }, { title: 'bread' }, { title: 'Apples', quantity: '6' }, { title: 'Cheese' },
+  ] });
+  assert.deepEqual(res.skipped, ['bread']);
+  const byTitle = Object.fromEntries(res.added.map((i: any) => [i.title, i]));
+  assert.deepEqual(Object.keys(byTitle).sort(), ['Apples', 'Cheese', 'Milk', 'Yogurt']);
+  for (const i of res.added) { assert.equal(i.gotOn, today); assert.equal(i.category, null); assert.equal(i.listId, kitchen.id) }
+  assert.equal(byTitle.Milk.quantity, '1 gallon');
+  assert.equal(byTitle.Milk.dueDate, inDays(10)); // 10 days, from today
+  assert.equal(byTitle.Cheese.dueDate, inDays(14)); // its last stay on this list
+  assert.equal(byTitle.Yogurt.dueDate, null); // no got-on date: no shelf life to reuse
+  assert.equal(byTitle.Apples.dueDate, null); // never invented
+  assert.equal((await json(`/api/lists/${kitchen.id}`)).items.filter((i: any) => i.title.toLowerCase() === 'bread').length, 1);
+
+  // Only a pantry list, and an unarchived one.
+  const groceries = await json('/api/lists', 'POST', { name: 'Groceries', kind: 'shopping' });
+  assert.equal((await request('/api/pantry/stock', 'POST', { listId: groceries.id, items: [{ title: 'Eggs' }] })).status, 404);
+  await json(`/api/lists/${old.id}`, 'PATCH', { archived: true });
+  assert.equal((await request('/api/pantry/stock', 'POST', { listId: old.id, items: [{ title: 'Eggs' }] })).status, 404);
+  assert.equal((await request('/api/pantry/stock', 'POST', { listId: kitchen.id, items: [] })).status, 400);
+});

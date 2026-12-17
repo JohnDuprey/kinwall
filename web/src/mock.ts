@@ -2021,6 +2021,21 @@ export const mock = {
   },
 
   getLists: async (archived?: boolean) => lists.filter(l => archived ? true : !l.archived).sort(byListOrder),
+  // Like the server: skip food already open there; reuse the last shelf life (got on to use-by) from today.
+  stockPantry: async (listId: string, items: { title: string; quantity: string | null }[]) => {
+    const today = dateKey(new Date()), pantry = new Set(lists.filter(l => l.purpose === 'pantry').map(l => l.id))
+    const have = new Set(listItems.filter(i => i.listId === listId && !i.done).map(i => itemKey(i.title)))
+    const skipped: string[] = [], adding: ListItemInput[] = []
+    for (const { title, quantity } of items) {
+      if (have.has(itemKey(title))) { skipped.push(title); continue }
+      have.add(itemKey(title))
+      const last = listItems.filter(i => pantry.has(i.listId) && i.gotOn && i.dueDate && i.dueDate >= i.gotOn && itemKey(i.title) === itemKey(title)).sort((a, b) => b.gotOn!.localeCompare(a.gotOn!))[0]
+      const days = last ? (Date.parse(last.dueDate!) - Date.parse(last.gotOn!)) / 86_400_000 : null
+      const due = days === null ? null : (() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10) })()
+      adding.push({ title, quantity, gotOn: today, dueDate: due, category: null })
+    }
+    return { added: adding.length ? await mock.addListItems(listId, adding) : [], skipped }
+  },
   // Simple demo ingredient matches; the server handles food matching and recipe ranking.
   getPantrySuggestions: async (days = 7): Promise<PantrySuggestions> => {
     const today = dateKey(new Date())

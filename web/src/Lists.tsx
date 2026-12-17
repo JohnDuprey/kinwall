@@ -18,7 +18,7 @@ import { colorName } from './color.ts'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { BasketIcon, CalendarIcon, CartIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, FilterIcon, InfoIcon, JarIcon, NoteIcon, PlusIcon, RepeatIcon, TrashIcon } from './icons.tsx'
 import { KEPT_STARTERS, expiryLabel, soonestGroupFirst } from './pantry.ts'
-import { Switch, announce, filterSortLabel, pressable, Segmented } from './a11y.tsx'
+import { CheckRow, Switch, announce, filterSortLabel, pressable, Segmented } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { CustomColorSwatch } from './ColorSwatch.tsx'
 import { PRIORITY_LABEL, PRIORITY_MARK, PriorityBadge } from './PriorityBadge.tsx'
@@ -1549,6 +1549,42 @@ function LeftoversSheet({ items, trip, stores, onDone, onCancel }: {
   )
 }
 
+/** After a grocery Checkout: put what was bought on a pantry list, got on today. Everything starts
+ * ticked; untick what isn't food. "Not now" (or closing it) adds nothing. */
+function PantryOfferSheet({ items, pantries, onClose }: { items: ListItem[]; pantries: List[]; onClose: () => void }) {
+  const { toast } = useApp()
+  const [to, setTo] = useState(pantries[0].id)
+  const [off, setOff] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const picked = items.filter(i => !off.includes(i.id))
+  const pantry = pantries.find(l => l.id === to)!
+  const add = async () => {
+    setBusy(true)
+    try {
+      const { added } = await api.stockPantry(to, picked.map(i => ({ title: i.title, quantity: i.quantity })))
+      toast(added.length ? tn(added.length, 'Added {n} item to {list}', 'Added {n} items to {list}', { list: pantry.name }) : t('Already in {list}', { list: pantry.name }))
+      onClose()
+    } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not add to the pantry'), true); setBusy(false) }
+  }
+  return (
+    <Sheet title={t('Put it in the pantry?')} onClose={onClose} actions={<>
+      <button className="btn btn-secondary" onClick={onClose}>{t('Not now')}</button>
+      <button className="btn btn-primary" disabled={!picked.length || busy} onClick={add}>{t('Add {n} to pantry', { n: picked.length })}</button>
+    </>}>
+      <p className="field-hint">{t('Got on today. Untick anything that isn’t food, or is already put away.')}</p>
+      {pantries.length > 1 && <Choose label={t('Pantry list')} value={to} onChange={setTo} options={pantries.map(l => ({ value: l.id, label: l.name, emoji: l.emoji ?? undefined }))} />}
+      <div className="meal-actions">
+        <button type="button" className="link-btn" onClick={() => setOff([])}>{t('Select all')}</button>
+        <button type="button" className="link-btn" onClick={() => setOff(items.map(i => i.id))}>{t('Clear all')}</button>
+      </div>
+      {items.map(i => (
+        <CheckRow key={i.id} id={`stock-${i.id}`} checked={!off.includes(i.id)} label={i.quantity ? `${i.title} · ${i.quantity}` : i.title}
+          onChange={on => setOff(o => on ? o.filter(x => x !== i.id) : [...o, i.id])} />
+      ))}
+    </Sheet>
+  )
+}
+
 /** The add field. On a shopping list it autocompletes (a combobox): up to 6 remembered names as you
  * type, with where each goes; ↑/↓ and Enter or a tap adds one straight away, Enter with none
  * highlighted adds what's typed, Escape closes the list. `above` opens it above the field (Shopping
@@ -1818,10 +1854,15 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const checkoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const commitCheckout = () => { clearTimeout(checkoutTimer.current); const run = pendingCheckout.current; pendingCheckout.current = null; run?.() }
   useEffect(() => commitCheckout, [listId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A grocery Checkout offers to put what was bought on a pantry list (when the family has one).
+  const [stocking, setStocking] = useState<ListItem[] | null>(null)
+  const pantries = lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived)
   const startCheckout = (checked: ListItem[], kind: ListKind, trip: string | null = null, left = 0) => {
     if (!checked.length) return
     commitCheckout(); commitDelete()
     const ids = checked.map(i => i.id), reset = kind === 'reusable'
+    const groceries = reset || !pantries.length ? [] : checked.filter(i => { const l = lists.find(x => x.id === (i.listId || listId)); return l?.kind === 'shopping' && (l.catalog ?? 'groceries') === 'groceries' })
+    setStocking(groceries.length ? groceries : null)
     setCheckout({ ids, reset, trip, shop: shopMode, left })
     if (trip) { setTripStore(listId, null); setTrip(null); shopScroll.current = 0 } // Checkout ends the trip
     pendingCheckout.current = async () => {
@@ -1832,8 +1873,9 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       catch (e) { toast(e instanceof ApiError ? e.message : reset ? t('Could not reset the list') : t('Could not clear checked items'), true) }
       setCheckout(null); load()
     }
-    checkoutTimer.current = setTimeout(commitCheckout, 5000)
+    if (!groceries.length) checkoutTimer.current = setTimeout(commitCheckout, 5000) // else once the pantry offer closes, so Undo keeps its time
   }
+  const closeStocking = () => { setStocking(null); if (pendingCheckout.current) checkoutTimer.current = setTimeout(commitCheckout, 5000) }
   // Swipe-to-delete (parent devices): the item goes at once on screen and is deleted after a few
   // seconds unless Undo is tapped, so Undo brings it back whole (steps, notes, added-by, places, place in the list).
   const [deleting, setDeleting] = useState<ListItem | null>(null)
@@ -1855,7 +1897,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     clearTimeout(checkoutTimer.current); pendingCheckout.current = null
     if (checkout?.trip) { setTripStore(listId, checkout.trip); setTrip(checkout.trip) }
     if (checkout?.shop) enterShop() // back to the aisles
-    setCheckout(null); announce(t('Undone'))
+    setCheckout(null); setStocking(null); announce(t('Undone'))
   }
   useEffect(() => { load() }, [listId, refreshTick, trip]) // eslint-disable-line react-hooks/exhaustive-deps
   // The iPhone app's Live Activity for the trip (liveActivity.ts): what's left and what's next, in the
@@ -2378,7 +2420,8 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       </div>}
       {!shopping && storeSheet}
       {leftoversSheet}
-      {checkout && (
+      {stocking && <PantryOfferSheet items={stocking} pantries={pantries} onClose={closeStocking} />}
+      {checkout && !stocking && ( // the pantry offer first; Undo's time starts once it closes
         <div className="toast list-undo-toast" role="status">
           <span>{checkout.reset ? tn(checkout.ids.length, 'Reset {n} item', 'Reset {n} items') : checkout.trip ? `${tn(checkout.ids.length, 'Took {n} item off the list.', 'Took {n} items off the list.')}${checkout.left ? ` ${tn(checkout.left, '{n} is left for next time.', '{n} are left for next time.')}` : ''}` : tn(checkout.ids.length, 'Cleared {n} item', 'Cleared {n} items')}</span>
           <button className="list-undo-btn" onClick={undoCheckout}>{t('Undo')}</button>

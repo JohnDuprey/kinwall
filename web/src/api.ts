@@ -935,6 +935,9 @@ export const api = {
   removeSticker: (memberId: string, id: string) => MOCK ? mock.removeSticker(memberId, id) : del(`api/stickers/scrapbook/${memberId}/${id}`),
 
   getLists: (archived?: boolean) => MOCK ? mock.getLists(archived) : get<List[]>(`api/lists${archived ? '?archived=true' : ''}`),
+  // After a grocery trip: bought food onto a pantry list, got on today (what's already there is skipped).
+  stockPantry: (listId: string, items: { title: string; quantity: string | null }[]) => MOCK ? mock.stockPantry(listId, items)
+    : post<{ added: ListItem[]; skipped: string[] }>('api/pantry/stock', { listId, items }),
   // Food to use soon on pantry lists, and the family's recipes that use it up (best first).
   getPantrySuggestions: (days = 7) => MOCK ? mock.getPantrySuggestions(days) : get<PantrySuggestions>('api/pantry/suggestions' + qs({ days: String(days) })),
   createList: (body: Partial<List>) => MOCK ? mock.createList(body) : post<List>('api/lists', body),

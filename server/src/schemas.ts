@@ -947,6 +947,19 @@ export const PantryQuerySchema = z.object({
     .openapi({ type: 'integer', description: 'Expiring means a use-by date within this many days of today (0: today and anything past it). Default 7, at most 365.' }),
   listId: z.string().optional().openapi({ description: 'Only this pantry list (default: every unarchived pantry list). 404 when it is not a pantry list, or is archived.' }),
 });
+export const PantryStockSchema = z.object({
+  listId: z.string().openapi({ description: 'The pantry list to add to. 404 when it is not a pantry list, or is archived.' }),
+  items: z.array(z.object({
+    title: z.string().min(1).max(500).refine((s) => s.trim().length > 0, 'must not be empty'),
+    quantity: z.string().max(200).nullable().optional(),
+  })).min(1).max(500),
+});
+export const PantryStockedSchema = z
+  .object({
+    added: z.array(ListItemSchema).openapi({ description: 'The new pantry items: got on today, with no place kept and a use-by date only when the same food had both dates on a pantry list before (that shelf life again, from today).' }),
+    skipped: z.array(z.string()).openapi({ description: 'Titles left out because the same food is already open on that list.' }),
+  })
+  .openapi('PantryStocked');
 export const PantryExpiringSchema = z
   .object({
     today: z.string().openapi({ description: "The household's today, YYYY-MM-DD." }),
