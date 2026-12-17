@@ -174,6 +174,14 @@ mode and current sample selections. Choices are separate per child, reset on rel
 control actual apps. The iOS simulator also offers sample categories and allowed apps. Real app
 selection and shielding still need a physical device; cross-device app-selection sync is not built yet.
 
+**Try the demo** in the iPhone and iPad app goes further on a real device: **Chores → Free time**
+walks through it for Maya. **Approve Screen Time with a grown-up** shows Apple's own prompt (the
+demo uses individual approval, so one device plays both parts; families use child approval on
+the child's device). Then, as the parent, **Choose apps for Maya** opens Apple's app picker, and
+back on Free time her chosen apps are really paused until her sample chores are done, open during
+bonus Free time, and paused again when it ends. If Apple's prompt is declined, the demo continues
+as a preview with sample apps and blocks nothing. Leaving the demo removes every restriction it set.
+
 ## Bonus Free time
 
 Free time can be added on top of what chores earn, two ways. Both work on all of a child's devices
