@@ -307,6 +307,21 @@ test('list types: a default store per type comes first, follows a rename and cle
   assert.equal((await send('GET', '/api/settings')).defaultGroceryStore, null);
 });
 
+test('list types: a grocery store keeps its pantry offer choice through a rename and loses it on remove', async () => {
+  const { send, raw } = await twoLists();
+  assert.deepEqual((await send('GET', '/api/settings')).pantryAtCheckoutStores, {}); // no choices: every store follows pantryAtCheckout
+  await send('PATCH', '/api/settings', { pantryAtCheckoutStores: { Market: false, 'Bakery "Row"': true } });
+  assert.deepEqual((await send('GET', '/api/settings')).pantryAtCheckoutStores, { Market: false, 'Bakery "Row"': true });
+  assert.equal((await raw('PATCH', '/api/settings', { pantryAtCheckoutStores: { Market: 'no' } })).status, 400);
+
+  await send('POST', '/api/lists/values', { field: 'store', from: 'Market', to: 'Main Street Market', catalog: 'shopping' }); // not the grocery store
+  assert.deepEqual((await send('GET', '/api/settings')).pantryAtCheckoutStores, { Market: false, 'Bakery "Row"': true });
+  await send('POST', '/api/lists/values', { field: 'store', from: 'Market', to: 'Main Street Market', catalog: 'groceries' });
+  assert.deepEqual((await send('GET', '/api/settings')).pantryAtCheckoutStores, { 'Main Street Market': false, 'Bakery "Row"': true });
+  await send('POST', '/api/lists/values', { field: 'store', from: 'Bakery "Row"', to: null });
+  assert.deepEqual((await send('GET', '/api/settings')).pantryAtCheckoutStores, { 'Main Street Market': false });
+});
+
 test('list types: migration 0117 gives existing aisle orders to the types whose items use the store', async () => {
   const all = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort().map((name) => ({ name, sql: readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8') }));
   const db = openDb(':memory:') as unknown as D1Database;

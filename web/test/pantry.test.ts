@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Pantry use-by lines, groups and simple demo suggestions.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { expiryLabel, expiryShort, expiryStatus } from '../src/pantry.ts'
+import { expiryLabel, expiryShort, expiryStatus, pantryOfferAt } from '../src/pantry.ts'
 
 const today = '2026-11-08'
 
@@ -51,4 +51,16 @@ test('demo pantry suggestions show simple ingredient matches without ranking or 
   }
   const used = new Set(result.suggestions.flatMap(s => s.uses.map(i => i.id)))
   assert.deepEqual(result.unmatched, result.expiring.filter(i => !used.has(i.id)))
+})
+
+test('pantryOfferAt: a store with its own choice uses it; others and no store follow the family switch', () => {
+  const s = { pantryAtCheckout: true, pantryAtCheckoutStores: { "Shaw's": false, Market: true } }
+  assert.equal(pantryOfferAt(s, "Shaw's"), false)
+  assert.equal(pantryOfferAt(s, 'Corner Shop'), true)
+  assert.equal(pantryOfferAt(s, null), true)
+  const off = { pantryAtCheckout: false, pantryAtCheckoutStores: { Market: true } }
+  assert.equal(pantryOfferAt(off, 'Market'), true)
+  assert.equal(pantryOfferAt(off, 'Corner Shop'), false)
+  assert.equal(pantryOfferAt(off, null), false)
+  assert.equal(pantryOfferAt({}, 'Market'), true) // an older server: on
 })

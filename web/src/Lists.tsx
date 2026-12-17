@@ -17,7 +17,7 @@ import { isSingleEmoji } from './emoji.ts'
 import { colorName } from './color.ts'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { BasketIcon, CalendarIcon, CartIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, FilterIcon, InfoIcon, JarIcon, NoteIcon, PlusIcon, RepeatIcon, TrashIcon } from './icons.tsx'
-import { KEPT_STARTERS, expiryLabel, soonestGroupFirst } from './pantry.ts'
+import { KEPT_STARTERS, expiryLabel, pantryOfferAt, soonestGroupFirst } from './pantry.ts'
 import { CheckRow, Switch, announce, filterSortLabel, pressable, Segmented } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { CustomColorSwatch } from './ColorSwatch.tsx'
@@ -1155,7 +1155,7 @@ function ManageValuesSheet({ catalog, suggestions, aisleOrder, onClose, onChange
   suggestions: ListDetail['suggestions']; aisleOrder: AisleOrder; onClose: () => void; onChanged: () => void
 }) {
   const dialog = useDialog()
-  const { toast, reloadCore } = useApp()
+  const { toast, reloadCore, settings } = useApp()
   type Field = 'store' | 'category' | 'aisle'
   const [editing, setEditing] = useState<{ field: Field; from: string } | null>(null)
   const [draft, setDraft] = useState('')
@@ -1209,6 +1209,14 @@ function ManageValuesSheet({ catalog, suggestions, aisleOrder, onClose, onChange
     <button className="icon-btn manage-star" onClick={() => makeDefault(st)} aria-pressed={defaultStore === st} aria-label={t('Default store: {store}', { store: st })}
       title={defaultStore === st ? t('Default store') : t('Make it the default store')}><span aria-hidden="true">{defaultStore === st ? '★' : '☆'}</span></button>
   )
+  // Grocery stores only: whether a checkout after a trip there offers to put the food in the pantry (on unless turned off).
+  const [offers, setOffers] = useState({ pantryAtCheckout: settings.pantryAtCheckout, pantryAtCheckoutStores: settings.pantryAtCheckoutStores ?? {} })
+  const toggleOffer = async (st: string) => {
+    const next = { ...offers.pantryAtCheckoutStores, [st]: !pantryOfferAt(offers, st) }
+    setOffers({ ...offers, pantryAtCheckoutStores: next })
+    try { await api.updateSettings({ pantryAtCheckoutStores: next }); reloadCore() }
+    catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true); setOffers(offers) }
+  }
   const addAisle = () => {
     const name = newAisle.trim()
     if (!name || aisles.includes(name)) return
@@ -1238,6 +1246,12 @@ function ManageValuesSheet({ catalog, suggestions, aisleOrder, onClose, onChange
       <h3 className="manage-head">{t('Stores')}</h3>
       {suggestions.stores.length > 0 && <p className="field-hint">{t('★ marks the default store: Shop starts there without asking where you are. Tap a star to change it.')}</p>}
       {suggestions.stores.length ? suggestions.stores.map(v => row('store', v, star(v))) : <p className="list-item-meta">{t('No stores yet. Pick one on an item.')}</p>}
+      {catalog === 'groceries' && suggestions.stores.length > 0 && <>
+        <h3 className="manage-head">{t('Offer to put groceries in the pantry at checkout')}</h3>
+        <p className="field-hint">{t('After shopping at a store that’s on, clearing ticked items asks which go on your pantry list. Turn a store off if its orders reach your pantry another way.')}</p>
+        {suggestions.stores.map(st => <Switch key={st} checked={pantryOfferAt(offers, st)} onChange={() => void toggleOffer(st)}
+          label={<><span className="sr-only">{t('Offer to put groceries in the pantry at checkout')}: </span>{st}</>} />)}
+      </>}
       <h3 className="manage-head">{t('Departments')}</h3>
       <p className="field-hint">{t('An item with no aisle at a store goes in the aisle named like its department, if the store has one.')}</p>
       {suggestions.categories.length ? suggestions.categories.map(v => row('category', v)) : <p className="list-item-meta">{t('No departments yet.')}</p>}
@@ -1854,9 +1868,10 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const checkoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const commitCheckout = () => { clearTimeout(checkoutTimer.current); const run = pendingCheckout.current; pendingCheckout.current = null; run?.() }
   useEffect(() => commitCheckout, [listId]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A grocery Checkout offers to put what was bought on a pantry list (when the family has one and hasn't turned it off).
+  // A grocery Checkout offers to put what was bought on a pantry list (when the family has one, and the
+  // trip's store, or the family when no store was picked, hasn't turned it off).
   const [stocking, setStocking] = useState<ListItem[] | null>(null)
-  const pantries = settings.pantryAtCheckout === false ? [] : lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived)
+  const pantries = lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived)
   // Done shopping leaves Shopping mode with a step back in history, which would close a sheet opened
   // at once; the offer waits until the pane is back on the list.
   const stockAfterShop = useRef<ListItem[] | null>(null)
@@ -1865,7 +1880,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     if (!checked.length) return
     commitCheckout(); commitDelete()
     const ids = checked.map(i => i.id), reset = kind === 'reusable'
-    const groceries = reset || !pantries.length ? [] : checked.filter(i => { const l = lists.find(x => x.id === (i.listId || listId)); return l?.kind === 'shopping' && (l.catalog ?? 'groceries') === 'groceries' })
+    const groceries = reset || !pantries.length || !pantryOfferAt(settings, trip && trip !== ANY_STORE ? trip : null) ? [] : checked.filter(i => { const l = lists.find(x => x.id === (i.listId || listId)); return l?.kind === 'shopping' && (l.catalog ?? 'groceries') === 'groceries' })
     if (shopMode && groceries.length) stockAfterShop.current = groceries
     else setStocking(groceries.length ? groceries : null)
     setCheckout({ ids, reset, trip, shop: shopMode, left })

@@ -383,7 +383,8 @@ export const SettingsSchema = z
     defaultReminderMinutes: z.array(z.number()),
     lateCompletionCredit: z.number(), // percent of a chore's points earned when it's completed for a past day
     streakGraceDays: z.number(), // missed days per rolling 7 a streak survives (see computeStreak)
-    pantryAtCheckout: z.boolean().openapi({ description: 'Clearing ticked items on a Groceries list offers to put them on a pantry list (on unless turned off). Off: no offer; POST /api/pantry/stock still works.' }),
+    pantryAtCheckout: z.boolean().openapi({ description: 'Clearing ticked items on a Groceries list offers to put them on a pantry list (on unless turned off). Used when no store was picked for the trip, and for stores without their own choice in pantryAtCheckoutStores. Off: no offer; POST /api/pantry/stock still works.' }),
+    pantryAtCheckoutStores: z.record(z.string(), z.boolean()).openapi({ description: "Grocery stores with their own pantry offer choice: store name to true (offer after a trip there) or false (don't). A store not listed follows pantryAtCheckout. Follows a store's rename and drops it on remove (POST /api/lists/values)." }),
     clearCheckedAfterDays: z.number().openapi({ description: 'Days a ticked item stays on a grocery or shopping list before Kinwall clears it (1-30, 7 unless changed). Other list types keep ticked items.' }),
     checkInPoints: z.number(), // points for the daily check-in (reading your day to the end); 0 = off
     leaderboardEnabled: z.boolean(), // false: clients hide the leaderboard and rank badges (the API still answers)
@@ -450,6 +451,7 @@ export const SettingsPatchSchema = z
     streakGraceDays: z.number().int().min(0).max(3).optional(),
     clearCheckedAfterDays: z.number().int().min(1).max(30).optional(),
     pantryAtCheckout: z.boolean().optional(),
+    pantryAtCheckoutStores: z.record(z.string().trim().min(1).max(60), z.boolean()).refine((r) => Object.keys(r).length <= 200, 'at most 200 stores').optional(), // the whole set
     checkInPoints: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(5), z.literal(10)]).optional(),
     leaderboardEnabled: z.boolean().optional(),
     stickersEnabled: z.boolean().optional(),
