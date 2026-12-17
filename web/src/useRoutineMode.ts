@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from './AppContext.tsx'
-import { api } from './api.ts'
+import { api, MOCK } from './api.ts'
+import { demoReport } from './routineDemo.ts'
 import type { RoutineState } from './routineMode.ts'
 import type { RoutineNativeStatus } from './routineDevices.ts'
 import { isRoutineChild, routineChild } from './routineHome.ts'
@@ -49,6 +50,7 @@ export function useRoutineMode() {
       const id = detail?.memberId ?? memberId // older clients do not tag responses
       if (!id || !detail) return
       setNativeStates(previous => ({ ...previous, [id]: detail }))
+      if (MOCK) demoReport(id, detail) // the demo has no server: Settings shows what this device reported
       if (detail.action === 'chooseApps' || detail.action === 'authorize') setNativeBusy(false)
     }
     window.addEventListener('kinwall:routine', changed)
