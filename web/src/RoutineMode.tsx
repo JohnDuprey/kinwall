@@ -3,17 +3,22 @@ import { useBackClose } from './backStack.ts'
 import { leaveRoutine } from './pageNavigation.ts'
 import { formatDate, t, tn } from './i18n.ts'
 import { useRoutineMode } from './useRoutineMode.ts'
-import { useState } from 'react'
-import { api, ApiError } from './api.ts'
+import { useEffect, useState } from 'react'
+import { api, ApiError, MOCK } from './api.ts'
 import { useDialog } from './dialog.tsx'
 import { announce } from './a11y.tsx'
 import { freeTimeBlocker } from './freeTime.ts'
 import type { RoutineState } from './routineMode.ts'
+import type { RoutineNativeStatus } from './routineDevices.ts'
+import { routineDemoStep } from './routineDemo.ts'
 
 const GIVE = [15, 30, 60]
 
 export default function RoutineMode() {
-  const { children, parentDevice, picked, setPicked, memberId, state, error, native, setNative, settings, remember, toast } = useRoutineMode()
+  const { children, parentDevice, picked, setPicked, memberId, state, error, native, setNative, nativeBusy, post, settings, remember, toast } = useRoutineMode()
+  // The app's demo on a real device answers with demo: true (older apps never do); its walkthrough is for the first sample child.
+  const [demoApp, setDemoApp] = useState(false)
+  useEffect(() => { if (native?.demo) setDemoApp(true) }, [native])
   const dialog = useDialog()
   const [busy, setBusy] = useState(false)
   const clock = (iso: string) => formatDate(new Date(iso), { hour: 'numeric', minute: '2-digit' }, state?.timezone)
@@ -35,13 +40,14 @@ export default function RoutineMode() {
   return <div className="content scroll-y"><div className="routine-page">
     <button type="button" className="btn btn-secondary routine-back" onClick={() => leaveRoutine()}>{t('Back')}</button>
     <h1>{t('Free time')}</h1>
-    {native?.simulator && <p className="chip-static">{t('Simulator preview — apps are not blocked')}</p>}
+    {native?.simulator ? <p className="chip-static">{t('Simulator preview — apps are not blocked')}</p> : native?.preview && <p className="chip-static">{t('Preview — apps are not blocked')}</p>}
     <p>{t('Finish today’s required chores to unlock the apps your family has chosen.')}</p>
     {parentDevice && <label className="field">{t('Child')}<Choose hideLabel label={t('Child')} value={picked} onChange={next => { setPicked(next); setNative(null) }} sheet
       options={children.map(m => ({ value: m.id, label: m.name }))} /></label>}
     {!memberId && <p>{t('A grown-up needs to assign this device to a child first.')}</p>}
     {error && <p role="alert">{error}</p>}
     {state && <>
+      {MOCK && demoApp && parentDevice && memberId === children[0]?.id && <DemoGuide name={childName} state={state} native={native} busy={nativeBusy} post={post} />}
       {schoolLinks.length > 0 && <section className="routine-card">
         <h2>{t('Allowed websites')}</h2>
         <p>{t('Open websites in the browser your grown-up kept available.')}</p>
@@ -78,4 +84,26 @@ export default function RoutineMode() {
       </section>}
     </>}
   </div></div>
+}
+
+/** Try the demo on an iPhone or iPad: this device plays both the grown-up and the child, so each
+ * step says which one you are. Apple's own Screen Time prompt appears in the first step. */
+function DemoGuide({ name, state, native, busy, post }: { name: string; state: RoutineState; native: RoutineNativeStatus | null; busy: boolean; post(action: string, payload?: unknown): void }) {
+  const step = routineDemoStep(native) // the last step reports what the device enforces (native.locked), not the sample decision
+  return <section className="routine-card" aria-labelledby="routine-demo">
+    {step === 'approve' ? <>
+      <h2 id="routine-demo">{t('Demo: pretend this device belongs to {name}', { name })}</h2>
+      <p>{t('In a family, a grown-up approves Screen Time on the child’s own iPhone or iPad. In the demo, this device plays both parts. Leaving the demo removes everything it set up.')}</p>
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post('authorize', state)}>{busy ? t('Please wait…') : t('Approve Screen Time with a grown-up')}</button>
+    </> : step === 'choose' ? <>
+      <h2 id="routine-demo">{t('Now you’re the parent')}</h2>
+      <p>{native?.preview ? t('Screen Time wasn’t approved, so this is a preview and nothing is blocked. Choose sample apps for {name}.', { name }) : t('Choose the apps on this device that pause until {name}’s chores are done.', { name })}</p>
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
+    </> : <>
+      <h2 id="routine-demo">{t('Back to {name}', { name })}</h2>
+      <p>{native?.preview ? t('This is a preview, so nothing is blocked on this device.') : native?.locked ? t('{name}’s chosen apps are paused. Open one from the Home Screen to see. Finish the chores below to unlock them.', { name }) : state.reason === 'bonus' ? t('{name}’s apps are open during bonus Free time and pause again when it ends. To see them paused now, tap End now below.', { name }) : t('{name}’s chores are done, so the apps stay open until Free time ends.', { name })}</p>
+      <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
+      <p className="settings-row-sub">{t('Leave the demo to remove every restriction it set.')}</p>
+    </>}
+  </section>
 }

@@ -22,7 +22,8 @@ export async function mockRoutine(memberId: string, policy?: RoutinePolicy): Pro
   const chores = (await mock.getChoresDay(date)).filter(c => c.memberId === memberId)
   const required = p.requiredChoreIds == null ? chores : chores.filter(chore => p.requiredChoreIds!.includes(chore.id) || (!chore.rrule && !chore.repeatGoal && (p.requiredOneTimeChoreNames ?? []).some(name => routineChoreName(name) === routineChoreName(chore.title))))
   const remaining = required.filter(c => !c.completed).map(c => ({ id: c.id, title: c.title, completed: c.completed, pending: c.pending ?? false }))
-  // Preview only: the production decision and absolute cutoff are computed on the server.
+  // Preview only: the production decision and absolute cutoff are computed on the server. Same
+  // shape as the server (server/src/routine-mode.ts), so the app can enforce the demo's decisions.
   const now = new Date()
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay()
   const schedule = p.daySchedules?.[weekday] ?? { start: p.start ?? '00:00', cutoff: p.cutoff }
@@ -46,7 +47,7 @@ export async function mockRoutine(memberId: string, policy?: RoutinePolicy): Pro
   const capRemaining = cap === null ? null : Math.max(0, cap - own.filter(g => g.source === 'reward').reduce((n, g) => n + g.minutes, 0))
   const placeAt = locked ? +now : chainEnd ?? +now
   const usableIndex = p.enabled && (!remaining.length || !!p.bonusBeforeChores) ? saved.findIndex(m => placeAt + m * 60_000 <= +latest && (capRemaining === null || capRemaining >= m)) : -1, usableNow = usableIndex >= 0
-  return { ...p, availableChores: await mock.getRoutineChores(memberId), effectiveStart: schedule.start, effectiveCutoff: schedule.cutoff, date, timezone, locked, reason: !p.enabled ? 'off' : before ? 'scheduled' : !baseLocked ? 'ready' : !locked ? 'bonus' : late ? 'bedtime' : 'routine', total: required.length, remaining, validUntil: (p.enabled && chainEnd !== null ? new Date(chainEnd) : before ? start : cutoff).toISOString(), checkedAt: now.toISOString(),
+  return { ...p, start: p.start ?? '00:00', daySchedules: p.daySchedules ?? Array(7).fill(null), availableChores: await mock.getRoutineChores(memberId), effectiveStart: schedule.start, effectiveCutoff: schedule.cutoff, date, timezone, locked, reason: !p.enabled ? 'off' : before ? 'scheduled' : !baseLocked ? 'ready' : !locked ? 'bonus' : late ? 'bedtime' : 'routine', total: required.length, remaining, validUntil: (p.enabled && chainEnd !== null ? new Date(chainEnd) : before ? start : cutoff).toISOString(), checkedAt: now.toISOString(),
     bonus: { active: own.some(g => Date.parse(g.startsAt) <= +now && +now < Date.parse(g.endsAt)), until: !locked && chainEnd !== null ? new Date(chainEnd).toISOString() : null, grantedMinutesToday: own.reduce((n, g) => n + g.minutes, 0), bankedMinutes: saved.reduce((n, m) => n + m, 0), usableNow, nextMinutes: saved[Math.max(0, usableIndex)] ?? null, capRemaining, latest: latest.toISOString(), grants: own } }
 }
 const dateKeyOf = (iso: string, timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date(iso))

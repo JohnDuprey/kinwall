@@ -50,8 +50,8 @@ export default function RoutineAppsSettings({ memberId, childName, state, native
     {pending && <p>{t('Finish the routine settings above and wait for Saved before choosing apps.')}</p>}
     {appRoutineSelection() ? <button type="button" className="btn btn-secondary" disabled={busy || pending} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name: childName })}</button>
       : <p>{appPlatform() === 'ios' && appRoutineSupported() ? t('Update Kinwall to choose apps from your phone.') : t('Open these settings in Kinwall on your iPhone or iPad to choose apps.')}</p>}
-    {native?.simulator && <p className="chip-static">{t('Simulator preview — apps are not blocked')}</p>}
-    {native?.selectionSaved && <p role="status">{native.simulator ? t('Sample app choices saved for this child in the simulator.') : t('App choices saved. Open Kinwall on the child’s device to receive them.')}</p>}
+    {native?.simulator ? <p className="chip-static">{t('Simulator preview — apps are not blocked')}</p> : native?.preview && <p className="chip-static">{t('Preview — apps are not blocked')}</p>}
+    {native?.selectionSaved && <p role="status">{native.simulator ? t('Sample app choices saved for this child in the simulator.') : native.demo ? t('App choices saved on this device for the demo. Leaving the demo removes them.') : t('App choices saved. Open Kinwall on the child’s device to receive them.')}</p>}
     {native?.error && <p role="alert">{routineDeviceError(native.error, 'parent')}</p>}
     {selection && <>
       <p>{tn(selection.selectedApps + selection.selectedCategories, 'One app or category selected', '{n} apps or categories selected')}</p>
