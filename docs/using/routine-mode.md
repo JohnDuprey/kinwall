@@ -178,9 +178,13 @@ selection and shielding still need a physical device; cross-device app-selection
 walks through it for Maya. **Approve Screen Time with a grown-up** shows Apple's own prompt (the
 demo uses individual approval, so one device plays both parts; families use child approval on
 the child's device). Then, as the parent, **Choose apps for Maya** opens Apple's app picker, and
-back on Free time her chosen apps are really paused until her sample chores are done, open during
-bonus Free time, and paused again when it ends. If Apple's prompt is declined, the demo continues
-as a preview with sample apps and blocks nothing. Leaving the demo removes every restriction it set.
+**See it as Maya** switches the demo to Maya's own view of Free time (ending any sample bonus Free
+time first), where her chosen apps are really paused until her sample chores are done; finish them
+there or with **Back to the parent view** (ticking off and approving them as a grown-up), and the
+apps unlock. Settings → Family → Routine mode shows the saved app choices and what the device last
+reported, kept on this device until you leave the demo. The sample app preview shows only when
+Apple's picker isn't in use: if Apple's prompt is declined, the demo continues as a preview with
+sample apps and blocks nothing. Leaving the demo removes every restriction it set.
 
 ## Bonus Free time
 

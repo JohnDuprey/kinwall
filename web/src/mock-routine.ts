@@ -1,6 +1,7 @@
 import { routineChoreName } from './routineChores.ts'
 import { schoolDomain } from './routineWebsites.ts'
 import { mock } from './mock.ts'
+import { demoReports } from './routineDemo.ts'
 import { todayKeyInTz } from './date.ts'
 import type { RoutineBonusGrant, RoutinePolicy, RoutineState } from './routineMode.ts'
 const policies = new Map<string, RoutinePolicy>()
@@ -86,13 +87,16 @@ export async function mockUseFreeTime(memberId: string) {
   return mockRoutine(memberId)
 }
 
-// Fictional enrollment controls for the demo; no Apple authorization or real device changes.
+// Fictional enrollment controls for the demo. In the iPhone/iPad app, the child's device is this
+// one: its app choices and state are what it last reported (routineDemo.ts demoReport).
 const enrolledDevices = new Map<string, boolean>()
 export async function mockRoutineDevices(memberId: string): Promise<import('./routineDevices.ts').RoutineDevices> {
   const child = (await mock.getMembers()).find(member => member.id === memberId && !member.grownUp)
   if (!child) return { selection: null, devices: [] }
-  const enrolled = enrolledDevices.get(memberId) !== false
-  return { selection: null, devices: [{ id: `demo-ipad-${memberId}`, name: `${child.name} iPad`, enrolled, authorized: enrolled, appliedRevision: 0, locked: enrolled, lastSeenAt: new Date().toISOString() }] }
+  const enrolled = enrolledDevices.get(memberId) !== false, report = demoReports()[memberId]
+  const selection = report?.selection ?? null
+  return { selection, devices: [{ id: `demo-ipad-${memberId}`, name: `${child.name} iPad`, enrolled, lastSeenAt: new Date().toISOString(),
+    ...(report ? { platform: 'ios' as const, authorized: enrolled && report.authorized, appliedRevision: report.hasAppChoices ? selection?.revision ?? 0 : 0, locked: enrolled && report.locked } : { authorized: enrolled, appliedRevision: 0, locked: enrolled }) }] }
 }
 export async function mockRoutineEnrollment(memberId: string, deviceId: string, enrolled: boolean) {
   if (deviceId !== `demo-ipad-${memberId}`) throw new Error('Choose a child in your family.')

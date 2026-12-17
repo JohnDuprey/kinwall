@@ -1,4 +1,5 @@
 import { t } from './i18n.ts'
+import { clearDemoRoutine } from './routineDemo.ts'
 import { accentFill } from './color.ts'
 import type { Skin } from './skins.ts'
 import type { CustomColors, ThemeMode } from './types.ts'
@@ -88,6 +89,7 @@ export function tellAppKeepAwake(on: boolean) {
 
 /** The demo inside the app: "Leave demo" in the demo bar asks the app to go back to its first screen. */
 export function tellAppLeaveDemo() {
+  clearDemoRoutine()
   const w = window as Window & { webkit?: { messageHandlers?: { kinwall?: { postMessage: (m: unknown) => void } } } }
   try { w.webkit?.messageHandlers?.kinwall?.postMessage({ type: 'leaveDemo' }) } catch { /* not in the app */ }
 }

@@ -15,6 +15,7 @@ import { RoutineAutosave, type RoutineSaveStatus } from './routineAutosave.ts'
 import { routineFormPolicy } from './routineForm.ts'
 import { appPlatform, appRoutineSelection, appRoutineSupported } from './native.ts'
 import { routineDeviceError } from './routineDeviceError.ts'
+import { demoUsesApple } from './routineDemo.ts'
 import { routineChoreName, routineChoreNames } from './routineChores.ts'
 
 /** Parent configuration lives in Settings, away from the child's daily progress. */
@@ -64,7 +65,7 @@ function RoutineModeSettingsBody() {
       <RoutineSettingsForm memberId={child.id} childName={child.name} state={states[child.id]!} active={child.id === memberId} onSaved={remember} onStatus={(id, status) => setStatuses(previous => ({ ...previous, [id]: status }))} />
     </div>)}
     {state && <>
-      {MOCK && <RoutineAppPreview key={memberId} memberId={memberId} appMode={state.appMode ?? 'selected'} websiteList={state.allowedWebsitesOnly} />}
+      {MOCK && !demoUsesApple(memberId, native) && <RoutineAppPreview key={memberId} memberId={memberId} appMode={state.appMode ?? 'selected'} websiteList={state.allowedWebsitesOnly} />}
       <RoutineAppsSettings memberId={memberId} childName={children.find(child => child.id === memberId)?.name ?? ''} state={state} native={native} busy={nativeBusy} pending={pending(memberId)} post={post} />
     </>}
   </div>

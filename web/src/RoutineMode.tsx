@@ -10,7 +10,8 @@ import { announce } from './a11y.tsx'
 import { freeTimeBlocker } from './freeTime.ts'
 import type { RoutineState } from './routineMode.ts'
 import type { RoutineNativeStatus } from './routineDevices.ts'
-import { routineDemoStep } from './routineDemo.ts'
+import { demoChild, routineDemoStep, setDemoChild } from './routineDemo.ts'
+import { useApp } from './AppContext.tsx'
 
 const GIVE = [15, 30, 60]
 
@@ -47,7 +48,8 @@ export default function RoutineMode() {
     {!memberId && <p>{t('A grown-up needs to assign this device to a child first.')}</p>}
     {error && <p role="alert">{error}</p>}
     {state && <>
-      {MOCK && demoApp && parentDevice && memberId === children[0]?.id && <DemoGuide name={childName} state={state} native={native} busy={nativeBusy} post={post} />}
+      {MOCK && demoApp && parentDevice && memberId === children[0]?.id && <DemoGuide memberId={memberId} name={childName} state={state} native={native} busy={nativeBusy} post={post} />}
+      {MOCK && demoApp && !parentDevice && demoChild() === memberId && <DemoChildGuide name={childName} native={native} />}
       {schoolLinks.length > 0 && <section className="routine-card">
         <h2>{t('Allowed websites')}</h2>
         <p>{t('Open websites in the browser your grown-up kept available.')}</p>
@@ -88,8 +90,19 @@ export default function RoutineMode() {
 
 /** Try the demo on an iPhone or iPad: this device plays both the grown-up and the child, so each
  * step says which one you are. Apple's own Screen Time prompt appears in the first step. */
-function DemoGuide({ name, state, native, busy, post }: { name: string; state: RoutineState; native: RoutineNativeStatus | null; busy: boolean; post(action: string, payload?: unknown): void }) {
-  const step = routineDemoStep(native) // the last step reports what the device enforces (native.locked), not the sample decision
+function DemoGuide({ memberId, name, state, native, busy, post }: { memberId: string; name: string; state: RoutineState; native: RoutineNativeStatus | null; busy: boolean; post(action: string, payload?: unknown): void }) {
+  const { reloadCore, toast } = useApp()
+  const [switching, setSwitching] = useState(false)
+  const step = routineDemoStep(native)
+  // The child's own view, with the apps paused: sample bonus Free time still to come ends first.
+  const seeAsChild = async () => {
+    setSwitching(true)
+    try {
+      for (const g of state.bonus?.grants ?? []) if (Date.parse(g.endsAt) > Date.now()) await api.endFreeTime(memberId, g.id)
+      setDemoChild(memberId)
+      reloadCore()
+    } catch (e) { toast(e instanceof Error ? e.message : t("Couldn't change Free time."), true) } finally { setSwitching(false) }
+  }
   return <section className="routine-card" aria-labelledby="routine-demo">
     {step === 'approve' ? <>
       <h2 id="routine-demo">{t('Demo: pretend this device belongs to {name}', { name })}</h2>
@@ -100,10 +113,24 @@ function DemoGuide({ name, state, native, busy, post }: { name: string; state: R
       <p>{native?.preview ? t('Screen Time wasn’t approved, so this is a preview and nothing is blocked. Choose sample apps for {name}.', { name }) : t('Choose the apps on this device that pause until {name}’s chores are done.', { name })}</p>
       <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
     </> : <>
-      <h2 id="routine-demo">{t('Back to {name}', { name })}</h2>
-      <p>{native?.preview ? t('This is a preview, so nothing is blocked on this device.') : native?.locked ? t('{name}’s chosen apps are paused. Open one from the Home Screen to see. Finish the chores below to unlock them.', { name }) : state.reason === 'bonus' ? t('{name}’s apps are open during bonus Free time and pause again when it ends. To see them paused now, tap End now below.', { name }) : t('{name}’s chores are done, so the apps stay open until Free time ends.', { name })}</p>
-      <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
+      <h2 id="routine-demo">{t('See it as {name}', { name })}</h2>
+      <p>{native?.preview ? t('This is a preview, so nothing is blocked on this device.') : native?.locked ? t('{name}’s chosen apps are paused now.', { name }) : state.reason === 'bonus' ? t('{name}’s apps are open during bonus Free time.', { name }) : t('{name}’s chores are done, so the apps stay open until Free time ends.', { name })}</p>
+      <p>{t('Switch to {name}’s own view of Free time, as on {name}’s iPad. Any bonus Free time ends first, so the apps pause until {name}’s chores are done.', { name })}</p>
+      <button type="button" className="btn btn-primary" disabled={busy || switching} onClick={() => void seeAsChild()}>{switching ? t('Please wait…') : t('See it as {name}', { name })}</button>
+      <button type="button" className="btn btn-secondary" disabled={busy || switching} onClick={() => post('chooseApps', state)}>{busy ? t('Please wait…') : t('Choose apps for {name}', { name })}</button>
       <p className="settings-row-sub">{t('Leave the demo to remove every restriction it set.')}</p>
     </>}
+  </section>
+}
+
+/** The demo as the child's own device (setDemoChild): what the apps are doing, and the way back. */
+function DemoChildGuide({ name, native }: { name: string; native: RoutineNativeStatus | null }) {
+  const { reloadCore } = useApp()
+  return <section className="routine-card" aria-labelledby="routine-demo">
+    <h2 id="routine-demo">{t('You’re seeing {name}’s view', { name })}</h2>
+    <p>{native?.preview ? t('This is a preview, so nothing is blocked on this device.') : native?.locked
+      ? t('{name}’s chosen apps are paused. Open one from the Home Screen to see. To unlock them, finish {name}’s chores: tick them off in Chores, or go back to the parent view to tick them off and approve the ones waiting for a grown-up.', { name })
+      : t('{name}’s apps are open. They pause again when Free time ends.', { name })}</p>
+    <button type="button" className="btn btn-secondary" onClick={() => { setDemoChild(null); reloadCore() }}>{t('Back to the parent view')}</button>
   </section>
 }
