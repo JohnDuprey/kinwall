@@ -86,6 +86,7 @@ export async function readSettings(db: KinwallDb) {
     lateCompletionCredit: Number(map.get('lateCompletionCredit') ?? DEFAULTS.lateCompletionCredit),
     streakGraceDays: Number(map.get('streakGraceDays') ?? DEFAULTS.streakGraceDays),
     clearCheckedAfterDays: checkedDays(map.get('clearCheckedAfterDays')),
+    pantryAtCheckout: map.get('pantryAtCheckout') !== 'false', // on unless a grown-up turns it off
     checkInPoints: Number(map.get('checkInPoints') ?? DEFAULTS.checkInPoints),
     leaderboardEnabled: (map.get('leaderboardEnabled') ?? DEFAULTS.leaderboardEnabled) === 'true',
     stickersEnabled: (map.get('stickersEnabled') ?? DEFAULTS.stickersEnabled) === 'true',

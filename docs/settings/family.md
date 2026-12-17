@@ -152,6 +152,10 @@ When the Lists feature is on, a parent's device sets a default store for each ty
 
 **Clear ticked items after** (1 to 30 days, default **7**): ticked items leave Groceries and Shopping lists once they've been ticked that long, as if someone tapped **Clear checked**. What you bought is still remembered (names for suggestions, and each item's store and aisle), so the list doesn't need to keep them. To-do and other list types keep their ticked items. API: `clearCheckedAfterDays` in `GET` / `PATCH /api/settings`.
 
+**Offer to put groceries in the pantry at checkout** (on unless turned off): when your family has a pantry list, clearing ticked items on a Groceries list asks which go in the pantry ([Put it in the pantry?](../using/lists.md#pantry)). Turn it off if your pantry fills another way, like a store order sync; checkout then just clears the list. API: `pantryAtCheckout` in `GET` / `PATCH /api/settings` (`true` unless turned off); `POST /api/pantry/stock` still works either way.
+
+<img src="../screenshots/phone-pantry-checkout-setting.png" width="300" alt="Settings, Family, Shopping: the switch Offer to put groceries in the pantry at checkout, turned on" />
+
 ## Outings
 
 **Community calendars** (parents' devices, while [Outings](../using/outings.md) is on): a town, library or school calendar's iCal link, read once a day. Its events wait at the top of **Outings → Upcoming** to **Keep** or mark **Not for us**, and never go on the family calendar. Each one has a name, a category and "who it's for" for its events, and words to skip ("meeting, committee, board, hearing" to start). See [Community calendars](../using/outings.md#community-calendars).
