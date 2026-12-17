@@ -1854,9 +1854,9 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const checkoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const commitCheckout = () => { clearTimeout(checkoutTimer.current); const run = pendingCheckout.current; pendingCheckout.current = null; run?.() }
   useEffect(() => commitCheckout, [listId]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A grocery Checkout offers to put what was bought on a pantry list (when the family has one).
+  // A grocery Checkout offers to put what was bought on a pantry list (when the family has one and hasn't turned it off).
   const [stocking, setStocking] = useState<ListItem[] | null>(null)
-  const pantries = lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived)
+  const pantries = settings.pantryAtCheckout === false ? [] : lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived)
   const startCheckout = (checked: ListItem[], kind: ListKind, trip: string | null = null, left = 0) => {
     if (!checked.length) return
     commitCheckout(); commitDelete()

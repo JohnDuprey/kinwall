@@ -61,6 +61,15 @@ test('settings: new events last an hour unless the family picks another listed l
   assert.equal(((await (await req()).json()) as any).defaultEventMinutes, 90);
 });
 
+test('settings: the pantry offer at grocery checkout is on until a grown-up turns it off', async () => {
+  const req = makeRequest();
+  assert.equal(((await (await req()).json()) as any).pantryAtCheckout, true);
+  assert.equal(((await (await req({ pantryAtCheckout: false })).json()) as any).pantryAtCheckout, false);
+  assert.equal(((await (await req()).json()) as any).pantryAtCheckout, false);
+  assert.equal(((await (await req({ pantryAtCheckout: true })).json()) as any).pantryAtCheckout, true);
+  assert.equal((await req({ pantryAtCheckout: 'no' })).status, 400);
+});
+
 test('settings: amounts in recipe steps are off until a grown-up turns them on', async () => {
   const req = makeRequest();
   assert.equal(((await (await req()).json()) as any).stepAmounts, false);
