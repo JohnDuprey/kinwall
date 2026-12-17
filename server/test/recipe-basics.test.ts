@@ -95,7 +95,7 @@ test('recipe types: pantry ranking and weekly swap suggestions offer main dishes
   const { rankRecipes } = await import('../src/pantry.ts');
   const recipes = [];
   for (const kind of ['meal', 'side', 'dessert', 'basic']) recipes.push(await json('/api/recipes', 'POST', { name: kind, kind, ingredients: [{ name: 'Apples' }] }));
-  const apple = { id: 'apple', title: 'Apples', listId: 'pantry', listName: 'Pantry', quantity: null, kept: null, useBy: '2026-11-26', daysLeft: 1, status: null };
+  const apple = { id: 'apple', title: 'Apples', listId: 'pantry', listName: 'Pantry', quantity: null, kept: null, gotOn: null, useBy: '2026-11-26', daysLeft: 1, status: null };
   assert.deepEqual(rankRecipes(recipes, [apple], [apple]).map(s => s.recipe.id), [recipes[0].id]);
   assert.deepEqual((await json('/api/weekly-plan')).recipes.map((r: any) => r.kind).sort(), ['dessert', 'meal', 'side']);
   for (const recipe of recipes) assert.equal((await json('/api/meals', 'POST', { date: '2026-11-26', slot: 'snack', recipeId: recipe.id })).recipeId, recipe.id);

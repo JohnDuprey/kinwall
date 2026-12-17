@@ -59,21 +59,21 @@ export const isStaple = (name: string) => STAPLES.has((name.normalize('NFKC').to
 
 export type PantryItem = {
   id: string; listId: string; listName: string; title: string; quantity: string | null
-  kept: string | null; useBy: string | null; daysLeft: number | null; status: UseByStatus | null
+  kept: string | null; useBy: string | null; gotOn: string | null; daysLeft: number | null; status: UseByStatus | null
 };
-type ItemRow = { id: string; list_id: string; list_name: string; title: string; quantity: string | null; category: string | null; due_date: string | null };
+type ItemRow = { id: string; list_id: string; list_name: string; title: string; quantity: string | null; category: string | null; due_date: string | null; got_on: string | null };
 
 /** Every open item on the (unarchived) pantry lists, or one list's, soonest use-by first, then A-Z. */
 export async function readPantry(db: KinwallDb, today: string, listId?: string): Promise<PantryItem[]> {
   const { results } = await db.prepare(
-    `SELECT li.id, li.list_id, l.name AS list_name, li.title, li.quantity, li.category, li.due_date
+    `SELECT li.id, li.list_id, l.name AS list_name, li.title, li.quantity, li.category, li.due_date, li.got_on
        FROM list_items li JOIN lists l ON l.id = li.list_id
       WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND li.done = 0 AND (?1 IS NULL OR l.id = ?1)`,
   ).bind(listId ?? null).all<ItemRow>();
   return results
     .map((r) => {
       const when = expiryStatus(r.due_date, today);
-      return { id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, quantity: r.quantity, kept: r.category, useBy: r.due_date, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null };
+      return { id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, quantity: r.quantity, kept: r.category, useBy: r.due_date, gotOn: r.got_on, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null };
     })
     .sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
 }

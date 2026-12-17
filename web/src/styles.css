@@ -1730,6 +1730,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .step-focus-title { font-size: 1.5rem; font-weight: 800; overflow-wrap: anywhere; }
 .step-focus-btn { min-height: 56px; min-width: 200px; font-size: 1.125rem; }
 .list-item-meta { font-size: 0.75rem; color: var(--text-dim); font-weight: 600; margin-top: 1px; }
+.list-item-dates { display: flex; flex-wrap: wrap; column-gap: 12px; }
 .list-item-chip { font-size: 0.75rem; font-weight: 800; color: var(--text-dim); background: var(--bg-alt); padding: 4px 9px; border-radius: 999px; flex-shrink: 0; }
 .list-item-sale { color: var(--accent-text); background: var(--accent-tint); }
 .list-item-due { color: var(--accent-text); }

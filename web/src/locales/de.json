@@ -6720,5 +6720,10 @@
   "Now: {title}": "Jetzt: {title}",
   "meal|Now": "Jetzt",
   "{n} meal earlier today": "{n} Mahlzeit früher heute",
-  "{n} meals earlier today": "{n} Mahlzeiten früher heute"
+  "{n} meals earlier today": "{n} Mahlzeiten früher heute",
+  "Got on": "Erhalten am",
+  "Got {date}": "Erhalten am {date}",
+  "Got-on date cleared": "Erhaltsdatum entfernt",
+  "Clear got-on date": "Erhaltsdatum entfernen",
+  "When you bought or received this food.": "Wann du dieses Lebensmittel gekauft oder erhalten hast."
 }

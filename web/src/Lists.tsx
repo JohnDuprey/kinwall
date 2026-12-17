@@ -7,7 +7,7 @@ import { api, ApiError } from './api.ts'
 import { applyListOps, type Op } from './outbox.ts'
 import type { EventInstance, ItemSuggestion, List, ListCatalog, ListDetail, ListItemInput, ListGroupBy, ListItem, ListItemPriority, ListItemStep, ListKind, ListSortBy, Member, RememberedItem, BarcodeLookup } from './types.ts'
 import { aisleOrderMap, compareAisles, compareItems, LIST_EMOJI, MEMBER_PALETTE, type AisleOrder } from './types.ts'
-import { dateKey } from './date.ts'
+import { dateKey, todayKeyInTz } from './date.ts'
 import { dueLabel as itemDueLabel, eventDueMap, eventLabel } from './itemDue.ts'
 import { useEventWindow } from './useEventWindow.ts'
 import Sheet from './Sheet.tsx'
@@ -36,7 +36,7 @@ import { aisleGroup, canChangeItem, itemKind, listSections, listDefaultChanged, 
 import { activeCatalogFilters, boughtLabel, CATALOG_GROUP_LABELS, CATALOG_SORT_LABELS, catalogDepartments, catalogFilterSummary, catalogStores, catalogTags, catalogView, filterCatalog, groupCatalog, placeLabel, placesFor, placesInput, scanMatch, scanTarget, setCatalogView, sortCatalog, STARTER_TAGS, tagsInput, type CatalogGroup, type CatalogSort } from './catalog.ts'
 import { Face, ChipFace, InlineFaces } from './Face'
 import { useBackClose } from './backStack.ts'
-import { intlLocale, t, tn, msg, tm } from './i18n.ts'
+import { DAY, formatDate, intlLocale, t, tn, msg, tm } from './i18n.ts'
 import { TaskSyncAlert, TaskSyncField, TaskSyncLine, useTaskLink } from './TaskApps.tsx'
 import { everyoneWord, showsFor } from './family.ts'
 
@@ -352,6 +352,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
   const [forIds, setForIds] = useState<string[]>(item.forMemberIds ?? [])
   const showFor = kind === 'shopping' || !!item.forMemberIds?.length // shopping; set elsewhere (API, MCP) stays editable
   const [dueDate, setDueDate] = useState(item.dueDate ?? '')
+  const [gotOn, setGotOn] = useState(item.gotOn ?? '')
   const [eventId, setEventId] = useState<string | null>(item.eventId)
   const [priority, setPriority] = useState(item.priority)
   const [live, setLive] = useState(item) // steps save as they change; this holds the latest item from the server
@@ -362,14 +363,14 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
   // Unsaved changes (Sheet asks before discarding). Steps and the discussion save as they go.
   const edited = !readOnly && (title !== item.title || quantity !== (item.quantity ?? '') || notes !== (item.notes ?? '') || store !== (item.store ?? '')
     || category !== (item.category ?? '') || aisle !== initialAisle || onSale !== !!item.onSale || memberId !== item.memberId
-    || forIds.join() !== (item.forMemberIds ?? []).join() || dueDate !== (item.dueDate ?? '') || eventId !== item.eventId || priority !== item.priority)
+    || forIds.join() !== (item.forMemberIds ?? []).join() || dueDate !== (item.dueDate ?? '') || (pantry && gotOn !== (item.gotOn ?? '')) || eventId !== item.eventId || priority !== item.priority)
 
   const submit = async () => {
     if (!title.trim()) return
     const body = {
       title: title.replace(/\s+/g, ' ').trim(), quantity: quantity.trim() || null, notes: notes.trim() || null, priority,
       ...(kind === 'shopping' ? { store: store.trim() || null, category: category.trim() || null, onSale } : {}),
-      ...(pantry ? { category: category.trim() || null } : {}),
+      ...(pantry ? { category: category.trim() || null, gotOn: gotOn || null } : {}),
       // On a trip the aisle is the trip store's (sent only when changed, so an untouched one isn't remembered).
       ...(kind === 'shopping' && !trip ? { aisle: aisle.trim() || null } : {}),
       ...(kind === 'shopping' && trip && aisle.trim() !== initialAisle ? { aisle: aisle.trim() || null, aisleStore: trip } : {}),
@@ -429,14 +430,17 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
     </div>
   )
   const dueField = showDue && (
-    <div className="field">
-      <label htmlFor="item-due">{pantry ? t('Use by') : t('Due date')}</label>
-      <div className="due-field">
-        <input id="item-due" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
-        {dueDate && <button type="button" className="btn btn-secondary" onClick={() => { setDueDate(''); announce(pantry ? t('Use-by date cleared') : t('Due date cleared')) }} aria-label={pantry ? t('Clear use-by date') : t('Clear due date')}>{t('Clear')}</button>}
+    <>
+      <div className="field">
+        <label htmlFor="item-due">{pantry ? t('Use by') : t('Due date')}</label>
+        <div className="due-field">
+          <input id="item-due" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+          {dueDate && <button type="button" className="btn btn-secondary" onClick={() => { setDueDate(''); announce(pantry ? t('Use-by date cleared') : t('Due date cleared')) }} aria-label={pantry ? t('Clear use-by date') : t('Clear due date')}>{t('Clear')}</button>}
+        </div>
+        {pantry && <p className="field-hint">{t('The use-by or best-by date on the package, or your best guess.')}</p>}
       </div>
-      {pantry && <p className="field-hint">{t('The use-by or best-by date on the package, or your best guess.')}</p>}
-    </div>
+      {pantry && <GotOnField id="item-got-on" value={gotOn} onChange={setGotOn} />}
+    </>
   )
   const eventAndNotes = (
     <>
@@ -842,6 +846,7 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
   // A pantry item's use-by line ("⏳ Use by Tue"); everyone else's due date.
   const useBy = pantry ? expiryLabel(item, todayKey()) : null
   const due = pantry ? (useBy && { text: useBy.text, overdue: useBy.status === 'expired' }) : dueLabel(item)
+  const got = pantry && item.gotOn ? t('Got {date}', { date: formatDate(new Date(`${item.gotOn}T12:00:00`), DAY) }) : null
   const prio = !pantry && item.priority !== 'normal' ? item.priority : null // food has no priority (one kept from before it was a pantry list can't be changed there)
   const notesOn = useApp().settings.features.notes // off: an item's own notes still show, its thread's count doesn't
   const row = (
@@ -851,7 +856,7 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
         {item.done && <CheckIcon width={20} height={20} />}
       </button>
       <div className="list-item-body" {...pressable(onOpen)}
-        aria-label={[t('Edit {title}', { title: item.title }), item.done && t('checked off'), prio && t('{priority} priority', { priority: tm(PRIORITY_LABEL[prio]) }), forLabel, due?.text, (item.notes || (notesOn && item.noteCount)) && t('has notes'), item.stepsTotal > 0 && t('{done} of {total} steps done', { done: item.stepsDone, total: item.stepsTotal })].filter(Boolean).join(', ')}>
+        aria-label={[t('Edit {title}', { title: item.title }), item.done && t('checked off'), prio && t('{priority} priority', { priority: tm(PRIORITY_LABEL[prio]) }), forLabel, due?.text, got, (item.notes || (notesOn && item.noteCount)) && t('has notes'), item.stepsTotal > 0 && t('{done} of {total} steps done', { done: item.stepsDone, total: item.stepsTotal })].filter(Boolean).join(', ')}>
         <div className="list-item-title-row">
           {prio && <PriorityBadge p={prio} />}
           <div className="list-item-title">{item.title}</div>
@@ -859,7 +864,10 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
           {from}
           {(item.notes || (notesOn && !!item.noteCount)) && <NoteIcon className="list-item-note" width={14} height={14} aria-hidden={false} role="img" aria-label={t('Has notes')} />}
         </div>
-        {due && <div className={`list-item-meta list-item-due ${due.overdue ? 'overdue' : ''} ${useBy?.status === 'today' || useBy?.status === 'soon' ? 'use-soon' : ''}`} aria-hidden="true">{due.text}</div>}
+        {(due || got) && <div className="list-item-meta list-item-dates" aria-hidden="true">
+          {due && <span className={`list-item-due ${due.overdue ? 'overdue' : ''} ${useBy?.status === 'today' || useBy?.status === 'soon' ? 'use-soon' : ''}`}>{due.text}</span>}
+          {got && <span>{got}</span>}
+        </div>}
         {item.stepsTotal > 0 && (
           <div className="list-item-steps" aria-hidden="true">
             <span>{t('{done} of {total}', { done: item.stepsDone, total: item.stepsTotal })}</span>
@@ -1606,6 +1614,17 @@ function ItemAddField({ id, value, onChange, onAdd, onPick, suggestions, onList,
   )
 }
 
+function GotOnField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return <div className="field">
+    <label htmlFor={id}>{t('Got on')}</label>
+    <div className="due-field">
+      <input id={id} type="date" value={value} onChange={e => onChange(e.target.value)} />
+      {value && <button type="button" className="btn btn-secondary" onClick={() => { onChange(''); announce(t('Got-on date cleared')) }} aria-label={t('Clear got-on date')}>{t('Clear')}</button>}
+    </div>
+    <p className="field-hint">{t('When you bought or received this food.')}</p>
+  </div>
+}
+
 /** Add item: the name with its suggestions, then where it goes and the rest. A
  * place left alone is filled in by the server from what the catalog remembers for the name (shown
  * here as a preview); on a trip the item is planned for the trip's store. Enter in the name is Add
@@ -1614,7 +1633,7 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
   listId: string; listName: string; kind: ItemKind; members: Member[]; suggestions: ListDetail['suggestions']; aisleOrder: AisleOrder
   onList: Set<string>; trip: string | null; onAdded: (op: Op | null) => void; onClose: () => void
 }) {
-  const { toast } = useApp()
+  const { toast, settings } = useApp()
   const nameRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
   const [quantity, setQuantity] = useState('')
@@ -1624,6 +1643,8 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
   const [notes, setNotes] = useState('')
   const [memberId, setMemberId] = useState<string | null>(null)
   const [dueDate, setDueDate] = useState('')
+  const today = settings.timezone ? todayKeyInTz(settings.timezone) : todayKey()
+  const [gotOn, setGotOn] = useState(kind === 'pantry' ? today : '')
   const [category, setCategory] = useState('')
   const shopping = kind === 'shopping'
   const pantry = kind === 'pantry'
@@ -1641,20 +1662,20 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
       ...(shopping && forIds.length ? { forMemberIds: forIds } : {}), ...(shopping && onSale ? { onSale } : {}),
       ...(!shopping && !pantry ? { memberId } : {}),
       ...(kind === 'todo' || pantry ? { dueDate: dueDate || null } : {}),
-      ...(pantry ? { category: category.trim() || null } : {}),
+      ...(pantry ? { category: category.trim() || null, gotOn: gotOn || null } : {}),
     }
     try { onAdded(await api.queueAddListItem(listId, body)) }
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not add item'), true); return }
     announce(t('Added {item} to {list}', { item: clean, list: listName }))
     if (!another) return onClose()
     setTitle(''); setQuantity(''); setForIds([]); setOnSale(false); setNotes('')
-    setMemberId(null); setDueDate(''); setCategory('')
+    setMemberId(null); setDueDate(''); setGotOn(pantry ? today : ''); setCategory('')
     setPlace(p => p && { store: p.store, aisle: null }) // a store picked stays for the next one
     nameRef.current?.focus()
   }
 
   return (
-    <Sheet title={t('Add item')} onClose={onClose} dirty={!!(title.trim() || quantity.trim() || notes.trim() || memberId || dueDate || category.trim())} actions={<>
+    <Sheet title={t('Add item')} onClose={onClose} dirty={!!(title.trim() || quantity.trim() || notes.trim() || memberId || dueDate || category.trim() || (pantry && gotOn !== today))} actions={<>
       <button className="btn btn-secondary" onClick={() => add(title, true)} disabled={!title.trim()}>{t('Add another')}</button>
       <button className="btn btn-primary" onClick={() => add(title, false)} disabled={!title.trim()}>{t('Add')}</button>
     </>}>
@@ -1676,6 +1697,7 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
         <label htmlFor={`add-due-${listId}`}>{pantry ? t('Use by') : t('Due date')}</label>
         <input id={`add-due-${listId}`} type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
       </div>}
+      {pantry && <GotOnField id={`add-got-on-${listId}`} value={gotOn} onChange={setGotOn} />}
       {pantry && <ValuePicker id="add-kept" label={t('Where it’s kept')} value={category}
         options={[...KEPT_STARTERS.map(k => tm(k)), ...suggestions.categories]} newLabel={t('Somewhere else…')}
         placeholder={t('e.g. Garage freezer')} onChange={setCategory} noneLabel={t('Not set')} />}
@@ -1693,7 +1715,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   shopMode: boolean // #/lists/<id>/shop: shopping mode, full screen
 }) {
   const { prepare, confetti } = useTaskConfetti()
-  const { members, toast, refreshTick, parentDevice, meMemberId } = useApp()
+  const { members, toast, refreshTick, parentDevice, meMemberId, settings } = useApp()
   const kid = !parentDevice ? meMemberId : null // a kid's own device: only their items change (canChangeItem)
   const [detail, setDetail] = useState<ListDetail | null>(null)
   const [error, setError] = useState(false)
@@ -1861,7 +1883,9 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     if (text === draft) setDraft('') // from the add bar, not a scan
     const id = crypto.randomUUID() // ours, so the tick can follow the add (both queued, in order)
     try {
-      const added = await api.queueAddListItem(to, { id, title, ...(barcode ? { barcode } : {}) })
+      const target = lists.find(l => l.id === to)
+      const added = await api.queueAddListItem(to, { id, title, ...(barcode ? { barcode } : {}),
+        ...(target?.purpose === 'pantry' ? { gotOn: settings.timezone ? todayKeyInTz(settings.timezone) : todayKey() } : {}) })
       const ticked = checkOff ? await api.queueUpdateListItem(to, id, { done: true }) : null
       if (to === listId) { showQueued(added); if (checkOff) showQueued(ticked) }
     } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not add item'), true); return null }

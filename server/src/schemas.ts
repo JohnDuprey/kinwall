@@ -839,6 +839,7 @@ export const ListItemSchema = z
     forMemberIds: z.array(z.string()).openapi({ description: 'Who the item is for (member ids), e.g. a gift or a watch band for Maya; [] = for everyone. Separate from memberId, who it is assigned to.' }),
     onSale: z.boolean().openapi({ description: 'On sale this trip (shopping lists). Cleared when the item is checked off.' }),
     dueDate: z.string().nullable().openapi({ description: 'YYYY-MM-DD. On a pantry list (purpose pantry), the use-by (or best-by) date: before today (household timezone) it counts as overdue, i.e. expired.' }),
+    gotOn: z.iso.date().nullable().optional().openapi({ description: 'YYYY-MM-DD food was bought or received (pantry lists). null when unknown; omitted by older exports.' }),
     eventId: z.string().nullable(), // linked calendar event (series id for a recurring local event)
     priority: ListItemPrioritySchema, // open urgent/high items sort first, low last (see ListSortBySchema)
     done: z.boolean(),
@@ -875,6 +876,7 @@ const ListItemInputSchema = z.object({
   memberId: z.string().nullable().optional(),
   forMemberIds: z.array(z.string()).max(50).optional().openapi({ description: 'Who the item is for (member ids); [] or left out = for everyone. An unknown id is a 400.' }),
   onSale: z.boolean().optional().openapi({ description: 'On sale (shopping lists); left out = not on sale.' }),
+  gotOn: z.iso.date().nullable().optional().openapi({ description: 'YYYY-MM-DD food was bought or received (pantry lists). Left out or null = unknown.' }),
   dueDate: z.string().nullable().optional(),
   eventId: z.string().nullable().optional(),
   priority: ListItemPrioritySchema.optional(),
@@ -888,6 +890,7 @@ export const ListItemInputBodySchema = z.union([ListItemInputSchema, z.array(Lis
 
 export const ListItemPatchSchema = z
   .object({
+    gotOn: z.iso.date().nullable().optional().openapi({ description: 'YYYY-MM-DD food was bought or received (pantry lists). null clears it; omitted keeps it.' }),
     title: z
       .string()
       .min(1)
@@ -934,6 +937,7 @@ export const PantryItemSchema = z
     quantity: z.string().nullable(),
     kept: z.string().nullable().openapi({ description: "Where it's kept (the item's category), e.g. Fridge." }),
     useBy: z.string().nullable().openapi({ description: 'YYYY-MM-DD (the item\'s dueDate), or null when none is set.' }),
+    gotOn: z.string().nullable().openapi({ description: 'YYYY-MM-DD food was bought or received; null when unknown.' }),
     daysLeft: z.number().int().nullable().openapi({ description: 'Days until the use-by date: 0 today, negative once past it; null without a date.' }),
     status: UseByStatusSchema.nullable(),
   })
