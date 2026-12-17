@@ -14,7 +14,7 @@ function fixture() {
   applyMigrations(db, fileURLToPath(new URL('../migrations', import.meta.url)));
   const env: Env = { DB: db, ADMIN_API_KEY: 'test-admin', PUBLIC_URL: 'http://localhost', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' };
   const app = createApp();
-  const request = (path: string, method = 'GET', body?: unknown) => app.request(path, { method, headers: { Authorization: 'Bearer test-admin', 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+  const request = (path: string, method = 'GET', body?: unknown) => app.request(path, { method, headers: { Authorization: 'Bearer test-admin', 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
   const json = async (path: string, method = 'GET', body?: unknown): Promise<any> => {
     const res = await request(path, method, body); const data = await res.json();
     assert.ok(res.ok, `${method} ${path}: ${res.status} ${JSON.stringify(data)}`); return data;
@@ -24,6 +24,47 @@ function fixture() {
 // The household's today (no timezone set: the host's), and n days from it.
 const today = todayIn(null);
 const inDays = (n: number) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+test('pantry: got-on dates round trip, stay independent of use-by, and clear explicitly', async () => {
+  const { json, request } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const base = `/api/lists/${list.id}`;
+  const [rice, milk] = await json(`${base}/items`, 'POST', [
+    { title: 'Rice' }, { title: 'Milk', gotOn: inDays(-2), dueDate: inDays(2) },
+  ]);
+  assert.equal(rice.gotOn, null); // API callers do not get an invented purchase date.
+  assert.equal(milk.gotOn, inDays(-2));
+  assert.equal((await json(base)).items.find((i: any) => i.id === milk.id).gotOn, inDays(-2));
+  assert.equal((await json('/api/pantry/expiring')).items.find((i: any) => i.id === milk.id).gotOn, inDays(-2));
+  const changed = await json(`${base}/items/${milk.id}`, 'PATCH', { gotOn: inDays(-1) });
+  assert.equal(changed.gotOn, inDays(-1));
+  assert.equal(changed.dueDate, inDays(2));
+  assert.equal((await json(`${base}/items/${milk.id}`, 'PATCH', { quantity: '1 gallon' })).gotOn, inDays(-1));
+  assert.equal((await json(`${base}/items/${milk.id}`, 'PATCH', { gotOn: null })).gotOn, null);
+  for (const gotOn of ['yesterday', '2026-02-30', '2026-13-01']) {
+    assert.equal((await request(`${base}/items`, 'POST', { title: 'Eggs', gotOn })).status, 400);
+    assert.equal((await request(`${base}/items/${milk.id}`, 'PATCH', { gotOn })).status, 400);
+  }
+});
+
+test('pantry: MCP adds, edits and clears got-on dates', async () => {
+  const { json, request } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  let id = 0;
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const res = await request('/mcp', 'POST', { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } });
+    const data = await res.json() as any;
+    assert.notEqual(data.result?.isError, true, JSON.stringify(data));
+    return data.result.structuredContent;
+  };
+  await tool('add_list_items', { listId: list.id, items: [{ title: 'Milk', gotOn: inDays(-2) }, { title: 'Rice', gotOn: null }] });
+  const milk = (await json(`/api/lists/${list.id}`)).items.find((i: any) => i.title === 'Milk');
+  assert.equal(milk.gotOn, inDays(-2));
+  await tool('update_list_item', { list: list.id, itemId: milk.id, gotOn: inDays(-1) });
+  assert.equal((await json(`/api/lists/${list.id}`)).items.find((i: any) => i.id === milk.id).gotOn, inDays(-1));
+  await tool('update_list_item', { list: list.id, itemId: milk.id, gotOn: null });
+  assert.equal((await json(`/api/lists/${list.id}`)).items.find((i: any) => i.id === milk.id).gotOn, null);
+});
 
 test('pantry: names match when they are the same food', () => {
   assert.ok(foodMatches('Chicken breast', 'chicken breasts'));
@@ -134,7 +175,7 @@ test('pantry: expiring lists open pantry items due within the window, across pan
   assert.equal(week.today, today);
   assert.equal(week.days, 7);
   assert.deepEqual(week.items.map((i: any) => i.title), ['Spinach', 'Milk', 'Peas']);
-  assert.deepEqual(week.items[0], { id: week.items[0].id, listId: kitchen.id, listName: 'Kitchen', title: 'Spinach', quantity: null, kept: null, useBy: inDays(-2), daysLeft: -2, status: 'expired' });
+  assert.deepEqual(week.items[0], { id: week.items[0].id, listId: kitchen.id, listName: 'Kitchen', title: 'Spinach', quantity: null, kept: null, useBy: inDays(-2), gotOn: null, daysLeft: -2, status: 'expired' });
   assert.deepEqual({ kept: week.items[1].kept, quantity: week.items[1].quantity, status: week.items[1].status }, { kept: 'Fridge', quantity: '½ gal', status: 'soon' });
   assert.equal(week.items[2].listName, 'Garage freezer');
 
@@ -199,10 +240,10 @@ test('pantry: suggestions are empty, not an error, with no pantry or no recipes'
   assert.deepEqual(res.unmatched.map((i: any) => i.title), ['Milk']);
 });
 
-test('pantry: export and import keep a pantry list, its use-by dates and where things are kept', async () => {
+test('pantry: export and import keep a pantry list, its got-on and use-by dates and where things are kept', async () => {
   const source = fixture();
   const list = await source.json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry', restock: true });
-  await source.json(`/api/lists/${list.id}/items`, 'POST', [{ title: 'Milk', category: 'Fridge', dueDate: inDays(2) }]);
+  await source.json(`/api/lists/${list.id}/items`, 'POST', [{ title: 'Milk', category: 'Fridge', gotOn: inDays(-3), dueDate: inDays(2) }]);
   const file = await source.json('/api/export');
   // A file without keepChecked (an older client's) still gets the to-do default: used up moves to Done.
   for (const l of file.lists) delete l.keepChecked;
@@ -210,7 +251,7 @@ test('pantry: export and import keep a pantry list, its use-by dates and where t
   await target.json('/api/import', 'POST', file);
   const [imported] = (await target.json('/api/lists')).filter((l: any) => l.purpose === 'pantry');
   assert.deepEqual([imported.name, imported.sortBy, imported.groupBy, imported.keepChecked, imported.restock], ['Kitchen', 'due', 'category', false, true]);
-  assert.deepEqual((await target.json('/api/pantry/expiring')).items.map((i: any) => [i.title, i.kept, i.useBy]), [['Milk', 'Fridge', inDays(2)]]);
+  assert.deepEqual((await target.json('/api/pantry/expiring')).items.map((i: any) => [i.title, i.kept, i.useBy, i.gotOn]), [['Milk', 'Fridge', inDays(2), inDays(-3)]]);
 });
 
 test('pantry: staples never match, one item per ingredient, and meal-kit ingredients are never missing', async () => {
@@ -336,7 +377,7 @@ test('pantry: ranking accepts unsorted pantry items without changing their order
   const { json } = fixture();
   const first = await json('/api/recipes', 'POST', { name: 'Roast chicken', ingredients: [{ name: 'Chicken' }] });
   const second = await json('/api/recipes', 'POST', { name: 'Chicken soup', ingredients: [{ name: 'Chicken' }] });
-  const item = (id: string, daysLeft: number | null): PantryItem => ({ id, title: 'Chicken', listId: 'kitchen', listName: 'Kitchen', quantity: null, kept: null, useBy: null, daysLeft, status: null });
+  const item = (id: string, daysLeft: number | null): PantryItem => ({ id, title: 'Chicken', listId: 'kitchen', listName: 'Kitchen', quantity: null, kept: null, gotOn: null, useBy: null, daysLeft, status: null });
   const pantry = [item('undated', null), item('later', 3), item('soonest', 0)];
   const suggestions = rankRecipes([first, second], pantry, pantry.slice(1));
   assert.equal(suggestions.length, 2);

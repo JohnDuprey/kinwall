@@ -78,6 +78,7 @@ export type ListItemRow = {
   for_member_ids?: string; // 0108: JSON array of who it's for, [] = everyone
   on_sale?: number; // 0116
   due_date: string | null;
+  got_on?: string | null;
   event_id: string | null;
   priority: 'low' | 'normal' | 'high' | 'urgent';
   done: number;
@@ -140,6 +141,7 @@ export function toItemApi(row: ListItemRow, steps: ListItemStepRow[] = []) {
     forMemberIds: parseMemberIds(row.for_member_ids),
     onSale: !!row.on_sale,
     dueDate: row.due_date,
+    gotOn: row.got_on ?? null,
     eventId: row.event_id,
     priority: row.priority,
     done: !!row.done,
@@ -974,6 +976,7 @@ listsRoutes.openapi(
         for_member_ids: JSON.stringify([...new Set(input.forMemberIds ?? [])]),
         on_sale: input.onSale ? 1 : 0,
         due_date: input.dueDate ?? null,
+        got_on: input.gotOn ?? null,
         event_id: input.eventId ?? null,
         priority: input.priority ?? 'normal',
         done: 0,
@@ -1160,6 +1163,7 @@ listsRoutes.openapi(
       for_member_ids: forIds ? JSON.stringify(forIds) : existing.for_member_ids,
       on_sale: done ? 0 : body.onSale !== undefined ? +body.onSale : existing.on_sale ?? 0, // a sale ends at check-off
       due_date: body.dueDate !== undefined ? body.dueDate : existing.due_date,
+      got_on: body.gotOn !== undefined ? body.gotOn : existing.got_on,
       event_id: body.eventId !== undefined ? body.eventId : existing.event_id,
       priority: body.priority ?? existing.priority,
       done: done ? 1 : 0,
@@ -1177,7 +1181,7 @@ listsRoutes.openapi(
     await c.env.DB.batch([
       ...restock.writes,
       c.env.DB.prepare(
-        'UPDATE list_items SET title=?, name_key=?, notes=?, quantity=?, store=?, category=?, aisle=?, member_id=?, for_member_ids=?, on_sale=?, due_date=?, event_id=?, priority=?, done=?, done_at=?, done_by=?, done_by_label=?, updated_at=? WHERE id=?',
+        'UPDATE list_items SET title=?, name_key=?, notes=?, quantity=?, store=?, category=?, aisle=?, member_id=?, for_member_ids=?, on_sale=?, due_date=?, got_on=?, event_id=?, priority=?, done=?, done_at=?, done_by=?, done_by_label=?, updated_at=? WHERE id=?',
       ).bind(
         updated.title,
         itemKey(updated.title),
@@ -1190,6 +1194,7 @@ listsRoutes.openapi(
         updated.for_member_ids,
         updated.on_sale,
         updated.due_date,
+        updated.got_on ?? null,
         updated.event_id,
         updated.priority,
         updated.done,
@@ -1738,6 +1743,6 @@ listsRoutes.openapi(
 
 /** Shared local-item write, also used by atomic weekly planning. */
 export function listItemInsert(db: KinwallDb, r: ListItemRow) {
-  return db.prepare('INSERT INTO list_items (id, list_id, title, name_key, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, event_id, priority, done, done_at, done_by, added_by, added_by_label, sort, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(r.id, r.list_id, r.title, itemKey(r.title), r.notes, r.quantity, r.store, r.category, r.aisle, r.member_id, r.for_member_ids, r.on_sale, r.due_date, r.event_id, r.priority, r.done, r.done_at, r.done_by, r.added_by, r.added_by_label, r.sort, r.created_at, r.updated_at);
+  return db.prepare('INSERT INTO list_items (id, list_id, title, name_key, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, got_on, event_id, priority, done, done_at, done_by, added_by, added_by_label, sort, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(r.id, r.list_id, r.title, itemKey(r.title), r.notes, r.quantity, r.store, r.category, r.aisle, r.member_id, r.for_member_ids, r.on_sale, r.due_date, r.got_on ?? null, r.event_id, r.priority, r.done, r.done_at, r.done_by, r.added_by, r.added_by_label, r.sort, r.created_at, r.updated_at);
 }

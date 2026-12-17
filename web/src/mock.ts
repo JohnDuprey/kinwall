@@ -703,15 +703,15 @@ let listItems: ListItem[] = ([
   { id: 'li-bed4', listId: 'l6', title: 'Pick a bedtime story', notes: null, quantity: null, store: null, category: null, memberId: 'm4', dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 4, createdAt: iso(), updatedAt: iso() },
   { id: 'li-bed5', listId: 'l6', title: 'Lights out', notes: null, quantity: null, store: null, category: null, memberId: null, dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 5, createdAt: iso(), updatedAt: iso() },
   // The pantry: what's in the fridge, freezer and cupboard, and when to use it by.
-  { id: 'lp1', listId: 'l7', title: 'Spinach', notes: null, quantity: '1 bag', store: null, category: 'Fridge', memberId: null, dueDate: inDays(-1), eventId: null, done: false, doneAt: null, doneBy: null, sort: 0, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp2', listId: 'l7', title: 'Broccoli', notes: null, quantity: '1 head', store: null, category: 'Fridge', memberId: null, dueDate: inDays(0), eventId: null, done: false, doneAt: null, doneBy: null, sort: 1, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp3', listId: 'l7', title: 'Chicken breast', notes: null, quantity: '1.5 lb', store: null, category: 'Fridge', memberId: null, dueDate: inDays(1), eventId: null, done: false, doneAt: null, doneBy: null, sort: 2, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp4', listId: 'l7', title: 'Greek yogurt', notes: null, quantity: '32 oz', store: null, category: 'Fridge', memberId: null, dueDate: inDays(2), eventId: null, done: false, doneAt: null, doneBy: null, sort: 3, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp5', listId: 'l7', title: 'Strawberries', notes: null, quantity: null, store: null, category: 'Fridge', memberId: null, dueDate: inDays(3), eventId: null, done: false, doneAt: null, doneBy: null, sort: 4, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp6', listId: 'l7', title: 'Milk', notes: null, quantity: '½ gal', store: null, category: 'Fridge', memberId: null, dueDate: inDays(6), eventId: null, done: false, doneAt: null, doneBy: null, sort: 5, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp7', listId: 'l7', title: 'Rice', notes: null, quantity: '2 lb', store: null, category: 'Pantry', memberId: null, dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 6, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp8', listId: 'l7', title: 'Frozen peas', notes: null, quantity: '1 bag', store: null, category: 'Freezer', memberId: null, dueDate: inDays(60), eventId: null, done: false, doneAt: null, doneBy: null, sort: 7, createdAt: iso(), updatedAt: iso() },
-  { id: 'lp9', listId: 'l7', title: 'Bananas', notes: null, quantity: null, store: null, category: 'Pantry', memberId: null, dueDate: inDays(-2), eventId: null, done: true, doneAt: iso(), doneBy: 'm2', sort: 8, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp1', listId: 'l7', title: 'Spinach', notes: null, quantity: '1 bag', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(-1), eventId: null, done: false, doneAt: null, doneBy: null, sort: 0, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp2', listId: 'l7', title: 'Broccoli', notes: null, quantity: '1 head', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(0), eventId: null, done: false, doneAt: null, doneBy: null, sort: 1, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp3', listId: 'l7', title: 'Chicken breast', notes: null, quantity: '1.5 lb', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(1), eventId: null, done: false, doneAt: null, doneBy: null, sort: 2, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp4', listId: 'l7', title: 'Greek yogurt', notes: null, quantity: '32 oz', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(2), eventId: null, done: false, doneAt: null, doneBy: null, sort: 3, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp5', listId: 'l7', title: 'Strawberries', notes: null, quantity: null, store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(3), eventId: null, done: false, doneAt: null, doneBy: null, sort: 4, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp6', listId: 'l7', title: 'Milk', notes: null, quantity: '½ gal', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(6), eventId: null, done: false, doneAt: null, doneBy: null, sort: 5, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp7', listId: 'l7', title: 'Rice', notes: null, quantity: '2 lb', store: null, category: 'Pantry', memberId: null, gotOn: inDays(-3), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 6, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp8', listId: 'l7', title: 'Frozen peas', notes: null, quantity: '1 bag', store: null, category: 'Freezer', memberId: null, gotOn: inDays(-3), dueDate: inDays(60), eventId: null, done: false, doneAt: null, doneBy: null, sort: 7, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp9', listId: 'l7', title: 'Bananas', notes: null, quantity: null, store: null, category: 'Pantry', memberId: null, gotOn: inDays(-3), dueDate: inDays(-2), eventId: null, done: true, doneAt: iso(), doneBy: 'm2', sort: 8, createdAt: iso(), updatedAt: iso() },
   { id: 'li17', listId: 'l4', title: 'Clear the coffee table', notes: null, quantity: null, store: null, category: null, memberId: 'm2', dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 2, createdAt: iso(), priority: 'low', updatedAt: iso() },
 ] as SeedItem[]).map(seedItem)
 // Who added and checked off what (the item sheet's "Added by" line): kids add snacks, the wall adds
@@ -2027,7 +2027,7 @@ export const mock = {
     const pantryIds = new Set(lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived).map(l => l.id))
     const pantry: PantryItem[] = listItems.filter(i => pantryIds.has(i.listId) && !i.done).map(i => {
       const when = expiryStatus(i.dueDate, today)
-      return { id: i.id, listId: i.listId, listName: lists.find(l => l.id === i.listId)!.name, title: i.title, quantity: i.quantity, kept: i.category, useBy: i.dueDate, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null }
+      return { id: i.id, listId: i.listId, listName: lists.find(l => l.id === i.listId)!.name, title: i.title, quantity: i.quantity, kept: i.category, useBy: i.dueDate, gotOn: i.gotOn ?? null, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null }
     }).sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.title.localeCompare(b.title))
     const expiring = pantry.filter(i => i.daysLeft !== null && i.daysLeft <= days)
     const { mockMealRequest } = await import('./mock-meals.ts')
@@ -2116,7 +2116,7 @@ export const mock = {
         store,
         category: input.category !== undefined ? input.category : (known[0]?.category ?? null),
         aisle: input.aisle !== undefined ? input.aisle : (known.find(i => i.store === store)?.aisle ?? null),
-        memberId: input.memberId ?? null, forMemberIds: input.forMemberIds ?? [], onSale: !!input.onSale, dueDate: input.dueDate ?? null, eventId: input.eventId ?? null,
+        gotOn: input.gotOn ?? null, memberId: input.memberId ?? null, forMemberIds: input.forMemberIds ?? [], onSale: !!input.onSale, dueDate: input.dueDate ?? null, eventId: input.eventId ?? null,
         priority: input.priority ?? 'normal',
         done: false, doneAt: null, doneBy: null, sort: maxSort + 1 + idx,
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),

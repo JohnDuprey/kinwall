@@ -872,6 +872,7 @@ export type UseByStatus = 'expired' | 'today' | 'soon' | 'later'
 export interface PantryItem {
   id: string; listId: string; listName: string; title: string; quantity: string | null
   kept: string | null // where it's kept (the item's category)
+  gotOn?: string | null
   useBy: string | null; daysLeft: number | null; status: UseByStatus | null
 }
 export type PantryUse = PantryItem & { ingredient: string }
@@ -898,6 +899,7 @@ export interface ListItem {
   memberId: string | null // assignee
   forMemberIds?: string[] // who it's for (a gift, a watch band); [] = everyone. Optional: cached items from before 0108 lack it
   onSale?: boolean // shopping lists; cleared when checked off (0116)
+  gotOn?: string | null // YYYY-MM-DD food was bought or received (pantry)
   dueDate: string | null // YYYY-MM-DD
   eventId: string | null // linked calendar event (series id for a recurring local event)
   priority: ListItemPriority // open urgent/high items sort first, low last (see compareItems)
@@ -1047,6 +1049,7 @@ export interface ListItemInput {
   memberId?: string | null
   forMemberIds?: string[] // who it's for; [] = everyone
   onSale?: boolean
+  gotOn?: string | null
   dueDate?: string | null
   eventId?: string | null
   priority?: ListItemPriority

@@ -336,7 +336,7 @@ dataRoutes.openapi(
       db.prepare('SELECT id, chore_id, date, member_id, completed_at, points_awarded, status FROM chore_completions ORDER BY date'),
       db.prepare('SELECT id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, is_default, sort, archived, created_at, last_done_at, last_done_by, last_done_by_label FROM lists ORDER BY sort, created_at'),
       db.prepare(
-        'SELECT id, list_id, title, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, event_id, priority, done, done_at, done_by, done_by_label, added_by, added_by_label, sort, created_at, updated_at FROM list_items ORDER BY sort, created_at',
+        'SELECT id, list_id, title, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, got_on, event_id, priority, done, done_at, done_by, done_by_label, added_by, added_by_label, sort, created_at, updated_at FROM list_items ORDER BY sort, created_at',
       ),
       db.prepare('SELECT id, item_id, title, done, done_at, sort, created_at, added_by, added_by_label, done_by, done_by_label FROM list_item_steps ORDER BY sort, created_at'),
       db.prepare('SELECT list_id, kind, name, sort FROM list_groups ORDER BY sort'),
@@ -1098,6 +1098,7 @@ dataRoutes.openapi(
           for_member_ids: JSON.stringify(i.forMemberIds),
           on_sale: i.onSale ? 1 : 0,
           due_date: i.dueDate,
+          got_on: i.gotOn ?? null,
           event_id: i.eventId,
           priority: i.priority,
           done: i.done ? 1 : 0,
