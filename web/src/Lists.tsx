@@ -1857,12 +1857,17 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   // A grocery Checkout offers to put what was bought on a pantry list (when the family has one and hasn't turned it off).
   const [stocking, setStocking] = useState<ListItem[] | null>(null)
   const pantries = settings.pantryAtCheckout === false ? [] : lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived)
+  // Done shopping leaves Shopping mode with a step back in history, which would close a sheet opened
+  // at once; the offer waits until the pane is back on the list.
+  const stockAfterShop = useRef<ListItem[] | null>(null)
+  useEffect(() => { if (!shopMode && stockAfterShop.current) { setStocking(stockAfterShop.current); stockAfterShop.current = null } }, [shopMode])
   const startCheckout = (checked: ListItem[], kind: ListKind, trip: string | null = null, left = 0) => {
     if (!checked.length) return
     commitCheckout(); commitDelete()
     const ids = checked.map(i => i.id), reset = kind === 'reusable'
     const groceries = reset || !pantries.length ? [] : checked.filter(i => { const l = lists.find(x => x.id === (i.listId || listId)); return l?.kind === 'shopping' && (l.catalog ?? 'groceries') === 'groceries' })
-    setStocking(groceries.length ? groceries : null)
+    if (shopMode && groceries.length) stockAfterShop.current = groceries
+    else setStocking(groceries.length ? groceries : null)
     setCheckout({ ids, reset, trip, shop: shopMode, left })
     if (trip) { setTripStore(listId, null); setTrip(null); shopScroll.current = 0 } // Checkout ends the trip
     pendingCheckout.current = async () => {
@@ -1897,7 +1902,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     clearTimeout(checkoutTimer.current); pendingCheckout.current = null
     if (checkout?.trip) { setTripStore(listId, checkout.trip); setTrip(checkout.trip) }
     if (checkout?.shop) enterShop() // back to the aisles
-    setCheckout(null); setStocking(null); announce(t('Undone'))
+    stockAfterShop.current = null; setCheckout(null); setStocking(null); announce(t('Undone'))
   }
   useEffect(() => { load() }, [listId, refreshTick, trip]) // eslint-disable-line react-hooks/exhaustive-deps
   // The iPhone app's Live Activity for the trip (liveActivity.ts): what's left and what's next, in the
