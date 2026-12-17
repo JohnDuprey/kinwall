@@ -46,3 +46,9 @@ export function expiryShort(item: Pick<PantryItem, 'useBy' | 'daysLeft' | 'statu
   if (item.daysLeft === 1) return t('tomorrow')
   return item.useBy ? formatDate(new Date(item.useBy + 'T00:00:00'), { weekday: 'short' }) : ''
 }
+
+/** Whether a grocery checkout offers to put what was bought in the pantry: the trip's store's own
+ * choice, else the family's (also used when no store was picked). Absent on older servers = on. */
+export function pantryOfferAt(s: { pantryAtCheckout?: boolean; pantryAtCheckoutStores?: Record<string, boolean> }, store: string | null): boolean {
+  return (store ? s.pantryAtCheckoutStores?.[store] : undefined) ?? s.pantryAtCheckout !== false
+}

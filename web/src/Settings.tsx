@@ -794,7 +794,7 @@ function ShoppingSettingsSection({ settings, onSaved, toast }: { settings: Setti
           options={[...new Set([1, 2, 3, 7, 14, 30, settings.clearCheckedAfterDays])].sort((a, b) => a - b).map(n => ({ value: n, label: tn(n, '{n} day', '{n} days') }))} />
       </div>
       <Switch checked={settings.pantryAtCheckout !== false} onChange={() => save({ pantryAtCheckout: settings.pantryAtCheckout === false })} label={t('Offer to put groceries in the pantry at checkout')} id="pantry-at-checkout-label"
-        hint={t('After you clear ticked items on a grocery list, asks which go on your pantry list. Turn it off if your pantry fills another way, like a store order sync.')} />
+        hint={t('After you clear ticked items on a grocery list, asks which go on your pantry list. Each store can have its own choice in Stores & departments; this is for the rest, and for shopping with no store picked.')} />
     </Section>
   )
 }

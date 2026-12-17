@@ -87,6 +87,7 @@ export async function readSettings(db: KinwallDb) {
     streakGraceDays: Number(map.get('streakGraceDays') ?? DEFAULTS.streakGraceDays),
     clearCheckedAfterDays: checkedDays(map.get('clearCheckedAfterDays')),
     pantryAtCheckout: map.get('pantryAtCheckout') !== 'false', // on unless a grown-up turns it off
+    pantryAtCheckoutStores: parseStoreSwitches(map.get('pantryAtCheckoutStores')),
     checkInPoints: Number(map.get('checkInPoints') ?? DEFAULTS.checkInPoints),
     leaderboardEnabled: (map.get('leaderboardEnabled') ?? DEFAULTS.leaderboardEnabled) === 'true',
     stickersEnabled: (map.get('stickersEnabled') ?? DEFAULTS.stickersEnabled) === 'true',
@@ -125,6 +126,14 @@ export async function readWeatherSettings(db: KinwallDb) {
 /** A stored JSON list of member ids (Newscast's per-person switches), or none. */
 export function parseIds(raw: string | undefined): string[] {
   try { const v = JSON.parse(raw ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
+}
+
+/** A stored JSON object of grocery store name to on/off (the pantry offer's per-store choices), or none. */
+export function parseStoreSwitches(raw: string | undefined): Record<string, boolean> {
+  try {
+    const v = JSON.parse(raw || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, boolean] => typeof e[1] === 'boolean')) : {};
+  } catch { return {}; }
 }
 
 // Fahrenheit where it's the everyday unit: by the location's country, else a US timezone.

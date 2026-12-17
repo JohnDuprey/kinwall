@@ -186,6 +186,7 @@ const settings: Settings = {
   streakGraceDays: 1,
   clearCheckedAfterDays: 7,
   pantryAtCheckout: true,
+  pantryAtCheckoutStores: {},
   checkInPoints: 3, // on in the demo so the daily check-in can be tried
   leaderboardEnabled: true,
   stickersEnabled: true,

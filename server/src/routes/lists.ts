@@ -3,6 +3,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
 import type { KinwallDb, KinwallStatement } from '../db.ts';
+import { parseStoreSwitches } from './settings.ts';
 import { hostTimezone } from '../env.ts';
 import { emit } from '../bus.ts';
 import { notifyListUpdate } from '../notify.ts';
@@ -1428,6 +1429,8 @@ listsRoutes.openapi(
     const inCatalog = cat ? " AND list_id IN (SELECT id FROM lists WHERE kind = 'shopping' AND coalesce(catalog, 'groceries') = ?)" : '';
     const catalogBind = inCatalog ? [cat] : [];
     const ofCatalog = cat ? ' AND catalog = ?' : '';
+    // A grocery store's own pantry offer choice (pantryAtCheckoutStores) follows a rename and goes with a remove.
+    const offers = field === 'store' && cat !== 'shopping' ? await pantryOfferRename(db, from, to) : [];
     const writes =
       field === 'store'
         ? [
@@ -1443,6 +1446,7 @@ listsRoutes.openapi(
             // The default store follows a rename, and clears when it's removed ('' = none).
             db.prepare("UPDATE settings SET value = coalesce(?, '') WHERE key IN (SELECT value FROM json_each(?)) AND value = ?")
               .bind(to, JSON.stringify(cat ? [DEFAULT_STORE_KEY[cat]] : Object.values(DEFAULT_STORE_KEY)), from),
+            ...offers,
           ]
         : field === 'category'
           ? [
@@ -1745,4 +1749,14 @@ listsRoutes.openapi(
 export function listItemInsert(db: KinwallDb, r: ListItemRow) {
   return db.prepare('INSERT INTO list_items (id, list_id, title, name_key, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, got_on, event_id, priority, done, done_at, done_by, added_by, added_by_label, sort, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(r.id, r.list_id, r.title, itemKey(r.title), r.notes, r.quantity, r.store, r.category, r.aisle, r.member_id, r.for_member_ids, r.on_sale, r.due_date, r.got_on ?? null, r.event_id, r.priority, r.done, r.done_at, r.done_by, r.added_by, r.added_by_label, r.sort, r.created_at, r.updated_at);
+}
+
+/** The write that moves a store's pantry offer choice to its new name (or drops it), or none when it has no choice. */
+async function pantryOfferRename(db: KinwallDb, from: string, to: string | null) {
+  const row = await db.prepare("SELECT value FROM settings WHERE key = 'pantryAtCheckoutStores'").first<{ value: string }>();
+  const stores = parseStoreSwitches(row?.value);
+  if (!(from in stores)) return [];
+  const { [from]: on, ...rest } = stores;
+  const next = to ? { ...rest, [to]: on } : rest;
+  return [db.prepare("UPDATE settings SET value = ? WHERE key = 'pantryAtCheckoutStores'").bind(JSON.stringify(next))];
 }
