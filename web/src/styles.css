@@ -333,7 +333,7 @@ button {
 }
 .nav-rail-left { border-right: 1px solid var(--border); }
 .nav-rail-right { border-left: 1px solid var(--border); }
-.nav-rail-measure { position: fixed; top: 0; width: calc(var(--rail-w) - 12px); visibility: hidden; pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+.nav-rail-measure { position: fixed; top: 0; width: calc(var(--rail-w) - 13px); visibility: hidden; pointer-events: none; display: flex; flex-direction: column; gap: 4px; } /* two 6px pads and the rail's 1px border */
 /* The rail's card background runs under the notch side's safe area (the shell pads the other side). */
 .app-shell-rail-left { padding-left: 0; }
 .app-shell-rail-right { padding-right: 0; }
@@ -1993,11 +1993,10 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   padding: 18px 10px;
 }
 
-/* Touch screens (walls, tablets, phones) scroll by swiping, so hide the bars there; mouse users
-   need them to see that a page scrolls. */
-@media (pointer: coarse) { ::-webkit-scrollbar { width: 0; height: 0; } }
+/* Pure touch screens scroll by swiping. A hybrid with a secondary mouse keeps native bars. */
+@media (pointer: coarse) and (not (any-pointer: fine)) { ::-webkit-scrollbar { width: 0; height: 0; } }
 /* Mouse users: a thumb drawn from the text color, clear on every scheme's background. */
-@media (pointer: fine) { :root { scrollbar-color: color-mix(in srgb, var(--text) 40%, transparent) transparent; } }
+@media (any-pointer: fine) { :root { scrollbar-color: color-mix(in srgb, var(--text) 40%, transparent) transparent; } }
 
 /* ---------- Appearance settings ---------- */
 .bg-preview-dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; margin-right: 6px; border: 1px solid var(--border); vertical-align: -2px; }
@@ -4973,7 +4972,7 @@ html:root[data-cast] {
    override the WebKit sizes below). Keep 20px of actual padding for their thumb + focus ring.
    Reuse existing page/card padding where possible, including compact density. Horizontal-only
    strips keep their native scrolling; they must not inherit a vertical gutter. */
-@media (pointer: fine) {
+@media (any-pointer: fine) {
   :root { --scroll-clearance: 20px; }
   :is(.scroll-y, .grid-scroll, .sheet-body, .chores-scroll, .lists-col, .list-detail,
       .board-scroll, .board-clock, .newscast, .mini-month,
@@ -4987,10 +4986,19 @@ html:root[data-cast] {
   :root .contacts-page.scroll-y { padding-inline-end: var(--scroll-clearance); }
   :root .board-clock.board-card { padding-inline-end: max(calc(var(--pad) * 0.7), var(--scroll-clearance)); }
   :is(.item-suggest, .item-again) { padding-inline-end: var(--scroll-clearance); }
-  /* Keep the rail's button width and its hidden measurement copy in agreement. */
-  :root .nav-rail { padding-inline-end: calc(6px + var(--scroll-clearance)); }
+  /* Add clearance to the existing physical safe padding, including when it is the logical end. */
+  :root .nav-rail { padding-inline-end: calc(6px + var(--scroll-clearance) + var(--rail-safe-end, 0px)); }
   .nav-rail-left { width: calc(var(--rail-w) + var(--safe-l) + var(--scroll-clearance)); }
-  .nav-rail-right { width: calc(var(--rail-w) + var(--safe-r) + var(--scroll-clearance)); }
+  .nav-rail-right { --rail-safe-end: var(--safe-r); width: calc(var(--rail-w) + var(--safe-r) + var(--scroll-clearance)); }
+  .nav-rail-left:dir(rtl) { --rail-safe-end: var(--safe-l); }
+  .nav-rail-right:dir(rtl) { --rail-safe-end: 0px; }
+
+  /* With a keyboard-sized viewport, header and footer scroll with the body. Protect their
+     controls too; padding the entire sheet would double the body's existing clearance. */
+  @container sheet (max-height: 300px) {
+    .sheet-backdrop .sheet { scrollbar-gutter: stable; }
+    :root[data-density="compact"] .sheet :is(.sheet-header, .sheet-actions) { padding-inline-end: var(--scroll-clearance); }
+  }
 
   ::-webkit-scrollbar { width: 12px; height: 12px; }
   ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 40%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
