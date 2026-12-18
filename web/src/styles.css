@@ -55,6 +55,7 @@
   --avatar: calc(56px * var(--screen-k));      /* header member-avatar diameter */
   --header-clock: calc(40px * var(--screen-k)); /* header clock font-size (family name/date derive from this) */
   --rail-w: calc(88px * var(--screen-k));      /* nav rail width */
+  --scroll-clearance: 0px; /* mouse-only room for overlay bars and focus outlines */
   --font: 'Nunito';    /* per-device typeface: useTheme.ts swaps in the one picked in Settings (FONTS there) */
 }
 
@@ -332,7 +333,7 @@ button {
 }
 .nav-rail-left { border-right: 1px solid var(--border); }
 .nav-rail-right { border-left: 1px solid var(--border); }
-.nav-rail-measure { position: fixed; top: 0; width: calc(var(--rail-w) - 12px); visibility: hidden; pointer-events: none; display: flex; flex-direction: column; gap: 4px; }
+.nav-rail-measure { position: fixed; top: 0; width: calc(var(--rail-w) - 13px); visibility: hidden; pointer-events: none; display: flex; flex-direction: column; gap: 4px; } /* two 6px pads and the rail's 1px border */
 /* The rail's card background runs under the notch side's safe area (the shell pads the other side). */
 .app-shell-rail-left { padding-left: 0; }
 .app-shell-rail-right { padding-right: 0; }
@@ -363,7 +364,7 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
   display: flex;
   flex-direction: column;
 }
-.scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+.scroll-y { overflow-y: auto; padding-inline-end: var(--scroll-clearance); -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 
 /* ---------- Segmented control ---------- */
 .segmented {
@@ -520,8 +521,10 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
   margin: 2px auto 0;
 }
 
-.week-header, .timegrid { padding-right: var(--allday-scrollbar, 0px); }
+/* Share the all-day lane with the outer timeline instead of padding both scroll containers. */
+.week-header, .timegrid { padding-inline-end: calc(var(--allday-scrollbar, 0px) + var(--scroll-clearance)); }
 .allday-scroll {
+  padding-inline-end: var(--scroll-clearance);
   max-height: max(44px, min(220px, calc(var(--grid-height, 500px) * 0.4)));
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -1546,7 +1549,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   .app-shell-rail .list-detail .list-items { flex: none; overflow: visible; }
   .app-shell-rail .list-detail .list-add-bar { top: calc(var(--gap) * -1.2); margin-top: calc(var(--gap) * -1.2); padding-top: calc(var(--gap) * 1.2 + 2px); }
 }
-.lists-col { width: min(calc(320px * var(--screen-k)), 40%); flex-shrink: 0; /* 40%: 200% zoom / XL text on a narrow tablet */ display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.lists-col { width: min(calc(320px * var(--screen-k)), 40%); flex-shrink: 0; /* 40%: 200% zoom / XL text on a narrow tablet */ display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-inline-end: var(--scroll-clearance); }
 .lists-shell-phone .lists-col { width: 100%; }
 .lists-section-header { display: flex; align-items: center; gap: 8px; }
 .lists-section-header .lists-section-head { flex: 1; min-width: 0; }
@@ -1605,7 +1608,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 }
 /* A wall: the open list's rows stay a readable width, the quantity near the name. */
 .lists-shell:not(.lists-shell-phone) > .list-detail > :not(.toast) { width: 100%; max-width: calc(900px * var(--screen-k)); align-self: center; }
-.lists-shell-phone .list-detail { background: none; box-shadow: none; padding: 0 var(--pad) calc(60px + var(--safe-b) + 16px); border-radius: 0; }
+.lists-shell-phone .list-detail { background: none; box-shadow: none; padding: 0 var(--pad) calc(60px + var(--safe-b) + 16px); padding-inline-end: max(var(--pad), var(--scroll-clearance)); border-radius: 0; }
 .list-detail-empty { align-items: center; justify-content: center; }
 .list-detail-header { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .list-detail-header .btn { flex: none; min-height: 44px; padding: 8px 18px; }
@@ -1990,19 +1993,10 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   padding: 18px 10px;
 }
 
-/* Touch screens (walls, tablets, phones) scroll by swiping, so hide the bars there; mouse users
-   need them to see that a page scrolls. */
-@media (pointer: coarse) { ::-webkit-scrollbar { width: 0; height: 0; } }
+/* Pure touch screens scroll by swiping. A hybrid with a secondary mouse keeps native bars. */
+@media (pointer: coarse) and (not (any-pointer: fine)) { ::-webkit-scrollbar { width: 0; height: 0; } }
 /* Mouse users: a thumb drawn from the text color, clear on every scheme's background. */
-@media (pointer: fine) { :root { scrollbar-color: color-mix(in srgb, var(--text) 40%, transparent) transparent; } }
-/* Give mouse/trackpad scrollbars their own lane instead of painting over edge controls.
-   Explicit WebKit sizes also reserve space on systems that otherwise use overlay bars. */
-@media (pointer: fine) {
-  :is(.scroll-y, .grid-scroll, .sheet-body, .chores-scroll, .lists-col, .list-detail, .board-scroll, .board-clock, .newscast) { scrollbar-gutter: stable; }
-  ::-webkit-scrollbar { width: 12px; height: 12px; }
-  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 40%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-}
+@media (any-pointer: fine) { :root { scrollbar-color: color-mix(in srgb, var(--text) 40%, transparent) transparent; } }
 
 /* ---------- Appearance settings ---------- */
 .bg-preview-dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; margin-right: 6px; border: 1px solid var(--border); vertical-align: -2px; }
@@ -4320,7 +4314,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 :root[data-density="compact"] .sheet { max-height: 93%; } /* more form, less backdrop; the backdrop still shows above */
 :root[data-density="compact"] .sheet-grabber { margin: 6px auto 2px; }
 :root[data-density="compact"] .sheet-header { padding: 2px 14px 4px; }
-:root[data-density="compact"] .sheet-body { padding: 6px 14px 10px; }
+:root[data-density="compact"] .sheet-body { padding: 6px 14px 10px; padding-inline-end: max(14px, var(--scroll-clearance)); }
 :root[data-density="compact"] .sheet-actions { gap: 8px; padding: 6px 14px 0; }
 :root[data-density="compact"] .sheet-actions .btn { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
 :root[data-density="compact"] .sheet-body .btn { min-height: 44px; padding: 8px 16px; }
@@ -4973,3 +4967,40 @@ html:root[data-cast] {
 .birthday-message-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .birthday-message-actions .field-hint { margin: 0; }
 .birthday-message-actions .btn { flex: none; }
+
+/* Stable gutters reserve classic bars, but overlay bars ignore them (and scrollbar-color can
+   override the WebKit sizes below). Keep 20px of actual padding for their thumb + focus ring.
+   Reuse existing page/card padding where possible, including compact density. Horizontal-only
+   strips keep their native scrolling; they must not inherit a vertical gutter. */
+@media (any-pointer: fine) {
+  :root { --scroll-clearance: 20px; }
+  :is(.scroll-y, .grid-scroll, .sheet-body, .chores-scroll, .lists-col, .list-detail,
+      .board-scroll, .board-clock, .newscast, .mini-month,
+      .item-suggest, .item-again, .gate-screen, .board-trivia-body,
+      .setup-screen, .setup-card, .cook-timer-bar) { scrollbar-gutter: stable; }
+
+  :is(.chores-scroll, .board-scroll, .board-trivia-body) { padding-inline-end: var(--scroll-clearance); }
+  .mini-month { padding-inline-end: max(var(--gap), var(--scroll-clearance)); }
+  .list-detail { padding-inline-end: max(calc(var(--gap) * 1.2), var(--scroll-clearance)); }
+  :is(.schedule-list, .activities, .photos, .stickers-shop, .trackers-body, .profile, .newscast, .meals-view) { padding-inline-end: max(var(--pad), var(--scroll-clearance)); }
+  :root .contacts-page.scroll-y { padding-inline-end: var(--scroll-clearance); }
+  :root .board-clock.board-card { padding-inline-end: max(calc(var(--pad) * 0.7), var(--scroll-clearance)); }
+  :is(.item-suggest, .item-again) { padding-inline-end: var(--scroll-clearance); }
+  /* Add clearance to the existing physical safe padding, including when it is the logical end. */
+  :root .nav-rail { padding-inline-end: calc(6px + var(--scroll-clearance) + var(--rail-safe-end, 0px)); }
+  .nav-rail-left { width: calc(var(--rail-w) + var(--safe-l) + var(--scroll-clearance)); }
+  .nav-rail-right { --rail-safe-end: var(--safe-r); width: calc(var(--rail-w) + var(--safe-r) + var(--scroll-clearance)); }
+  .nav-rail-left:dir(rtl) { --rail-safe-end: var(--safe-l); }
+  .nav-rail-right:dir(rtl) { --rail-safe-end: 0px; }
+
+  /* With a keyboard-sized viewport, header and footer scroll with the body. Protect their
+     controls too; padding the entire sheet would double the body's existing clearance. */
+  @container sheet (max-height: 300px) {
+    .sheet-backdrop .sheet { scrollbar-gutter: stable; }
+    :root[data-density="compact"] .sheet :is(.sheet-header, .sheet-actions) { padding-inline-end: var(--scroll-clearance); }
+  }
+
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 40%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
