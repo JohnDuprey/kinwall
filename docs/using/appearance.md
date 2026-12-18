@@ -1,5 +1,8 @@
 # Appearance
 
+With a mouse or trackpad, scrolling pages, lists and sheets leave room beside the scrollbar so
+cards, counts and buttons stay clear of it. Touch screens keep their usual swipe-to-scroll layout.
+
 ![Board view with the Midnight skin](../screenshots/ipad-board-midnight.png)
 
 ![Week view in dark mode](../screenshots/ipad-week-dark.png)

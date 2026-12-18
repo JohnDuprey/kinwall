@@ -451,7 +451,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
           <CalendarIcon width={16} height={16} />{eventId ? (linked ? eventLabel(linked) : t('An event outside the next 30 days')) : t('None')}
         </button>
         {pickingEvent && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 240, overflowY: 'auto', marginTop: 6 }}>
+          <div className="scroll-y" style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 240, marginTop: 6 }}>
             <button className={`chip ${eventId === null ? 'active' : ''}`} aria-pressed={eventId === null} style={{ minHeight: 44 }} onClick={() => { setEventId(null); setPickingEvent(false) }}>{t('None')}</button>
             {upcoming.map(e => (
               <button key={e.id} className={`chip ${eventId === e.id ? 'active' : ''}`} aria-pressed={eventId === e.id} style={{ minHeight: 44, justifyContent: 'flex-start', ['--chip-color' as string]: e.color }}
