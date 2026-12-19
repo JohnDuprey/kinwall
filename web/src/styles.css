@@ -1367,6 +1367,9 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .chores-scroll .leaderboard-pills { width: 100%; gap: var(--gap); padding: 4px 2px 8px; }
 .chores-scroll > .leaderboard-strip .leaderboard-pills { flex: none; }
 .chores-scroll .leaderboard-pill { flex: 1 0 0; min-width: 13rem; max-width: none; }
+.chores-toolbar .chore-rankings-btn, .chore-col-head .chore-col-standing { display: none; }
+.chore-rankings-sheet .leaderboard-pills { flex-direction: column; overflow: visible; }
+.chore-rankings-sheet .leaderboard-pill { min-width: 0; }
 .chores-scroll .lb-name { flex-shrink: 0; } /* the name first; a crown or streak gives way */
 .chores-scroll > .date-strip { padding-inline: var(--pad); justify-content: flex-start; gap: 8px; }
 .chores-scroll > .date-strip .date-chip { max-width: none; flex: 1 0 56px; }
@@ -4416,11 +4419,27 @@ html:root[data-cast] {
   :root[data-cast] .chores-scroll > .date-strip .date-chip { position: relative; min-height: 44px; padding-block: 4px; line-height: 1.12; }
   :root[data-cast] .chores-scroll .date-chore-count { margin-top: 2px; line-height: 1.1; white-space: normal; }
   :root[data-cast] .chores-scroll .date-chore-count > span { position: absolute; inset-block-start: 4px; inset-inline-end: 2px; font-size: 0.5rem; }
-  :root[data-cast] .chores-scroll .leaderboard-pills { flex-wrap: wrap; padding-block: 4px; }
-  :root[data-cast] .chores-scroll .leaderboard-pill { flex: 1 1 11rem; min-width: min(100%, 11rem); gap: 6px; }
-  :root[data-cast] .chores-scroll .lb-rank { width: auto; }
-  :root[data-cast] .chores-scroll .lb-avatar { width: 32px; height: 32px; }
-  :root[data-cast] .chores-scroll .lb-name { flex-shrink: 1; }
+  :root[data-cast] .chores-scroll .leaderboard-pills { display: none; }
+  :root[data-cast] .chores-toolbar .chore-rankings-btn { display: inline-flex; flex: none; min-height: 44px; margin-inline-start: auto; }
+  :root[data-cast] .chores-toolbar .chore-rankings-btn + .chore-category-filter { margin-inline-start: 0; }
+  :root[data-cast] .chore-col-head .chore-col-standing {
+    display: block; grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere;
+    color: var(--text-dim); font-size: 0.75rem; font-weight: 700;
+  }
+  :root[data-cast] .chore-col-standing strong { color: var(--text); }
+  @container chore-col (min-width: 320px) {
+    :root[data-cast] .chore-col-head:has(.chore-col-spend, .chore-col-standing) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+    }
+    :root[data-cast] .chore-col-head:has(.chore-col-spend, .chore-col-standing) .progress-ring-wrap { grid-row: span 2; }
+    :root[data-cast] .chore-col-head .chore-col-standing { grid-area: 1 / 3 / 3; text-align: end; }
+    :root[data-cast] .chore-col-head .chore-col-spend {
+      grid-area: 1 / 3 / 3; justify-content: flex-end; max-width: 11rem; white-space: normal; text-align: end;
+    }
+    :root[data-cast] .chore-col-head:has(.chore-col-standing) .chore-col-spend { grid-row: 2; }
+    :root[data-cast] .chore-col-head:has(.chore-col-spend) .chore-col-standing { grid-row: 1; }
+  }
 }
 /* The Board: the layout's own columns (or the default three) share out the height, like a wall's,
    drawn a little smaller when even that doesn't fit (Board.tsx castFit). */

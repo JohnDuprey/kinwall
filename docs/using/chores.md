@@ -8,7 +8,7 @@ The Chores tab shows one column per family member plus **🌟 Anyone**. Each col
 
 Don't use chores? An admin can turn off **Chores & points** in **Settings → General** (tap **Change** under **Features**). It's hidden on every screen (rewards and the sticker book too); nothing is deleted. See [Features](../settings/general.md#features).
 
-On a short cast display such as the 7-inch Nest Hub, the date strip takes less space and chore columns appear up to two across. Scroll down to see more people and chores.
+On a short cast display such as the 7-inch Nest Hub, the date strip takes less space and chore columns appear up to two across. Each chore column shows that person’s rank and points for the selected leaderboard period. Tap **Leaderboard** for everyone’s standings, including people with nothing due. Scroll down to see more people and chores.
 
 ## Completing chores
 

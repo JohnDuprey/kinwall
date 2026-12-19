@@ -21,10 +21,12 @@ test('category filters belong to the leaderboard controls, not a separate field 
   assert.match(css, /\.chores-scroll \.leaderboard-pill\s*\{[^}]*flex: 1 0 0/)
 })
 
-test('short cast screens can wrap chore columns and leaderboard entries', () => {
+test('short cast screens show period standings in chore headers and keep the full leaderboard one tap away', () => {
   assert.match(chores, /'--chore-tracks'/)
   assert.match(css, /@media \(max-height: 640px\) and \(orientation: landscape\)\s*\{\s*:root\[data-cast\] \.chore-columns\s*\{[^}]*grid-template-columns: repeat\(auto-fit,/)
-  assert.match(css, /:root\[data-cast\] \.chores-scroll \.leaderboard-pills\s*\{[^}]*flex-wrap: wrap/)
+  assert.match(chores, /const standing = standings\.get\(col\.id\)/)
+  assert.match(chores, /showRankings && <Sheet title=\{t\('Leaderboard'\)\}/)
+  assert.match(css, /:root\[data-cast\] \.chores-scroll \.leaderboard-pills\s*\{ display: none; \}/)
 })
 
 test('grown-up approvals use a shared sheet and a ranked Board chip', () => {

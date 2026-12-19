@@ -68,26 +68,18 @@ function saveLbPeriod(p: LeaderboardPeriod) {
 
 const LB_PERIOD_LABEL: Record<LeaderboardPeriod, string> = { today: msg('Today'), week: msg('This week'), month: msg('This month') }
 
-/** The pills, led by the period they count (Today / This week / This month). The period only
- * changes the leaderboard, so it lives here rather than above the chores. */
-function Leaderboard({ away, filters }: { away: Set<string>; filters: ReactNode }) {
+function useChoreLeaderboard(enabled: boolean, refreshTick: number) {
   const [period, setPeriod] = useState<LeaderboardPeriod>(loadLbPeriod)
   useEffect(() => { saveLbPeriod(period) }, [period])
-  const { refreshTick, members, parentDevice, settings } = useApp()
-  const phone = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
-  const personActions = parentDevice && (phone || landscape)
-  const [person, setPerson] = useState<LeaderboardEntry | null>(null)
-  const Pill = personActions ? 'button' : 'a'
-  // Spendable balance (all-time earned minus what's been spent) next to the period's earned points.
-  const spendable = (id: string) => members.find(m => m.id === id)?.balance ?? null
-  const [board, setBoard] = useState<LeaderboardEntry[]>([])
+  const [result, setResult] = useState<{ period: LeaderboardPeriod; board: LeaderboardEntry[] }>({ period, board: [] })
   const prevLeaderId = useRef<string | null | undefined>(undefined) // undefined = not loaded yet, don't bounce on first paint
   const [bounceId, setBounceId] = useState<string | null>(null)
 
   const fresh = useRef(latestOnly()).current // newest answer wins (latest.ts)
   useEffect(() => {
+    if (!enabled) return
     fresh(api.getLeaderboard(period)).then(list => {
-      setBoard(list)
+      setResult({ period, board: list })
       const leader = list.find(e => e.rank === 1 && e.points > 0)?.memberId ?? null
       if (prevLeaderId.current !== undefined && leader && leader !== prevLeaderId.current) {
         setBounceId(leader)
@@ -95,17 +87,20 @@ function Leaderboard({ away, filters }: { away: Set<string>; filters: ReactNode 
       }
       prevLeaderId.current = leader
     }).catch(() => { /* leave the last-known board up rather than blanking it on a transient error */ })
-  }, [period, refreshTick, fresh])
+  }, [enabled, period, refreshTick, fresh])
+  return { period, setPeriod, board: result.board, standingsPeriod: result.period, bounceId }
+}
 
+function Leaderboard({ away, filters, period, setPeriod, board, bounceId }: ReturnType<typeof useChoreLeaderboard> & { away: Set<string>; filters: ReactNode }) {
+  const { members, parentDevice, settings } = useApp()
+  const phone = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
+  const personActions = parentDevice && (phone || landscape)
+  const [person, setPerson] = useState<LeaderboardEntry | null>(null)
+  const [showRankings, setShowRankings] = useState(false)
+  const Pill = personActions ? 'button' : 'a'
+  const spendable = (id: string) => members.find(m => m.id === id)?.balance ?? null
   const maxPoints = Math.max(1, ...board.map(e => e.points))
-
-  return (
-    <div className="leaderboard-strip">
-      <div className="chores-toolbar">
-      <Choose hideLabel label={t('Leaderboard period')} className="lb-period" value={period} onChange={next => setPeriod(next as LeaderboardPeriod)}
-        options={LB_PERIODS.map(p => ({ value: p, label: tm(LB_PERIOD_LABEL[p]) }))} />
-      {filters}
-      </div>
+  const rankings = (
       <div className="leaderboard-pills" role="list" aria-label={t('Leaderboard')}>
         {board.map(e => (
           <div key={e.memberId} role="listitem" className="leaderboard-item">
@@ -132,6 +127,17 @@ function Leaderboard({ away, filters }: { away: Set<string>; filters: ReactNode 
           </div>
         ))}
       </div>
+  )
+  return (
+    <div className="leaderboard-strip">
+      <div className="chores-toolbar">
+        <Choose hideLabel label={t('Leaderboard period')} className="lb-period" value={period} onChange={next => setPeriod(next as LeaderboardPeriod)}
+          options={LB_PERIODS.map(p => ({ value: p, label: tm(LB_PERIOD_LABEL[p]) }))} />
+        <button type="button" className="btn btn-secondary chore-rankings-btn" aria-haspopup="dialog" onClick={() => setShowRankings(true)}>{t('Leaderboard')}</button>
+        {filters}
+      </div>
+      {!showRankings && rankings}
+      {showRankings && <Sheet title={t('Leaderboard')} onClose={() => setShowRankings(false)}><div className="chore-rankings-sheet">{rankings}</div></Sheet>}
       {person && <Sheet title={person.name} onClose={() => setPerson(null)}>
         <div className="sheet-links">
           <a className="sheet-link" href={`#/profile/${person.memberId}`}><span className="pick-lead" aria-hidden="true">👤</span><span>{t('Profile')}</span><ChevronRight /></a>
@@ -291,6 +297,9 @@ export default function Chores() {
   const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
   const isPhone = narrow || landscape
   const { members, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId } = useApp()
+  const leaderboardEnabled = settings.leaderboardEnabled && !helperDevice
+  const leaderboardState = useChoreLeaderboard(leaderboardEnabled, refreshTick)
+  const standings = new Map(leaderboardEnabled ? leaderboardState.board.map(entry => [entry.memberId, entry]) : [])
   const dialog = useDialog()
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [chores, setChores] = useState<ChoreDay[]>([])
@@ -529,7 +538,7 @@ export default function Chores() {
     <PickField label={t('Filters')} title={t('Chore category')} none={t('All chores')} summary={category || t('Filters')} value={[category]} onChange={values => setCategory(values[0] ?? '')}
       options={[{ value: '', label: t('All chores') }, ...categoryOptions.map(value => ({ value, label: value }))]} />
   </div>
-  const leaderboard = settings.leaderboardEnabled && !helperDevice ? <Leaderboard away={awayToday} filters={filters} /> : filters && <div className="chores-toolbar chores-toolbar-alone">{filters}</div>
+  const leaderboard = leaderboardEnabled ? <Leaderboard away={awayToday} filters={filters} {...leaderboardState} /> : filters && <div className="chores-toolbar chores-toolbar-alone">{filters}</div>
   const rewardsShown = rewardsOn(settings)
 
   return (
@@ -588,6 +597,7 @@ export default function Chores() {
       ) : (
         <div className="chore-columns" style={{ ['--chore-tracks' as string]: Math.max(1, active.length) }}>
           {active.map(col => {
+            const standing = standings.get(col.id)
             const columnChores = chores.filter(c => inCategory(c) && (col.id === '__anyone' ? inAnyone(c) : c.memberId === col.id))
             const list = editing ? [...columnChores].sort((a, b) => a.sort - b.sort) : choreOrder(columnChores)
             const groups = schoolworkGroups(list)
@@ -603,6 +613,10 @@ export default function Chores() {
                   {rewardsShown && col.id !== '__anyone' && 'balance' in col && !('helper' in col && col.helper) && (
                     <a className="chore-col-spend" href={`#/rewards/${col.id}`} aria-label={t('{name} has {n} points to spend. See rewards', { name: col.name, n: col.balance })}>⭐ {t('{n} to spend', { n: col.balance })}</a>
                   )}
+                  {standing && <div className="chore-col-standing">
+                    {tm(LB_PERIOD_LABEL[leaderboardState.standingsPeriod])} · {t('{n} pts', { n: standing.points })}
+                    {standing.points > 0 && <strong> #{standing.rank}</strong>}
+                  </div>}
                 </div>
                 {groups.map(group => {
                   const movable = group.chores.filter(c => !c.sourceId)
