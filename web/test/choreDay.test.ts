@@ -1,9 +1,20 @@
 // node --test test/ (npm test). A day of chores: whose points they are, and the order a column reads in.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { choreOrder, earnedText, isLate, pointsEarned, pointsGivenOut, waitsForOk } from '../src/choreDay.ts'
+import { choreMemberOrder, choreOrder, earnedText, isLate, pointsEarned, pointsGivenOut, waitsForOk } from '../src/choreDay.ts'
 
 const done = (points: number, memberId: string | null, completedBy: string | null, completed = true) => ({ points, memberId, completedBy, completed })
+
+test('wall chore columns put children first and keep the family order within each group', () => {
+  const members = [
+    { id: 'a', grownUp: true }, { id: 'k1', grownUp: false }, { id: 'b', grownUp: true },
+    { id: 'k2' }, { id: 'helper', helper: true },
+  ]
+  assert.deepEqual(choreMemberOrder(members, true, null).map(m => m.id), ['k1', 'k2', 'a', 'b', 'helper'])
+  assert.deepEqual(members.map(m => m.id), ['a', 'k1', 'b', 'k2', 'helper'])
+  assert.deepEqual(choreMemberOrder(members, false, null), members)
+  assert.deepEqual(choreMemberOrder(members, true, 'helper').map(m => m.id), ['helper', 'a', 'k1', 'b', 'k2'])
+})
 
 test('pts today follow who got the points, not the column', () => {
   const day = [done(5, 'm4', 'm4'), done(5, null, 'm4'), done(10, null, 'm3'), done(5, null, null), done(5, 'm4', null, false)]

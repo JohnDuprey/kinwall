@@ -15,6 +15,13 @@ export const pointsGivenOut = (chores: Done[]) =>
 /** A start time ("HH:MM") that's already gone by `now` ("HH:MM"), for a chore still to do. */
 export const isLate = (dueTime: string | null | undefined, now: string) => !!dueTime && /^\d{2}:\d{2}$/.test(dueTime) && dueTime < now
 
+/** Keep the family's order within each group. A helper still comes first on their own device. */
+export function choreMemberOrder<M extends { id: string; grownUp?: boolean; helper?: boolean }>(members: M[], wallScreen: boolean, helperMemberId: string | null): M[] {
+  if (helperMemberId) return [...members.filter(m => m.id === helperMemberId), ...members.filter(m => m.id !== helperMemberId)]
+  if (!wallScreen) return members
+  return [...members.filter(m => !m.grownUp && !m.helper), ...members.filter(m => m.grownUp || m.helper)]
+}
+
 /** Unfinished first, then manual order, start time and stable input order. Ticked chores stay last. */
 export function choreOrder<C extends { dueTime: string | null; completed: boolean; pending?: boolean; sort?: number; goalProgress?: { full: boolean } | null }>(list: C[]): C[] {
   const time = (c: C) => (c.dueTime && /^\d{2}:\d{2}$/.test(c.dueTime) ? c.dueTime : '99:99')

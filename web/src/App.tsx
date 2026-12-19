@@ -1501,6 +1501,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       // A helper's own device: them and the kids they look after, never things for everyone (family.ts).
       focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared && !helperView, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
       shownMemberIds, helperDevice,
+      wallScreen: wall && (device.wallScreen || device.cast || !owner || owner === 'shared'),
       refreshTick: pollTick + manualTick,
       reloadCore: () => setManualTick(t => t + 1),
       toast: (msg, persist = false, action) => setToastMsg({ msg, persist, action }),

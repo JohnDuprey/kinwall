@@ -40,7 +40,7 @@ import { durationLabel } from './timers.ts'
 import { PointsStepper, SuggestChoreSheet, SuggestionCards } from './ChoreSuggest.tsx'
 import { awayUntil, choreAwayNotice, groupChoreAway } from './away.ts'
 import type { AwayPeriod } from './trip-types.ts'
-import { choreOrder, earnedText, isLate, pointsEarned, pointsGivenOut, waitsForOk } from './choreDay.ts'
+import { choreMemberOrder, choreOrder, earnedText, isLate, pointsEarned, pointsGivenOut, waitsForOk } from './choreDay.ts'
 import { latestOnly } from './latest.ts'
 import { onDayChange, rollToToday } from './minuteTick.ts'
 import { DAY, formatDate, intlLocale, LONG_DAY, msg, t, tn, tm } from './i18n.ts'
@@ -296,7 +296,7 @@ function activityGoneText(a: NonNullable<ChoreDay['activity']>, parentDevice: bo
 export default function Chores() {
   const narrow = useIsPhone(), landscape = useMediaQuery(SHORT_LANDSCAPE)
   const isPhone = narrow || landscape
-  const { members, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId } = useApp()
+  const { members, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, settings, toast, reloadCore, refreshTick, parentDevice, meMemberId, wallScreen } = useApp()
   const leaderboardEnabled = settings.leaderboardEnabled && !helperDevice
   const leaderboardState = useChoreLeaderboard(leaderboardEnabled, refreshTick)
   const standings = new Map(leaderboardEnabled ? leaderboardState.board.map(entry => [entry.memberId, entry]) : [])
@@ -522,8 +522,7 @@ export default function Chores() {
 
   // Filtered to one person, the Anyone column leaves out "just one of them" chores they're not one of.
   const inAnyone = (c: ChoreDay) => !c.memberId && (!selectedMemberId || canDo(c, selectedMemberId))
-  // A helper's own column comes first on their device, then the kids they look after.
-  const columns = [...(helperDevice ? [...members.filter(m => m.id === meMemberId), ...members.filter(m => m.id !== meMemberId)] : members), { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
+  const columns = [...choreMemberOrder(members, wallScreen, helperDevice ? meMemberId : null), { id: '__anyone', name: t('Anyone'), color: '#C7B8A8', avatar: '🌟', pointsToday: 0, pointsWeek: 0, sort: 999 }]
   const visibleColumns = selectedMemberId
     // Anyone's chores stay beside the filtered person; only a display pinned to someone can hide them.
     ? columns.filter(m => shownMemberIds.includes(m.id) || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))
