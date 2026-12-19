@@ -8,6 +8,14 @@ Kinwall is built with neurodivergent family members in mind, and it's free, open
 
 **[Try the live demo](https://demo.kinwall.family)** (it runs in your browser with a sample family; nothing is saved) or [run it yourself](#deploy).
 
+Get Kinwall for iPhone and iPad (the Apple Watch app comes with the iPhone app):
+
+[![Download on the App Store](docs/assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
+
+Google Play coming soon.
+
+See [installation and Home Screen options](docs/getting-started/put-it-on-the-wall.md#native-apps) to connect to your Kinwall server or use a browser.
+
 ![Board view on a wall-mounted iPad: big clock, weather, today, coming up, chores and a family photo](docs/screenshots/ipad-board.png)
 
 <p align="center">
