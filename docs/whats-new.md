@@ -189,8 +189,8 @@ notify anyone. Turning one into a note on the family board makes that note visib
 English day words such as "Friday" can suggest a date to check before adding an event or task.
 
 Self-hosted Android push enrollment also needs the Kinwall Android app update that names the
-server's public address (version 1.4.0); install it when it reaches your test channel. The phone apps are available as test builds through TestFlight and Google Play testing,
-not yet as public store listings; see [Native apps](integrations/mcp.md#native-apps).
+server's public address (version 1.4.0); install it when it reaches your test channel.
+For current App Store availability and optional test builds, see [Native apps](integrations/mcp.md#native-apps).
 
 If you use the REST API or MCP: linked chores change together when edited or deleted, and ongoing
 chores return a separate completion ID for each tick. See

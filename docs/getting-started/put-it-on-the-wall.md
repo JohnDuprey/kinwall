@@ -2,6 +2,16 @@
 
 ![Board view on the wall iPad](../screenshots/ipad-board.png)
 
+## Native apps
+
+Get Kinwall for iPhone and iPad from the App Store. The Apple Watch app comes with the iPhone app.
+
+[![Download on the App Store](../assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
+
+Google Play coming soon.
+
+The apps connect to your Kinwall server. See [Native apps and sign-in](../integrations/mcp.md#native-apps) for how they sign in and optional tester instructions. The Home Screen install below works on any phone without joining a test. App source and build instructions live in the separate [kinwall-mobile](https://github.com/JohnDuprey/kinwall-mobile) repository.
+
 ## 1. Pair the display
 
 1. On the iPad, open `https://<your-kinwall>` in Safari and tap **Set up with a code**. It shows **Set up this screen** with a 6-digit code and a QR code. The code is valid for 10 minutes. In the Kinwall app, **Back to sign in** under the code goes back to the app's sign-in screen, where you can also pick another server.
@@ -25,8 +35,6 @@ You can also tap **Enter a key manually** on the sign-in screen and paste any AP
 In Safari, tap **Share → Add to Home Screen**, then always launch Kinwall from the home screen icon. It runs full screen with no browser bars. On Android, Chrome's **Install app** / **Add to Home screen** does the same.
 
 On phones, Kinwall also offers this itself. From the second visit in a browser, a card above the tab bar says **Add Kinwall to your Home Screen**. On Android its **Install** button opens the install dialog; on iPhone and iPad **Show me how** walks through Share → **Add to Home Screen**. **Not now** hides it for 30 days, and it never shows once Kinwall runs from the Home Screen. The same option is always under **Settings → General → This screen → Add to Home Screen**.
-
-There are also native Kinwall apps for iPhone, iPad, Apple Watch and Android, in a separate [kinwall-mobile](https://github.com/JohnDuprey/kinwall-mobile) repository. They're in testing, with test builds through TestFlight and Google Play testing rather than public store listings; see [MCP server → Native apps](../integrations/mcp.md#native-apps) for how to join and how they sign in. The Home Screen install above works on any phone without joining a test.
 
 ### Requirements
 

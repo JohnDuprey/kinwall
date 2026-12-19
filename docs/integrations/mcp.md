@@ -250,7 +250,15 @@ connected MCP client.
 
 ## Native apps
 
-The same OAuth server signs in native apps, such as Kinwall for iPhone, iPad, Apple Watch and Android, built from the [kinwall-mobile](https://github.com/JohnDuprey/kinwall-mobile) repository. The apps are in testing and aren't publicly listed in the App Store or Google Play yet. To try a test build:
+The same OAuth server signs in native apps, such as Kinwall for iPhone, iPad, Apple Watch and Android, built from the [kinwall-mobile](https://github.com/JohnDuprey/kinwall-mobile) repository. Kinwall for iPhone and iPad is available on the App Store; the Apple Watch app comes with the iPhone app.
+
+[![Download on the App Store](../assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
+
+Google Play coming soon.
+
+**Optional test builds**
+
+To try upcoming versions:
 
 * **iPhone and iPad** (the Watch app comes with the iPhone app): open the [Kinwall beta on TestFlight](https://testflight.apple.com/join/WhWaQB2G) on the device and follow its steps.
 * **Android**: join the [kinwall-testers group](https://groups.google.com/g/kinwall-testers), then [become a tester](https://play.google.com/apps/testing/family.kinwall.app) with the same Google account, then install [Kinwall from Google Play](https://play.google.com/store/apps/details?id=family.kinwall.app). The Play page shows only after you opt in; if it says the app isn't found, wait a few minutes and try again.
