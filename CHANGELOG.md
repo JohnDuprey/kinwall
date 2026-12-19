@@ -1,5 +1,58 @@
 # Changelog
 
+## [1.6.0](https://github.com/JohnDuprey/kinwall/compare/v1.5.0...v1.6.0) (2026-12-19)
+
+
+### New
+
+* **board:** put the strip's hidden chips in group cards when there's room ([477467c](https://github.com/JohnDuprey/kinwall/commit/477467c164398812055cd003072b576026d78a2d))
+* **board:** rank the glance strip with leave-by and now/next chips ([#176](https://github.com/JohnDuprey/kinwall/issues/176)) ([ec6a008](https://github.com/JohnDuprey/kinwall/commit/ec6a00825b87827a4415b1e4eb6b6924f943aa74))
+* **calendar:** add a month picker beside the day view ([#182](https://github.com/JohnDuprey/kinwall/issues/182)) ([861d963](https://github.com/JohnDuprey/kinwall/commit/861d963d405baceded9a37fc2c63cfc4434ab65a))
+* **chores:** tidy the header and approve in one tap from a sheet ([#177](https://github.com/JohnDuprey/kinwall/issues/177)) ([b78e1ad](https://github.com/JohnDuprey/kinwall/commit/b78e1adaf29c9e8903c83c493b623535ae7b4d61))
+* **lists:** choose the pantry offer at checkout per grocery store ([#191](https://github.com/JohnDuprey/kinwall/issues/191)) ([a84ff98](https://github.com/JohnDuprey/kinwall/commit/a84ff9839ff8cb7101884c9152ec154ed2a6c807))
+* **lists:** let families turn off the pantry offer at checkout ([#190](https://github.com/JohnDuprey/kinwall/issues/190)) ([10363e3](https://github.com/JohnDuprey/kinwall/commit/10363e3c39f00ed70d8273d979c2a0ece2adf5fd))
+* **lists:** offer to put groceries in the pantry at checkout ([#189](https://github.com/JohnDuprey/kinwall/issues/189)) ([27b1625](https://github.com/JohnDuprey/kinwall/commit/27b162560c2032df89db5f76ec3c06cce6e99fac))
+* **lists:** track when pantry food was bought or received ([#188](https://github.com/JohnDuprey/kinwall/issues/188)) ([2bd3587](https://github.com/JohnDuprey/kinwall/commit/2bd35876a7b9a050ac1a1f5cee6f872ada5d52fa))
+* **mcp:** add get_school_day for the bus, pickup and day type ([#169](https://github.com/JohnDuprey/kinwall/issues/169)) ([375384c](https://github.com/JohnDuprey/kinwall/commit/375384c157db05b1252cf7563a45e52e7a19b121))
+* **meals:** compact meal toolbars and share floating add actions ([#174](https://github.com/JohnDuprey/kinwall/issues/174)) ([503ee85](https://github.com/JohnDuprey/kinwall/commit/503ee85b8441d7a7e82ad8f8d360eb8bfaa65fe4))
+* **meals:** open ready to cook from a counted button and the board ([#172](https://github.com/JohnDuprey/kinwall/issues/172)) ([6cbd65d](https://github.com/JohnDuprey/kinwall/commit/6cbd65d8c3b1ead4fc2d8cbd154731d32cc6a33a))
+* **rewards:** add bonus Free time and Free time rewards ([#164](https://github.com/JohnDuprey/kinwall/issues/164)) ([4c29bdd](https://github.com/JohnDuprey/kinwall/commit/4c29bddc0a450351cc2e8333299abf41cada1fed))
+* **rewards:** revisit countdown days, surprise drops and a total limit per kid ([#173](https://github.com/JohnDuprey/kinwall/issues/173)) ([1e7490a](https://github.com/JohnDuprey/kinwall/commit/1e7490afcd6dcf11d7fe3b9c1cad81fa8da4075c))
+* **routine:** show the demo's saved app choices and let it switch to Maya's view ([#194](https://github.com/JohnDuprey/kinwall/issues/194)) ([5516f8d](https://github.com/JohnDuprey/kinwall/commit/5516f8d990c44a08ca15f0d6151706af7f8febb9))
+* **routine:** walk through Screen Time in the app's demo on a real device ([#193](https://github.com/JohnDuprey/kinwall/issues/193)) ([f9f14e2](https://github.com/JohnDuprey/kinwall/commit/f9f14e231657d69c508f88c46ef03504672aa5ea))
+* **settings:** add helpers who aren't part of "everyone" ([#167](https://github.com/JohnDuprey/kinwall/issues/167)) ([75757f1](https://github.com/JohnDuprey/kinwall/commit/75757f14944db64ef5e5f01718b0dca165a3f26d))
+* **settings:** identify routine device platforms ([#163](https://github.com/JohnDuprey/kinwall/issues/163)) ([ca3a602](https://github.com/JohnDuprey/kinwall/commit/ca3a602bf9f970f610b121dd3bc3bdb744837705))
+* **trackers:** move "Make it a health visit" into the event's edit sheet ([#180](https://github.com/JohnDuprey/kinwall/issues/180)) ([08ab7e3](https://github.com/JohnDuprey/kinwall/commit/08ab7e3eb6c23caa263ea490cfb0f542059384f4))
+
+
+### Fixed
+
+* **board:** fit cards independently and keep overflow rows clear ([#175](https://github.com/JohnDuprey/kinwall/issues/175)) ([c545e33](https://github.com/JohnDuprey/kinwall/commit/c545e334ec22aa5b73f1d0c5dc2fad48639d025f))
+* **board:** keep the board and newscast tabs still when switching ([#181](https://github.com/JohnDuprey/kinwall/issues/181)) ([80408b0](https://github.com/JohnDuprey/kinwall/commit/80408b0996f36c41115753f19498803e1facbc4d))
+* **board:** keep the picture's size when trivia is answered ([#178](https://github.com/JohnDuprey/kinwall/issues/178)) ([8763e62](https://github.com/JohnDuprey/kinwall/commit/8763e62d4b4e8f0907ac650c94b747b9393efe2e))
+* **board:** lead today's meals with the one that's on now or next ([#184](https://github.com/JohnDuprey/kinwall/issues/184)) ([495c160](https://github.com/JohnDuprey/kinwall/commit/495c16021d8869b36d3c4ed19f6b48018987fc9e))
+* **board:** never clip a card at the bottom of a fixed column ([#179](https://github.com/JohnDuprey/kinwall/issues/179)) ([a6111b3](https://github.com/JohnDuprey/kinwall/commit/a6111b32df01b10c96ba430b8e70af832373d0f7))
+* **chores:** give short cast displays more room ([98c5931](https://github.com/JohnDuprey/kinwall/commit/98c5931a66a5c76449079419cf737f1b90839a7e))
+* **chores:** put children first on wall screens ([90e3cc6](https://github.com/JohnDuprey/kinwall/commit/90e3cc6884c108db2419621398ada4807574bd56))
+* **chores:** show standings in short cast headers ([42d6b8b](https://github.com/JohnDuprey/kinwall/commit/42d6b8b67ebb58d06c5224244a9ee94d9498572a))
+* **insights:** correct battery estimates and heavy-day warnings ([#170](https://github.com/JohnDuprey/kinwall/issues/170)) ([459bc64](https://github.com/JohnDuprey/kinwall/commit/459bc64f298e3e97c9914729c09b153ce4757a1b))
+* **meals:** consume meal kits by servings ([#183](https://github.com/JohnDuprey/kinwall/issues/183)) ([647fafd](https://github.com/JohnDuprey/kinwall/commit/647fafd79b2658d5862ccaf3dd0a9aa2d73eba73))
+* **meals:** open the week planner at the top ([b9b605e](https://github.com/JohnDuprey/kinwall/commit/b9b605eb12b729f7c06c3ec53459003d3eec10a5))
+* **meals:** prevent sideways scrolling across meals tabs ([e2bca0c](https://github.com/JohnDuprey/kinwall/commit/e2bca0c96d57999cf7c4dfe4010fb6613d73b54c))
+* **meals:** show meal kits still on the way and the day they are planned ([#171](https://github.com/JohnDuprey/kinwall/issues/171)) ([da728ec](https://github.com/JohnDuprey/kinwall/commit/da728ecacde7671d45ada9b6307850622ef550b7))
+* **recipes:** prevent sideways scrolling in the library ([c861ec9](https://github.com/JohnDuprey/kinwall/commit/c861ec98513cfb46e509b0160513829efd74a4fd))
+* **rewards:** give free time options room to breathe ([#166](https://github.com/JohnDuprey/kinwall/issues/166)) ([31fe796](https://github.com/JohnDuprey/kinwall/commit/31fe796b1935eb8fff84f49f678a079f855c1921))
+* **settings:** tidy the routine mode layout with child and chore chips ([#168](https://github.com/JohnDuprey/kinwall/issues/168)) ([2f8c190](https://github.com/JohnDuprey/kinwall/commit/2f8c19058974918c9df7cb4aa54880dbcdaf07cb))
+* **web:** keep native scrollbars clear of content ([#195](https://github.com/JohnDuprey/kinwall/issues/195)) ([272579d](https://github.com/JohnDuprey/kinwall/commit/272579dd5750d94a274d8c1ccea4b2ca2dc18cce))
+
+
+### Faster
+
+* **calendar:** reuse reminder and activity reads ([75c3fab](https://github.com/JohnDuprey/kinwall/commit/75c3fabbe4d39fe4a55d46a0108a678204de45d6))
+* **notifications:** cut background rows read on hosted ([3a4471f](https://github.com/JohnDuprey/kinwall/commit/3a4471f19604a29bc44283c7386955bc2fabfaa1))
+* **server:** bound background and away history reads ([a1fc110](https://github.com/JohnDuprey/kinwall/commit/a1fc110c9501924b547f2a919e083822387371e8))
+* **server:** reduce routine board and task sync reads ([3930c79](https://github.com/JohnDuprey/kinwall/commit/3930c79eeaac67bebe9dcd11290acfa5a9d28606))
+
 ## [1.5.0](https://github.com/JohnDuprey/kinwall/compare/v1.4.0...v1.5.0) (2026-12-13)
 
 
