@@ -1,5 +1,7 @@
 /* Meals follows the shared card, field and sheet styles; the week is a dated table. */
 .meals-view { height: 100%; padding: 4px var(--pad) var(--pad); }
+/* The library has one scrolling axis. A wide card detail must not pan the sticky header. */
+.meals-view-recipes { overflow-x: hidden; }
 .meals-heading, .meals-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
 /* The header's buttons match: same height, one line, icon + label. */
 .meals-heading .meal-actions .btn { box-sizing: border-box; height: 48px; min-height: 48px; padding-block: 0; white-space: nowrap; gap: 8px; flex: none; }
@@ -139,7 +141,8 @@
   .meal-week:not(.meal-agenda) .meal-row .board-when { font-size: 0.6875rem; }
 }
 .recipe-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--gap); margin-top: 16px; }
-.recipe-card { background: var(--card); padding: 20px; box-shadow: var(--shadow); }
+.recipe-card { min-width: 0; background: var(--card); padding: 20px; box-shadow: var(--shadow); }
+.recipe-card .kit-tag { max-width: calc(100% - 6px); white-space: normal; }
 .recipe-card > strong { font-size: 1.0625rem; font-weight: 700; } /* a button's 13px otherwise: the name is what you scan for */
 .recipe-card p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 4px 0 0; font-size: 0.875rem; color: var(--text-dim); white-space: pre-wrap; }
 .recipe-view-actions, .recipe-reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
@@ -303,6 +306,7 @@
 .recipe-quick-heart.on { color: var(--danger); }
 .recipe-rating-stars .recipe-heart.on, .recipe-card > .recipe-loved { color: var(--danger); }
 .recipe-loved { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.recipe-loved .meal-eaters { min-width: 0; flex-wrap: wrap; row-gap: 4px; padding-inline-start: 6px; margin-inline-start: -6px; }
 .recipe-stars { color: var(--text-dim); font-size: 0.8125rem; font-weight: 700; }
 .recipe-stars > span { color: var(--control-edge); letter-spacing: 1px; }
 

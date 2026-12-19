@@ -284,7 +284,7 @@ export default function Meals() {
   }
 
   return <>
-    <div className="meals-view scroll-y">
+    <div className={`meals-view scroll-y${view === 'recipes' ? ' meals-view-recipes' : ''}`}>
     <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
       <div className="meal-actions meals-header-actions">
         {view === 'week' && readyButton}
