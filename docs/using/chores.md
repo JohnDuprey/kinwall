@@ -8,6 +8,8 @@ The Chores tab shows one column per family member plus **🌟 Anyone**. Each col
 
 Don't use chores? An admin can turn off **Chores & points** in **Settings → General** (tap **Change** under **Features**). It's hidden on every screen (rewards and the sticker book too); nothing is deleted. See [Features](../settings/general.md#features).
 
+On a short cast display such as the 7-inch Nest Hub, the date strip takes less space and chore columns appear up to two across. Scroll down to see more people and chores.
+
 ## Completing chores
 
 * **Tap** a card to mark it done (with a check and a small confetti burst). Tapping a done chore asks **Mark "…" not done?** first, so a stray tap can't take points back.

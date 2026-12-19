@@ -519,15 +519,10 @@ export default function Chores() {
     // Anyone's chores stay beside the filtered person; only a display pinned to someone can hide them.
     ? columns.filter(m => shownMemberIds.includes(m.id) || (m.id === '__anyone' && (!focusMemberId || focusShowsShared)))
     : columns
-  // Columns share the width equally down to a 110px floor (below which a card's contents stop
-  // being legible - .chore-card switches to a stacked layout under that via a container query).
-  // Past the floor the row overflows and .chore-columns' overflow-x/scroll-snap take over.
-  // Someone with nothing due gets a compact chip under the columns rather than a whole blank
-  // column, so the people with chores get the width (capped, so two columns aren't a mile wide).
+  // Someone with nothing due gets a compact chip so the active columns can share the width.
   const hasChores = (id: string) => chores.filter(inCategory).some(c => id === '__anyone' ? inAnyone(c) : c.memberId === id)
   const idle = !loading ? visibleColumns.filter(m => !hasChores(m.id)) : []
   const active = visibleColumns.filter(m => !idle.includes(m))
-  const columnsGridStyle = { gridTemplateColumns: `repeat(${Math.max(1, active.length)}, minmax(160px, 1fr))` }
   // Who's away today, marked on the leaderboard (their streak waits; Away days).
   const awayToday = new Set(members.filter(m => awayUntil(away, m.id, today)).map(m => m.id))
   const filters = categoryOptions.length > 0 && <div className="chore-category-filter">
@@ -591,7 +586,7 @@ export default function Chores() {
       ) : !loading && !chores.some(inCategory) ? (
         <div className="empty-card chores-empty"><span className="emoji">✨</span>{isPhone && everyoneAway ? t("Everyone’s away: chores wait until you’re back.") : category ? t('No chores in this category for this day.') : t('No chores for this day.')}</div>
       ) : (
-        <div className="chore-columns" style={columnsGridStyle}>
+        <div className="chore-columns" style={{ ['--chore-tracks' as string]: Math.max(1, active.length) }}>
           {active.map(col => {
             const columnChores = chores.filter(c => inCategory(c) && (col.id === '__anyone' ? inAnyone(c) : c.memberId === col.id))
             const list = editing ? [...columnChores].sort((a, b) => a.sort - b.sort) : choreOrder(columnChores)

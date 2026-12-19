@@ -1121,9 +1121,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .date-chip .wd { font-size: 0.6875rem; font-weight: 800; color: var(--text-dim); text-transform: uppercase; }
 .date-chip .dn { font-size: 1.0625rem; font-weight: 800; }
 
-/* Grid so columns share the available width equally (up to ~6). Beyond that, Chores.tsx switches
-   this to a fixed-width horizontal-scroll track (grid-auto-flow: column) via inline style. */
-.chore-columns { display: grid; gap: var(--gap); padding: 6px var(--pad) 100px; overflow-x: auto; flex: 1; align-items: stretch; align-content: start; justify-content: safe center; scroll-snap-type: x proximity; }
+/* Active columns share the width. A large household can scroll past the column width floor. */
+.chore-columns { display: grid; grid-template-columns: repeat(var(--chore-tracks), minmax(160px, 1fr)); gap: var(--gap); padding: 6px var(--pad) 100px; overflow-x: auto; flex: 1; align-items: stretch; align-content: start; justify-content: safe center; scroll-snap-type: x proximity; }
 .chore-column {
   background: var(--card-soft); border-radius: var(--radius); padding: calc(var(--gap) * 1.3) var(--gap); min-width: 0;
   display: flex; flex-direction: column; gap: var(--gap); scroll-snap-align: start;
@@ -4407,6 +4406,22 @@ html:root[data-cast] {
 :root[data-cast] .fab { width: calc(64px * var(--cast-k, 1)); height: calc(64px * var(--cast-k, 1)); right: 14px; bottom: 14px; }
 :root[data-cast] .now-next { padding: 6px 12px; gap: 2px 20px; flex-direction: row; flex-wrap: wrap; } /* Now and Next side by side when they fit: one line more for the Board and the grids */
 :root[data-cast] .calendar-toolbar { padding-block: calc(var(--gap) * 0.5); }
+/* On a short cast display, give each chore more reading room and keep the pinned dates compact. */
+@media (max-height: 640px) and (orientation: landscape) {
+  :root[data-cast] .chore-columns {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(21rem, calc((100% - var(--gap)) / 2))), 1fr));
+  }
+  :root[data-cast] .chore-columns > .chore-column:only-of-type { grid-column: 1 / -1; }
+  :root[data-cast] .chores-scroll > .date-strip { padding-block: 4px 6px; }
+  :root[data-cast] .chores-scroll > .date-strip .date-chip { position: relative; min-height: 44px; padding-block: 4px; line-height: 1.12; }
+  :root[data-cast] .chores-scroll .date-chore-count { margin-top: 2px; line-height: 1.1; white-space: normal; }
+  :root[data-cast] .chores-scroll .date-chore-count > span { position: absolute; inset-block-start: 4px; inset-inline-end: 2px; font-size: 0.5rem; }
+  :root[data-cast] .chores-scroll .leaderboard-pills { flex-wrap: wrap; padding-block: 4px; }
+  :root[data-cast] .chores-scroll .leaderboard-pill { flex: 1 1 11rem; min-width: min(100%, 11rem); gap: 6px; }
+  :root[data-cast] .chores-scroll .lb-rank { width: auto; }
+  :root[data-cast] .chores-scroll .lb-avatar { width: 32px; height: 32px; }
+  :root[data-cast] .chores-scroll .lb-name { flex-shrink: 1; }
+}
 /* The Board: the layout's own columns (or the default three) share out the height, like a wall's,
    drawn a little smaller when even that doesn't fit (Board.tsx castFit). */
 :root[data-cast] .board-scroll[data-fixed] { zoom: var(--board-fit, 1); } /* height: 100% still fills the space as drawn */
