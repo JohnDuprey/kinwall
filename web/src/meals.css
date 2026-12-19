@@ -1,7 +1,6 @@
 /* Meals follows the shared card, field and sheet styles; the week is a dated table. */
-.meals-view { height: 100%; padding: 4px var(--pad) var(--pad); }
-/* The library has one scrolling axis. A wide card detail must not pan the sticky header. */
-.meals-view-recipes { overflow-x: hidden; }
+/* Meals scrolls vertically. Individual strips, such as Use food soon, handle horizontal swipes. */
+.meals-view { height: 100%; padding: 4px var(--pad) var(--pad); overflow-x: hidden; }
 .meals-heading, .meals-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
 /* The header's buttons match: same height, one line, icon + label. */
 .meals-heading .meal-actions .btn { box-sizing: border-box; height: 48px; min-height: 48px; padding-block: 0; white-space: nowrap; gap: 8px; flex: none; }
@@ -14,7 +13,7 @@
 .meals-navigation:has(.meals-planner-controls) { display: flex; flex-wrap: wrap; }
 .meals-planner-controls { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 8px; margin-left: auto; max-width: 100%; }
 .meals-planner-controls .meal-actions { flex: none; flex-wrap: nowrap; }
-.meals-week-range { flex: none; margin: 0; font-size: 1rem; white-space: nowrap; }
+.meals-week-range { min-width: 0; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .meals-week-range-compact { display: none; }
 .meals-planner-controls .btn { flex: none; }
 .meals-toolbar .field { margin: 0; }
@@ -52,7 +51,7 @@
   .meals-heading .meals-phone-groceries { display: flex; flex: none; width: 44px; height: 44px; min-height: 44px; }
   .meals-navigation { position: sticky; top: 0; z-index: 3; background: var(--bg); grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; margin: 0 calc(var(--pad) * -1) 8px; padding: 4px var(--pad) 8px; }
   .meals-navigation > .segmented { grid-column: 1 / -1; grid-row: 1; width: 100%; height: 52px; }
-  .meals-navigation > .segmented button { flex: 1; min-width: 0; min-height: 44px; padding-inline: 8px; }
+  .meals-navigation > .segmented button { flex: 1; min-width: 0; min-height: 44px; padding-inline: 8px; overflow-wrap: anywhere; line-height: 1.15; }
   .meals-navigation .meals-search { grid-column: 1; grid-row: 2; }
   .meals-view .meals-navigation .meals-search input[type="search"] { height: 44px; min-height: 44px; padding-inline: 12px; }
   .meals-navigation .meals-filters-btn { grid-column: 2; grid-row: 2; width: 44px; height: 44px; min-height: 44px; padding: 0; }
@@ -115,6 +114,7 @@
 .meal-snack { --slot: var(--slot-snack); }
 .meal-row.meal-complete .snap-title { color: var(--text-dim); }
 .meal-cook { font-size: 1.125rem; line-height: 1; }
+.meal-row :is(.meal-kit-tag, .meal-trip-tag, .snap-meta) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .meal-row .meal-trip-tag { margin-top: 2px; }
 /* Dinner leads each column with its photo; other meals stay one line. */
 .meal-thumb { flex: 0 0 auto; object-fit: cover; background: var(--bg-alt); }
@@ -127,8 +127,8 @@
 .meal-agenda .meal-row { flex-wrap: nowrap; align-items: center; }
 .meal-agenda .meal-thumb { order: 3; width: 44px; height: 44px; border-radius: 10px; }
 .meal-today-label { padding: 1px 8px; border-radius: 999px; background: var(--accent-strong); color: var(--accent-ink); font-size: 0.6875rem; letter-spacing: 0.04em; }
-.meal-add-chips { display: flex; gap: 6px; }
-.meal-add-chip svg { flex: none; } /* the day's empty meals on one line, each as wide as its word */
+.meal-add-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.meal-add-chip svg { flex: none; } /* the day's empty meals can wrap as a group */
 .meal-add-chip { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-height: 44px; padding: 0 6px; border: 1px dashed var(--border); border-radius: 999px; background: transparent; color: var(--text-dim); font: inherit; font-size: 0.75rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .meal-week .meal-empty { margin: 0; padding: 8px 4px; font-size: 0.8125rem; text-align: center; }
 .meal-week + .use-it-up { margin-top: var(--gap); }

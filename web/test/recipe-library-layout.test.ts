@@ -20,6 +20,8 @@ test('meal tabs share one accessible floating add action and importing stays ava
 test('phone navigation sticks within the existing safe-area-aware scroll container', () => {
   assert.match(css, /@media \(max-width: 600px\), \(max-height: 500px\) and \(orientation: landscape\)/)
   assert.match(css, /\.meals-navigation\s*\{[^}]*position: sticky;[^}]*top: 0;[^}]*background: var\(--bg\)/)
+  assert.match(meals, /className="meals-view scroll-y"/)
+  assert.match(css, /\.meals-view\s*\{[^}]*overflow-x: hidden/)
 })
 
 test('phone planner and restaurants share the pinned action row below the tabs', () => {
@@ -77,11 +79,11 @@ test('week controls and live date range belong to the tabs row at every width', 
   assert.match(css, /\.meals-planner-controls\s*\{[^}]*flex-wrap: nowrap/)
 })
 
-test('week dates lead the arrows and the whole group aligns right without wrapping', () => {
+test('week dates can wrap within the right-aligned group ahead of the arrows', () => {
   const controls = meals.match(/className="meals-planner-controls">([\s\S]*?)<\/div>}/)?.[1] ?? ''
   assert.ok(controls.indexOf('meals-week-range') < controls.indexOf('{plannerControls}'))
   assert.match(css, /\.meals-planner-controls\s*\{[^}]*margin-left: auto/)
-  assert.match(css, /\.meals-week-range\s*\{[^}]*white-space: nowrap/)
+  assert.match(css, /\.meals-week-range\s*\{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere/)
 })
 
 test('header groceries follow ready food and import actions, with breathing room around Today', () => {
