@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Choose } from './PickField.tsx'
 import { withHashParam } from './hashQuery.ts'
 import { api } from './api.ts'
@@ -37,6 +37,10 @@ export default function Meals() {
   const timezone = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = todayKeyInTz(timezone)
   const [anchor, setAnchor] = useState(today)
+  const [jumpToToday, setJumpToToday] = useState(false)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const navigationRef = useRef<HTMLDivElement>(null)
+  const todayRef = useRef<HTMLElement>(null)
   const days = mealWeek(anchor, settings.weekStart)
   const from = days[0], to = days[6]
   const shortLandscape = useMediaQuery(SHORT_LANDSCAPE)
@@ -164,6 +168,21 @@ export default function Meals() {
   const saved = () => { setEditing(null); setOpenMeal(null); setPendingMeal(null); setRecipeSheet(null); setTick(n => n + 1); reloadCore() }
   const meals = data?.from === from && data.to === to ? data.meals : null
   const mealError = data?.from === from && data.to === to ? data.error : undefined
+  useEffect(() => {
+    if (!jumpToToday) return
+    if (!agenda || view !== 'week' || mealError || today < from || today > to) {
+      setJumpToToday(false)
+      return
+    }
+    if (!meals) return
+    const scroller = scrollerRef.current, navigation = navigationRef.current, day = todayRef.current
+    if (scroller && navigation && day) {
+      // Moving the day into view through its ancestors can push the sticky controls behind the app header.
+      const top = scroller.scrollTop + day.getBoundingClientRect().top - scroller.getBoundingClientRect().top - navigation.getBoundingClientRect().height
+      scroller.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' })
+    }
+    setJumpToToday(false)
+  }, [jumpToToday, agenda, view, today, from, to, meals, mealError])
   const tagChanged: RecipeTagChange = (id, tag) => {
     setTagCatalog(current => current && [...current.filter(item => item.id !== id), ...(tag ? [tag] : [])]
       .sort((a, b) => a.name.localeCompare(b.name)))
@@ -227,7 +246,7 @@ export default function Meals() {
     options={[{ value: 'active', label: t('Active') }, { value: 'archived', label: t('Archived') }, { value: 'all', label: t('All') }]} /></div>
   const restaurantSearchField = <div className="field meals-search"><label className="sr-only" htmlFor="restaurant-search">{t('Find a restaurant')}</label><input id="restaurant-search" type="search" placeholder={t('Pizza, lo mein…')} value={restaurantSearch} onChange={e => setRestaurantSearch(e.target.value)} /></div>
   // Today: this week, then (in the day-by-day list) scroll to today's meals.
-  const showToday = () => { setAnchor(today); if (agenda) requestAnimationFrame(() => document.getElementById(`meal-day-${today}`)?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })) }
+  const showToday = () => { setAnchor(today); setJumpToToday(agenda) }
   // Meals ready to cook now, the Board's count; the list itself opens in a sheet. A grown-up always
   // sees the button (to add one); everyone else, once there's something on hand or on the way.
   const readyCount = readyToCook(readyItems, today)
@@ -266,7 +285,7 @@ export default function Meals() {
   }
 
   return <>
-    <div className="meals-view scroll-y">
+    <div className="meals-view scroll-y" ref={scrollerRef}>
     <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
       <div className="meal-actions meals-header-actions">
         {view === 'week' && readyButton}
@@ -277,7 +296,7 @@ export default function Meals() {
         {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
       </div>
     </div>
-    <div className="meals-navigation">
+    <div className="meals-navigation" ref={navigationRef}>
       <Segmented tabs idBase="meals-tab" label={t('Meals sections')} value={view} onChange={setView} options={[{ key: 'week', label: t('Week planner') }, { key: 'recipes', label: t('Recipe library') }, { key: 'restaurants', label: t('Restaurants') }]} />
       {view === 'recipes' && <>
         <div className="field meals-search"><label className="sr-only" htmlFor="recipe-search">{t('Find a recipe')}</label><RecipeSearchField id="recipe-search" value={search} onChange={setSearch} recipes={recipes} placeholder={t('Find a recipe')} /></div>
@@ -305,7 +324,7 @@ export default function Meals() {
         : <div className={agenda ? 'meal-week meal-agenda' : 'meal-week'} role="region" aria-label={t('Weekly meal plan')}>{days.map(date => {
           const isToday = date === today
           const open = MEAL_SLOTS.filter(slot => !bySlot.has(`${date}:${slot}`) && !polls.some(p => p.date === date && p.slot === slot))
-          return <section key={date} id={`meal-day-${date}`} className={`meal-day${isToday ? ' today' : ''}`} aria-labelledby={`meal-day-${date}-name`}>
+          return <section key={date} id={`meal-day-${date}`} ref={isToday ? todayRef : undefined} className={`meal-day${isToday ? ' today' : ''}`} aria-labelledby={`meal-day-${date}-name`}>
             {agenda
               ? <h3 className="meal-day-head" id={`meal-day-${date}-name`}>{mealDayLabel(date, { weekday: 'long', month: 'short', day: 'numeric' })}{isToday && <span className="meal-today-label">{t('Today')}</span>}</h3>
               : <h3 className={`week-header-cell meal-day-head${isToday ? ' today' : ''}`} id={`meal-day-${date}-name`} aria-label={[mealDayLabel(date, { weekday: 'long', month: 'short', day: 'numeric' }), isToday && t('Today')].filter(Boolean).join(', ')}>

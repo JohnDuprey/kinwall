@@ -24,6 +24,12 @@ test('phone navigation sticks within the existing safe-area-aware scroll contain
   assert.match(css, /\.meals-view\s*\{[^}]*overflow-x: hidden/)
 })
 
+test('Today scrolls only the planner after the requested week has loaded', () => {
+  assert.doesNotMatch(meals, /scrollIntoView/)
+  assert.match(meals, /if \(!meals\) return[\s\S]*scroller\.scrollTo\(/)
+  assert.match(meals, /navigation\.getBoundingClientRect\(\)\.height/)
+})
+
 test('phone planner and restaurants share the pinned action row below the tabs', () => {
   assert.doesNotMatch(meals, /meals-phone-action/)
   assert.match(meals, /className="meals-planner-controls"/)
@@ -66,12 +72,12 @@ test('week planner: day columns on wide screens, a day-by-day list on phones, no
 })
 
 test('week controls and live date range belong to the tabs row at every width', () => {
-  const navigation = meals.slice(meals.indexOf('<div className="meals-navigation">'), meals.indexOf('{authError &&'))
+  const navigation = meals.slice(meals.indexOf('<div className="meals-navigation"'), meals.indexOf('{authError &&'))
   assert.match(navigation, /view === 'week' && <div className="meals-planner-controls">/)
   assert.doesNotMatch(navigation, /isPhone && view === 'week'/)
   assert.match(navigation, /className="meals-week-range" aria-live="polite"/)
   assert.doesNotMatch(navigation, /\{readyButton\}/)
-  const header = meals.slice(meals.indexOf('<div className="meals-heading">'), meals.indexOf('<div className="meals-navigation">'))
+  const header = meals.slice(meals.indexOf('<div className="meals-heading">'), meals.indexOf('<div className="meals-navigation"'))
   assert.match(header, /view === 'week' && readyButton/)
   assert.match(header, /Groceries/)
   const panel = meals.slice(meals.indexOf("view === 'week' ? <section"))
@@ -87,7 +93,7 @@ test('week dates can wrap within the right-aligned group ahead of the arrows', (
 })
 
 test('header groceries follow ready food and import actions, with breathing room around Today', () => {
-  const header = meals.slice(meals.indexOf('<div className="meals-heading">'), meals.indexOf('<div className="meals-navigation">'))
+  const header = meals.slice(meals.indexOf('<div className="meals-heading">'), meals.indexOf('<div className="meals-navigation"'))
   assert.ok(header.indexOf('readyButton') < header.indexOf('meals-desktop-actions'))
   assert.ok(header.indexOf('meals-import') < header.indexOf('setProjection(true)'))
   assert.ok(header.indexOf('meals-desktop-actions') < header.indexOf('meals-phone-groceries'))

@@ -40,6 +40,9 @@
   .meals-navigation .meals-filters-btn { grid-row: 2; width: 52px; padding: 0; }
   .meals-filters-label { display: none; }
 }
+@media (min-width: 601px) and (max-width: 900px) and (orientation: portrait) {
+  .meals-navigation:has(.meals-planner-controls) { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+}
 /* Like Settings' tabs and Lists' add bar: sticky inside the page's own scroll area.
    The app shell already clears the header, native safe areas and the keyboard, so top: 0
    needs no second inset. The title scrolls out naturally, without a motion effect. */
@@ -122,7 +125,7 @@
 .meal-week:not(.meal-agenda) .meal-row:not(.meal-dinner) .meal-thumb { display: none; }
 .meal-week:not(.meal-agenda) .meal-cook { display: none; } /* too narrow: who's cooking is in the meal's sheet */
 .meal-agenda { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap); max-width: 760px; }
-.meal-agenda .meal-day { padding: 12px; gap: 8px; scroll-margin-top: 116px; } /* clear of the pinned tabs */
+.meal-agenda .meal-day { padding: 12px; gap: 8px; }
 .meal-agenda .meal-day-head { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); }
 .meal-agenda .meal-row { flex-wrap: nowrap; align-items: center; }
 .meal-agenda .meal-thumb { order: 3; width: 44px; height: 44px; border-radius: 10px; }
