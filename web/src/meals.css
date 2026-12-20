@@ -28,6 +28,7 @@
 .recipe-filter-tags { display: flex; align-items: center; gap: 12px; }
 .recipe-filter-tags .recipe-tag-filter { flex: 1; }
 .recipe-filter-tags .recipe-tag-action { flex: none; }
+.restaurant-count { margin-bottom: 8px; }
 @media (max-width: 740px) {
   .meals-navigation { grid-template-columns: minmax(0, 1fr) auto; }
   .meals-navigation .meals-search { grid-column: 1 / -1; grid-row: 2; }
@@ -143,7 +144,7 @@
   .meal-week:not(.meal-agenda) .meal-row .snap-title { font-size: 0.8125rem; }
   .meal-week:not(.meal-agenda) .meal-row .board-when { font-size: 0.6875rem; }
 }
-.recipe-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--gap); margin-top: 16px; }
+.recipe-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--gap); }
 .recipe-card { min-width: 0; background: var(--card); padding: 20px; box-shadow: var(--shadow); }
 .recipe-card .kit-tag { max-width: calc(100% - 6px); white-space: normal; }
 .recipe-card > strong { font-size: 1.0625rem; font-weight: 700; } /* a button's 13px otherwise: the name is what you scan for */

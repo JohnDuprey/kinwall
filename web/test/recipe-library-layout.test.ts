@@ -52,6 +52,12 @@ test('recipe filters use the sheet at every screen size', () => {
   assert.doesNotMatch(filters, /recipe-search/)
 })
 
+test('recipe and restaurant cards use the Meals navigation spacing', () => {
+  assert.match(meals, /className="recipe-library"/)
+  assert.match(restaurants, /className="recipe-library"/)
+  assert.doesNotMatch(css, /\.recipe-library\s*\{[^}]*margin-(top|block-start)\s*:/)
+})
+
 test('recipe card descriptions clamp to two lines without changing recipe text', () => {
   const description = css.match(/\.recipe-card p\s*\{([^}]+)\}/)?.[1] ?? ''
   assert.match(description, /-webkit-line-clamp:\s*2/)
