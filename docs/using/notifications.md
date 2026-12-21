@@ -21,6 +21,8 @@ On the device that should get notifications, go to **Settings → General → No
 
 Anyone chores stay visible in the app and the household bell regardless of this choice. Existing devices also start with **Include Anyone chores** off. In native apps using local reminders, the same choice is under **Notifications** after updating the mobile app; enable the daily chore reminder in iPhone Settings → Kinwall, or the Chores notification channel in Android Settings (8:00 AM). Supported iOS builds using server push use the subscription preference above.
 
+In the [Kinwall app](../getting-started/apps.md), the daily chore reminder is a reminder on the phone itself. On iPhone it's called **Chore nudge** and is turned on in iPhone **Settings → Kinwall → Chore nudge**, at a time you pick there (7:00 AM, 8:00 AM, 3:30 PM, 5:00 PM or 7:00 PM). On Android, turning on the app's **Chores** notification channel turns it on, and it comes at 8:00 AM.
+
 **Send test** sends "Notifications are on 🎉" to this device. **Turn off** unsubscribes it. Times use the household timezone.
 
 ## New chores

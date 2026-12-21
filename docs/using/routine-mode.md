@@ -6,6 +6,8 @@ chores are done and approved, only the apps and websites you allow open (like sc
 the kid sees what's left on their **Free time** page. Bonus minutes from a parent or a
 [Free time reward](rewards.md#free-time-rewards) can open apps early.
 
+Parents set it up as **Routine mode** (Settings → Family); kids see it as **Free time** (Chores → Free time).
+
 Routine mode is a preview. It works on a kid's iPhone or iPad (iOS / iPadOS 17 or later) running
 the Kinwall app, and on a Mac with the Free time helper. It needs Chores turned on.
 
@@ -35,7 +37,7 @@ turn it off at any time.
 ## How the kid's device stays up to date
 
 The kid's device asks Kinwall whether apps can open, rather than trusting what the page shows. It
-checks every 15 seconds while Kinwall is open, when it's opened again, and in Apple's periodic
+checks every 30 seconds while Kinwall is open, when it's opened again, and in Apple's periodic
 background refresh; a change from a parent's phone can also wake it in the background. Apple
 controls when that happens, so after a parent approves a chore the kid may need to open Kinwall to
 unlock. A notification can't unlock apps by itself.
@@ -46,7 +48,7 @@ asks you to check rather than say apps are open.
 
 ## iPhone and iPad setup
 
-You'll need the [Kinwall app](../getting-started/apps.md) on the kid's device and on a parent's iPhone or iPad. During the preview, routine mode may need the test build.
+You'll need the Kinwall app on the kid's device and on a parent's iPhone or iPad. During the preview, routine mode is in the [TestFlight build](../getting-started/apps.md#test-builds), not yet the App Store version.
 
 1. Pair Kinwall on the child's iPhone or iPad to that child. The device must use the child's
    child or teen Apple Account in your Apple Family Sharing group.
@@ -96,6 +98,10 @@ server record, encrypted with the family's key at rest. App names and tokens are
 the web page or MCP. Only parents can save choices; a paired child can fetch only its own.
 Device status reports say whether the latest choices were received, not whether an offline
 device is currently enforcing them. Older apps need an update for this flow.
+
+Apple has to approve Screen Time (Family Controls) for distribution separately for the app and each
+of its two extensions: `family.kinwall.app`, `family.kinwall.app.routine-monitor` and
+`family.kinwall.app.routine-shield`. Until it does, routine mode ships only in TestFlight builds.
 
 ## School access
 
@@ -167,7 +173,7 @@ Safari automatically from the private picker tokens. Other Screen Time policies 
 The browser demo includes a sample app picker and shows which apps would be paused by the saved
 mode and current sample selections. Choices are separate per child, reset on reload, and do not
 control actual apps. The iOS simulator also offers sample categories and allowed apps. Real app
-selection and shielding still need a physical device; cross-device app-selection sync is not built yet.
+selection and shielding still need a physical device.
 
 **Try the demo** in the iPhone and iPad app goes further on a real device: **Chores → Free time**
 walks through it for Maya. **Approve Screen Time with a grown-up** shows Apple's own prompt (the
