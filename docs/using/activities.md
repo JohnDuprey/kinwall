@@ -4,7 +4,7 @@ The **Activities** tab holds things to do on the wall that aren't the family sch
 
 Families can add more activities made by others: see [Activities from others](#activities-from-others).
 
-An admin can turn off **Paint** or **Photos** in **Settings → General** (tap **Change** under **Features**); the Sticker book goes with **Chores & points** or the sticker shop. When all of them are off and no [activity from others](#activities-from-others) is on, the Activities tab is hidden. A chore's **Play** link still opens its activity. See [Features](../settings/general.md#features).
+A parent can turn off **Paint** or **Photos** in **Settings → General** (tap **Change** under **Features**); the Sticker book goes with **Chores & points** or the sticker shop. When all of them are off and no [activity from others](#activities-from-others) is on, the Activities tab is hidden. A chore's **Play** link still opens its activity. See [Features](../settings/general.md#features).
 
 ## Paint
 
@@ -139,7 +139,9 @@ Display keys can use all of these, so the wall can shop and decorate. A member's
 
 ## Activities from others
 
-Admins can add activities made by others: tap **Activities → Get more activities**.
+Parents can add activities made by others: tap **Activities → Get more activities**.
+
+Examples are learning games like [Sight words](https://github.com/JohnDuprey/kinwall-plugin-sight-words) and [Math practice](https://github.com/JohnDuprey/kinwall-plugin-math). Activities run sandboxed, with no internet and no family data. To make your own, see [Building activity plugins](../contributing/plugins.md).
 
 - **Reviewed by Kinwall** lists activities Kinwall has checked. Tap **Install**. When a newer version has been reviewed, the activity shows **Update to v…**. A reviewed activity only ever updates to a reviewed version: if Kinwall takes one off the list, it keeps working as it is but can't be updated (it says so), and while the list can't be loaded, nothing is installed from GitHub.
 - **From anywhere** (self-hosted only) adds any GitHub repository that publishes a Kinwall package, or an uploaded `kinwall-plugin.zip`. These haven't been reviewed, so only add ones you trust. **Update** installs the newest release. If one is the same activity as a reviewed one you have, it replaces it and no longer shows as reviewed.
