@@ -1,6 +1,6 @@
 # What is Kinwall
 
-Kinwall is a family life organizer you host yourself: one calm place for the household's moving parts, from calendars, chores and lists to meals, routines, medicines, contacts and memories. It's not one more app for one busy grown-up; it's where the whole family keeps its plans, so nobody has to carry it all in their head.
+Kinwall is a family life organizer you host yourself: one calm place for the household's moving parts, from calendars, chores and lists to meals, routines, medications, contacts and memories. It's not one more app for one busy grown-up; it's where the whole family keeps its plans, so nobody has to carry it all in their head.
 
 The main screen is a touch-first Board meant to hang on the wall (usually a tablet, like an iPad in Guided Access), readable from across the room. Everyone else uses the same app on their phone, and kids can check off their own chores and routines on the wall or on a tablet paired as their own device. It's built with neurodivergent family members in mind (see [Accessibility](../accessibility.md)), and it's free and open source (AGPL), with every feature in the open-source app.
 
@@ -25,15 +25,24 @@ Use all of it or just a few parts: anything you turn off disappears from every s
 | Medications | Reminders at each dose time, a **Take now** card on the wall and a record of what was taken. Off until a parent turns it on, always encrypted; shared screens say "Meds", not the medicine. | [Medications](../using/medications.md) |
 | Trackers | A reading log with progress and ratings, a family memories journal, and doctor and dentist visits (health stays off the wall screen). | [Trackers](../using/trackers.md) |
 | Contacts | The household's people and places outside the family: the babysitter, grandparents, the school office, the pediatrician. | [Contacts](../using/contacts.md) |
+| Home upkeep | The jobs that come round every few months or years, like the furnace filter, smoke alarms and the oil change, with reminders before they're due and a log of when each was done, by whom and what it cost. Keep each thing's model, part sizes, warranty and receipts, hand a job to a kid as a chore, and put its supplies on the shopping list. | [Home upkeep](../using/upkeep.md) |
+| Announcements | Scheduled messages at the top of the Board, with optional details and emphasis. They appear and expire on their own; parents manage them from the Board toolbar. | [Family announcements](../using/announcements.md) |
 | Check-ins | An optional Temp check, energy battery and evening goal check, with a private journal and insights for each person. | [Snapshot](../using/snapshot.md#temp-check), [Journal](../using/journal.md), [Energy battery](../using/battery.md) |
 | Newscast | Home's second tab, beside the Board, with the family's last month: chores done, rewards, photos and drawings, books, memories and birthdays, plus short announcements anyone can post and react to. Parents can take a post down. | [Newscast](../using/newscast.md) |
 | Activities | Paint for kids, a sticker book decorated with stickers bought with chore points, a shared family photo album, and learning games made by others (reviewed by Kinwall, sandboxed). | [Activities](../using/activities.md), [Photos](../using/photos.md), [Building activity plugins](../contributing/plugins.md) |
-| Features | Turn off what your family doesn't use (chores, lists, meals, contacts, Paint, photos, notes, messages, Newscast, check-ins, rewards, each tracker) and it's hidden everywhere. | [Features](../settings/general.md#features) |
+| Features | Turn off what your family doesn't use (chores, lists, meals, contacts, home upkeep, Paint, photos, notes, messages, announcements, Newscast, check-ins, rewards, each tracker) and it's hidden everywhere. | [Features](../settings/general.md#features) |
 | Look and feel | Light, dark or scheduled dark mode, eighteen color schemes (Peacock is the default, or seasonal) plus your own, four text sizes, seven typefaces (including Hyperlegible and Dyslexia-friendly) and low-stimulation mode, for the family or per device. | [Appearance](../using/appearance.md) |
 | Routines and reminders | A Now / Next strip with a countdown, transition reminders before the next thing or the leave-by time, and timers anyone can start from the header. | [Now / Next](../using/calendar.md#now--next), [Transition reminders](../settings/family.md#transition-reminders), [Timers](../using/timers.md) |
 | Night | During the night hours, wall screens rest on a dim clock or a photo slideshow, and reminders wait until morning. | [Night](../using/night.md) |
 | Notifications | Web Push reminders, a daily summary, chore nudges and list updates, set per device. | [Notifications](../using/notifications.md) |
 | Automation | REST API with OpenAPI docs, signed webhooks, an MCP server for apps you connect, a Home Assistant integration and n8n workflows. | [Integrations](../integrations/rest-api.md) |
+
+## What it's like
+
+* **Made for kids, too.** Kids use Kinwall, not just appear in it: no ads, no streak guilt, no dark patterns. Late chores still earn partial credit, a streak survives an off day, and kids can ask for a reward for a parent to OK. A kid's own tablet shows only their events, chores and lists, and grown-up settings stay behind a parent's passkey.
+* **Built for brains that work differently.** Now and Next with a countdown on every view, calm transition warnings before the next thing or the leave-by time, a low-stimulation mode with flat colors and no motion, and seven bundled typefaces (including [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) and [Lexend](https://www.lexend.com)) in four text sizes. Color is never the only clue: every color comes with a name, emoji or avatar, and Kinwall warns when two people's colors look alike to color-blind eyes. It aims for WCAG 2.2 AA throughout; see [Accessibility](../accessibility.md).
+* **Made for the wall.** Big touch targets, swiping between weeks, and it drifts back to today on its own. At night, walls dim to a drifting clock or a photo slideshow, and reminders wait until morning. Eighteen color schemes checked for contrast (Peacock is the default), a seasonal switch, or your own, for the whole family or each screen.
+* **Private by design.** Your calendar, chores and photos live in a database you own, with no ads and no tracking. Health data is always encrypted and stays out of webhooks and connected apps unless you turn each one on. Every feature is in the open-source app: what you see in the demo is all of it.
 
 ## How it runs
 
@@ -49,9 +58,11 @@ Want a look first? The [live demo](https://demo.kinwall.family) runs in your bro
 
 ## Who can do what
 
-Kinwall has no user accounts. Access comes from keys:
+Kinwall has no usernames or passwords. What a device can do depends on how it signed in:
 
-* **Admin**: a phone or computer signed in with a passkey (or an admin API key). It can do everything.
-* **Display**: a paired wall screen or kid's device. It can use the calendar, chores, lists and everyday settings, but can't manage members, calendar accounts, keys or webhooks. A kid's device shows only that kid's events, chores and lists.
+* **Parents' phones and computers** sign in with a passkey (Face ID, Touch ID or the screen lock). They can change everything, including members, connected calendars and settings.
+* **Wall screens and kids' tablets** are paired with a code a parent approves. They can use the calendar, chores and lists, but can't change Kinwall's settings, members or connected calendars. A kid's own device shows only that kid's events, chores and lists.
+* **[Helpers](../settings/family.md#helpers)** (a nanny, a sitter or a housekeeper) get a paired phone of their own, showing their own things and the kids they look after.
+* **Connected apps** (an AI assistant, Home Assistant) get the access a parent picks when connecting them: everyday or full.
 
 For details, see [Sign-in & security](../using/sign-in-and-security.md).

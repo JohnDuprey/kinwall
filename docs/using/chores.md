@@ -1,12 +1,10 @@
 # Chores
 
-For a push when someone adds a chore for you or Anyone, turn on **New chores** in this device's [notification settings](notifications.md#new-chores). It is off by default and separate from the daily chore reminder. Chores you add yourself do not notify you.
-
 ![Chores on the wall iPad, with leaderboard and streaks](../screenshots/ipad-chores.png)
 
 The Chores tab shows one column per family member plus **🌟 Anyone**. Each column has a progress ring, a "*N* pts today" total and that day's chore cards. The total counts the points that person earned that day, including **Anyone** chores they did; the **Anyone** column says how many points it gave out instead ("10 pts given out"). Cards show unfinished chores first and done chores last. Within those, they follow the [saved order](#putting-chores-in-order), then their start time. A start time that has gone by says so, such as "8:00 AM (late)", on the card and on the Board's Today card. On phones, members with nothing due are listed on one line ("Nothing due: Leo") instead of showing as empty cards. When the family is filtered to one person (the family sheet on a phone, or an avatar on the wall), the tab shows that person and **Anyone**. A display pinned to one person hides **Anyone** only if **Also show things for everyone** is off.
 
-Don't use chores? An admin can turn off **Chores & points** in **Settings → General** (tap **Change** under **Features**). It's hidden on every screen (rewards and the sticker book too); nothing is deleted. See [Features](../settings/general.md#features).
+Don't use chores? A parent can turn off **Chores & points** in **Settings → General** (tap **Change** under **Features**). It's hidden on every screen (rewards and the sticker book too); nothing is deleted. See [Features](../settings/general.md#features).
 
 On wall screens, children’s chore columns appear before grown-ups’ columns. On a short cast display such as the 7-inch Nest Hub, the date strip takes less space and chore columns appear up to two across. Each chore column shows that person’s rank and points for the selected leaderboard period. Tap **Leaderboard** for everyone’s standings, including people with nothing due. Scroll down to see more people and chores.
 
@@ -301,6 +299,8 @@ curl -X PATCH https://kinwall.example/api/settings -H "Authorization: Bearer $KE
 They're included in [export and import](../your-data/export-import.md).
 
 ## Notifications
+
+For a push when someone adds a chore for you or Anyone, turn on **New chores** in this device's [notification settings](notifications.md#new-chores). It is off by default and separate from the daily chore reminder. Chores you add yourself do not notify you.
 
 A per-device **Chore reminder** at a set time lists chores still open today for the members that device follows. See [Notifications](notifications.md).
 

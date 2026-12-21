@@ -4,8 +4,6 @@
 
 ![Board view on the wall iPad](../screenshots/ipad-board.png)
 
-**Nooks:** Meals, Outings, Trackers and Activities are Kinwall's nooks, areas of their own with several parts inside. It's only a heading (Settings → Features, the phone's More list); each tab keeps its own name.
-
 **New events** go on the family's default calendar unless you pick another in the event sheet: a parent sets it in [Settings → Calendars](../settings/calendars.md#calendars), and until then it's the family's own Kinwall calendar rather than an imported one (a school feed or a meal kit's deliveries). See [Events](events.md#creating-and-editing).
 
 **A calendar that stops syncing:** on a parent's device, Home and Calendar show a warning at the top ("⚠️ The Work calendar isn't syncing") when a connected calendar has failed to sync twice in a row (one blip doesn't count), or an imported one still needs reconnecting. **Repair the connection** opens Settings → Calendars, where the calendar shows what went wrong. The warning goes away once it syncs again. Wall screens and kids' devices don't show it.
@@ -311,4 +309,4 @@ or receives an activity update, retaining one running card and its working updat
 Parents can open **Plan the week** in the Calendar toolbar, or the invitation on Home.
 Review the next full family week, choose dinners and event preparation, then save a shared
 draft or add the reviewed meals and to-dos. Dinners deliberately left open stay decided.
-See [Weekly planning](weekly-planning.md) for saving, conflict checks and the demo.
+See [Plan the week](weekly-planning.md) for saving, conflict checks and the demo.

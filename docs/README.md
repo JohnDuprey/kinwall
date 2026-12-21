@@ -2,7 +2,7 @@
 
 **The family life organizer, on your wall and every phone.**
 
-Kinwall keeps the household's moving parts in one calm place: calendars, chores, lists, meals, routines, medicines, contacts and memories. A tablet on the wall shows the day at a glance from across the room, every phone carries the same thing, and kids can check off their own chores and routines. It's built with neurodivergent family members in mind, and it's free, open source and self-hosted, so your family's data stays on your own server.
+Kinwall keeps the household's moving parts in one calm place: calendars, chores, lists, meals, routines, medications, contacts and memories. A tablet on the wall shows the day at a glance from across the room, every phone carries the same thing, and kids can check off their own chores and routines. It's built with neurodivergent family members in mind, and it's free, open source and self-hosted, so your family's data stays on your own server.
 
 ![Board view on a wall-mounted iPad](screenshots/ipad-board.png)
 
@@ -19,7 +19,7 @@ Get Kinwall for iPhone and iPad (the Apple Watch app comes with the iPhone app):
 
 Google Play coming soon.
 
-See [Native apps](getting-started/put-it-on-the-wall.md#native-apps) for installation and sign-in options.
+See [The Kinwall apps](getting-started/apps.md) for installation and sign-in.
 
 * **New here?** Read [What is Kinwall](getting-started/what-is-kinwall.md).
 * **Want it running in five minutes?** [Quick start (Docker)](getting-started/quick-start-docker.md) or [Deploy to Cloudflare Workers](getting-started/deploy-cloudflare.md) (free tier, HTTPS included).

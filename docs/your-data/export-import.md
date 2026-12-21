@@ -1,6 +1,6 @@
 # Export & import
 
-**Settings → Access → Your data** (admin only).
+**Settings → Access → Your data** (on a parent's device).
 
 ## Download export
 

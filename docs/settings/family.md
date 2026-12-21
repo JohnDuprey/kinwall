@@ -12,19 +12,19 @@ Each member has:
 * **Color**: from the palette or a custom color. It colors their events, chore column and avatar. If the color would look like someone else's, a note under the swatches says so ("May look like Sam's color to someone with red-green color blindness") and offers a palette color that stands out.
 * **Avatar**: an emoji from the row, any emoji, or a 1–2 letter initial. A kid can also change their own on their own device, from their [profile](../using/profiles.md#opening-a-profile).
 * **Picture** (once they're added): **Add a picture** or **Change picture** puts a family photo, a drawing or a new photo in place of the emoji, cropped to a circle in a ring of their color. It's saved right away, apart from the rest of the sheet. A kid can change their own picture on their own device too, the same as their emoji; there's no separate switch for it. See [Profile pictures](../using/profiles.md#profile-pictures).
-* **Who is this?** (admin only): **Kid** (the default), **Grown-up** or **Helper**. **Grown-up**: parents and other adults. A **Helper** is a nanny, sitter or housekeeper: see [Helpers](#helpers). The rest of this paragraph is about grown-ups. Their chores never wait for a parent's OK, so the sheet hides **Their chores need a parent's OK** while it's on. API: `grownUp`; setting it to `true` turns `needsApproval` off, and `needsApproval: true` is ignored for a grown-up. Existing members whose birthday has a year making them 18 or older became grown-ups when this setting arrived. Changing it for someone is logged in [Security activity](access.md#security-activity), leaves them a 🔒 note and is pushed to parents' phones, because it decides who reads their [journal](../using/journal.md#private-journals). Once a grown-up has a private journal entry or a phone or computer of their own with full access, only they can turn it off, on that device; otherwise saving shows "Alex has a private journal, so only Alex can change this, from their own phone or computer." and nothing changes. Turned off, their journal follows a kid's defaults, and what they wrote in private as a grown-up stays shut until they're a grown-up again. Connected apps (the API with an app's token, MCP) can't change it.
-* **Language** (admin only): **🏠 Use the family's** (the default) or a language of their own. Kinwall uses it on their own devices and in the [activities](../using/activities.md) they play, even on the family's wall. They can change it on their own device too, under [Language](general.md#language). API: `language` `en` / `de` / `null`.
+* **Who is this?** (parents only): **Kid** (the default), **Grown-up** or **Helper**. **Grown-up**: parents and other adults. A **Helper** is a nanny, sitter or housekeeper: see [Helpers](#helpers). The rest of this paragraph is about grown-ups. Their chores never wait for a parent's OK, so the sheet hides **Their chores need a parent's OK** while it's on. API: `grownUp`; setting it to `true` turns `needsApproval` off, and `needsApproval: true` is ignored for a grown-up. Existing members whose birthday has a year making them 18 or older became grown-ups when this setting arrived. Changing it for someone is logged in [Security activity](access.md#security-activity), leaves them a 🔒 note and is pushed to parents' phones, because it decides who reads their [journal](../using/journal.md#private-journals). Once a grown-up has a private journal entry or a phone or computer of their own with full access, only they can turn it off, on that device; otherwise saving shows "Alex has a private journal, so only Alex can change this, from their own phone or computer." and nothing changes. Turned off, their journal follows a kid's defaults, and what they wrote in private as a grown-up stays shut until they're a grown-up again. Connected apps (the API with an app's token, MCP) can't change it.
+* **Language** (parents only): **🏠 Use the family's** (the default) or a language of their own. Kinwall uses it on their own devices and in the [activities](../using/activities.md) they play, even on the family's wall. They can change it on their own device too, under [Language](general.md#language). API: `language` `en` / `de` / `null`.
 * **Birthday** (optional): a date. Turn on **I don't know the year** to keep just the month and day. It shows 🎂 in everyone's [snapshot](../using/snapshot.md) that day, with the age they turn when the year is known. API: `birthday` as `YYYY-MM-DD`, or `--MM-DD` without a year, or `null`.
-* **Their chores need a parent's OK** (admin only, off by default, only shown for a kid): chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins. See [Parent approval](../using/chores.md#parent-approval). API: `needsApproval`.
-* **Their own devices show the whole family** (admin only; on by default for a grown-up, off for a kid or a helper, and marking someone a grown-up, a kid or a helper moves it to that default): their own paired tablet or phone app (an everyday-access device that belongs to them) shows everyone's events, chores and lists instead of only theirs, and **Show only** on that device is theirs to set. Off, it shows only their things. Either way it's still their device: chores ticked there count for them, notes are posted as them, and it does things only as them (their own chores, calendars and list items; no settings). Other people's private things, such as journals and check-ins, stay private, and notifications still follow only them. Parents' full-access phones always show everyone. It's also offered when pairing a device for them ([Paired devices](access.md#paired-devices)). API: `seesFamily`.
+* **Their chores need a parent's OK** (parents only, off by default, only shown for a kid): chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins. See [Parent approval](../using/chores.md#parent-approval). API: `needsApproval`.
+* **Their own devices show the whole family** (parents only; on by default for a grown-up, off for a kid or a helper, and marking someone a grown-up, a kid or a helper moves it to that default): their own paired tablet or phone app (an everyday-access device that belongs to them) shows everyone's events, chores and lists instead of only theirs, and **Show only** on that device is theirs to set. Off, it shows only their things. Either way it's still their device: chores ticked there count for them, notes are posted as them, and it does things only as them (their own chores, calendars and list items; no settings). Other people's private things, such as journals and check-ins, stay private, and notifications still follow only them. Parents' full-access phones always show everyone. It's also offered when pairing a device for them ([Paired devices](access.md#paired-devices)). API: `seesFamily`.
 
-* **Transition reminders** (admin only, off by default): see [below](#transition-reminders).
-* **Temp check** (admin only, off by default): daily questions at the end of their day. See [below](#temp-check).
-* **Featured in Newscast** and **Can post in Newscast** (admin only, both on by default): see [below](#newscast).
+* **Transition reminders** (parents only, off by default): see [below](#transition-reminders).
+* **Temp check** (parents only, off by default): daily questions at the end of their day. See [below](#temp-check).
+* **Featured in Newscast** and **Can post in Newscast** (parents only, both on by default): see [below](#newscast).
 
 * **Looks after** (helpers only): the kids they look after. See [Helpers](#helpers).
 
-**Add member** and editing are admin only. On a display, the list is read-only. Deleting a member ("Their chores and tags are unassigned") removes them from calendars, chores and event tags. It doesn't delete those items.
+**Add member** and editing are for parents only. On a wall screen or kid's device, the list is read-only. Deleting a member ("Their chores and tags are unassigned") removes them from calendars, chores and event tags. It doesn't delete those items.
 
 `GET /api/members` also returns each member's `pointsToday`, `pointsWeek` and `transitionReminders`.
 
@@ -99,11 +99,11 @@ API: `newscastNotFeatured` and `newscastPostingPaused`, lists of member ids, on 
 
 ## Categories
 
-Add, edit, reorder (↑ / ↓) and delete event categories. Admin only; on a display, the list is read-only. See [Categories & auto-categorizing](../using/categories.md).
+Add, edit, reorder (↑ / ↓) and delete event categories. Parents only; on a wall screen or kid's device, the list is read-only. See [Categories & auto-categorizing](../using/categories.md).
 
 ## Chores
 
-Also on this tab, admin only:
+Also on this tab, for parents only:
 
 | Setting | Options | Default |
 |---|---|---|
@@ -117,6 +117,21 @@ Also on this tab, admin only:
 | **Sticker prices** | Free, 50%, 100%, 150% — scales every pack's price | 100% |
 
 See [Chores](../using/chores.md) for how these play out day to day.
+
+## Routine mode
+
+Shown when Chores is on, on a parent's device (and on a kid's iPhone or iPad, to approve Screen Time
+there). Pick a kid with their chip at the top, then set:
+
+* **Routine mode**: on or off for that kid.
+* **Routine mode starts** and when free time ends, the same every day or different by day.
+* **Required chores**: all chores assigned to them that are due today, or only the ones you pick.
+* **Websites**: all websites, or only the ones you allow (like school links).
+* **Free time rewards**: how late reward minutes can run and how many a day.
+* Each of the kid's devices, with **Choose apps for …** (on a parent's iPhone or iPad) and **Stop managing**.
+
+Changes save on their own. See [Routine mode](../using/routine-mode.md) for how it works and how to
+set up the kid's device.
 
 ## Away days
 
@@ -167,6 +182,8 @@ On a grown-up's full-access device, open **Settings → Family**, choose a perso
 The heading stays **Happy birthday, Maya!**; your message replaces the sentence below it. Leave it empty to use **Hope your day is full of your favorite things.** The same message is used each birthday until a grown-up changes it. It is plain text, with no formatting or scheduled messages. Children's devices cannot edit it.
 
 ### Mac Free time helper
+
+Part of [Routine mode](#routine-mode).
 
 The Free time device list labels a reporting Mac as **Mac**. Mac helpers keep their allowed apps
 on that Mac, so the Apple app picker and its delivery revision do not apply to those reports.

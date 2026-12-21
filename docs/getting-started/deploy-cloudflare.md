@@ -4,7 +4,7 @@
 
 Kinwall runs on the Workers free tier: Workers for the API, D1 for the database, Cron Triggers for sync and notifications, and static assets for the UI. HTTPS comes with it, so Google/Microsoft sign-in and passkeys work without extra steps.
 
-There are three ways to deploy. Pick one.
+There are three ways to deploy: [the setup script](#1-the-setup-script-recommended), [the Cloudflare dashboard](#2-manual-git-connected-dashboard) or [wrangler by hand](#2b-manual-wrangler-by-hand). Pick one. To ship only releases rather than every change, see [Deploy on release tags only](#3-deploy-on-release-tags-only).
 
 ## 1. The setup script (recommended)
 
@@ -25,7 +25,7 @@ It's safe to re-run, for example to add a custom domain later or after pulling u
    * `PUBLIC_URL`
 5. Calls `/api/health`, which makes the Worker apply its database migrations, then prints your URL and the admin key it generated (one you passed in `KINWALL_ADMIN_API_KEY` is never printed).
 
-Existing secrets are kept unless you choose to replace them. **Keep a copy of `ENCRYPTION_KEY`.** If you lose it, you have to reconnect every calendar account.
+Existing secrets are kept unless you choose to replace them. **Keep a copy of `ENCRYPTION_KEY`.** Lose it and every health entry, medication, check-in and journal is unreadable for good, and every calendar account has to be reconnected.
 
 | Flag / variable | Effect |
 |---|---|
@@ -56,7 +56,7 @@ npx wrangler secret put ENCRYPTION_KEY           # openssl rand -base64 32
 npx wrangler secret put ADMIN_API_KEY            # optional; also works as the setup code
 ```
 
-Set the public URL in **Settings → Calendars → Calendar providers**, or as a `PUBLIC_URL` secret.
+Set the public URL as a `PUBLIC_URL` secret, or in Kinwall under **Settings → Calendars → Calendar providers → Public URL** (it lives there because Google and Microsoft sign-in need it).
 
 ## 3. Deploy on release tags only
 

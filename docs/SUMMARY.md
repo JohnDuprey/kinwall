@@ -6,17 +6,19 @@
 ## Getting started
 
 * [What is Kinwall](getting-started/what-is-kinwall.md)
-* [Run it yourself: the easy guide](getting-started/self-host-quick-start.md)
+* [Run Kinwall yourself: the easy guide](getting-started/self-host-quick-start.md)
 * [Quick start (Docker)](getting-started/quick-start-docker.md)
 * [Deploy to Cloudflare Workers](getting-started/deploy-cloudflare.md)
 * [Home Assistant add-on](getting-started/home-assistant-add-on.md)
 * [First-run setup wizard](getting-started/setup-wizard.md)
 * [Put it on the wall](getting-started/put-it-on-the-wall.md)
+* [The Kinwall apps](getting-started/apps.md)
 
 ## Using Kinwall
 
 * [Home & calendar](using/calendar.md)
-* [Daily & weekly snapshot](using/snapshot.md)
+  * [Plan the week](using/weekly-planning.md)
+* [Someone's day & week](using/snapshot.md)
 * [Newscast](using/newscast.md)
 * [Family announcements](using/announcements.md)
 * [Family polls](using/polls.md)
@@ -25,6 +27,7 @@
 * [Categories & auto-categorizing](using/categories.md)
 * [Chores](using/chores.md)
   * [Away days](using/away.md)
+  * [Routine mode (Free time)](using/routine-mode.md)
 * [Rewards](using/rewards.md)
 * [Profiles](using/profiles.md)
 * [Journal](using/journal.md)
@@ -32,7 +35,7 @@
 * [Energy battery](using/battery.md)
 * [Medications](using/medications.md)
 * [Lists](using/lists.md)
-  * [To-do apps: Todoist, Google Tasks, Microsoft To Do](using/todo-apps.md)
+  * [To-do apps: Todoist, Google Tasks and Microsoft To Do](using/todo-apps.md)
 * Nooks
   * [Meals](using/meals.md)
   * [Outings](using/outings.md)
@@ -40,11 +43,11 @@
   * [Trips](using/trips.md)
   * [School](using/school.md)
   * [Trackers](using/trackers.md)
-  * [Activities (Paint)](using/activities.md)
+  * [Activities](using/activities.md)
 * [Add to Kinwall from your phone](using/share-to-kinwall.md)
 * [Timers](using/timers.md)
 * [Photos](using/photos.md)
-* [Household Contacts Directory](using/contacts.md)
+* [Contacts](using/contacts.md)
 * [Notifications](using/notifications.md)
 * [Appearance](using/appearance.md)
 * [Night](using/night.md)
@@ -52,7 +55,7 @@
 
 ## Connecting calendars
 
-* [Google](calendars/google.md)
+* [Google Calendar](calendars/google.md)
 * [Microsoft / Outlook](calendars/microsoft.md)
 * [iCloud & CalDAV](calendars/icloud-caldav.md)
 * [ICS feeds](calendars/ics-feeds.md)
@@ -67,7 +70,7 @@
 * [Family](settings/family.md)
 * [Calendars](settings/calendars.md)
 * [Access](settings/access.md)
-* [This device](settings/this-display.md)
+* [Only on this device](settings/this-display.md)
 
 ## Integrations
 
@@ -101,6 +104,8 @@
 * [Embedding the server](contributing/embedding.md)
 * [Building activity plugins](contributing/plugins.md)
 * [Translations](contributing/translations.md)
+* [Interface icons](contributing/icons.md)
+* [Discord forum and GitHub Issues](contributing/discord-forum-sync.md)
 * [Accessibility](accessibility.md)
 * [License & Built with Claude](contributing/license.md)
 * [Credits](contributing/credits.md)
