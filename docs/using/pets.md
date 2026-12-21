@@ -28,6 +28,8 @@ Vet and pharmacy details use ordinary Contacts. Vet visits can use ordinary pet-
 
 A shopping list item's **For** can name a pet, so cat food shows the cat's face. Pets do not appear as meal eaters or cooks, voters, students, reward recipients, activity players, device owners or chore completers.
 
+A pet's birthday works like anyone's: it shows in the Newscast, and on its day a shared screen greets it with confetti and its **Birthday message** when you open its day.
+
 ## Apps and backups
 
 Update the phone app and Home Assistant integration before creating pets: older versions assume every member is a person. Pet calendars remain visible, while human chore credit, points and Free time choices exclude pets. Existing chore-done sensors and events can track human-assigned care tasks, including a task covering several pets.

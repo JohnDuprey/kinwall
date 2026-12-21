@@ -49,7 +49,8 @@ const eventHash = (e: SnapshotEvent) => `#/calendar?event=${encodeURIComponent(e
 
 /** Header avatar tap: one member's day (or week) - weather, their events, chores, due items, birthdays. */
 export default function SnapshotSheet(props: { member: Member; onClose: () => void; toCheckIn?: boolean | 'morning' }) {
-  return props.member.kind === 'pet' ? <Sheet title={props.member.name} onClose={props.onClose}><PetCare member={props.member} /></Sheet> : <PersonSnapshot {...props} />
+  // A pet's day opens its care page; on its birthday a shared screen greets it like anyone else.
+  return props.member.kind === 'pet' ? <Sheet title={props.member.name} onClose={props.onClose}><PetCare member={props.member} /><BirthdayWelcome openedMember={props.member} /></Sheet> : <PersonSnapshot {...props} />
 }
 
 function PersonSnapshot({ member, onClose, toCheckIn }: { member: Member; onClose: () => void; toCheckIn?: boolean | 'morning' }) {

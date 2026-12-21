@@ -187,6 +187,19 @@ test('pets: an import refuses a pet as the one who gave a medicine dose', async 
   }
 });
 
+test('pets: a pet’s birthday is in the newscast and its welcome on the wall', async () => {
+  const f = await fixture();
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: (await f.ok('GET', '/api/settings')).timezone || undefined });
+  await f.ok('PATCH', `/api/members/${f.pet.id}`, { birthday: `${Number(today.slice(0, 4)) - 3}${today.slice(4)}`, birthdayMessage: 'Extra treats today!' });
+  const features = (await f.ok('GET', '/api/settings')).features;
+  await f.ok('PATCH', '/api/settings', { features: { ...features, newscast: true } });
+  const news = JSON.stringify(await f.ok('GET', '/api/newscast'));
+  assert.ok(news.includes(`birthday:${f.pet.id}:${today}`), news.slice(0, 300));
+  const wall = await f.ok('POST', '/api/keys', { name: 'Wall', scope: 'display' });
+  const res = await f.app.request(`/api/members/${f.pet.id}/birthday-welcome`, { method: 'POST', headers: { Authorization: `Bearer ${wall.key}` } }, f.env);
+  assert.deepEqual(await res.json(), { show: true, date: today, message: 'Extra treats today!' });
+});
+
 test('pets: a shopping item can be for a pet', async () => {
   const f = await fixture();
   const list = await f.ok('POST', '/api/lists', { name: 'Groceries', kind: 'shopping' });

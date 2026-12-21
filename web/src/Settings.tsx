@@ -2253,7 +2253,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       {bday && (
         <Switch checked={noYear} onChange={() => setNoYear(v => !v)} label={t("I don't know the year")} id="member-birthday-noyear" />
       )}
-      {canDelete && kind !== 'pet' && <div className="field">
+      {canDelete && <div className="field">
         <label htmlFor="member-birthday-message">{t('Birthday message')}</label>
         <textarea id="member-birthday-message" value={birthdayMessage} onChange={e => setBirthdayMessage(e.target.value)} maxLength={200} rows={3}
           placeholder={t('Hope your day is full of your favorite things.')} aria-describedby="birthday-message-hint birthday-message-count" />
