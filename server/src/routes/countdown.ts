@@ -427,7 +427,7 @@ countdownRoutes.openapi(
   async (c) => {
     const { id } = c.req.valid('param');
     const db = c.env.DB;
-    if (!(await db.prepare('SELECT 1 FROM members WHERE id = ? AND grown_up = 0').bind(id).first())) return c.json({ error: 'member not found' }, 404);
+    if (!(await db.prepare('SELECT 1 FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(id).first())) return c.json({ error: 'member not found' }, 404);
     const today = todayInTz((await household(db)).tz), at = new Date().toISOString();
     await db.prepare('INSERT INTO countdown_asks (member_id, date, approved_at) VALUES (?, ?, ?) ON CONFLICT(member_id, date) DO UPDATE SET approved_at = COALESCE(approved_at, excluded.approved_at)').bind(id, today, at).run();
     notifyChoreApproval(c.env, execCtx(c), { owner: id }, `countdown-ok:${id}:${today}`, {

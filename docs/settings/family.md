@@ -190,3 +190,7 @@ on that Mac, so the Apple app picker and its delivery revision do not apply to t
 **Mac account is not managed** can mean that the mapped standard account became an administrator;
 administrator accounts are excluded. Check local setup with the Mac's grown-up administrator.
 Device status reflects the last report; it does not guarantee that an offline Mac is enforcing now.
+
+## Pet members
+
+Choose **Pet** when adding a member to set its type and grown-up caregivers. Pets have names, colors, avatars, pictures and optional birthdays, with a care page instead of human goals or access settings. See [Pets](../using/pets.md).

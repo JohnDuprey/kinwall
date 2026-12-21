@@ -32,3 +32,9 @@ export function useApp(): AppCtx {
   if (!ctx) throw new Error('useApp outside provider')
   return ctx
 }
+
+/** Human actors and participants, with pet subjects available separately for care editors. */
+export function usePeople() {
+  const app = useApp()
+  return { ...app, allMembers: app.members, members: app.members.filter(m => m.kind !== 'pet'), pets: app.members.filter(m => m.kind === 'pet') }
+}

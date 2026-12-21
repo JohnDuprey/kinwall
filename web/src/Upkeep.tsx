@@ -1,3 +1,4 @@
+import PetSubjects from './PetSubjects.tsx'
 // Home upkeep (docs/using/upkeep.md; server: routes/upkeep.ts): the things the family looks after,
 // the jobs that keep them working and a log of every time one was done. Three views: Due (what's
 // late, due soon and later), Things (by area, with warranties) and History (newest first, with what
@@ -10,7 +11,7 @@ import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'rea
 import { Choose } from './PickField.tsx'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { useDialog } from './dialog.tsx'
 import { CheckRow, Switch, LoadError, Segmented } from './a11y.tsx'
@@ -194,13 +195,14 @@ export default function Upkeep() {
 /** A job: what, when and who, and a Done button right on the row. */
 function JobRow({ j, thing, today, members, onOpen, onDone }: { j: UpkeepJob; thing: string | null; today: string; members: Member[]; onOpen: () => void; onDone: () => void }) {
   const person = members.find(m => m.id === j.memberId)
+  const careFor = useApp().pets.filter(p => j.petIds?.includes(p.id)).map(p => p.name).join(', ')
   const late = j.status === 'overdue'
   return <div className="upkeep-row">
     <button type="button" className="outing-row upkeep-row-main" aria-haspopup="dialog" onClick={onOpen}>
       <span className="outing-emoji" aria-hidden="true">{jobEmoji(j)}</span>
       <span className="outing-row-main">
         <strong>{j.title}</strong>
-        <span className="outing-row-meta"><span className={late ? 'snap-overdue' : ''}>{j.archived ? t('Put away') : dueLabel(j, today)}</span>{thing && ` · ${thing}`}{j.lastDone && ` · ${t('Last done {date}', { date: longDay(j.lastDone.doneOn) })}`}</span>
+        <span className="outing-row-meta"><span className={late ? 'snap-overdue' : ''}>{j.archived ? t('Put away') : dueLabel(j, today)}</span>{thing && ` · ${thing}`}{careFor && ` · ${t('For {pets}', { pets: careFor })}`}{j.lastDone && ` · ${t('Last done {date}', { date: longDay(j.lastDone.doneOn) })}`}</span>
       </span>
       {person && <span className="outing-faces" aria-label={t('{name} usually does it', { name: person.name })}><Face m={person} /></span>}
       <ChevronRight />
@@ -473,6 +475,8 @@ const jobDraft = (j: UpkeepJob | null): JobDraft => ({
 function JobEditSheet({ job, things, areas, onClose, onSaved }: { job: UpkeepJob | null; things: UpkeepThing[]; areas: UpkeepArea[]; onClose: () => void; onSaved: (j: UpkeepJob) => void }) {
   const { members, toast } = useApp()
   const id = useId()
+  const [petIds, setPetIds] = useState<string[]>(job?.petIds ?? [])
+  const pets = useApp().pets
   const [d, setD] = useState<JobDraft>(() => jobDraft(job))
   const [contacts, setContacts] = useState<Contact[]>([])
   const [lists, setLists] = useState<List[]>([])
@@ -492,7 +496,7 @@ function JobEditSheet({ job, things, areas, onClose, onSaved }: { job: UpkeepJob
     if (d.repeatKind === 'after' && !num(d.every)) { setError(t('Say how often: every how many days, weeks, months or years.')); return }
     if (d.repeatKind === 'on' && !d.onMonths.length) { setError(t('Pick the months and the day it comes round.')); return }
     const body: UpkeepJobInput & { title: string } = {
-      title: d.title.trim(), emoji: d.emoji.trim() || null, thingId: d.thingId || null, areaId: d.areaId || (things.find(x => x.id === d.thingId)?.areaId ?? null), repeatKind: d.repeatKind,
+      petIds, title: d.title.trim(), emoji: d.emoji.trim() || null, thingId: d.thingId || null, areaId: d.areaId || (things.find(x => x.id === d.thingId)?.areaId ?? null), repeatKind: d.repeatKind,
       every: d.repeatKind === 'after' ? num(d.every) : null, unit: d.repeatKind === 'after' ? d.unit : null, onMonths: d.repeatKind === 'on' ? d.onMonths : [], onDay: d.repeatKind === 'on' ? num(d.onDay) ?? 1 : null,
       startOn: d.repeatKind === 'once' ? null : d.startOn || null, dueOn: d.repeatKind === 'once' ? d.dueOn || null : null, headsUpDays: Math.min(60, num(d.headsUpDays) ?? 7),
       memberId: d.memberId || null, contactId: d.contactId || null, usualCostCents: cents, steps: lines(d.steps), supplies: lines(d.supplies).map(name => ({ name })),
@@ -554,6 +558,7 @@ function JobEditSheet({ job, things, areas, onClose, onSaved }: { job: UpkeepJob
         <div className="field"><label htmlFor={`${id}-heads`}>{t('Heads-up, days before')}</label><input id={`${id}-heads`} type="number" min={0} max={60} inputMode="numeric" value={d.headsUpDays} onChange={e => set('headsUpDays', e.target.value)} /></div>
         <h3>{t('Who')}</h3>
         <div className="meal-form-row">
+          <PetSubjects pets={pets} value={petIds} onChange={setPetIds} />
           <div className="field"><label htmlFor={`${id}-who`}>{t('Usually done by')}</label><Choose hideLabel label={t('Usually done by')} id={`${id}-who`} value={d.memberId} onChange={next => set('memberId', next)} sheet
             options={[
               { value: '', label: t('Any grown-up') },

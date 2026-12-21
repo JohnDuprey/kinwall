@@ -10,7 +10,7 @@
 // only to devices this trip allows; nothing here hides them on its own, and nothing is kept offline.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { api, getKey } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { CheckRow, Switch, LoadError, Segmented } from './a11y.tsx'
 import Sheet from './Sheet.tsx'

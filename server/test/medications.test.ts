@@ -938,3 +938,44 @@ test('an invalid imported snooze does not show a future dose early or hide its n
  assert.equal(result.doses.length,0);
  assert.equal(result.recheckAt,at('08:00').toISOString());
 });
+
+test('pet medicines: reminders target only grown-up caregivers and keep push names private', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup();
+  const alex = (await s.req('/api/members', 'POST', { name: 'Alex', color: '#123456', grownUp: true })).json;
+  const pet = (await s.req('/api/members', 'POST', { name: 'Mochi', color: '#654321', kind: 'pet', petType: 'cat', caregiverIds: [s.sam.id] })).json;
+  const medicine = await s.add(pet.id);
+  assert.equal(medicine.status, 201);
+  const tick = await devices(s, [
+    ['caregiver', await s.key(s.sam.id, 'admin')],
+    ['other-parent', await s.key(alex.id, 'admin')],
+    ['kid', await s.key(s.maya.id)],
+    ['shared', await s.key()],
+  ]);
+  const sent = await tick(at('08:01'));
+  assert.deepEqual(Object.keys(sent), ['caregiver']);
+  assert.equal(JSON.stringify(sent).includes(NAME), false);
+  assert.equal(JSON.stringify(sent).includes(DOSE), false);
+  assert.deepEqual(JSON.parse((await feed(s))[0].member_ids), [s.sam.id]);
+  const wall = await s.req('/api/medications/due', 'GET', undefined, await s.key());
+  assert.equal(wall.json.names, false);
+  const kid = await s.req(`/api/members/${pet.id}/medications`, 'GET', undefined, await s.key(s.maya.id));
+  assert.equal(kid.status, 403);
+});
+
+test('pet medicines: request, response and dose logs never enter application logs or general care', async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup();
+  const lines: string[] = [];
+  for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) t.mock.method(console, method, (...args: unknown[]) => { lines.push(JSON.stringify(args)); });
+  const pet = (await s.req('/api/members', 'POST', { name: 'Mochi', color: '#123456', kind: 'pet', petType: 'dog', caregiverIds: [s.sam.id] })).json;
+  const medicine = (await s.add(pet.id)).json;
+  await s.mark(medicine.id, 'taken');
+  await s.req(`/api/members/${pet.id}/medications`);
+  const care = await s.req(`/api/pets/${pet.id}/care`);
+  await s.settle();
+  for (const text of [NAME, DOSE]) {
+    assert.equal(lines.join('').includes(text), false);
+    assert.equal(JSON.stringify(care.json).includes(text), false);
+  }
+});

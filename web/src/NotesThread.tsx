@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import type { Member, Note, NoteTarget } from './types.ts'
 import { readableOn } from './color.ts'

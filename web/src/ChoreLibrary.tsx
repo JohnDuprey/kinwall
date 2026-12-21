@@ -4,7 +4,7 @@
 // "Make it repeat" opens the chore editor with it filled in.
 import { useEffect, useMemo, useState } from 'react'
 import { Choose } from './PickField.tsx'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import type { LibraryChore, LibraryUnit, List } from './types.ts'
 import { MEMBER_EMOJI } from './types.ts'

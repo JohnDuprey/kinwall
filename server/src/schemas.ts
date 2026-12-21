@@ -170,8 +170,14 @@ export const LanguageSchema = z.enum(LANGUAGES).openapi({ description: "A displa
  * emoji like 🎉 counts as 2), the same for REST, MCP and imports. zod's max() counts code points. */
 export const BirthdayMessageSchema = z.string().trim().refine((s) => s.length <= 200, 'Birthday messages can be up to 200 characters.');
 
+export const PetTypeSchema = z.enum(['dog', 'cat', 'fish', 'bird', 'smallAnimal', 'reptile', 'other']);
+export const PetSubjectsSchema = z.array(z.string()).max(100);
+
 export const MemberSchema = z
   .object({
+    kind: z.enum(['person', 'pet']).default('person'),
+    petType: PetTypeSchema.nullable().default(null),
+    caregiverIds: z.array(z.string()).default([]),
     id: z.string(),
     name: z.string(),
     color: z.string(),
@@ -204,6 +210,9 @@ export const MemberSchema = z
 
 export const MemberInputSchema = z
   .object({
+    kind: z.enum(['person', 'pet']).optional(),
+    petType: PetTypeSchema.nullable().optional(),
+    caregiverIds: z.array(z.string()).max(100).optional(),
     name: z.string().min(1),
     color: z.string().min(1),
     avatar: AvatarSchema.nullable().optional(),
@@ -634,6 +643,7 @@ export const ChoreGoalProgressSchema = z.object({ done: z.number(), pending: z.n
 
 export const ChoreSchema = z
   .object({
+    petIds: PetSubjectsSchema.default([]),
     id: z.string(),
     title: z.string(),
     emoji: z.string().nullable(),
@@ -666,6 +676,7 @@ export const ChoreSchema = z
 
 export const ChoreInputSchema = z
   .object({
+    petIds: PetSubjectsSchema.optional(),
     category: z.string().trim().min(1).max(80).nullable().optional(),
     ongoing: z.boolean().optional(),
     title: z.string().min(1),

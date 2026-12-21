@@ -1,3 +1,4 @@
+import PetCare from './PetCare.tsx'
 import { openJournal } from './pageNavigation.ts'
 // A member's profile (#/profile/{memberId}): what they've been up to - chores and points by period,
 // streak, books, sticker book, activity time, badges, birthday. Opened from a leaderboard pill, a
@@ -32,6 +33,12 @@ const SPINES = ['#F7B2A0', '#A9D8F5', '#C7E6A3', '#F8D57E', '#D5B8F2', '#F5A9C9'
 const privateTag = (m: Member) => m.grownUp ? t('Private') : t("Private (other kids can't see)")
 
 export default function Profile({ memberId }: { memberId?: string }) {
+  const { members } = useApp()
+  const pet = members.find(m => m.id === memberId && m.kind === 'pet')
+  return pet ? <PetCare key={pet.id} member={pet} /> : <PersonProfile memberId={memberId} />
+}
+
+function PersonProfile({ memberId }: { memberId?: string }) {
   const { members, settings, refreshTick, meMemberId, parentDevice } = useApp()
   const isPhone = useIsPhone()
   const member = members.find(m => m.id === memberId) ?? members.find(m => m.id === meMemberId) ?? members[0]

@@ -435,3 +435,7 @@ kits oldest first and allows kit choices only within their arrived/cook-by dates
 
 Weekly-plan meal entries include `status` (`planned` or `prepared`) so kit availability can
 reserve planned units without counting units already used by cooking a second time.
+
+## Pet family members
+
+`get_household` includes member kind, pet type and grown-up caregiver IDs. `add_member` accepts `kind`, `petType` and `caregiverIds` for a pet. `create_chore` and `update_chore` accept `petIds` alongside human assignments; Upkeep tools accept the same subject list. `get_pet_care {pet, date?}` reads nonmedical tasks and completion credit for a pet by name or ID. One shared task retains one completion identity across pet views. Pets cannot act as people, receive points or rewards, or own devices. Medicines/refills continue to require the family's explicit connected-app health permission and never appear in the general care tool.

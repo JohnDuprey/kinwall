@@ -872,3 +872,13 @@ Only the child's own paired device can report. `GET /api/routine-mode/{memberId}
 returns `platform` for each report, or `null` for older devices. Omitting the field preserves a
 previously known platform. The value is descriptive device metadata, never an authorization input.
 Mac app permissions stay local; this API does not accept or return a local allowlist.
+
+## Pet family members
+
+Member input/output adds `kind: person | pet` (omitted input defaults to person), `petType: dog | cat | fish | bird | smallAnimal | reptile | other`, and `caregiverIds` (grown-up family member IDs, at least one for a pet). Existing member kinds cannot be converted. Pet IDs are rejected as device owners, human actors, point/reward recipients, voters, meal participants, students and Free time subjects. Shared calendar/event member tags may include pets.
+
+Chore and Upkeep job input/output adds `petIds: string[]`, independent of human assignments. A completion retains one original ID even when several pets share its subject list. Upkeep history preserves the pet IDs at completion.
+
+`GET /api/pets/{id}/care?date=YYYY-MM-DD` returns the household day, pet-linked chores, visible Upkeep jobs and permitted nonmedical Upkeep history. It never includes medicines or health records. `GET /api/pets/{id}/starters` lists optional type-based suggestions; `POST` accepts `{tasks: [{key,title,emoji,rrule,dueTime,memberId,points}]}` and adds each selected key once for that pet. Only fixed daily/weekly starter repeats are accepted; ordinary chores remain fully editable afterward. All routes declare their schemas in OpenAPI.
+
+Pet medicines use existing medication/refill routes and existing health permissions. Their times must be clock times. Existing exports default older members to person and preserve pet identity, caregivers and multiple care subjects.

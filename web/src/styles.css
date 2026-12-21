@@ -5040,3 +5040,18 @@ html:root[data-cast] {
   ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 40%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
   ::-webkit-scrollbar-track { background: transparent; }
 }
+
+/* Pet care extends the existing profile and task rows. */
+.pet-care { padding: var(--space-lg, 24px); }
+.pet-care-header { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.pet-care-header h2, .pet-care-row p { margin: 0; }
+.pet-care nav { gap: 8px; margin-block: 20px; }
+.pet-care nav .btn, .pet-care-row .btn { flex: none; }
+.pet-care > a.btn { display: inline-flex; width: auto; margin-top: 24px; }
+.pet-care h3 { margin: 28px 0 12px; }
+.pet-care-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; border-bottom: 1px solid var(--bg-alt); color: var(--text); }
+.pet-care-row > div { min-width: 0; overflow-wrap: anywhere; }
+a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
+.pet-care .field input { width: 100%; }
+@media (max-width: 600px) { .pet-care { padding: 16px; } }
+@media (hover: hover) and (pointer: fine) { a.pet-care-row:hover { background: var(--bg-alt); } }

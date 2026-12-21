@@ -5,7 +5,7 @@
 // "Hide for today" in the sheet takes it off this device's Board until the next day's question.
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { Face } from './Face'
 import { Segmented } from './a11y.tsx'

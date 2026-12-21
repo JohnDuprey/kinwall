@@ -4,7 +4,7 @@
 // they're saving for. Tapping a person opens their page.
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { ApprovalQueue } from './Approvals.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
 import { Face } from './Face'

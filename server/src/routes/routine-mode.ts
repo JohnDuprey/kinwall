@@ -95,7 +95,7 @@ async function decide(c: Context<{ Bindings: Env }>, memberId: string) {
   const { midnight: _midnight, usableIndex: _usable, ...bonus } = decision.bonus;
   return { decision, banked: bankedRows, body: { ...decision, bonus, requiredChoreIds: deviceRequiredIds, enrolled: enrollment?.enrolled !== 0, enrollmentRevision: enrollment?.revision ?? 0, appChoicesAfterRevision: enrollment?.choices_after_revision ?? 0, availableChores: active.filter(chore => !oneTimeRoutineChore(chore) || !chore.approved_once).map(chore => ({ id: chore.id, title: chore.title, oneTime: oneTimeRoutineChore(chore) })) } };
 }
-const isChild = (c: Context<{ Bindings: Env }>, memberId: string) => c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first();
+const isChild = (c: Context<{ Bindings: Env }>, memberId: string) => c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first();
 routineModeRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/{memberId}', tags: ['Chores'], summary: 'Routine mode decision for a child, using approved chores due today', security: [{ Bearer: [] }], request: { params: Params }, responses: { 200: { description: 'Current decision', content: { 'application/json': { schema: State } } }, ...errors } }), async c => {
   const { memberId } = c.req.valid('param');
   if ((await requestKey(c))?.scope !== 'admin' && await deviceOwner(c) !== memberId) return c.json({ error: stored('error', 'This device can only read its own routine.') }, 403);
@@ -106,7 +106,7 @@ routineModeRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/
 routineModeRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}', tags: ['Chores'], summary: 'Parent: enable routine mode and set its household-time cutoff', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: PolicyInput } } } }, responses: { 200: { description: 'Saved policy', content: { 'application/json': { schema: Policy } } }, ...errors } }), async c => {
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change routine mode.') }, 403);
   const { memberId } = c.req.valid('param');
-  if (!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first()) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
+  if (!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first()) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
   const input = c.req.valid('json');
   const previous = input.requiredOneTimeChoreNames === undefined && input.requiredChoreIds !== null ? await c.env.DB.prepare('SELECT required_one_time_names FROM routine_mode WHERE member_id = ?').bind(memberId).first<{ required_one_time_names: string }>() : null;
   let policy = { ...input, requiredOneTimeChoreNames: input.requiredOneTimeChoreNames ?? JSON.parse(previous?.required_one_time_names ?? '[]') as string[] };

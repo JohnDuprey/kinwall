@@ -13,6 +13,12 @@ test('family: helpers are not the family, and go last', () => {
   assert.equal(everyoneWord([alex, pat]), 'Family')
 })
 
+test('family: pets are not people for "everyone", but stay in the member list', () => {
+  const mochi = { id: 'mochi', kind: 'pet' as const }
+  assert.deepEqual(familyOf([alex, mochi, maya, pat]).map(m => m.id), ['alex', 'maya'])
+  assert.deepEqual(helpersLast([pat, mochi, alex]).map(m => m.id), ['mochi', 'alex', 'pat'])
+})
+
 test("family: a helper's own device shows them and the kids they look after", () => {
   const members = [alex, maya, leo, pat]
   assert.deepEqual(shownIds(members, 'pat', true), ['pat', 'leo'])

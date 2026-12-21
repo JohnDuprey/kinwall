@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Switch } from './a11y.tsx'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
 import { BookIcon, CalendarIcon, ChevronRight } from './icons.tsx'

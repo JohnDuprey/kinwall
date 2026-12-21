@@ -26,6 +26,7 @@
 * [Events](using/events.md)
 * [Categories & auto-categorizing](using/categories.md)
 * [Chores](using/chores.md)
+* [Pets](using/pets.md)
   * [Away days](using/away.md)
   * [Routine mode (Free time)](using/routine-mode.md)
 * [Rewards](using/rewards.md)

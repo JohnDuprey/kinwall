@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { announce } from './a11y.tsx'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { Face } from './Face'
 import { CartIcon, CheckIcon, EditIcon, MinusIcon, PhoneIcon, PlusIcon } from './icons.tsx'

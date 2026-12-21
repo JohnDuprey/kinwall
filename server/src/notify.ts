@@ -1002,8 +1002,18 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
   const today = todayInTz(tz, now);
   const yesterday = addDays(today, -1);
   const logs = await loadLogs(env, meds.map((m) => m.id), yesterday, today);
-  const { results: members } = await db.prepare('SELECT id, name, grown_up FROM members').all<{ id: string; name: string; grown_up: number }>();
+  const { results: members } = await db.prepare('SELECT id, name, grown_up, kind, caregiver_ids FROM members').all<{ id: string; name: string; grown_up: number; kind: string; caregiver_ids: string }>();
   const byId = new Map(members.map((m) => [m.id, m]));
+  const medicineSubs = async (memberId: string) => {
+    const member = byId.get(memberId);
+    return member?.kind === 'pet'
+      ? loadSubs(db, "k.scope = 'admin' AND k.owner IN (SELECT value FROM json_each(?))", member.caregiver_ids)
+      : ownSubs(db, memberId);
+  };
+  const recipients = (memberId: string) => {
+    const member = byId.get(memberId);
+    return member?.kind === 'pet' ? parseMemberIds(member.caregiver_ids) : [memberId];
+  };
   // Bind pending text to the complete current dose/recipient state. A taken, skipped, snoozed,
   // edited or removed dose cancels it conservatively, including grouped reminders.
   const retryVersion = await sha256Hex(JSON.stringify([tz, h12, meds, [...logs].sort(([a], [b]) => a.localeCompare(b)), members]));
@@ -1063,8 +1073,8 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
       return { title: t("Time for {name}'s medicine", { name }), generic: t('Tap to mark it taken.') };
     });
     const url = `/#/medications/${memberId}`;
-    if (d.feed) await recordNotification(db, { kind: 'medication', title: text(fam).title, url, memberIds: [memberId], source: 'system', at: now }, env);
-    await send(await ownSubs(db, memberId), text, d.meds, url, `med:${memberId}`);
+    if (d.feed) await recordNotification(db, { kind: 'medication', title: text(fam).title, url, memberIds: recipients(memberId), source: 'system', at: now }, env);
+    await send(await medicineSubs(memberId), text, d.meds, url, `med:${memberId}`);
   }
   for (const f of follow.values()) {
     const hm = formatTime(new Date(f.end), { h12: false, tz });
@@ -1073,7 +1083,7 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
       const until = hm === '00:00' ? t('midnight') : formatTime(hm, { h12, hourOnly: hm.endsWith(':00') });
       return { title: medFollowup(byId.get(f.memberId)!.name, until, f.seed, nudgeWords(lang)), generic: t('Tap to mark it taken.') };
     });
-    await send(await ownSubs(db, f.memberId), text, f.meds, `/#/medications/${f.memberId}`, `med:${f.memberId}`);
+    await send(await medicineSubs(f.memberId), text, f.meds, `/#/medications/${f.memberId}`, `med:${f.memberId}`);
   }
   // A refill reminder day (refill.remindOn, routes/medication-refills.ts): from 9 AM that household day,
   // a "Request refill" to-do once (and the bell note), and a push: a grown-up's own devices, a kid's parents.
@@ -1083,7 +1093,7 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
     if (!on || !member || on > today || (on === today && now.getTime() < doseAt(today, REFILL_REMIND_AT, tz))) continue;
     const opened = await openRefillRequest(env, m.id, null, { clearRemindOn: true });
     if (!opened || opened === 'open') continue;
-    const subs = member.grown_up ? await ownSubs(db, m.memberId) : await loadSubs(db, PARENT_SUBS);
+    const subs = member.kind === 'pet' ? await medicineSubs(m.memberId) : member.grown_up ? await ownSubs(db, m.memberId) : await loadSubs(db, PARENT_SUBS);
     await send(subs, (lang) => {
       const { t } = words(lang);
       return { title: t("Time to ask for a refill of {name}'s medicine", { name: member.name }), generic: t('Tap to see how.') };
@@ -1098,8 +1108,8 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
       return { title: t("{name}'s {time} medicine hasn't been marked yet", { name: byId.get(l.memberId)!.name, time }), generic: t('Tap to check.') };
     });
     const url = `/#/medications/${l.memberId}`;
-    await recordNotification(db, { kind: 'medication', title: text(fam).title, url, memberIds: [l.memberId], source: 'system', at: now, late: true }, env);
-    await send(parents, text, l.meds, url, `med-late:${l.memberId}`);
+    await recordNotification(db, { kind: 'medication', title: text(fam).title, url, memberIds: recipients(l.memberId), source: 'system', at: now, late: true }, env);
+    await send(byId.get(l.memberId)?.kind === 'pet' ? await medicineSubs(l.memberId) : parents, text, l.meds, url, `med-late:${l.memberId}`);
   }
 }
 

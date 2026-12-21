@@ -16,11 +16,12 @@ import { recordNotification } from '../notify.ts';
 import { pushGrownUps, securityEventStmts } from './security-events.ts';
 import { pictureUrl } from './photos.ts';
 import { holidayShop } from './countdown.ts';
+import { idsOf, petInputError, type PET_TYPES } from '../pets.ts';
 import { lookAfterIds } from '../family.ts';
 
 export const membersRoutes = createRouter();
 
-type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message?: string | null; sort: number; created_at: string; needs_approval?: number; sees_family?: number; grown_up?: number; helper?: number; looks_after?: string; transitions: string | null; reward_goal?: string | null; temp_check?: string | null; journal_private?: number | null; journal_private_allowed?: number | null; picture_id?: string | null; language?: string | null };
+type MemberRow = { kind?: 'person' | 'pet'; pet_type?: (typeof PET_TYPES)[number] | null; caregiver_ids?: string; id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message?: string | null; sort: number; created_at: string; needs_approval?: number; sees_family?: number; grown_up?: number; helper?: number; looks_after?: string; transitions: string | null; reward_goal?: string | null; temp_check?: string | null; journal_private?: number | null; journal_private_allowed?: number | null; picture_id?: string | null; language?: string | null };
 
 // The stored JSON, or off. Shared with notify.ts (which only acts on `on`).
 export function parseTransitions(raw: string | null): typeof TRANSITIONS_OFF {
@@ -144,7 +145,7 @@ async function toGoals(db: KinwallDb, rows: GoalRewardRow[]): Promise<Map<string
 const goalRewards = async (db: KinwallDb) => toGoals(db, (await db.prepare(GOALS_SQL).all<GoalRewardRow>()).results);
 
 function toApi(row: MemberRow, points: Points, goals: Map<string, Goal> = new Map(), todays: Map<string, string> = new Map()) {
-  return { id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, birthdayMessage: row.birthday_message ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, helper: !!row.helper, looksAfter: row.helper ? parseMemberIds(row.looks_after) : [], ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
+  return { kind: row.kind ?? 'person', petType: row.pet_type ?? null, caregiverIds: idsOf(row.caregiver_ids), id: row.id, name: row.name, color: row.color, avatar: row.avatar, picture: row.picture_id ? pictureUrl(row.picture_id) : null, birthday: row.birthday ?? null, birthdayMessage: row.birthday_message ?? null, sort: row.sort, grownUp: !!row.grown_up, needsApproval: !!row.needs_approval, seesFamily: !!row.sees_family, helper: !!row.helper, looksAfter: row.helper ? parseMemberIds(row.looks_after) : [], ...points, transitionReminders: parseTransitions(row.transitions), rewardGoal: (row.reward_goal && goals.get(row.reward_goal)) || null, tempCheck: parseTempCheck(row.temp_check), todayGoal: todays.get(row.id) ?? null, privateJournal: privacyOf({ grown_up: row.grown_up ?? 0, journal_private: row.journal_private ?? null, journal_private_allowed: row.journal_private_allowed ?? 0 }), language: LanguageSchema.safeParse(row.language).data ?? null };
 }
 
 membersRoutes.openapi(
@@ -184,13 +185,16 @@ membersRoutes.openapi(
     summary: 'Create a family member',
     security: [{ Bearer: [] }],
     request: { body: { content: { 'application/json': { schema: MemberInputSchema } } } },
-    responses: { 201: { description: 'created', content: { 'application/json': { schema: MemberSchema } } } },
+    responses: { 201: { description: 'created', content: { 'application/json': { schema: MemberSchema } } }, 400: { description: 'invalid pet settings', content: { 'application/json': { schema: ErrorSchema } } } },
   }),
   async (c) => {
     const body = c.req.valid('json');
+    const petError = await petInputError(c.env.DB, body);
+    if (petError) return c.json({ error: petError }, 400);
     const helper = !!body.helper;
     const row: MemberRow = {
       id: crypto.randomUUID(),
+      kind: body.kind ?? 'person', pet_type: body.petType ?? null, caregiver_ids: JSON.stringify([...new Set(body.caregiverIds ?? [])]),
       name: body.name,
       color: body.color,
       avatar: body.avatar ?? null,
@@ -210,8 +214,8 @@ membersRoutes.openapi(
       temp_check: body.tempCheck ? JSON.stringify(body.tempCheck) : null,
       language: body.language ?? null,
     };
-    await c.env.DB.prepare('INSERT INTO members (id, name, color, avatar, birthday, sort, created_at, grown_up, needs_approval, sees_family, transitions, temp_check, language, birthday_message, helper, looks_after) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(row.id, row.name, row.color, row.avatar, row.birthday, row.sort, row.created_at, row.grown_up, row.needs_approval, row.sees_family, row.transitions, row.temp_check, row.language, row.birthday_message, row.helper, row.looks_after)
+    await c.env.DB.prepare('INSERT INTO members (id, name, color, avatar, birthday, sort, created_at, grown_up, needs_approval, sees_family, transitions, temp_check, language, birthday_message, helper, looks_after, kind, pet_type, caregiver_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(row.id, row.name, row.color, row.avatar, row.birthday, row.sort, row.created_at, row.grown_up, row.needs_approval, row.sees_family, row.transitions, row.temp_check, row.language, row.birthday_message, row.helper, row.looks_after, row.kind, row.pet_type, row.caregiver_ids)
       .run();
     emit(c, 'member.changed', { id: row.id });
     return c.json(toApi(row, NO_POINTS), 201);
@@ -292,6 +296,8 @@ membersRoutes.openapi(
     const body = c.req.valid('json');
     const existing = await c.env.DB.prepare('SELECT * FROM members WHERE id = ?').bind(id).first<MemberRow>();
     if (!existing) return c.json({ error: 'not found' }, 404);
+    const petError = await petInputError(c.env.DB, body, existing);
+    if (petError) return c.json({ error: petError }, 400);
     // A helper is always a grown-up: marking one as a kid takes the helper away, making one a helper makes them a grown-up.
     const helper = body.grownUp === false ? false : (body.helper ?? !!existing.helper);
     const helperFlipped = helper !== !!existing.helper;
@@ -300,11 +306,14 @@ membersRoutes.openapi(
     const flipped = grownUp !== !!existing.grown_up;
     if (flipped && (await isConnectedApp(c))) return c.json(APP_GROWN_UP, 403);
     if ((helperFlipped || body.looksAfter !== undefined) && (await isConnectedApp(c))) return c.json(APP_HELPER, 403);
+    if ((!grownUp || helper) && (await c.env.DB.prepare("SELECT 1 FROM members WHERE kind = 'pet' AND EXISTS (SELECT 1 FROM json_each(caregiver_ids) WHERE value = ?) LIMIT 1").bind(id).first())) return c.json({ error: 'Choose another grown-up caregiver for their pets first.' }, 400);
     if (helperFlipped && helper && (await fullAccessOf(c.env.DB, id))) return c.json({ error: stored('error', '{name} signs in with full access, so they can’t be a helper. Remove their full-access sign-ins first.', { name: existing.name }) }, 400);
     const refused = flipped && !grownUp && (await kidRefusal(c, existing));
     if (refused) return c.json({ error: refused }, 403);
     const updated: MemberRow = {
       ...existing,
+      pet_type: body.petType !== undefined ? body.petType : existing.pet_type,
+      caregiver_ids: body.caregiverIds !== undefined ? JSON.stringify([...new Set(body.caregiverIds)]) : existing.caregiver_ids,
       name: body.name ?? existing.name,
       color: body.color ?? existing.color,
       avatar: body.avatar !== undefined ? body.avatar : existing.avatar,
@@ -327,8 +336,8 @@ membersRoutes.openapi(
       ...(helperFlipped ? securityEventStmts(c.env.DB, { kind: 'member.helper', summary: helper ? stored('security', '{name} is now marked as a helper', { name: updated.name }) : stored('security', '{name} is no longer marked as a helper', { name: updated.name }), by: await actorOf(c), about: id }) : []),
     ];
     await c.env.DB.batch([
-      c.env.DB.prepare('UPDATE members SET name = ?, color = ?, avatar = ?, birthday = ?, sort = ?, grown_up = ?, needs_approval = ?, sees_family = ?, transitions = ?, temp_check = ?, language = ?, birthday_message = ?, helper = ?, looks_after = ? WHERE id = ?')
-        .bind(updated.name, updated.color, updated.avatar, updated.birthday, updated.sort, updated.grown_up ?? 0, updated.needs_approval ?? 0, updated.sees_family ?? 0, updated.transitions, updated.temp_check ?? null, updated.language ?? null, updated.birthday_message ?? null, updated.helper ?? 0, updated.looks_after ?? '[]', id),
+      c.env.DB.prepare('UPDATE members SET name = ?, color = ?, avatar = ?, birthday = ?, sort = ?, grown_up = ?, needs_approval = ?, sees_family = ?, transitions = ?, temp_check = ?, language = ?, birthday_message = ?, helper = ?, looks_after = ?, pet_type = ?, caregiver_ids = ? WHERE id = ?')
+        .bind(updated.name, updated.color, updated.avatar, updated.birthday, updated.sort, updated.grown_up ?? 0, updated.needs_approval ?? 0, updated.sees_family ?? 0, updated.transitions, updated.temp_check ?? null, updated.language ?? null, updated.birthday_message ?? null, updated.helper ?? 0, updated.looks_after ?? '[]', updated.pet_type ?? null, updated.caregiver_ids ?? '[]', id),
       ...trail,
     ]);
     if (flipped) {
@@ -410,6 +419,7 @@ membersRoutes.openapi(
     security: [{ Bearer: [] }],
     request: { params: z.object({ id: z.string() }) },
     responses: {
+      400: { description: 'pet needs another caregiver first', content: { 'application/json': { schema: ErrorSchema } } },
       200: { description: 'ok', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } },
       404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
     },
@@ -418,6 +428,7 @@ membersRoutes.openapi(
     const { id } = c.req.valid('param');
     const exists = await c.env.DB.prepare('SELECT id FROM members WHERE id = ?').bind(id).first<{ id: string }>();
     if (!exists) return c.json({ error: 'not found' }, 404);
+    if (await c.env.DB.prepare("SELECT 1 FROM members WHERE kind = 'pet' AND json_array_length(caregiver_ids) = 1 AND EXISTS (SELECT 1 FROM json_each(caregiver_ids) WHERE value = ?) LIMIT 1").bind(id).first()) return c.json({ error: 'Choose another grown-up caregiver for their pets first.' }, 400);
     // Which calendars have this member assigned - needs its own read since member_ids is JSON,
     // not something a DELETE/UPDATE WHERE clause can filter on. Batched together with the member
     // delete itself so the member row and its calendar assignments disappear atomically (the
@@ -440,6 +451,9 @@ membersRoutes.openapi(
       // Their school records stay the same way: logged time, grades and report cards (school.ts).
       ...['school_logs', 'school_grades', 'school_report_cards'].map((table) => c.env.DB.prepare(`UPDATE ${table} SET former_member = (SELECT name FROM members WHERE id = ?) WHERE member_id = ?`).bind(id, id)),
       c.env.DB.prepare('DELETE FROM photos WHERE avatar = 1 AND member_id = ?').bind(id), // their profile picture
+      c.env.DB.prepare("UPDATE members SET caregiver_ids = (SELECT json_group_array(value) FROM json_each(members.caregiver_ids) WHERE value != ?) WHERE kind = 'pet'").bind(id),
+      c.env.DB.prepare("UPDATE chores SET pet_ids = (SELECT json_group_array(value) FROM json_each(chores.pet_ids) WHERE value != ?) WHERE EXISTS (SELECT 1 FROM json_each(pet_ids) WHERE value = ?)").bind(id, id),
+      c.env.DB.prepare("UPDATE upkeep_jobs SET pet_ids = (SELECT json_group_array(value) FROM json_each(upkeep_jobs.pet_ids) WHERE value != ?) WHERE EXISTS (SELECT 1 FROM json_each(pet_ids) WHERE value = ?)").bind(id, id),
       c.env.DB.prepare('DELETE FROM members WHERE id = ?').bind(id), ...updates,
       c.env.DB.prepare('UPDATE meals SET eater_ids = (SELECT json_group_array(value) FROM json_each(meals.eater_ids) WHERE value != ?) WHERE eater_ids LIKE ?').bind(id, `%${id}%`),
       c.env.DB.prepare('UPDATE members SET looks_after = (SELECT json_group_array(value) FROM json_each(members.looks_after) WHERE value != ?) WHERE looks_after LIKE ?').bind(id, `%${id}%`), c.env.DB.prepare("UPDATE api_keys SET owner = 'shared' WHERE owner = ?").bind(id),

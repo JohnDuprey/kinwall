@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { minutesSinceMidnight } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import { SLOT_LABEL, statusLabel, todaysMealOrder, mealForMember, mealMinutes, minutesLabel } from './meal-date.ts'

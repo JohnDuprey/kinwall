@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Choose } from './PickField.tsx'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'

@@ -4,7 +4,7 @@
 // any screen; changes save a moment after the last tap/drag (one PATCH per burst).
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { api, ApiError } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { announce, Segmented } from './a11y.tsx'
 import { dateKey } from './date.ts'

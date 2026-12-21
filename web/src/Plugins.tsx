@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api.ts'
 import { ChevronLeft } from './icons.tsx'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { Switch, announce, reducedMotion } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'

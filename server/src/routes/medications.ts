@@ -385,6 +385,7 @@ medicationsRoutes.openapi(
     if ('fail' in g) return c.json(g.fail, g.status);
     if (g.who.kind !== 'parent') return c.json(PARENTS, 403);
     const body = c.req.valid('json');
+    if (body.times.some(t => typeof t !== 'string') && await c.env.DB.prepare("SELECT 1 FROM members WHERE id = ? AND kind = 'pet'").bind(body.memberId).first()) return c.json({ error: 'Choose clock times for a pet’s medicine.' }, 400);
     if (!(await c.env.DB.prepare('SELECT 1 FROM members WHERE id = ?').bind(body.memberId).first())) return c.json({ error: 'member not found' }, 404);
     if (await badPharmacy(c, body.refill?.pharmacyContactId)) return c.json({ error: 'pharmacy contact not found' }, 400);
     if (await badPharmacy(c, body.refill?.contactId)) return c.json({ error: 'refill contact not found' }, 400);
@@ -411,6 +412,7 @@ medicationsRoutes.openapi(
     const found = await findMed(c, c.req.valid('param').id);
     if (!found) return c.json({ error: 'not found' }, 404);
     const body = c.req.valid('json');
+    if (body.times?.some(t => typeof t !== 'string') && await c.env.DB.prepare("SELECT 1 FROM members WHERE id = ? AND kind = 'pet'").bind(found.memberId).first()) return c.json({ error: 'Choose clock times for a pet’s medicine.' }, 400);
     if (await badPharmacy(c, body.refill?.pharmacyContactId)) return c.json({ error: 'pharmacy contact not found' }, 400);
     if (await badPharmacy(c, body.refill?.contactId)) return c.json({ error: 'refill contact not found' }, 400);
     const m: Medication = {

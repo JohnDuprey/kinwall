@@ -8,7 +8,7 @@
 // wall marks interest after picking who. The server checks all of it too.
 import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { useDialog } from './dialog.tsx'
 import { Switch, filterSortLabel, LoadError, Segmented } from './a11y.tsx'

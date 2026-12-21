@@ -88,3 +88,7 @@ booking detail or home/pet care record can't be opened (the server's encryption 
 
 Import merges by id like everything else. A file without `trips` or `awayPeriods` (an older
 export) still imports and leaves the trips and away days already here alone.
+
+## Pet family members
+
+Backups preserve pet member kind, type, grown-up caregivers and lists of pet subjects on chores and Upkeep records. Members in older backups default to people. Import refuses person/pet conversion and pets assigned human actions. The additive pet migration changes no existing roles or history and does not infer pets from names or chore titles. Medicines keep their existing encrypted storage and backup privacy rules.

@@ -58,6 +58,7 @@ const UnitSchema = z.enum(['day', 'week', 'month', 'year']);
 const SupplySchema = z.object({ name: z.string().trim().min(1).max(200) });
 export const UpkeepJobSchema = z
   .object({
+    petIds: z.array(z.string()).optional(),
     id: z.string(), title: z.string(), emoji: z.string().nullable(), thingId: z.string().nullable(), areaId: z.string().nullable(),
     repeatKind: RepeatKindSchema.openapi({ description: "'once' (on dueOn), 'after' (every N units from the last time it was done) or 'on' (fixed months and day)." }),
     every: z.number().int().nullable(), unit: UnitSchema.nullable(),
@@ -77,6 +78,7 @@ export const UpkeepJobSchema = z
 
 export const UpkeepEntrySchema = z
   .object({
+    petIds: z.array(z.string()).optional(),
     id: z.string(), jobId: z.string().nullable(), thingId: z.string().nullable(), title: z.string(), doneOn: z.string(), memberId: z.string().nullable(), contactId: z.string().nullable(),
     costCents: z.number().int().nullable(), reading: z.number().int().nullable().openapi({ description: 'Odometer or hour meter, as read.' }), readingUnit: z.enum(['mi', 'km', 'h']).nullable(),
     notes: z.string().nullable(), choreId: z.string().nullable(), choreDate: z.string().nullable().optional().openapi({ description: 'The linked chore occurrence day, which may differ from doneOn.' }), createdBy: z.string().nullable(), createdAt: z.string(), files: z.array(FileSchema),
@@ -92,6 +94,7 @@ export const UpkeepThingInputSchema = z.object(thingFields).partial().required({
 export const UpkeepThingPatchSchema = z.object(thingFields).partial().openapi('UpkeepThingPatch');
 
 const jobFields = {
+  petIds: z.array(z.string()).max(100),
   title: z.string().trim().min(1).max(200), emoji: z.string().trim().max(16).nullable(), thingId: z.string().nullable(), areaId: z.string().nullable(), repeatKind: RepeatKindSchema,
   every: z.number().int().min(1).max(1000).nullable(), unit: UnitSchema.nullable(), onMonths: z.array(z.number().int().min(1).max(12)).max(12), onDay: z.number().int().min(1).max(31).nullable(),
   startOn: DAY.nullable(), dueOn: DAY.nullable(), headsUpDays: z.number().int().min(0).max(60), memberId: z.string().nullable(), contactId: z.string().nullable(),
@@ -192,6 +195,7 @@ async function invalidThing(db: KinwallDb, t: ThingInput): Promise<string | null
 }
 
 const JOB_COLUMNS: [keyof JobInput, string, (v: never) => unknown][] = [
+  ['petIds', 'pet_ids', (v: string[]) => JSON.stringify([...new Set(v)])],
   ['title', 'title', (v) => v], ['emoji', 'emoji', (v: string | null) => v || null], ['thingId', 'thing_id', (v) => v], ['areaId', 'area_id', (v) => v], ['repeatKind', 'repeat_kind', (v) => v],
   ['every', 'every', (v) => v], ['unit', 'unit', (v) => v], ['onMonths', 'on_months', (v: number[]) => JSON.stringify([...new Set(v)].sort((a, b) => a - b))], ['onDay', 'on_day', (v) => v],
   ['startOn', 'start_on', (v) => v], ['dueOn', 'due_on', (v) => v], ['headsUpDays', 'heads_up_days', (v) => v], ['memberId', 'member_id', (v) => v], ['contactId', 'contact_id', (v) => v],
@@ -543,7 +547,7 @@ upkeepRoutes.openapi(
     const description = [thing && [thing.name, thing.brand, thing.model].filter(Boolean).join(' · '), job.steps.map((s) => `• ${s}`).join('\n'), (await wordsFor(c)).t('From Kinwall Upkeep')].filter(Boolean).join('\n\n');
     const created = await createEvent(c, {
       ...(input.calendarId ? { calendarId: input.calendarId } : {}), title: `${job.emoji ? `${job.emoji} ` : ''}${job.title}`, start, end, allDay: !input.startTime,
-      memberIds: job.memberId ? [job.memberId] : [], description, ...(thing?.room ? { location: thing.room } : {}),
+      memberIds: [...(job.memberId ? [job.memberId] : []), ...(job.petIds ?? [])], description, ...(thing?.room ? { location: thing.room } : {}),
     });
     if ('error' in created) return c.json({ error: created.error }, created.status);
     await db.prepare('UPDATE upkeep_jobs SET calendar_event_id = ?, updated_at = ? WHERE id = ?').bind(created.row.id, new Date().toISOString(), id).run();

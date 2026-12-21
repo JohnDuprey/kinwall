@@ -1,3 +1,4 @@
+import PetCare from './PetCare.tsx'
 import BirthdayWelcome from './BirthdayWelcome.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api.ts'
@@ -47,7 +48,11 @@ function go(hash: string, close: () => void) { close(); location.hash = hash }
 const eventHash = (e: SnapshotEvent) => `#/calendar?event=${encodeURIComponent(e.id)}&at=${encodeURIComponent(e.start)}`
 
 /** Header avatar tap: one member's day (or week) - weather, their events, chores, due items, birthdays. */
-export default function SnapshotSheet({ member, onClose, toCheckIn }: { member: Member; onClose: () => void; toCheckIn?: boolean | 'morning' }) {
+export default function SnapshotSheet(props: { member: Member; onClose: () => void; toCheckIn?: boolean | 'morning' }) {
+  return props.member.kind === 'pet' ? <Sheet title={props.member.name} onClose={props.onClose}><PetCare member={props.member} /></Sheet> : <PersonSnapshot {...props} />
+}
+
+function PersonSnapshot({ member, onClose, toCheckIn }: { member: Member; onClose: () => void; toCheckIn?: boolean | 'morning' }) {
   const { settings, refreshTick, selectedMemberId, setSelectedMemberId, focusMemberId, reloadCore, toast, parentDevice, meMemberId, members } = useApp()
   const tz = settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const [range, setRange] = useState<Range>('day')

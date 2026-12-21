@@ -1,3 +1,4 @@
+import type { PetCare, PetStarter } from './types.ts'
 import type { PlanningDraft, WeeklyPlanning } from './weekly-planning.ts'
 import type { Announcement, AnnouncementInput, Announcements } from './announcements.ts';
 import type { InboxItem, InboxSort } from './inbox.ts';
@@ -390,6 +391,10 @@ const routinePath = (id: string) => ['api', 'routine-mode', U(id)].join('/')
 const recipeTagsPath = 'api/recipe-tags'
 
 export const api = {
+  getPetCare: (id: string, date: string): Promise<PetCare> => MOCK ? mock.getChoresDay(date).then(chores => ({ date, chores: chores.filter(c => c.petIds?.includes(id)), jobs: [], history: [] })) : get<PetCare>('api/pets/' + U(id) + '/care' + qs({ date })),
+  getPetStarters: (id: string): Promise<PetStarter[]> => MOCK ? Promise.resolve([]) : get<PetStarter[]>('api/pets/' + U(id) + '/starters'),
+  addPetStarters: (id: string, tasks: (PetStarter & { memberId: string | null; points: number })[]) => post<{ added: number }>('api/pets/' + U(id) + '/starters', { tasks }),
+
   getWeeklyPlanning: (weekStart?: string) => get<WeeklyPlanning>('api/weekly-plan' + qs({ weekStart })),
   saveWeeklyDraft: (weekStart: string, revision: number, draft: PlanningDraft) => put<WeeklyPlanning>('api/weekly-plan/' + encodeURIComponent(weekStart), { revision, draft }),
   applyWeeklyPlan: (weekStart: string, input: { revision: number; sourceVersion: number; requestId: string; draft: PlanningDraft }) => post<WeeklyPlanning>('api/weekly-plan/' + encodeURIComponent(weekStart) + '/apply', input),

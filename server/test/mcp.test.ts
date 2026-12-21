@@ -176,6 +176,7 @@ test('mcp: tools/list returns the tools', async () => {
     'get_medication_refill',
     'get_member_profile',
     'get_outing',
+    'get_pet_care',
     'get_points',
     'get_recipe',
     'get_restaurant',

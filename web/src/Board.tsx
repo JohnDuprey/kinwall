@@ -1,3 +1,4 @@
+import PetCare from './PetCare.tsx'
 import { ApprovalSheet, useApprovals } from './Approvals.tsx'
 import FamilyAnnouncements from './FamilyAnnouncements.tsx'
 // Board view: the calendar as a family bulletin board - clock + weather, today, the week ahead,
@@ -422,7 +423,13 @@ function ToolbarChips({ host, tiles }: { host: HTMLElement | null | undefined; t
 
 /** `show`: the calendar's member/category filter, so a focused display's board matches its calendar.
  *  `chipHost`: a spot on the toolbar for one or two count tiles as chips (boardFit.ts tileChips). */
-export default function Board({ show, onTap, chipHost }: { show: (e: EventInstance) => boolean; onTap: (e: EventInstance) => void; chipHost?: HTMLElement | null }) {
+export default function Board(props: { show: (e: EventInstance) => boolean; onTap: (e: EventInstance) => void; chipHost?: HTMLElement | null }) {
+  const { members, selectedMemberId } = useApp()
+  const pet = members.find(m => m.id === selectedMemberId && m.kind === 'pet')
+  return pet ? <PetCare key={pet.id} member={pet} /> : <FamilyBoard {...props} />
+}
+
+function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => boolean; onTap: (e: EventInstance) => void; chipHost?: HTMLElement | null }) {
   const { settings, members, refreshTick, selectedMemberId, focusMemberId, focusShowsShared, shownMemberIds, helperDevice, parentDevice, meMemberId } = useApp()
   const approvals = useApprovals()
   const [approvalsOpen, setApprovalsOpen] = useState(false)

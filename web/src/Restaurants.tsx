@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
 import { CalendarIcon, CartIcon, ChevronRight, LinkIcon, LocationIcon, PhoneIcon, PlusIcon } from './icons.tsx'

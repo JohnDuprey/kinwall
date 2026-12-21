@@ -5,7 +5,7 @@
 // working with Trips turned off. Grown-ups set it up; everyone sees who's away.
 import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { Switch, LoadError } from './a11y.tsx'
 import Sheet from './Sheet.tsx'

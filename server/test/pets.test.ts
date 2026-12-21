@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createApp } from '../src/app.ts';
+import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
+import { validOwner } from '../src/auth.ts';
+import type { Env } from '../src/env.ts';
+
+async function fixture() {
+  const db = openDb(':memory:');
+  applyMigrations(db, fileURLToPath(new URL('../migrations', import.meta.url)));
+  const env: Env = { DB: db, ADMIN_API_KEY: 'kw_fake_pets_admin', PUBLIC_URL: 'http://localhost', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' };
+  const app = createApp();
+  const req = async (method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, { method, headers: { Authorization: 'Bearer kw_fake_pets_admin', 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+    return { status: res.status, json: await res.json() as any };
+  };
+  const ok = async (method: string, path: string, body?: unknown) => {
+    const r = await req(method, path, body);
+    assert.ok(r.status < 300, `${method} ${path}: ${r.status} ${JSON.stringify(r.json)}`);
+    return r.json;
+  };
+  const alex = await ok('POST', '/api/members', { name: 'Alex', color: '#123456', grownUp: true });
+  const maya = await ok('POST', '/api/members', { name: 'Maya', color: '#654321' });
+  const pet = await ok('POST', '/api/members', { name: 'Mochi', color: '#d79954', avatar: '🐈', kind: 'pet', petType: 'cat', caregiverIds: [alex.id] });
+  return { db, env, req, ok, alex, maya, pet };
+}
+
+test('pets: identity is separate from human roles and cannot be converted', async () => {
+  const f = await fixture();
+  assert.equal(f.alex.kind, 'person');
+  assert.equal(f.pet.kind, 'pet');
+  assert.equal(f.pet.petType, 'cat');
+  assert.deepEqual(f.pet.caregiverIds, [f.alex.id]);
+  assert.equal((await f.req('PATCH', `/api/members/${f.pet.id}`, { kind: 'person' })).status, 400);
+  assert.equal((await f.req('PATCH', `/api/members/${f.maya.id}`, { kind: 'pet', petType: 'dog', caregiverIds: [f.alex.id] })).status, 400);
+  assert.equal((await f.req('PATCH', `/api/members/${f.pet.id}`, { grownUp: true })).status, 400);
+  assert.equal((await f.req('POST', '/api/members', { name: 'Pet', color: '#123456', kind: 'pet', petType: 'dog', caregiverIds: [f.maya.id] })).status, 400);
+  for (const scope of ['display', 'admin', 'app'] as const) assert.equal(await validOwner(f.db, f.pet.id, scope), null);
+});
+
+test('pets: cannot earn points, redeem rewards, vote, own chores or get Free time', async () => {
+  const f = await fixture();
+  for (const [path, body] of [
+    ['/api/points/awards', { memberId: f.pet.id, points: 5 }],
+    ['/api/chores', { title: 'Pet as actor', memberId: f.pet.id, points: 1 }],
+    [`/api/routine-mode/${f.pet.id}`, { enabled: true }],
+  ] as const) assert.ok((await f.req(path.includes('routine-mode') ? 'PUT' : 'POST', path, body)).status >= 400, path);
+  assert.equal((await f.ok('GET', '/api/leaderboard')).some((m: any) => m.memberId === f.pet.id), false);
+  const chore = await f.ok('POST', '/api/chores', { title: 'Feed the cats', points: 3, dueDate: '2026-12-21' });
+  assert.ok((await f.req('POST', `/api/chores/${chore.id}/complete`, { date: '2026-12-21', memberId: f.pet.id })).status >= 400);
+});
+
+test('pets: one care chore covers two pets with one human completion', async () => {
+  const f = await fixture();
+  const other = await f.ok('POST', '/api/members', { name: 'Pippin', color: '#b388eb', kind: 'pet', petType: 'cat', caregiverIds: [f.alex.id] });
+  const chore = await f.ok('POST', '/api/chores', { title: 'Feed the cats', memberId: f.maya.id, petIds: [f.pet.id, other.id], dueDate: '2026-12-21', points: 3 });
+  assert.deepEqual(chore.petIds, [f.pet.id, other.id]);
+  assert.ok((await f.req('PATCH', `/api/chores/${chore.id}`, { petIds: [f.maya.id] })).status >= 400);
+  await f.ok('POST', `/api/chores/${chore.id}/complete`, { date: '2026-12-21', memberId: f.maya.id });
+  const day = await f.ok('GET', '/api/chores/day?date=2026-12-21');
+  const care = day.find((c: any) => c.id === chore.id);
+  assert.deepEqual(care.petIds, [f.pet.id, other.id]);
+  assert.equal(care.completedBy, f.maya.id);
+  assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM chore_completions WHERE chore_id = ?').bind(chore.id).first<{n:number}>())?.n, 1);
+});
+
+test('pets: medicines keep encrypted data and reject wake schedules', async () => {
+  const f = await fixture();
+  await f.ok('PATCH', '/api/settings', { medications: true });
+  const med = await f.ok('POST', '/api/medications', { memberId: f.pet.id, name: 'Vet medicine', dose: 'As prescribed', times: ['08:00', '20:00'] });
+  assert.equal(med.memberId, f.pet.id);
+  assert.ok((await f.req('PATCH', `/api/medications/${med.id}`, { times: [{ wake: true, latest: '12:00' }] })).status >= 400);
+  const raw = await f.db.prepare('SELECT data FROM medications WHERE id = ?').bind(med.id).first<{ data: string }>();
+  assert.ok(!raw?.data.includes('Vet medicine'));
+});
+
+
+test('pets: care views share chore and upkeep identity without exposing medical records', async () => {
+  const f = await fixture();
+  const other = await f.ok('POST', '/api/members', { name: 'Pippin', color: '#123456', kind: 'pet', petType: 'cat', caregiverIds: [f.alex.id] });
+  const petIds = [f.pet.id, other.id];
+  const chore = await f.ok('POST', '/api/chores', { title: 'Feed the cats', memberId: f.maya.id, petIds, dueDate: '2026-12-21', points: 3 });
+  await f.ok('POST', `/api/chores/${chore.id}/complete`, { date: '2026-12-21', memberId: f.maya.id });
+  const job = await f.ok('POST', '/api/upkeep/jobs', { title: 'Clean the cat area', petIds, memberId: f.alex.id, repeatKind: 'after', every: 1, unit: 'week', startOn: '2026-12-21' });
+  assert.deepEqual(job.petIds, petIds);
+  await f.ok('POST', `/api/upkeep/jobs/${job.id}/done`, { doneOn: '2026-12-21', memberId: f.alex.id });
+  for (const id of petIds) {
+    const care = await f.ok('GET', `/api/pets/${id}/care?date=2026-12-21`);
+    assert.equal(care.chores.filter((c: any) => c.id === chore.id).length, 1);
+    assert.equal(care.chores[0].completedBy, f.maya.id);
+    assert.equal(care.history.filter((h: any) => h.title === job.title).length, 1);
+    assert.equal('medications' in care, false);
+    assert.equal('notes' in care.history[0], false);
+  }
+  assert.equal((await f.db.prepare('SELECT COUNT(*) AS n FROM upkeep_log WHERE job_id = ?').bind(job.id).first<{ n: number }>())?.n, 1);
+});
+
+test('pets: editable starters are opt-in and idempotent per pet', async () => {
+  const f = await fixture();
+  assert.equal((await f.ok('GET', '/api/chores')).length, 0);
+  const suggestions = await f.ok('GET', `/api/pets/${f.pet.id}/starters`);
+  const tasks = [{ ...suggestions[0], title: 'Breakfast for Mochi', dueTime: '07:30', memberId: f.maya.id, points: 2 }];
+  assert.equal((await f.ok('POST', `/api/pets/${f.pet.id}/starters`, { tasks })).added, 1);
+  assert.equal((await f.ok('POST', `/api/pets/${f.pet.id}/starters`, { tasks })).added, 0);
+  const chores = await f.ok('GET', '/api/chores');
+  assert.equal(chores.length, 1);
+  assert.equal(chores[0].title, 'Breakfast for Mochi');
+  assert.deepEqual(chores[0].petIds, [f.pet.id]);
+  assert.equal(chores[0].memberId, f.maya.id);
+});
+
+test('pets: exports preserve kind, caregivers and multiple subjects; imports reject pet actors and conversion', async () => {
+  const f = await fixture();
+  const chore = await f.ok('POST', '/api/chores', { title: 'Care', memberId: f.maya.id, petIds: [f.pet.id], dueDate: '2026-12-21' });
+  const backup = await f.ok('GET', '/api/export');
+  assert.equal(backup.members.find((m: any) => m.id === f.pet.id).kind, 'pet');
+  assert.deepEqual(backup.chores.find((c: any) => c.id === chore.id).petIds, [f.pet.id]);
+  await f.ok('POST', '/api/import', backup);
+  const invalid = structuredClone(backup);
+  invalid.chores[0].memberId = f.pet.id;
+  assert.equal((await f.req('POST', '/api/import', invalid)).status, 400);
+  const conversion = structuredClone(backup);
+  conversion.members.find((m: any) => m.id === f.pet.id).kind = 'person';
+  assert.equal((await f.req('POST', '/api/import', conversion)).status, 400);
+  assert.equal((await f.req('DELETE', `/api/members/${f.alex.id}`)).status, 400);
+  assert.equal((await f.req('PATCH', `/api/members/${f.alex.id}`, { grownUp: false })).status, 400);
+});

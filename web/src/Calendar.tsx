@@ -44,7 +44,7 @@ import { CALENDAR_VIEWS, HOME_VIEWS, dayOrigin, isCalendarView, isHomeView, last
 import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
 import { DAY, LONG_DAY, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
 import { InlineFaces, ChipFace } from './Face'
-import { familyOf, showsFor } from './family.ts'
+import { showsFor } from './family.ts'
 import MiniMonth from './MiniMonth.tsx'
 import { monthGridDays } from './monthGrid.ts'
 import { HelperChips } from './MemberPicker.tsx'
@@ -1175,7 +1175,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         {members.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div className="chip-row">
-              {familyOf(members).map(m => (
+              {members.filter(m => !m.helper).map(m => ( // people and pets: pets can be tagged on events
                 <button key={m.id} className={`chip ${chipMemberIds.includes(m.id) ? 'active' : ''}`} aria-pressed={chipMemberIds.includes(m.id)} style={{ ['--chip-color' as string]: m.color }} onClick={() => toggleChip(m.id)} disabled={!canEdit}>
                   <ChipFace m={m} /> {m.name}
                 </button>
@@ -1598,7 +1598,7 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
       <div className="field">
         <label>{t('Who')}</label>
         <div className="chip-row">
-          {familyOf(members).map(m => (
+          {members.filter(m => !m.helper).map(m => ( // people and pets: pets can be tagged on events
             <button key={m.id} className={`chip ${memberIds.includes(m.id) ? 'active' : ''}`} aria-pressed={memberIds.includes(m.id)} style={{ ['--chip-color' as string]: m.color }} onClick={() => toggleMember(m.id)}>
               <ChipFace m={m} /> {m.name}
             </button>

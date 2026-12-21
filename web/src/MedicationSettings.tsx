@@ -140,7 +140,7 @@ export function MedicationSheet({ med, member, siblings, onClose, onSaved }: { m
             <Choose hideLabel label={t('Time {n}: when', { n: i + 1 })} value={typeof time === 'string' ? 'at' : 'wake'} onChange={next => setTime(i, next === 'wake' ? { wake: true, latest: '12:00' } : '08:00')}
               options={[
                 { value: 'at', label: t('At a time') },
-                { value: 'wake', label: t('When I start my day'), disabled: hasWake && typeof time === 'string' },
+                { value: 'wake', label: t('When I start my day'), disabled: member.kind === 'pet' || hasWake && typeof time === 'string' },
               ]} />
             {typeof time === 'string'
               ? <input type="time" aria-label={t('Time {n}', { n: i + 1 })} value={time} onChange={e => setTime(i, e.target.value)} />

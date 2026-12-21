@@ -30,7 +30,7 @@ async function canRead(c: Context<{ Bindings: Env }>, memberId: string) {
   return (await requestKey(c))?.scope === 'admin' || await deviceOwner(c) === memberId;
 }
 async function isChild(c: Context<{ Bindings: Env }>, memberId: string) {
-  return !!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first();
+  return !!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first();
 }
 
 routineAppsRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/{memberId}/apps', tags: ['Chores'], summary: 'Parent or own child device: receive opaque Apple app choices', security: [{ Bearer: [] }], request: { params: Params }, responses: { 200: { description: 'App choices; revision zero means none saved', content: { 'application/json': { schema: Selection } } }, ...errors } }), async c => {

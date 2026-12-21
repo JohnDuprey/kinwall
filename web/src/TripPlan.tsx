@@ -4,7 +4,7 @@
 // outings, meals and events linked from their own areas (never every meal on those dates).
 import { useEffect, useId, useState } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
 import PickField from './PickField.tsx'

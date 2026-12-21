@@ -4,13 +4,13 @@
 // (server/src/family.ts).
 import { t } from './i18n.ts'
 
-type Person = { id: string; helper?: boolean; looksAfter?: string[] }
+type Person = { id: string; kind?: 'person' | 'pet'; helper?: boolean; looksAfter?: string[] }
 
-/** The family: everyone who isn't a helper. */
-export const familyOf = <T extends Person>(members: T[]): T[] => members.filter(m => !m.helper)
+/** Human family participants: exclude helpers and pet subjects. */
+export const familyOf = <T extends Person>(members: T[]): T[] => members.filter(m => !m.helper && m.kind !== 'pet')
 
 /** Helpers go after the family (the wall's member row, pickers). */
-export const helpersLast = <T extends Person>(members: T[]): T[] => [...familyOf(members), ...members.filter(m => m.helper)]
+export const helpersLast = <T extends Person>(members: T[]): T[] => [...members.filter(m => !m.helper), ...members.filter(m => m.helper)]
 
 /** What "nobody picked" is called: "Family" once there's a helper (who isn't in it), else "Everyone". */
 export const everyoneWord = (members: Person[]): string => members.some(m => m.helper) ? t('Family') : t('Everyone')

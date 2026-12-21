@@ -4,7 +4,7 @@
 // (refreshTick). Reactions show faces, never counts. Low-stimulation mode drops the pictures.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Choose } from './PickField.tsx'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { api, ApiError } from './api.ts'
 import type { Member, Newscast, NewscastItem, NewscastReaction } from './types.ts'
