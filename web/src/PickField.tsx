@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import Sheet from './Sheet.tsx'
-import { CheckIcon, ChevronRight, PlusIcon } from './icons.tsx'
+import { CheckIcon, ChevronRight, FilterIcon, PlusIcon } from './icons.tsx'
 import { pickMatches, pickSummary, type Pickable } from './pick.ts'
 import { lang, t } from './i18n.ts'
 import { Segmented } from './a11y.tsx'
@@ -15,7 +15,7 @@ export const PickSwatch = ({ color }: { color: string }) => <span className="pic
  * Single choice picks and closes; multiple toggles, with Clear and Done. Search shows for long
  * lists. `top` rows (a detected timezone) are listed first, with the rest in `options` order.
  * `add`: a first row to make a new one ("New school…"); it closes the sheet and hands over the search text. */
-export default function PickField({ id, label, title = label, options: given, value, onChange, multiple = false, search, placeholder = t('Search'), none = t('None'), summary, add, maxSelections, hint, disabled, 'aria-describedby': describedBy, 'aria-labelledby': labelledBy }: {
+export default function PickField({ id, label, title = label, options: given, value, onChange, multiple = false, search, placeholder = t('Search'), none = t('None'), summary, add, maxSelections, hint, disabled, filter, 'aria-describedby': describedBy, 'aria-labelledby': labelledBy }: {
   id?: string
   label: string // what the row is for, read with its value: "Categories: Medical, School"
   title?: string
@@ -33,6 +33,7 @@ export default function PickField({ id, label, title = label, options: given, va
   'aria-describedby'?: string
   'aria-labelledby'?: string
   add?: { label: string; onAdd: (query: string) => void }
+  filter?: { count: number } // a page filter: the funnel button with a count, and what's picked beside it, like Calendar's and Contacts'
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -63,9 +64,14 @@ export default function PickField({ id, label, title = label, options: given, va
     if (next) { e.preventDefault(); next.focus() }
   }
   return <>
-    <button ref={trigger} id={id} type="button" className="sheet-link pick-btn" disabled={disabled} aria-haspopup="dialog" aria-label={`${label}: ${text}`} aria-describedby={describedBy} aria-labelledby={labelledBy ? `${labelledBy} ${textId}` : undefined} onClick={() => setOpen(true)}>
-      {lead && <span className="pick-lead">{lead}</span>}<span id={textId} className="pick-text">{text}</span><ChevronRight />
-    </button>
+    {filter && filter.count > 0 && <button type="button" className="filter-summary" disabled={disabled} aria-haspopup="dialog" aria-label={t('Filters: {summary}. Change filters', { summary: text })} onClick={() => setOpen(true)}>{text}</button>}
+    {filter
+      ? <button ref={trigger} id={id} type="button" className={`icon-btn filter-btn ${filter.count ? 'active' : ''}`} disabled={disabled} aria-haspopup="dialog" aria-label={`${label}: ${text}`} aria-describedby={describedBy} onClick={() => setOpen(true)}>
+        <FilterIcon width={20} height={20} />{filter.count > 0 && <span className="filter-badge" aria-hidden="true">{filter.count}</span>}
+      </button>
+      : <button ref={trigger} id={id} type="button" className="sheet-link pick-btn" disabled={disabled} aria-haspopup="dialog" aria-label={`${label}: ${text}`} aria-describedby={describedBy} aria-labelledby={labelledBy ? `${labelledBy} ${textId}` : undefined} onClick={() => setOpen(true)}>
+        {lead && <span className="pick-lead">{lead}</span>}<span id={textId} className="pick-text">{text}</span><ChevronRight />
+      </button>}
     {open && <Sheet title={title} onClose={close} actions={<>
       {multiple && <button type="button" className="btn btn-secondary" disabled={disabled || !value.length} onClick={() => change([])}>{t('Clear')}</button>}
       <button type="button" className="btn btn-primary" onClick={close}>{t('Done')}</button>

@@ -330,7 +330,7 @@ editing. Chores with the same order use their start time, then their original or
 
 Give a chore a **Category (optional)**, such as **Household**, **Kitchen**, or **Garden**.
 Pick an existing category or type a new name. The category appears above its card. On the
-Chores tab, open **Filters** (beside the leaderboard's period) to see just that category, or choose **All chores**.
+Chores tab, tap the filter button (the funnel, beside the leaderboard's period) to see just that category, or choose **All chores**. While a category is picked, its name shows beside the button (tap it to change) and the button shows a 1.
 Categories work alongside assignments, so shared chores stay in **Anyone** and personal
 chores stay with their person. Editing a linked chore changes the category for every copy.
 Clear the name in the editor to take a chore out of its category.

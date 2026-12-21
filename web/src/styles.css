@@ -1362,7 +1362,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .chores-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .chores-toolbar-alone { padding: 4px var(--pad); }
 .chores-toolbar .lb-period { padding: 0; max-width: 100%; }
-.chores-scroll .chores-toolbar .chore-category-filter { margin: 0 0 0 auto; max-width: min(100%, 18rem); min-width: 0; }
+.chores-scroll .chores-toolbar .chore-category-filter { margin: 0 0 0 auto; max-width: min(100%, 18rem); min-width: 0; display: flex; align-items: center; gap: 6px; }
+.chore-category-filter .filter-summary { flex: 0 1 auto; min-width: 0; }
 .chores-toolbar .pick-btn { min-height: 44px; padding: 8px 12px; }
 .chores-scroll .leaderboard-pills { width: 100%; gap: var(--gap); padding: 4px 2px 8px; }
 .chores-scroll > .leaderboard-strip .leaderboard-pills { flex: none; }
@@ -4104,6 +4105,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 /* With the add button over it, a scrolling Board can scroll its last card clear (the fixed one's
    cards move their rows out from under it: Board.tsx FitBody). */
 .content:has(> .fab) .board-scroll:not([data-fixed]) { padding-bottom: calc(60px + 22px + var(--safe-b) + 16px); }
+:root :is(.meals-view, .contacts-page).scroll-y:has(.fab) { padding-bottom: calc(60px * var(--screen-k) + 22px + var(--pad)); } /* Outings, Upkeep, Trips and Contacts: the last card scrolls clear of the + button (beats compact density's padding) */
 /* A phone's add button sits over the Board's right edge: poll and medicine rows keep their controls and
    counts left of it. The Board's bottom clearance lets timer rows scroll above the add button. */
 @media (max-width: 600px) {

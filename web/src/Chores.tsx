@@ -534,7 +534,7 @@ export default function Chores() {
   // Who's away today, marked on the leaderboard (their streak waits; Away days).
   const awayToday = new Set(members.filter(m => awayUntil(away, m.id, today)).map(m => m.id))
   const filters = categoryOptions.length > 0 && <div className="chore-category-filter">
-    <PickField label={t('Filters')} title={t('Chore category')} none={t('All chores')} summary={category || t('Filters')} value={[category]} onChange={values => setCategory(values[0] ?? '')}
+    <PickField filter={{ count: category ? 1 : 0 }} label={t('Filters')} title={t('Chore category')} none={t('All chores')} summary={category || t('All chores')} value={[category]} onChange={values => setCategory(values[0] ?? '')}
       options={[{ value: '', label: t('All chores') }, ...categoryOptions.map(value => ({ value, label: value }))]} />
   </div>
   const leaderboard = leaderboardEnabled ? <Leaderboard away={awayToday} filters={filters} {...leaderboardState} /> : filters && <div className="chores-toolbar chores-toolbar-alone">{filters}</div>

@@ -15,6 +15,7 @@ import { useDialog } from './dialog.tsx'
 import { CheckRow, Switch, LoadError, Segmented } from './a11y.tsx'
 import Sheet from './Sheet.tsx'
 import PickField from './PickField.tsx'
+import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { Face } from './Face'
 import { ChevronRight, PlusIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
@@ -106,10 +107,13 @@ function TripList() {
     : view === 'past' ? [{ key: 'past', title: '', trips: s.past }]
     : [{ key: 'soon', title: t('Soon'), trips: soon }, { key: 'later', title: t('Later'), trips: later }].filter(g => g.trips.length)
   const empty = groups.every(g => !g.trips.length)
+  const sideways = useMediaQuery(SHORT_LANDSCAPE)
+  const phone = useIsPhone() || sideways // the add button moves to the + button
   return <div className="meals-view outings-view trips-view scroll-y">
     <div className="meals-heading"><div><h1>{t('Trips')}</h1><p className="field-hint">{t('Plan trips together, from “someday” to the drive home.')}</p></div>
-      {who.parent && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon /> {t('Add trip')}</button></div>}
+      {who.parent && !phone && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon /> {t('Add trip')}</button></div>}
     </div>
+    {who.parent && phone && <button type="button" className="fab" onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add trip')}><PlusIcon /></button>}
     <Segmented tabs idBase="trips-tab" label={t('Trips sections')} value={view} onChange={setView}
       options={[{ key: 'ideas', label: t('Ideas') }, { key: 'upcoming', label: t('Upcoming') }, { key: 'past', label: t('Past') }]} />
     <section role="tabpanel" aria-labelledby={`trips-tab-${view}`}>

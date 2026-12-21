@@ -1,5 +1,6 @@
 /* Outings (Outings.tsx): the shared card, field and sheet styles, plus rows with an emoji, a few
    read-only chips and who marked them. */
+.outings-tabs-row { display: flex; align-items: center; gap: 8px; } /* the funnel at the right, as on Chores and Contacts */
 .outing-filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 8px; }
 .outing-filter-bar .btn { flex: none; min-height: 44px; padding: 6px 14px; gap: 6px; }
 .outing-section h2 { margin: 20px 0 10px; font-size: 1.0625rem; }

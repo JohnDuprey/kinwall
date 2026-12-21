@@ -22,6 +22,7 @@ import { DAY, formatDate, MONTH_DAY, t, tn } from './i18n.ts'
 import { mapHref, parsePrice } from './restaurants.ts'
 import { hashQuery, withHashParam } from './hashQuery.ts'
 import { tellAppHere } from './native.ts'
+import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { addDays, FOR_BOXES, interestOf, type ForBox } from './outing-rules.ts'
 import { audienceLabel, boxLabel, filterChips, placeSections, priceLabel, reallyCount, shownOutings, startFilters, timeLabel, trayRows, upcomingSections, whenLabel, type Cost, type Filters, type When } from './outings.ts'
 import type { CalendarEntry, Member, Outing, OutingAudience, OutingCategory, OutingFeed, OutingIdea, OutingIdeas, OutingInput, OutingPile } from './types.ts'
@@ -236,19 +237,24 @@ export default function Outings() {
   const shown = shownOutings(outings, kind, filters, members, who.today, who.kidId)
   const sections = view === 'place' ? placeSections(shown) : upcomingSections(shown, who.today)
   const chips = filterChips(kind === 'place' ? { ...filters, when: 'any' } : filters, members, categories)
+  const sideways = useMediaQuery(SHORT_LANDSCAPE)
+  const phone = useIsPhone() || sideways // the add button moves to the + button
   return <div className="meals-view outings-view scroll-y">
     <div className="meals-heading"><div><h1>{t('Outings')}</h1><p className="field-hint">{t('Things to do and places to go. Mark what you’d like to do.')}</p></div>
-      {who.canAdd && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add')}</button></div>}
+      {who.canAdd && !phone && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add')}</button></div>}
     </div>
-    <Segmented tabs idBase="outings-tab" label={t('Outings sections')} value={view} onChange={setView} options={[{ key: 'upcoming', label: t('Upcoming') }, { key: 'place', label: t('Places') }, { key: 'ideas', label: t('Ideas') }]} />
+    {who.canAdd && phone && <button type="button" className="fab" onClick={() => setEditing('new')} aria-haspopup="dialog" aria-label={t('Add an outing')}><PlusIcon /></button>}
+    <div className="outings-tabs-row">
+      <Segmented tabs idBase="outings-tab" label={t('Outings sections')} value={view} onChange={setView} options={[{ key: 'upcoming', label: t('Upcoming') }, { key: 'place', label: t('Places') }, { key: 'ideas', label: t('Ideas') }]} />
+      {view !== 'ideas' && <button type="button" className={`icon-btn filter-btn ${chips.length ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(chips.length)} onClick={() => setFiltering(true)}><FilterIcon width={20} height={20} />{chips.length > 0 && <span className="filter-badge" aria-hidden="true">{chips.length}</span>}</button>}
+    </div>
     {view === 'ideas' ? <section role="tabpanel" aria-labelledby="outings-tab-ideas">
       <p className="field-hint">{t('Picks from what’s saved, the family calendar’s busy times and the forecast. They change as you mark things.')}</p>
       {!ideas ? <p role="status">{t('Loading ideas…')}</p> : <IdeaCards data={ideas} categories={categories} today={who.today} onOpen={x => openOne(x.id)} />}
     </section> : <section role="tabpanel" aria-labelledby={`outings-tab-${view}`}>
-      <div className="outing-filter-bar">
+      {chips.length > 0 && <div className="outing-filter-bar">
         {chips.map(c => <button key={c.label} type="button" className="btn btn-secondary outing-chip" aria-label={t('Remove filter: {label}', { label: c.label })} onClick={() => setFilters(c.without)}>{c.label} <span aria-hidden="true">✕</span></button>)}
-        <button type="button" className="btn btn-secondary outing-filter-btn" aria-haspopup="dialog" aria-label={filterSortLabel(chips.length)} onClick={() => setFiltering(true)}><FilterIcon width={18} height={18} /> {t('Filter and sort')}{chips.length ? ` (${chips.length})` : ''}</button>
-      </div>
+      </div>}
       {who.parent && view === 'upcoming' && <Pile categories={categories} today={who.today} onOpen={x => openOne(x.id)} />}
       {error && <LoadError what="outings" error={error} onRetry={retry} />}
       {!loaded && !error ? <p role="status">{t('Loading outings…')}</p> : <>

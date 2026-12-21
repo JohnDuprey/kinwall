@@ -16,7 +16,7 @@ Three sections:
 
 A trip can have exact dates (first and last day), or just words for when ("Sometime in February", "next summer"). Words are shown as written. Kinwall never turns them into dates, and they never start away days.
 
-A grown-up's device has **Add trip**. A trip needs only a name; dates, where, who's going and a few words about it can wait. Trips that are **Not this time** or **Put away** fold under **Put away** at the foot of the list.
+A grown-up's device has **Add trip** (**+** at the bottom right on a phone). A trip needs only a name; dates, where, who's going and a few words about it can wait. Trips that are **Not this time** or **Put away** fold under **Put away** at the foot of the list.
 
 ## Plan status
 

@@ -37,6 +37,8 @@ At the bottom of a job's sheet:
 * **Things**: by area (a thing marked **Sold or gone** waits under **N sold or gone**, its jobs put away with it), with each one's warranty ("Warranty until Mar 2028", "Warranty ends in 12 days") and its next job.
 * **History**: every Done, newest first, by year. On a parent's device each year shows what upkeep cost ("$1,240 on 18 jobs"), and **Search the history** looks through titles and notes. This is the one place Kinwall adds prices up.
 
+On a parent's device, **Add a job** (**Add a thing** on the Things tab) is at the top of the page; on a phone it's the **+** button at the bottom right.
+
 **Add common jobs** offers a checklist of usual ones (furnace filter, smoke alarm tests and batteries, the water heater, dryer vent, fridge filter and coils, gutters, sump pump, oil change, tire rotation, car registration, fire extinguisher), each with a usual schedule. Nothing is added unless you tick it; check your manual and change any of them later.
 
 A link to `#/upkeep?job=<job id>` opens that job, and `#/upkeep?thing=<thing id>` that thing (the bell and the Board use them).

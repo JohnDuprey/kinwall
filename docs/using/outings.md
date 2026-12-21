@@ -22,7 +22,7 @@ Each row shows the category's emoji, when and where, the cost (**Free**, or the 
 
 ## Filters
 
-Tap **Filter and sort**:
+Tap the **Filter and sort** button (the funnel, beside the tabs; it shows how many filters are on):
 
 * **When**: any time, this weekend, the next 7 or 30 days, or past (Upcoming only).
 * **Categories**: one or more.
@@ -47,7 +47,7 @@ Who marked what is listed once, under the buttons.
 
 ## Adding and editing
 
-Tap **Add** on the tab or in the tray. **What is it?** is something happening or a place to visit. Then, all optional:
+Tap **Add** on the tab (**+** at the bottom right on a phone) or in the tray. **What is it?** is something happening or a place to visit. Then, all optional:
 
 * **Category**: Food, Drinks, Music, Movies, Shows & theater, Art & museums, Fairs & festivals, Markets, Outdoors & nature, Beaches & water, Sports, Classes & workshops, Library & story time, Holidays & seasonal. A parent changes the list under **Filters → Edit categories** (rename, emoji, order, add, delete; deleting one leaves its outings with no category).
 * **When**: the day (empty means "Date not announced yet"), **Runs for a while** for a first and last day plus **Days and hours** ("Fri–Sun, 9 AM to 5 PM"), and start and end times.

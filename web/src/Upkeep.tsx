@@ -8,6 +8,7 @@
 // serials, notes and files only reach a parent's device (the server leaves them out).
 import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Choose } from './PickField.tsx'
+import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
@@ -130,14 +131,16 @@ export default function Upkeep() {
   const sections = dueSections(jobs)
   const thingName = (id: string | null) => [...things, ...gone].find(x => x.id === id)?.name ?? null
   const tabs = [{ key: 'due' as const, label: t('Due') }, { key: 'things' as const, label: t('Things') }, ...(who.history ? [{ key: 'history' as const, label: t('History') }] : [])]
+  const sideways = useMediaQuery(SHORT_LANDSCAPE)
+  const phone = useIsPhone() || sideways // the add button moves to the + button
+  const add = view === 'things' ? () => setEditThing('new') : () => setEditJob('new')
   return <div className="meals-view outings-view upkeep-view scroll-y">
     <div className="meals-heading"><div><h1>{t('Home upkeep')}</h1><p className="field-hint">{t('The jobs that keep the house and car working, and when each was last done.')}</p></div>
-      {who.parent && <div className="meal-actions">
-        {view === 'things'
-          ? <button className="btn btn-primary" onClick={() => setEditThing('new')}><PlusIcon /> {t('Add a thing')}</button>
-          : <button className="btn btn-primary" onClick={() => setEditJob('new')}><PlusIcon /> {t('Add a job')}</button>}
+      {who.parent && !phone && <div className="meal-actions">
+        <button className="btn btn-primary" onClick={add}><PlusIcon /> {view === 'things' ? t('Add a thing') : t('Add a job')}</button>
       </div>}
     </div>
+    {who.parent && phone && <button type="button" className="fab" onClick={add} aria-haspopup="dialog" aria-label={view === 'things' ? t('Add a thing') : t('Add a job')}><PlusIcon /></button>}
     <Segmented tabs idBase="upkeep-tab" label={t('Home upkeep sections')} value={view} onChange={setView} options={tabs} />
     {error && <LoadError what="upkeep" error={error} onRetry={retry} />}
     {!loaded && !error ? <p role="status">{t('Loading home upkeep…')}</p> : view === 'due' ? <section role="tabpanel" aria-labelledby="upkeep-tab-due">
