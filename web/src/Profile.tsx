@@ -1,5 +1,8 @@
 import PetCare from './PetCare.tsx'
-import { openJournal } from './pageNavigation.ts'
+import { openJournal, openRoutine } from './pageNavigation.ts'
+import FreeTimeStatus from './FreeTimeStatus.tsx'
+import { routineHomeMembers } from './routineHome.ts'
+import { useHomeRoutine } from './useHomeRoutine.ts'
 // A member's profile (#/profile/{memberId}): what they've been up to - chores and points by period,
 // streak, books, sticker book, activity time, badges, birthday. Opened from a leaderboard pill, a
 // header avatar's day sheet, or "Me" on a member's own device. About one person only: no sibling
@@ -125,6 +128,8 @@ function ProfileBody({ member, s }: { member: Member; s: MemberStats }) {
         {f.chores && f.checkIns && (settings.checkInPoints > 0 || s.checkIns > 0) && <Tile label={t('Check-ins')} value={<>☀️ {s.checkIns}</>} note={word} />}
       </div>
       <div className="profile-grid">
+        {/* A kid's Free time first: on a small wall screen the Board's strip may have no room for it. */}
+        {f.chores && <FreeTimeCard member={member} />}
         {/* Their journal and insights lead: the reason most people open a profile. */}
         {f.checkIns && (parentDevice || meMemberId === member.id) && <JournalCard member={member} />}
         {f.checkIns && (parentDevice || meMemberId === member.id) && <InsightsCard member={member} />}
@@ -159,6 +164,20 @@ function ProfileBody({ member, s }: { member: Member; s: MemberStats }) {
         {settings.medications && (parentDevice || meMemberId === member.id) && <MedicationsCard member={member} />}
       </div>
     </>
+  )
+}
+
+/** The kid's Free time, as on the Free time page: only a kid's, and only where the Board would show it
+ *  (a grown-up's device, or the kid's own; routineHomeMembers), while routine mode is on. */
+function FreeTimeCard({ member }: { member: Member }) {
+  const { parentDevice, meMemberId, refreshTick } = useApp()
+  const row = useHomeRoutine(routineHomeMembers([member], parentDevice, meMemberId, null, null), refreshTick)[0]
+  if (!row?.state.enabled) return null
+  return (
+    <section className="board-card profile-card profile-free-time" aria-labelledby="pf-free-time" aria-live="polite">
+      <h3 id="pf-free-time" className="snap-heading">{t('Free time')}</h3>
+      <FreeTimeStatus state={row.state} heading="h4" action={<a className="btn btn-secondary profile-link" href={`#/routine?child=${encodeURIComponent(member.id)}`} onClick={openRoutine}>{t('Open Free time')}</a>} />
+    </section>
   )
 }
 

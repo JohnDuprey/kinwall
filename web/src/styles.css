@@ -4760,10 +4760,12 @@ html:root[data-cast] {
 /* Routine mode uses the same family colors and controls as chores. */
 .routine-page { width: 100%; flex: none; max-width: 740px; margin: 0 auto; padding: 20px 16px 40px; box-sizing: border-box; }
 .routine-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin: 20px 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; overflow-wrap: anywhere; }
-.routine-card h2, .routine-card p { margin: 0; }
+.routine-card h2, .routine-card p, .profile-free-time h4, .profile-free-time p { margin: 0; }
 .routine-card .btn { min-height: 44px; }
 .routine-symbol { font-size: 40px; }
-.routine-card progress { width: 100%; height: 12px; accent-color: var(--accent); }
+.profile-free-time .routine-symbol { font-size: 28px; line-height: 1; }
+.profile-free-time .routine-list li { min-height: 0; }
+.routine-card progress, .profile-free-time progress { width: 100%; height: 12px; accent-color: var(--accent); }
 .routine-list { padding: 0; list-style: none; margin: 0; display: grid; gap: 12px; }
 .routine-list li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; }
 /* Bonus Free time: a parent's +15 / +30 / +60 min, and End now on a window. */

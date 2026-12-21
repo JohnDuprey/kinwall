@@ -4,6 +4,8 @@ The full list of changes in every version is in the [changelog](https://github.c
 
 ## Unreleased
 
+* **Free time** is on each kid's profile: where they stand, the chores still to do and when it
+  ends. Handy on a small wall screen, where Home's **Today at a glance** may have no room for it.
 * **Holiday countdown**: kids see their countdown's days on their Rewards page and can tap an opened
   day to see it again. Long gift names and messages show in full on every screen, and the day
   editor's message box grows as you type.
