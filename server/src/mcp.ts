@@ -1880,7 +1880,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
               aisle: z.string().optional().describe(AISLE_DOC),
               onSale: z.boolean().optional().describe('Shopping lists: true when it is on sale. Cleared when it is checked off.'),
               member: z.string().optional().describe('Member name or id to assign this item to.'),
-              forMembers: jsonList(z.array(z.string())).optional().describe('Who it is for: member names or ids, e.g. ["Maya"] for a watch band for Maya. Left out = for everyone. Use this instead of writing the name in the title.'),
+              forMembers: jsonList(z.array(z.string())).optional().describe('Who it is for: member or pet names or ids, e.g. ["Maya"] for a watch band for Maya or ["Pepper"] for cat food. Left out = for everyone. Use this instead of writing the name in the title.'),
               dueDate: z.string().optional().describe('YYYY-MM-DD. On a pantry list, the use-by (or best-by) date.'),
               gotOn: z.iso.date().nullable().optional().describe('YYYY-MM-DD food was bought or received (pantry lists). Omitted or null means unknown.'),
               eventId: z.string().optional().describe(EVENT_ID_DOC),

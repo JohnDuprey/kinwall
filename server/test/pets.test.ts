@@ -186,3 +186,12 @@ test('pets: an import refuses a pet as the one who gave a medicine dose', async 
     assert.equal(r.json.error, 'Pets cannot act as people in an import.');
   }
 });
+
+test('pets: a shopping item can be for a pet', async () => {
+  const f = await fixture();
+  const list = await f.ok('POST', '/api/lists', { name: 'Groceries', kind: 'shopping' });
+  const [item] = [await f.ok('POST', `/api/lists/${list.id}/items`, { title: 'Cat food', forMemberIds: [f.pet.id, f.maya.id] })].flat();
+  assert.deepEqual(item.forMemberIds, [f.pet.id, f.maya.id]);
+  const changed = await f.ok('PATCH', `/api/lists/${list.id}/items/${item.id}`, { forMemberIds: [f.pet.id] });
+  assert.deepEqual(changed.forMemberIds, [f.pet.id]);
+});

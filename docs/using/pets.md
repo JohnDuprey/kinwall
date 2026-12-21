@@ -26,7 +26,7 @@ Turn on Medicines in the existing Health settings. On the pet's care page choose
 
 Vet and pharmacy details use ordinary Contacts. Vet visits can use ordinary pet-tagged calendar events and the existing encrypted Health visit tracker. Keep clinical notes and medicine names in Health, not in a public calendar event or an Upkeep job. Health details are not part of the general pet care response.
 
-Pets do not appear as meal eaters or cooks, voters, students, reward recipients, activity players, device owners or chore completers.
+A shopping list item's **For** can name a pet, so cat food shows the cat's face. Pets do not appear as meal eaters or cooks, voters, students, reward recipients, activity players, device owners or chore completers.
 
 ## Apps and backups
 
