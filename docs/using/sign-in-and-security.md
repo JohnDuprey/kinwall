@@ -1,6 +1,18 @@
 # Sign-in & security
 
-Kinwall has no usernames or passwords. Every request carries a **key**, and each key has a scope.
+Kinwall has no usernames or passwords. Each device signs in once, and how it signed in decides what it can do:
+
+| Device | How it signs in | What it can do |
+|---|---|---|
+| **A parent's phone or computer** | A passkey (Face ID, Touch ID or the screen lock), or a recovery code | Everything: members, connected calendars, settings, pairing other devices |
+| **A wall screen** | Paired with a code a parent approves | Use the calendar, chores and lists for the whole family; no settings |
+| **A kid's tablet or phone** | Paired with a code, for that kid | The same, but only as that kid and, by default, only their things |
+| **A helper's phone** | Paired with a code, for that [helper](../settings/family.md#helpers) | Their own things and the kids they look after |
+| **A connected app** (an AI assistant, Home Assistant) | Approved by a parent | **Everyday access** (like a wall screen) or **Full access** (like a parent's phone, minus sign-in and key settings) |
+
+## Key scopes
+
+Under the hood, every request carries a **key**, and each key has a scope. This matters for the [REST API](../integrations/rest-api.md) and [connected apps](../integrations/mcp.md).
 
 | Scope | Who has it | Can |
 |---|---|---|

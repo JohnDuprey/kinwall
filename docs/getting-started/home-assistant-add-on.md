@@ -2,9 +2,14 @@
 
 > New to this? Start with [the easy guide](self-host-quick-start.md).
 
-If you already run Home Assistant, the add-on is the easiest install. It lives in a separate repository, [JohnDuprey/kinwall-homeassistant](https://github.com/JohnDuprey/kinwall-homeassistant), together with the Home Assistant integration. Install steps are in that repository.
+If you already run Home Assistant, the add-on (called an *app* in newer Home Assistant versions) is the easiest install. To install it, follow [the easy guide](self-host-quick-start.md#way-1-home-assistant-add-on). This page covers the add-on's options, passkeys and direct access for a wall tablet.
 
-What this repository does for the add-on:
+Once it's running, open Kinwall from Home Assistant's sidebar, where it's called **Family**.
+
+The add-on lives in a separate repository, [JohnDuprey/kinwall-homeassistant](https://github.com/JohnDuprey/kinwall-homeassistant), together with the Home Assistant integration. Its [documentation](https://github.com/JohnDuprey/kinwall-homeassistant/blob/main/kinwall/DOCS.md) has the install steps kept up to date with Home Assistant's menus.
+
+## How it works with Home Assistant
+
 
 * **Ingress**: Kinwall opens inside Home Assistant with no open port. Home Assistant strips the ingress path before proxying, so Kinwall needs no path settings.
 * **Options → environment**: add-on options in `/data/options.json` are mapped to the usual variables when the matching variable isn't already set:
@@ -37,8 +42,8 @@ The add-on's **Network** section controls optional direct access to Kinwall on y
 1. In Home Assistant, go to **Settings → Apps → Kinwall → Configuration** (**Settings → Add-ons** in older versions) and find **Network**.
 2. For `8080/tcp`, enter an unused host port, such as `8080`. Save and restart the add-on.
 3. On the tablet, open `http://<home-assistant-ip>:8080` in its browser, replacing `<home-assistant-ip>` with your Home Assistant device's local IP address. If you chose another host port, use that number in the address instead.
-4. Follow the add-on's [kiosk setup guide](https://github.com/JohnDuprey/kinwall-homeassistant/blob/main/kinwall/DOCS.md#ipad-kiosk-setup) to connect with a display key. For quick access, use your browser's option to add Kinwall to the home screen.
+4. Add Kinwall to the tablet's home screen, open it from there, and pair it with a code as in [Put it on the wall](put-it-on-the-wall.md#2-pair-the-display). The add-on's [kiosk setup guide](https://github.com/JohnDuprey/kinwall-homeassistant/blob/main/kinwall/DOCS.md#ipad-kiosk-setup) has more.
 
-Direct access does not use Home Assistant's login protection. Enable it only on a trusted home network and use a display key for the kiosk. The direct address uses plain HTTP; passkeys need an HTTPS proxy, as described above.
+Direct access does not use Home Assistant's login protection. Enable it only on a trusted home network, and pair the kiosk with a code rather than signing in as a parent. The direct address uses plain HTTP; passkeys need an HTTPS proxy, as described above.
 
 For automations (entities, services), see [Home Assistant](../integrations/home-assistant.md).

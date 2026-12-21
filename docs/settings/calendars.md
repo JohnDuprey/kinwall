@@ -1,6 +1,6 @@
 # Settings → Calendars
 
-*Admin only.* This tab is hidden on displays.
+*Only on a parent's device.* This tab is hidden on displays.
 
 ## Calendars
 

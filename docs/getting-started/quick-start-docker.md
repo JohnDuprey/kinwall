@@ -17,9 +17,9 @@ Open `http://<your-server>:8080` and enter the setup code from the log. The [set
 | File | What it is |
 |---|---|
 | `kinwall.sqlite` | The whole database. |
-| `encryption.key` | Generated on first boot (mode 0600) if you didn't set `ENCRYPTION_KEY`. It encrypts calendar logins, webhook secrets and push keys. |
+| `encryption.key` | Generated on first boot (mode 0600) if you didn't set `ENCRYPTION_KEY`. It encrypts calendar logins, webhook secrets, push keys and health data (health entries, medications, check-ins and journals). |
 
-**Back up both files.** Without the key, stored calendar credentials can't be recovered, and every account has to be reconnected. See [Backups](../your-data/backups.md).
+**Back up both files.** Lose the key and every health entry, medication, check-in and journal is unreadable for good, and every calendar account has to be reconnected. See [Backups](../your-data/backups.md).
 
 ## The setup code
 

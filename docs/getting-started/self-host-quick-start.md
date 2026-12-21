@@ -170,7 +170,7 @@ You run a setup program once from a computer. After that, you can turn that comp
    node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
    ```
 
-   It prints a line of random letters and numbers. **Save it in your password manager now** as "Kinwall encryption key". Cloudflare won't show it to you again.
+   It prints a line of random letters and numbers. **Save it in your password manager now** as "Kinwall encryption key". Once the setup saves it as a Cloudflare secret, nobody can read it back, including you.
 4. Start the setup. Paste:
 
    ```bash
@@ -204,7 +204,7 @@ Once the wizard says **All set! 🎉**, here's what most families do next:
 * **Finish setting up.** The [setup wizard](setup-wizard.md) page explains each step if you skipped any.
 * **Add or change family members.** Go to **Settings → Family**. See [Members](../settings/family.md#members).
 * **Put it on the wall.** An iPad or an old tablet works well, even an older iPad in a Safari tab. See [Put it on the wall](put-it-on-the-wall.md).
-* **Get it on everyone's phone.** Open your Kinwall address on the phone and add it to the Home Screen, so it opens like an app and can send reminders. See [Install it as an app](put-it-on-the-wall.md#2-install-it-as-an-app-pwa).
+* **Get it on everyone's phone.** Open your Kinwall address on the phone and add it to the Home Screen, so it opens like an app and can send reminders. See [Install it as an app](put-it-on-the-wall.md#1-install-it-as-an-app-pwa).
 * **Connect your calendars.** See [Google](../calendars/google.md), [Microsoft / Outlook](../calendars/microsoft.md), [iCloud](../calendars/icloud-caldav.md) or [a calendar link](../calendars/ics-feeds.md).
 
 ### Reach it away from home
@@ -235,7 +235,7 @@ More in [Backups](../your-data/backups.md).
 
 Your *encryption key* is what scrambles calendar logins and health information, so anyone who gets a copy of your data can't read them.
 
-* **Docker and Home Assistant** make one for you: a file called `encryption.key` in the data folder. **Keep this file with your backups.** If you lose it, health info can't be recovered, and every calendar has to be connected again.
+* **Docker and Home Assistant** make one for you: a file called `encryption.key` in the data folder. **Keep this file with your backups.** If you lose it, health information (health entries, medications, check-ins and journals) can't be recovered, and every calendar has to be connected again.
 * **Cloudflare:** it's the key you saved in your password manager in step 3. Keep it there.
 
 ### Updating

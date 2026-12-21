@@ -1,6 +1,6 @@
 # Meals
 
-The **Meals** tab answers two questions: what are we eating this week, and what do we need to buy? It has a **Week planner**, a **Recipe library** and **Restaurants**, the family's binder of takeout menus. Admins plan and edit; everyone can look. On a phone, the grocery-list icon beside **Meals** opens **Groceries**. The three meal tabs stay in the same place when you switch sections, with the same gap between the controls and the first card on a phone. As you scroll down, the title moves away and the tabs and action row stay at the top.
+The **Meals** tab answers two questions: what are we eating this week, and what do we need to buy? It has a **Week planner**, a **Recipe library** and **Restaurants**, the family's binder of takeout menus. Parents plan and edit; everyone can look. On a phone, the grocery-list icon beside **Meals** opens **Groceries**. The three meal tabs stay in the same place when you switch sections, with the same gap between the controls and the first card on a phone. As you scroll down, the title moves away and the tabs and action row stay at the top.
 
 ## Planning the week
 
@@ -459,7 +459,7 @@ A wall display (a display key) can see the week, the recipes and the restaurant 
 
 ## Turning it off
 
-An admin can turn off **Meals** in **Settings → General** (tap **Change** under **Features**). The tab (with the restaurant binder), the Board card, meals in a person's day and the summary's meals line go away; a link to Meals opens the calendar. The recipes and meals are kept and the API keeps answering. See [Features](../settings/general.md#features).
+A parent can turn off **Meals** in **Settings → General** (tap **Change** under **Features**). The tab (with the restaurant binder), the Board card, meals in a person's day and the summary's meals line go away; a link to Meals opens the calendar. The recipes and meals are kept and the API keeps answering. See [Features](../settings/general.md#features).
 
 ## API and MCP
 

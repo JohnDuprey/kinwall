@@ -1,23 +1,33 @@
 # Settings → Access
 
-*Admin only.* This tab is hidden on displays. It's everything about who and what can reach your Kinwall. Chips at the top jump to each card. [Connected apps](#connected-apps), [API Keys](#api-keys) and [Webhooks](#webhooks) are folded under **Advanced: connected apps, API keys and webhooks** (a chip, a link or a search opens it), and each starts with one plain sentence on what it's for.
+*Only on a parent's device.* This tab is hidden on wall screens and other paired devices. It's everything about who and what can reach your Kinwall. Chips at the top jump to each card. [Connected apps](#connected-apps), [API Keys](#api-keys) and [Webhooks](#webhooks) are folded under **Advanced: connected apps, API keys and webhooks** (a chip, a link or a search opens it), and each starts with one plain sentence on what it's for.
 
 When you have only one way in, a banner at the top suggests a second parent device (**Parent devices**) or **Recovery codes**. **Not now** hides it for 30 days on that device.
 
-## This device
-
-**Whose device is this?** is now under [Settings → General → This device](this-display.md#this-device). Links to it from older versions still open it there.
-
 ## Paired devices
 
-Wall screens and people's own tablets or phones, paired with a code. A [helper](family.md#helpers)'s phone is always one of these (everyday access): a full-access device can't belong to a helper. Each has a display key: the calendar, chores and lists, but not settings. On chores, a display ticks them off and undoes that; adding, editing and deleting chores needs a parent device. **Add a device with a code** opens a sheet asking for the 6-digit **Code** shown on the screen, a **Name** and **Who uses this device?**, then **Add device**:
+Wall screens and people's own tablets or phones, paired with a code. They can use the calendar, chores and lists, but not settings. On chores, a paired device ticks them off and undoes that; adding, editing and deleting chores needs a parent's device. A [helper](family.md#helpers)'s phone is always a paired device: a parent's (full-access) device can't belong to a helper.
+
+Parents don't pair their own phones: they sign in with a passkey instead, then pick themselves under [This device](this-display.md#this-device). Those are listed under [Parent devices](#parent-devices).
+
+### Pairing a device
+
+**Add a device with a code** opens a sheet asking for the 6-digit **Code** shown on the screen, a **Name** and **Who uses this device?**, then **Add device**. Scanning the screen's QR code with your phone works too; after approval, **Back to Kinwall** returns to Kinwall.
 
 * **👪 Everyone (shared screen)**: a wall screen everyone shares. The screen turns on **Use as a wall screen** by itself. The hint says "Shows the whole family. Anyone can tick chores here."
-* **One person** (any family member, by name): their own device. It does things only as them (their chores, their notes) and never changes settings. It shows only their things, or the whole family's when their **Their own devices show the whole family** is on in [Settings → Family](family.md#members) (on by default for grown-ups, off for kids). Once someone is picked, **Show the whole family on Maya's devices** right under the picker changes that same setting, so it applies to all their devices ("This changes all of Maya's devices, not just this one."). A grown-up's device never opens their [private journal](../using/journal.md#private-journals), so whoever approves a code can't read it. The hint under the picker says what the device will do ("Maya's own device. It does things only as Maya. It shows only Maya's things.").
+* **One person** (any family member, by name): their own device. It does things only as them (their chores, their notes) and never changes settings. It credits "Anyone" chores done there to them. It shows only their things, unless **Show the whole family on Maya's devices** (right under the picker) is on. That's the same setting as **Their own devices show the whole family** in [Settings → Family](family.md#members), so it changes all their devices ("This changes all of Maya's devices, not just this one."); it's on by default for grown-ups and off for kids. The hint under the picker says what the device will do ("Maya's own device. It does things only as Maya. It shows only Maya's things.").
 
-Anyone who manages Kinwall signs in on their own phone or computer with a passkey instead, then picks themselves under [This device](this-display.md#this-device). Scanning the screen's QR code with your phone works too. After approval, **Back to Kinwall** returns the adult device to Kinwall. The list is grouped into **Shared screens**, **Personal devices** (each one's picker says whose), and **Not set yet** for displays paired before owners existed. A device paired as a grown-up's back when that wasn't allowed (it was listed under **Needs a fix**) is now simply that grown-up's device. A kid's device shows only their events, chores and lists (unless that kid's devices show the whole family), and credits "Anyone" chores done there to them. The device itself can't change this; each one in the list has a picker to change it here, and a change says what the device is now ("Kitchen wall is now Maya's device" or "… is now shared by everyone"). Removing a device signs it out. A phone's widgets and Apple Watch aren't paired devices: they show indented under the phone, app sign-in or [API key](#api-keys) that made them, and removing or disconnecting that signs them out too, so none are left behind. Ones whose phone isn't listed (most were made before Kinwall kept track of their phone) show at the bottom under **Widgets and Watch**; they keep working, and you can remove any you don't recognize (the phone makes new ones when it signs in again). Parents' own phones and computers are under [Parent devices](#parent-devices), keys for scripts under [API Keys](#api-keys) and apps under [Connected apps](#connected-apps). A device that belongs to a member opens that member's [private journal](../using/journal.md#private-journals), so pairing one for someone, or changing whose it is, is logged in [Security activity](#security-activity) and adds a 🔒 note to that member's own devices ("Maya's phone now belongs to Maya"), except kids' devices: for a kid it's only in Security activity. See [Put it on the wall](../getting-started/put-it-on-the-wall.md).
+**Private journals:** a kid's own device opens that kid's [private journal](../using/journal.md#private-journals). A grown-up's paired device never opens theirs, so whoever approves a code can't read it; only the grown-up's own passkey phone does. Pairing a device for someone, or changing whose it is, is logged in [Security activity](#security-activity). For a grown-up, it also adds a 🔒 note to their own devices ("Maya's phone now belongs to Maya").
 
-What a display can change on the calendar:
+### The device list
+
+The list is grouped into **Shared screens**, **Personal devices** (each one's picker says whose), and **Not set yet** for screens paired before Kinwall asked whose they were. The device itself can't change whose it is; each one in the list has a picker to change it here, and a change says what the device is now ("Kitchen wall is now Maya's device" or "… is now shared by everyone"). Removing a device signs it out.
+
+A phone's widgets and Apple Watch aren't paired devices: they show indented under the phone, app sign-in or [API key](#api-keys) that made them, and removing or disconnecting that signs them out too. Ones whose phone isn't listed (most were made before Kinwall kept track of their phone) show at the bottom under **Widgets and Watch**; they keep working, and you can remove any you don't recognize (the phone makes new ones when it signs in again).
+
+Keys for scripts are under [API Keys](#api-keys) and apps under [Connected apps](#connected-apps). See [Put it on the wall](../getting-started/put-it-on-the-wall.md).
+
+### What a paired device can change on the calendar
 
 * A **kid's device** (one that belongs to a member) can add, change and delete events only on calendars that are for that member (**Members** in **Settings → Calendars → Edit calendar**). Everyone else's events are read-only there, and without a calendar of their own the kid can't add events. Its widgets and Apple Watch follow the same rule.
 * A **Shared** wall screen can change events on any calendar.

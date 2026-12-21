@@ -250,20 +250,7 @@ connected MCP client.
 
 ## Native apps
 
-The same OAuth server signs in native apps, such as Kinwall for iPhone, iPad, Apple Watch and Android, built from the [kinwall-mobile](https://github.com/JohnDuprey/kinwall-mobile) repository. Kinwall for iPhone and iPad is available on the App Store; the Apple Watch app comes with the iPhone app.
-
-[![Download on the App Store](../assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
-
-Google Play coming soon.
-
-**Optional test builds**
-
-To try upcoming versions:
-
-* **iPhone and iPad** (the Watch app comes with the iPhone app): open the [Kinwall beta on TestFlight](https://testflight.apple.com/join/WhWaQB2G) on the device and follow its steps.
-* **Android**: join the [kinwall-testers group](https://groups.google.com/g/kinwall-testers), then [become a tester](https://play.google.com/apps/testing/family.kinwall.app) with the same Google account, then install [Kinwall from Google Play](https://play.google.com/store/apps/details?id=family.kinwall.app). The Play page shows only after you opt in; if it says the app isn't found, wait a few minutes and try again.
-
-Test builds can change, expire or stop taking new testers. You can also build and install an app yourself from that repo, but only the official builds can use the [push gateway](../self-hosting/configuration.md#push-gateway).
+The same OAuth server signs in native apps, such as Kinwall for iPhone, iPad, Apple Watch and Android, built from the [kinwall-mobile](https://github.com/JohnDuprey/kinwall-mobile) repository. Where to get the apps, test builds and how a family signs in are in [The Kinwall apps](../getting-started/apps.md).
 
 Besides `https` and loopback `http` redirect addresses, registration accepts an app's own reverse-domain link scheme (RFC 8252), like `family.kinwall.app:/oauth`. Single-word schemes such as `javascript:` or `data:` are always refused. The consent screen then says you'll return to "the app".
 

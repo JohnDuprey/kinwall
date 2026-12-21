@@ -1,35 +1,52 @@
-# Routine mode (development preview)
+# Routine mode (Free time)
 
-With matching iOS builds, changes from a parent's phone can also trigger background refresh on
-the child's iPad. Apple controls delivery, so it may take time or require opening Kinwall. The
-app also checks during its periodic background refresh. Local schedule cutoffs still apply when
-a remote update has not arrived. A notification cannot unlock apps by itself: the device checks
-the family's current policy and approved chores first.
+Routine mode keeps a kid's apps paused until their chores for today are done. A parent sets when
+the kid's day starts, when free time ends for the night, and which chores come first. Until those
+chores are done and approved, only the apps and websites you allow open (like school links), and
+the kid sees what's left on their **Free time** page. Bonus minutes from a parent or a
+[Free time reward](rewards.md#free-time-rewards) can open apps early.
 
-Open **Chores → Free time**. In **Settings → Family → Routine mode**, a parent picks a child, enables routine mode, and sets its start and free-time end times in the family's timezone. By default, all active chores assigned to that child and due today must
-have approved completions. Pending parent approvals do not count. Shared chores are excluded;
-a day without assigned chores is free until the cutoff. Undoing a completion re-locks apps at
-the next successful check. Each new day uses that day's chores. Turning chores off also turns
-routine mode off.
+Routine mode is a preview. It works on a kid's iPhone or iPad (iOS / iPadOS 17 or later) running
+the Kinwall app, and on a Mac with the Free time helper. It needs Chores turned on.
 
-This first version has no points exchange, reading verification, parent override timer or daily
-screen-time allowance. A parent can turn routine mode off. Existing timed chores and activity
-chores can supply the requirements. Policies are opt-in and the migration does not alter existing
-family data.
+## Turn it on
 
-Home shows a **Free time** indicator below the chores summary for children whose routine is on.
-It uses the required chores and schedule, including approvals and the evening cutoff. A parent's
-view shows each visible child's status; a child's device shows only their own. Tap the indicator
-to open that child's Free time page. **Back** returns to Home when opened there, or to
-Chores when opened from Chores. Your browser's Back button works the same way. Opening a
-direct Free time link uses Home as the fallback for the on-screen Back button.
-If a status cannot be refreshed, it asks you to check Free time rather than claiming apps are
-available from an old decision. Home pauses status checks
-while the page is hidden and refreshes them when you return.
+On a parent's device, open **Settings → Family → Routine mode**, pick a kid, turn on
+**Routine mode**, and set when it starts and when free time ends (in the family's timezone). Then
+set up the kid's iPhone or iPad as below. Turning routine mode on changes nothing else in your
+family's Kinwall, and turning Chores off turns routine mode off too.
+
+The kid's page is **Chores → Free time**. Home also shows a **Free time** indicator below the
+chores summary for each kid whose routine is on: a parent sees each kid's status, and a kid's
+device shows only their own. Tap it to open that kid's Free time page; **Back** returns to where
+you came from.
+
+## What counts
+
+By default, every chore assigned to that kid and due today must be done and approved. A chore
+waiting for a parent's OK doesn't count yet, and shared chores never count. A day with no assigned
+chores is free until the end time. Undoing a chore pauses the apps again at the next check, and
+each new day starts over with that day's chores. Timed chores and activity chores can be required
+too. To require only some chores, see [Required chores](#required-chores).
+
+Routine mode has no points exchange, reading check or daily screen-time allowance yet. A parent can
+turn it off at any time.
+
+## How the kid's device stays up to date
+
+The kid's device asks Kinwall whether apps can open, rather than trusting what the page shows. It
+checks every 15 seconds while Kinwall is open, when it's opened again, and in Apple's periodic
+background refresh; a change from a parent's phone can also wake it in the background. Apple
+controls when that happens, so after a parent approves a chore the kid may need to open Kinwall to
+unlock. A notification can't unlock apps by itself.
+
+The device pauses apps again at the end time even while Kinwall is closed. Offline, it keeps the
+last answer until the next start or end time. If it can't get a fresh status, the Free time page
+asks you to check rather than say apps are open.
 
 ## iPhone and iPad setup
 
-Use the matching kinwall-mobile routine-mode development build (iOS/iPadOS 17+).
+You'll need the [Kinwall app](../getting-started/apps.md) on the kid's device and on a parent's iPhone or iPad. During the preview, routine mode may need the test build.
 
 1. Pair Kinwall on the child's iPhone or iPad to that child. The device must use the child's
    child or teen Apple Account in your Apple Family Sharing group.
@@ -55,10 +72,6 @@ The saved names remain under **One-time chore names**, so parents can uncheck a 
 after the original chore has been completed or archived. Undoing completion makes the original
 chore selectable again. A completion awaiting approval is still unfinished.
 
-Migration 0131 adds an empty name-rule column. It does not rewrite chores, completion history,
-or existing policies. Existing selected one-time IDs are interpreted as name rules when read;
-the next settings save stores those names explicitly.
-
 ### Stop managing one device
 
 On a parent's device, open **Settings → Family → Routine mode**, choose the child, and
@@ -72,9 +85,6 @@ Choose **Set up again** to permit enrollment again, then approve Screen Time on 
 device, then choose its apps again from the parent's phone. Revoking authorization makes
 the previous app selection unusable on this device. Children cannot stop management or re-enroll themselves from Kinwall.
 
-Migration 0130 adds an empty per-device command table. It does not change any existing
-enrollment or policy; only an explicit parent action saves a command.
-
 The parent's picker does not request child authorization on the parent's own phone or apply
 restrictions there. Apple may list apps from multiple authorized children in the Family Sharing
 group; the selected Kinwall child determines who receives the saved choices. Keep Kinwall,
@@ -86,21 +96,6 @@ server record, encrypted with the family's key at rest. App names and tokens are
 the web page or MCP. Only parents can save choices; a paired child can fetch only its own.
 Device status reports say whether the latest choices were received, not whether an offline
 device is currently enforcing them. Older apps need an update for this flow.
-
-The native shell fetches the child's decision from the server rather than trusting completion or
-unlock claims from the web page. It checks every 15 seconds while active and on return. A local
-Device Activity monitor re-locks at the cutoff while Kinwall is closed. Unlocking after a parent
-approves a chore may require opening Kinwall if Apple's background delivery has not arrived.
-Offline devices keep the last decision until its cutoff; changes made elsewhere take effect on
-the next successful check. Revoked authorization and tamper resistance need physical-device QA.
-
-The simulator exposes a clearly labeled preview and sample Games/Videos selection. The routine,
-chores and approval screens work there, but simulator status is not proof of real app shielding
-or Family Sharing authorization. The development demo uses fictional family data only.
-
-Apple's Family Controls distribution approval is needed for both the main application and the
-new `family.kinwall.app.routine-monitor` extension. The shared App Group is
-`group.family.kinwall.routine`. Existing bundle identifiers and signing teams are unchanged.
 
 ## School access
 

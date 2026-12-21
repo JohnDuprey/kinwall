@@ -190,7 +190,7 @@ English day words such as "Friday" can suggest a date to check before adding an 
 
 Self-hosted Android push enrollment also needs the Kinwall Android app update that names the
 server's public address (version 1.4.0); install it when it reaches your test channel.
-For current App Store availability and optional test builds, see [Native apps](integrations/mcp.md#native-apps).
+For current App Store availability and optional test builds, see [The Kinwall apps](getting-started/apps.md).
 
 If you use the REST API or MCP: linked chores change together when edited or deleted, and ongoing
 chores return a separate completion ID for each tick. See
