@@ -136,14 +136,14 @@ export type MedicationActivity = {
   dueAt: string; windowEndsAt: string; stage: 'due' | 'late'; named: boolean
 }
 
-type Person = { id: string; name: string; grownUp?: boolean }
+type Person = { kind?: 'person' | 'pet'; id: string; name: string; grownUp?: boolean }
 
 /** Whose doses this phone's medicine Live Activity follows: its person's own, and on a grown-up's
  * own full-access phone that turned on "Show the kids' doses on this phone", the kids' too. Nobody
  * on a wall (no person) or on a kid's own device beyond themselves. */
 export function activityPeople(me: Person | undefined, members: Person[], parentDevice: boolean, kidsOn: boolean): Person[] {
   if (!me) return []
-  return kidsOn && parentDevice && me.grownUp ? [me, ...members.filter(m => !m.grownUp && m.id !== me.id)] : [me]
+  return kidsOn && parentDevice && me.grownUp ? [me, ...members.filter(m => m.kind !== 'pet' && !m.grownUp && m.id !== me.id)] : [me]
 }
 
 /** The earliest dose that's due now (a "When I start my day" dose once their day started) for

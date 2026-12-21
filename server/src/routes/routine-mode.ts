@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import type { KinwallDb } from '../db.ts';
 import { cachedChoreRead } from '../chore-read-cache.ts';
 import {loadAway,effectiveChore} from '../away.ts';
@@ -95,7 +96,7 @@ async function decide(c: Context<{ Bindings: Env }>, memberId: string) {
   const { midnight: _midnight, usableIndex: _usable, ...bonus } = decision.bonus;
   return { decision, banked: bankedRows, body: { ...decision, bonus, requiredChoreIds: deviceRequiredIds, enrolled: enrollment?.enrolled !== 0, enrollmentRevision: enrollment?.revision ?? 0, appChoicesAfterRevision: enrollment?.choices_after_revision ?? 0, availableChores: active.filter(chore => !oneTimeRoutineChore(chore) || !chore.approved_once).map(chore => ({ id: chore.id, title: chore.title, oneTime: oneTimeRoutineChore(chore) })) } };
 }
-const isChild = (c: Context<{ Bindings: Env }>, memberId: string) => c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first();
+const isChild = (c: Context<{ Bindings: Env }>, memberId: string) => c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first();
 routineModeRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/{memberId}', tags: ['Chores'], summary: 'Routine mode decision for a child, using approved chores due today', security: [{ Bearer: [] }], request: { params: Params }, responses: { 200: { description: 'Current decision', content: { 'application/json': { schema: State } } }, ...errors } }), async c => {
   const { memberId } = c.req.valid('param');
   if ((await requestKey(c))?.scope !== 'admin' && await deviceOwner(c) !== memberId) return c.json({ error: stored('error', 'This device can only read its own routine.') }, 403);
@@ -103,10 +104,10 @@ routineModeRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/
   c.header('Cache-Control', 'no-store');
   return c.json((await decide(c, memberId)).body, 200);
 });
-routineModeRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}', tags: ['Chores'], summary: 'Parent: enable routine mode and set its household-time cutoff', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: PolicyInput } } } }, responses: { 200: { description: 'Saved policy', content: { 'application/json': { schema: Policy } } }, ...errors } }), async c => {
+routineModeRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Parent: enable routine mode and set its household-time cutoff', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: PolicyInput } } } }, responses: { 200: { description: 'Saved policy', content: { 'application/json': { schema: Policy } } }, ...errors } }), async c => {
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change routine mode.') }, 403);
   const { memberId } = c.req.valid('param');
-  if (!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first()) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
+  if (!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first()) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
   const input = c.req.valid('json');
   const previous = input.requiredOneTimeChoreNames === undefined && input.requiredChoreIds !== null ? await c.env.DB.prepare('SELECT required_one_time_names FROM routine_mode WHERE member_id = ?').bind(memberId).first<{ required_one_time_names: string }>() : null;
   let policy = { ...input, requiredOneTimeChoreNames: input.requiredOneTimeChoreNames ?? JSON.parse(previous?.required_one_time_names ?? '[]') as string[] };
@@ -127,7 +128,7 @@ routineModeRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/
 const BonusOut = { 200: { description: 'The decision after the change', content: { 'application/json': { schema: State } } }, 409: { description: 'No Free time left to give today, or nothing saved to use now', content: { 'application/json': { schema: ErrorSchema } } }, ...errors };
 const BonusParams = Params.extend({ grantId: z.string() });
 const execCtx = (c: Context<{ Bindings: Env }>) => { try { return c.executionCtx; } catch { return undefined; } };
-routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode/{memberId}/bonus', tags: ['Chores'], summary: 'Parent: give a child bonus Free time now, or add it to the end of the Free time they have. Ends by midnight.', security: [{ Bearer: [] }],
+routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode/{memberId}/bonus', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Parent: give a child bonus Free time now, or add it to the end of the Free time they have. Ends by midnight.', security: [{ Bearer: [] }],
   request: { params: Params, body: { content: { 'application/json': { schema: z.object({ minutes: z.number().int().min(5).max(240) }) } } } }, responses: BonusOut }), async c => {
   const { memberId } = c.req.valid('param');
   const key = await requestKey(c);
@@ -145,7 +146,7 @@ routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode
   notifyChoreApproval(c.env, execCtx(c), { owner: memberId }, `bonus:${id}`, { text: lang => { const { t } = words(lang); return { title: t('{n} more minutes of Free time', { n: minutes }), body: t('A grown-up gave you more Free time.') }; }, url: '/#/routine', memberIds: [memberId] });
   return c.json((await decide(c, memberId)).body, 200);
 });
-routineModeRoutes.openapi(createRoute({ method: 'delete', path: '/api/routine-mode/{memberId}/bonus/{grantId}', tags: ['Chores'], summary: 'Parent: end a bonus Free time window now (or drop one that has not started). Later windows chained to it move up to start when it ended. Used reward time is not refunded.', security: [{ Bearer: [] }], request: { params: BonusParams }, responses: BonusOut }), async c => {
+routineModeRoutes.openapi(createRoute({ method: 'delete', path: '/api/routine-mode/{memberId}/bonus/{grantId}', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Parent: end a bonus Free time window now (or drop one that has not started). Later windows chained to it move up to start when it ended. Used reward time is not refunded.', security: [{ Bearer: [] }], request: { params: BonusParams }, responses: BonusOut }), async c => {
   const { memberId, grantId } = c.req.valid('param');
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change Free time.') }, 403);
   const now = new Date().toISOString();
@@ -168,7 +169,7 @@ routineModeRoutes.openapi(createRoute({ method: 'delete', path: '/api/routine-mo
   emit(c, 'settings.changed', { routineMemberId: memberId });
   return c.json((await decide(c, memberId)).body, 200);
 });
-routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode/{memberId}/bonus/use', tags: ['Chores'], summary: "Start the child's oldest saved Free time reward now (or after the Free time they have). The child's own device or a parent's; the reward is marked given.", security: [{ Bearer: [] }], request: { params: Params }, responses: BonusOut }), async c => {
+routineModeRoutes.openapi(createRoute({ method: 'post', path: '/api/routine-mode/{memberId}/bonus/use', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: "Start the child's oldest saved Free time reward now (or after the Free time they have). The child's own device or a parent's; the reward is marked given.", security: [{ Bearer: [] }], request: { params: Params }, responses: BonusOut }), async c => {
   const { memberId } = c.req.valid('param');
   if ((await requestKey(c))?.scope !== 'admin' && await deviceOwner(c) !== memberId) return c.json({ error: stored('error', 'This device can only use its own Free time.') }, 403);
   if (!await isChild(c, memberId)) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);

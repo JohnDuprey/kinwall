@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
@@ -48,7 +49,7 @@ async function householdIdOf(db: KinwallDb): Promise<string> {
 meRoutes.openapi(
   createRoute({
     method: 'put',
-    path: '/api/me/owner',
+    path: '/api/me/owner', middleware: [people('body:owner')] as const,
     tags: ['System'],
     summary: "Say whose device this full-access sign-in is: a grown-up's member id, or 'shared' for nobody. It then reads that person's private journal. Not for the environment admin key, recovery sessions or connected apps.",
     security: [{ Bearer: [] }],

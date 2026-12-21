@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import { deviceOwner } from '../auth.ts';
@@ -25,7 +26,7 @@ milestoneRoutes.openapi(createRoute({
 });
 
 milestoneRoutes.openapi(createRoute({
-  method: 'post', path: '/api/reward-milestones', tags: ['Rewards'], security: [{ Bearer: [] }],
+  method: 'post', path: '/api/reward-milestones', middleware: [people('body:memberIds')] as const, tags: ['Rewards'], security: [{ Bearer: [] }],
   summary: 'Parent: create a one-time points or approved-chore milestone. Explicit memberIds enroll each person now; earlier work is excluded. Target and membership are fixed.',
   request: { body: { content: { 'application/json': { schema: MilestoneInputSchema } } } },
   responses: { 201: json(MilestoneSchema), ...errors },
@@ -73,7 +74,7 @@ milestoneRoutes.openapi(createRoute({
 });
 
 milestoneRoutes.openapi(createRoute({
-  method: 'post', path: '/api/reward-milestones/{id}/given', tags: ['Rewards'], security: [{ Bearer: [] }],
+  method: 'post', path: '/api/reward-milestones/{id}/given', middleware: [people('body:memberId')] as const, tags: ['Rewards'], security: [{ Bearer: [] }],
   summary: 'Parent: mark an earned milestone reward given, once. Also works for an archived milestone.',
   request: { params, body: { content: { 'application/json': { schema: z.object({ memberId: z.string() }) } } } },
   responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },

@@ -2,7 +2,7 @@ import { useTaskConfetti } from './useTaskConfetti.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Choose } from './PickField.tsx'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import { applyListOps, type Op } from './outbox.ts'
 import type { EventInstance, ItemSuggestion, List, ListCatalog, ListDetail, ListItemInput, ListGroupBy, ListItem, ListItemPriority, ListItemStep, ListKind, ListSortBy, Member, RememberedItem, BarcodeLookup } from './types.ts'
@@ -332,7 +332,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
   onClose: () => void; onSaved: () => void
 }) {
   const dialog = useDialog()
-  const { toast, settings } = useApp()
+  const { toast, settings, allMembers } = useApp()
   const [moving, setMoving] = useState(false)
   const moveTo = async (to: List) => {
     try { await api.moveListItems(listId, [item.id], to.id); announce(t('Moved {item} to {list}', { item: item.title, list: to.name })); onSaved() }
@@ -490,7 +490,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
       </>}
       {kind !== 'shopping' && !pantry && assignField /* a to-do's: who and when come first */}
       {kind !== 'shopping' && !pantry && dueField}
-      {showFor && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={everyoneWord(members)} />}
+      {showFor && <MemberPicker members={allMembers} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={everyoneWord(members)} />}
       {kind === 'shopping' && <SaleField id="item-sale" on={onSale} onChange={setOnSale} />}
       {kind !== 'shopping' && !pantry && priorityField}
       {(!pantry || live.stepsTotal > 0) && <StepsEditor kind={kind} listId={listId} item={live} onChange={setLive} />}
@@ -835,9 +835,10 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
   handle?: React.ReactNode
   from?: React.ReactNode // a combined trip: the other list it's on (FromTag)
 }) {
+  const { allMembers } = useApp() // a shopping item can be for a pet (cat food for Pepper)
   const pantry = kind === 'pantry'
   const assignee = kind !== 'shopping' && !pantry && item.memberId ? members.find(m => m.id === item.memberId) : null
-  const forWho = members.filter(m => item.forMemberIds?.includes(m.id))
+  const forWho = allMembers.filter(m => item.forMemberIds?.includes(m.id))
   const forLabel = forWho.length ? t('For {names}', { names: new Intl.ListFormat(intlLocale()).format(forWho.map(m => m.name)) }) : null
   const showStore = kind === 'shopping' && groupBy !== 'store' && groupBy !== 'aisle' && item.store
   const showAisle = kind === 'shopping' && groupBy !== 'aisle' && item.aisle
@@ -1683,7 +1684,7 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
   listId: string; listName: string; kind: ItemKind; members: Member[]; suggestions: ListDetail['suggestions']; aisleOrder: AisleOrder
   onList: Set<string>; trip: string | null; onAdded: (op: Op | null) => void; onClose: () => void
 }) {
-  const { toast, settings } = useApp()
+  const { toast, settings, allMembers } = useApp()
   const nameRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
   const [quantity, setQuantity] = useState('')
@@ -1737,7 +1738,7 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
       <ItemPlaceFields shopping={shopping} quantity={quantity} onQuantity={setQuantity} store={store} aisle={aisle} aisleStore={store.trim() || null}
         category={known?.category ?? ''} suggestions={suggestions} aisleOrder={aisleOrder}
         onStore={v => setPlace({ store: v, aisle: null })} onAisle={v => setPlace({ store, aisle: v })} />
-      {shopping && <MemberPicker members={members} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={everyoneWord(members)} />}
+      {shopping && <MemberPicker members={allMembers} selected={forIds} onChange={setForIds} label={t('For')} noneLabel={everyoneWord(members)} />}
       {shopping && <SaleField id={`add-sale-${listId}`} on={onSale} onChange={setOnSale} />}
       {!shopping && !pantry && <div className="field">
         <Choose label={t('Assign to')} value={memberId ?? ''} onChange={v => setMemberId(v || null)}

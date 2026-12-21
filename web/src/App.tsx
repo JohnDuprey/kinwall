@@ -988,7 +988,7 @@ function FamilySheet({ name, members, selectedMemberId, onClose, onFilter, onSna
             <button className={`family-row ${m.id === selectedMemberId ? 'on' : ''}`} aria-haspopup="dialog" onClick={() => onSnapshot(m)}>
               <Face m={m} className={`member-avatar-sm ${m.id === selectedMemberId ? 'selected' : ''}`} aria-hidden="true" />
               <span className="family-row-name">{m.name}</span>
-              {(m.id === selectedMemberId || settings.features.chores || m.helper) && <span className="family-row-sub">{m.id === selectedMemberId ? t('Showing only them') : m.helper ? t('Helper') : tn(m.pointsToday, '{n} pt today', '{n} pts today')}</span>}
+              {(m.id === selectedMemberId || settings.features.chores || m.helper) && <span className="family-row-sub">{m.kind === 'pet' ? t('Pet') : m.id === selectedMemberId ? t('Showing only them') : m.helper ? t('Helper') : tn(m.pointsToday, '{n} pt today', '{n} pts today')}</span>}
             </button>
             <button className={`family-pick ${m.id === selectedMemberId ? 'on' : ''}`} aria-pressed={m.id === selectedMemberId}
               aria-label={t('Show only {name}', { name: m.name })} onClick={() => onFilter(m.id === selectedMemberId ? null : m.id)}><span aria-hidden="true" />{tc('family-pick', 'Only')}</button>

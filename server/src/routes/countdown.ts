@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Holiday countdown (migration 0163): a family calendar of days to open, each giving points or a
 // gift, the same for every kid. Parents set it up (GET/PUT /api/countdown, not in auth.ts's display
 // allow-list); kids open days from walls and their own devices. A day opens from its date on, and a
@@ -310,7 +311,7 @@ countdownRoutes.openapi(
 countdownRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/countdown/{day}/open',
+    path: '/api/members/{id}/countdown/{day}/open', middleware: [people('param:id')] as const,
     tags: ['Chores'],
     summary: "Open a day of the holiday countdown for a kid: says what it held and adds its points, once. Opening it again shows the same and adds nothing. Days still ahead can't be opened.",
     security: [{ Bearer: [] }],
@@ -383,7 +384,7 @@ countdownRoutes.openapi(
 countdownRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/countdown/ask',
+    path: '/api/members/{id}/countdown/ask', middleware: [people('param:id')] as const,
     tags: ['Chores'],
     summary: "A kid asks a grown-up to open today's present (when the countdown needs a grown-up's OK): parent devices are told. Asking again the same day does nothing more.",
     security: [{ Bearer: [] }],
@@ -417,7 +418,7 @@ countdownRoutes.openapi(
 countdownRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/countdown/approve',
+    path: '/api/members/{id}/countdown/approve', middleware: [people('param:id')] as const,
     tags: ['Chores'],
     summary: "A grown-up says OK to a kid opening today's presents (asked or not yet): their own devices are told. Parent devices only.",
     security: [{ Bearer: [] }],
@@ -427,7 +428,7 @@ countdownRoutes.openapi(
   async (c) => {
     const { id } = c.req.valid('param');
     const db = c.env.DB;
-    if (!(await db.prepare('SELECT 1 FROM members WHERE id = ? AND grown_up = 0').bind(id).first())) return c.json({ error: 'member not found' }, 404);
+    if (!(await db.prepare('SELECT 1 FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(id).first())) return c.json({ error: 'member not found' }, 404);
     const today = todayInTz((await household(db)).tz), at = new Date().toISOString();
     await db.prepare('INSERT INTO countdown_asks (member_id, date, approved_at) VALUES (?, ?, ?) ON CONFLICT(member_id, date) DO UPDATE SET approved_at = COALESCE(approved_at, excluded.approved_at)').bind(id, today, at).run();
     notifyChoreApproval(c.env, execCtx(c), { owner: id }, `countdown-ok:${id}:${today}`, {

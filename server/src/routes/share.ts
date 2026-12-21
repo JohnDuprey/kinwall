@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // POST /api/share: the one "Add to Kinwall" iPhone Shortcut (docs/using/share-to-kinwall.md). Whatever
 // is shared goes where it belongs, through what each area already does:
 // - a link with no kind is read once and sent by its JSON-LD: Recipe → the recipe import (saved),
@@ -133,7 +134,7 @@ const OUTING_WORDS: [keyof OutingDraft, string][] = [['startsOn', 'date'], ['end
 export function shareRoutes(app: App) {
   const routes = createRouter();
   routes.openapi(createRoute({
-    method: 'post', path: '/api/share', tags: ['Share'], security: [{ Bearer: [] }],
+    method: 'post', path: '/api/share', middleware: [people('body:outing.memberIds')] as const, tags: ['Share'], security: [{ Bearer: [] }],
     summary: 'Add whatever a phone shares (the "Add to Kinwall" Shortcut): a recipe or restaurant link (read once, sent by its schema.org type), a Maps place (a restaurant, or with kind place a contact), a menu, a book (ISBN, or title and author) or an event to check before it is saved (admin)',
     request: { body: { content: { 'application/json': { schema: ShareInputSchema } } } },
     responses: {

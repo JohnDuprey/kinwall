@@ -46,7 +46,7 @@ export async function runMedicineLiveActivities(env: Env, now = new Date()): Pro
     const until = windowEnd(m.lateWindow,date,dueAt(time,date,tz,entry),tz);
     for (const names of [false,true]) completed.add(await medicineActivityId(m.id,date,key,names,until));
   }
-  const { results: members } = await db.prepare('SELECT id,name,grown_up,language FROM members').all<Person>();
+  const { results: members } = await db.prepare("SELECT id,name,grown_up,language FROM members WHERE kind = 'person'").all<Person>();
   const member = new Map(members.map(m => [m.id,m]));
   const send = async (token: Token, aps: Record<string,unknown>, priority: 5 | 10 = 10) => {
     const result = await sendNativeLiveActivity(env,await unseal(env,token.token,`live-activity-token:${token.id}`),{timestamp:unixSeconds(now.getTime()),...aps},priority);

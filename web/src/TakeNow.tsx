@@ -230,7 +230,7 @@ export function DoseList({ doses, drop }: Due) {
               <span>{label} · {doseTimeLabel(d)}</span>
             </p>
             {cheer?.key === key(d) ? <p className="meds-now-cheer" role="status">{t('{line} Taken ✓', { line: cheer.line })}<Confetti /></p> : <div className="meds-now-actions" role="group" aria-label={t('{name}: {dose}', { name: m?.name ?? t('Someone'), dose: `${label}, ${doseTimeLabel(d)}` })}>
-              <button className="btn btn-primary" disabled={busy === key(d)} onClick={() => (askWhenTaken(d.dueAt, Date.now()) ? setAsking(d) : mark(d, 'taken'))}>{t('Taken')}</button>
+              <button className="btn btn-primary" disabled={busy === key(d)} onClick={() => (askWhenTaken(d.dueAt, Date.now()) ? setAsking(d) : mark(d, 'taken'))}>{m?.kind === 'pet' ? t('Given') : t('Taken')}</button>
               <button className="btn btn-secondary" disabled={busy === key(d)} onClick={() => mark(d, 'skipped')}>{t('Skip')}</button>
               <button className="btn btn-secondary" disabled={busy === key(d)} onClick={() => mark(d, 'snooze')}>{t('Snooze 10 min')}</button>
             </div>}

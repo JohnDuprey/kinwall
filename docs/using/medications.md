@@ -165,3 +165,7 @@ All medication routes answer 404 while the feature is off.
 * `GET /api/medications/{id}/refill`: the refill card, `{ medicationId, memberId, contact: { id, name, phones: [{ label, number, steps, telUri }], websites: [{ label, url }] }, pharmacy: { name, contactId, phone, telUri, address }, script, request }`. Parent devices and the person's own device. `contact` is the contact as that device may see it (null if it can't); `steps` is a phone's menu in words and `telUri` dials it. Phone menus are set on the contact (`phones[].menu`, see [Contacts](contacts.md#phone-menus)).
 * `POST /api/medications/{id}/refill-request` with `{ action: "open" | "done" }`: open the to-do (201, `created: true`, with a bell note) or, if one is open already, return it (200, `created: false`); `done` closes it. Parent devices and the person's own device.
 * Connected apps get 403 unless `aiHealthAccess` is on. There are no webhook events. MCP tools: `get_medication_refill`, `request_medication_refill`, `set_medication_pharmacy`, `set_medication_refill_contact`.
+
+## Pet medicines
+
+Pets use the same encrypted schedules, dose logs and refill workflow, with fixed clock times and no wake-based schedule. Add the pet's designated grown-up caregivers in Family settings; medicine pushes go to those caregivers' own parent devices. Existing wall-name privacy and connected-app health permission still apply. Pet medicines never earn points or join the optional kids' medicine Live Activities. See [Pets](pets.md).

@@ -2,7 +2,7 @@
 // this clock" zone field and a row of faces.
 import { useEffect, useId, useState } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import PickField from './PickField.tsx'
 import { Face } from './Face'

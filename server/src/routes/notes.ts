@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Notes threads on events and list items (migration 0024): short, color-coded messages from
 // family members. Event notes hang off the Kinwall event id (the series row for a recurring local
 // event); a thread goes when its target is deleted (routes/events.ts, routes/lists.ts).
@@ -53,7 +54,7 @@ notesRoutes.openapi(
 notesRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/notes',
+    path: '/api/notes', middleware: [people('body:memberId')] as const,
     tags: ['Notes'],
     summary: 'Add a note to an event or list item. memberId = who posted (omit/null for "Someone"); a member\'s own device always posts as them.',
     security: [{ Bearer: [] }],

@@ -1,3 +1,4 @@
+import PetSubjects from './PetSubjects.tsx'
 import { ApprovalSheet, useApprovals } from './Approvals.tsx'
 import { ChoreCreditPicker } from './ChoreCreditPicker.tsx'
 import { Confetti } from './Confetti.tsx'
@@ -12,7 +13,7 @@ import { useHashParam } from './hashQuery.ts'
 import { addDays, isSameDay } from 'date-fns'
 import { GivePoints } from './GivePoints.tsx'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { api, ApiError } from './api.ts'
 import type { Chore, ChoreDay, ChoreDateCount, LeaderboardEntry, LeaderboardPeriod, List, Plugin } from './types.ts'
@@ -168,7 +169,8 @@ function ProgressRing({ pct, m, label }: { pct: number; m: FaceMember; label: st
 const canDo = (c: Pick<ChoreDay, 'eligibleMemberIds'>, memberId: string) => !c.eligibleMemberIds || c.eligibleMemberIds.includes(memberId)
 
 function ChoreCard({ chore, editing, late, onToggle, onEdit, onNotDone }: { chore: ChoreDay; editing: boolean; late?: boolean; onToggle: () => void; onEdit: () => void; onNotDone?: () => void }) {
-  const { members, selectedMemberId, parentDevice } = useApp()
+  const { members, pets, selectedMemberId, parentDevice } = useApp()
+  const careFor = pets.filter(p => chore.petIds?.includes(p.id)).map(p => `${p.avatar ?? ''} ${p.name}`.trim()).join(', ')
   const schedule = chore.ongoing ? t('Available anytime') : chore.repeatGoal ? goalLabel(chore.repeatGoal) : scheduleText(chore.rrule)
   // An Anyone chore says who got the points once it's done.
   const by = !chore.memberId && chore.completed ? (members.find(m => m.id === chore.completedBy)?.name ?? t('nobody in particular')) : null
@@ -215,6 +217,7 @@ function ChoreCard({ chore, editing, late, onToggle, onEdit, onNotDone }: { chor
       <div className="chore-info">
         <SchoolworkBadge kind={chore.schoolKind} />
         <div className={`chore-title ${chore.completed ? 'done' : ''}`}>{chore.title}</div>
+        {careFor && <div className="chore-pts">{t('For {pets}', { pets: careFor })}</div>}
         <div className="chore-pts">{[startsAt, handoff, by && t('Done by {name}', { name: by }), oneOf, t('{n} pts', { n: chore.points }), schedule, checklist].filter(Boolean).join(' · ')}{notDoneLink && <> · {notDoneLink}</>}</div>
         {goalText && <div className="chore-pts">{goalText}</div>}
         {goalBlocked && <div className="chore-waiting">{goalProgress!.done >= goalProgress!.target ? t('Goal reached') : t('Waiting for OK')}</div>}
@@ -734,11 +737,12 @@ export default function Chores() {
  * item, repeating at its "about every" interval from the picked day. */
 function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: Chore | null; draft?: RepeatDraft | null; resetTime?: { label: string; run: () => void }; onClose: () => void; onSaved: (firstDate?: Date) => void }) {
   const dialog = useDialog()
-  const { members, toast, settings } = useApp()
+  const { members, pets, toast, settings } = useApp()
   const [repeatGoal, setRepeatGoal] = useState<ChoreGoal | null>(chore?.repeatGoal ?? null)
   const from = draft?.item
   const draftRrule = from ? intervalRrule(from.everyN, from.everyUnit) : null
   const storedRrule = chore ? chore.rrule : draftRrule // sent back as-is unless the schedule is edited
+  const [petIds, setPetIds] = useState<string[]>(chore?.petIds ?? [])
   const [title, setTitle] = useState(chore?.title ?? from?.title ?? '')
   const [category, setCategory] = useState(chore?.category ?? '')
   const [categories, setCategories] = useState<string[]>([])
@@ -786,7 +790,7 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
   const submit = async () => {
     if (!title.trim() || !isSingleEmoji(emoji) || !scheduleValid || !groupLoaded) return
     const schedule = scheduleBody({ rrule: storedRrule, dueDate: chore?.dueDate ?? draft?.date ?? today }, sched, schedTouched || (!chore && !draft), dueDate)
-    const body = { title: title.trim(), emoji, points, memberIds: ongoing ? [] : memberIds, oneOf: !ongoing && oneOf && memberIds.length > 1, ...schedule, ...(ongoing ? { rrule: null, dueDate: dueDate || today } : {}), ongoing, category: category.trim() || null, repeatGoal: ongoing ? null : repeatGoal, listId, pluginId: ongoing ? null : pluginId, ...(!ongoing && pluginId ? { pluginMinutes: Math.min(60, Math.max(1, minutes)) } : {}), needsApproval, approveTimedPlay: !!pluginId && approveTimedPlay, timerMinutes: pluginId ? null : timerMinutes, dueTime: startTime || null, ...(from ? { libraryId: from.id } : {}) }
+    const body = { petIds, title: title.trim(), emoji, points, memberIds: ongoing ? [] : memberIds, oneOf: !ongoing && oneOf && memberIds.length > 1, ...schedule, ...(ongoing ? { rrule: null, dueDate: dueDate || today } : {}), ongoing, category: category.trim() || null, repeatGoal: ongoing ? null : repeatGoal, listId, pluginId: ongoing ? null : pluginId, ...(!ongoing && pluginId ? { pluginMinutes: Math.min(60, Math.max(1, minutes)) } : {}), needsApproval, approveTimedPlay: !!pluginId && approveTimedPlay, timerMinutes: pluginId ? null : timerMinutes, dueTime: startTime || null, ...(from ? { libraryId: from.id } : {}) }
     try {
       if (chore) await api.updateChore(chore.id, body)
       else await api.createChore(body)
@@ -847,6 +851,7 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
           ]} />
         {ongoing && <p className="field-hint">{t('Anyone can do it as often as needed. Each tick earns points and stays in the history. This optional chore does not count toward daily progress or become late.')}</p>}
       </div>
+      {pets.length > 0 && <PetSubjects pets={pets} value={petIds} onChange={setPetIds} />}
       {!ongoing && <div className="field">
         <label id="chore-assign">{t('Assign to')}</label>
         <div className="chip-row" role="group" aria-labelledby="chore-assign" aria-describedby="chore-assign-hint">

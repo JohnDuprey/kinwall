@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Rewards (migration 0039): things a parent sets up ("🍿 Movie night, 100 points") that a member
 // spends chore points on. Redeeming takes the points at once (a point_entries row, like a sticker
 // pack); a reward that needs a parent's OK waits as 'pending' with the points held, and declining
@@ -129,7 +130,7 @@ rewardsRoutes.openapi(
 rewardsRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/rewards',
+    path: '/api/rewards', middleware: [people('body:memberIds')] as const,
     tags: ['Rewards'],
     summary: 'Add a reward (parent devices only)',
     security: [{ Bearer: [] }],
@@ -170,7 +171,7 @@ rewardsRoutes.openapi(
 rewardsRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/rewards/{id}',
+    path: '/api/rewards/{id}', middleware: [people('body:memberIds')] as const,
     tags: ['Rewards'],
     summary: 'Change a reward; active: false archives it (parent devices only). Past redemptions keep what they were.',
     security: [{ Bearer: [] }],
@@ -259,7 +260,7 @@ export function splitProblem(shares: Share[], askerId: string, cost: number): st
 rewardsRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/rewards/{id}/redeem',
+    path: '/api/rewards/{id}/redeem', middleware: [people('body:memberId', 'body:shares.memberId')] as const,
     tags: ['Rewards'],
     summary:
       "Spend a member's points on a reward. The points come off at once; it waits as pending for a parent's OK when the reward needs one (a parent's own device approves at once). A member's own device can only redeem for them.",
@@ -607,7 +608,7 @@ rewardsRoutes.openapi(
 rewardsRoutes.openapi(
   createRoute({
     method: 'put',
-    path: '/api/members/{id}/reward-goal',
+    path: '/api/members/{id}/reward-goal', middleware: [people('param:id')] as const,
     tags: ['Rewards'],
     summary: "Pin the reward a member is saving for (shown on the Board), or null to clear it. A member's own device can only set theirs.",
     security: [{ Bearer: [] }],

@@ -18,6 +18,7 @@ export type UpkeepThing = {
 };
 export type UpkeepSupply = { name: string };
 export type UpkeepJob = {
+  petIds?: string[];
   id: string; title: string; emoji: string | null; thingId: string | null; areaId: string | null; repeatKind: RepeatKind; every: number | null; unit: Unit | null;
   onMonths: number[]; onDay: number | null; startOn: string | null; dueOn: string | null; headsUpDays: number; snoozedUntil: string | null; skippedUntil: string | null;
   memberId: string | null; contactId: string | null; usualCostCents: number | null; steps: string[]; supplies: UpkeepSupply[]; suppliesListId: string | null; suppliesDays: number;
@@ -25,6 +26,7 @@ export type UpkeepJob = {
   createdAt: string; updatedAt: string; nextDue: string | null; status: UpkeepStatus; lastDone: { id: string; doneOn: string; memberId: string | null } | null;
 };
 export type UpkeepEntry = {
+  petIds?: string[];
   id: string; jobId: string | null; thingId: string | null; title: string; doneOn: string; memberId: string | null; contactId: string | null; costCents: number | null;
   reading: number | null; readingUnit: 'mi' | 'km' | 'h' | null; notes: string | null; choreId: string | null; choreDate?: string | null; createdBy: string | null; createdAt: string; files: UpkeepFile[];
 };
@@ -58,6 +60,7 @@ export async function readThings(db: KinwallDb, opts: { id?: string } = {}): Pro
 }
 
 type JobRow = {
+  pet_ids: string;
   id: string; title: string; emoji: string | null; thing_id: string | null; area_id: string | null; repeat_kind: RepeatKind; every: number | null; unit: Unit | null; on_months: string; on_day: number | null;
   start_on: string | null; due_on: string | null; heads_up_days: number; snoozed_until: string | null; skipped_until: string | null; member_id: string | null; contact_id: string | null;
   usual_cost_cents: number | null; steps: string; supplies: string; supplies_list_id: string | null; supplies_days: number; chore_points: number | null; handed_chore_id: string | null;
@@ -81,7 +84,7 @@ export async function readJobs(db: KinwallDb, today: string, dayOf: (iso: string
     ${opts.id ? 'WHERE j.id = ?' : ''}`).bind(...(opts.id ? [opts.id] : [])).all<JobRow>()).results;
   const jobs = rows.map((r): UpkeepJob => {
     const base = {
-      id: r.id, title: r.title, emoji: r.emoji, thingId: r.thing_id, areaId: r.area_id, repeatKind: r.repeat_kind, every: r.every, unit: r.unit, onMonths: json<number[]>(r.on_months, []),
+      id: r.id, petIds: json<string[]>(r.pet_ids, []), title: r.title, emoji: r.emoji, thingId: r.thing_id, areaId: r.area_id, repeatKind: r.repeat_kind, every: r.every, unit: r.unit, onMonths: json<number[]>(r.on_months, []),
       onDay: r.on_day, startOn: r.start_on, dueOn: r.due_on, headsUpDays: r.heads_up_days, snoozedUntil: r.snoozed_until, skippedUntil: r.skipped_until, memberId: r.member_id,
       contactId: r.contact_id, usualCostCents: r.usual_cost_cents, steps: json<string[]>(r.steps, []), supplies: json<UpkeepSupply[]>(r.supplies, []), suppliesListId: r.supplies_list_id,
       suppliesDays: r.supplies_days, chorePoints: r.chore_points, handedChoreId: r.handed_chore_id, calendarEventId: r.event_start ? r.calendar_event_id : null, calendarEventStart: r.event_start,
@@ -95,6 +98,7 @@ export async function readJobs(db: KinwallDb, today: string, dayOf: (iso: string
 }
 
 type LogRow = {
+  pet_ids: string;
   id: string; job_id: string | null; thing_id: string | null; title: string; done_on: string; member_id: string | null; contact_id: string | null; cost_cents: number | null;
   reading: number | null; reading_unit: UpkeepEntry['readingUnit']; notes: string | null; chore_id: string | null; chore_date: string | null; created_by: string | null; created_at: string;
 };
@@ -116,7 +120,7 @@ export async function readLog(db: KinwallDb, f: LogFilter = {}): Promise<UpkeepE
   const rows = (await db.prepare(`SELECT * FROM upkeep_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY done_on DESC, created_at DESC LIMIT ?`).bind(...binds, f.limit ? Math.min(f.limit, 5000) : -1).all<LogRow>()).results;
   const files = await filesBy(db, 'log_id', rows.map((r) => r.id));
   return rows.map((r) => ({
-    id: r.id, jobId: r.job_id, thingId: r.thing_id, title: r.title, doneOn: r.done_on, memberId: r.member_id, contactId: r.contact_id, costCents: r.cost_cents, reading: r.reading,
+    id: r.id, petIds: json<string[]>(r.pet_ids, []), jobId: r.job_id, thingId: r.thing_id, title: r.title, doneOn: r.done_on, memberId: r.member_id, contactId: r.contact_id, costCents: r.cost_cents, reading: r.reading,
     readingUnit: r.reading_unit, notes: r.notes, choreId: r.chore_id, choreDate: r.chore_date, createdBy: r.created_by, createdAt: r.created_at, files: files.get(r.id) ?? [],
   }));
 }
@@ -124,13 +128,13 @@ export async function readLog(db: KinwallDb, f: LogFilter = {}): Promise<UpkeepE
 export type DoneInput = { doneOn: string; memberId?: string | null; contactId?: string | null; costCents?: number | null; reading?: number | null; readingUnit?: UpkeepEntry['readingUnit']; notes?: string | null; choreId?: string | null; choreDate?: string | null; createdBy?: string | null; createdKeyId?: string | null };
 /** Writes one Done for a job (or nothing when the job is gone) and clears its snooze and skip. */
 export async function logDone(db: KinwallDb, jobId: string, d: DoneInput): Promise<string | null> {
-  const job = await db.prepare('SELECT title, thing_id, snoozed_until, skipped_until, calendar_event_id FROM upkeep_jobs WHERE id = ?').bind(jobId).first<{ title: string; thing_id: string | null; snoozed_until: string | null; skipped_until: string | null; calendar_event_id: string | null }>();
+  const job = await db.prepare('SELECT pet_ids, title, thing_id, snoozed_until, skipped_until, calendar_event_id FROM upkeep_jobs WHERE id = ?').bind(jobId).first<{ pet_ids: string; title: string; thing_id: string | null; snoozed_until: string | null; skipped_until: string | null; calendar_event_id: string | null }>();
   if (!job) return null;
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await db.batch([
-    db.prepare('INSERT INTO upkeep_log (id, job_id, thing_id, title, done_on, member_id, contact_id, cost_cents, reading, reading_unit, notes, chore_id, created_by, created_at, created_key_id, chore_date, undo_state) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(id, jobId, job.thing_id, job.title, d.doneOn, d.memberId ?? null, d.contactId ?? null, d.costCents ?? null, d.reading ?? null, d.reading != null ? d.readingUnit ?? 'mi' : null, d.notes?.trim() || null, d.choreId ?? null, d.createdBy ?? null, now, d.createdKeyId ?? null, d.choreDate ?? null, JSON.stringify({ snoozedUntil: job.snoozed_until, skippedUntil: job.skipped_until, calendarEventId: job.calendar_event_id })),
+    db.prepare('INSERT INTO upkeep_log (id, job_id, thing_id, title, done_on, member_id, contact_id, cost_cents, reading, reading_unit, notes, chore_id, created_by, created_at, created_key_id, chore_date, undo_state, pet_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, jobId, job.thing_id, job.title, d.doneOn, d.memberId ?? null, d.contactId ?? null, d.costCents ?? null, d.reading ?? null, d.reading != null ? d.readingUnit ?? 'mi' : null, d.notes?.trim() || null, d.choreId ?? null, d.createdBy ?? null, now, d.createdKeyId ?? null, d.choreDate ?? null, JSON.stringify({ snoozedUntil: job.snoozed_until, skippedUntil: job.skipped_until, calendarEventId: job.calendar_event_id }), job.pet_ids),
     db.prepare('UPDATE upkeep_jobs SET snoozed_until = NULL, skipped_until = NULL, calendar_event_id = NULL, updated_at = ? WHERE id = ?').bind(now, jobId),
     ...(d.choreId && d.choreDate ? [db.prepare('DELETE FROM upkeep_pending WHERE chore_id = ? AND date = ?').bind(d.choreId, d.choreDate)] : []),
   ]);
@@ -177,13 +181,13 @@ export async function unlogFromChore(db: KinwallDb, choreId: string, date: strin
 }
 
 /** Hands a due job to its kid as a one-off chore for `day`, with the job's points. Returns the chore's id. */
-export async function handOutChore(db: KinwallDb, job: Pick<UpkeepJob, 'id' | 'title' | 'emoji' | 'memberId' | 'chorePoints'>, day: string): Promise<string> {
+export async function handOutChore(db: KinwallDb, job: Pick<UpkeepJob, 'id' | 'title' | 'emoji' | 'memberId' | 'chorePoints' | 'petIds'>, day: string): Promise<string> {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const sort = ((await db.prepare('SELECT MAX(sort) AS m FROM chores').first<{ m: number | null }>())?.m ?? -1) + 1;
   await db.batch([
-    db.prepare('INSERT INTO chores (id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at) VALUES (?,?,?,?,?,NULL,?,NULL,1,?,?)')
-      .bind(id, job.title, job.emoji ?? '🔧', job.memberId, job.chorePoints ?? 0, day, sort, now),
+    db.prepare('INSERT INTO chores (id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, pet_ids) VALUES (?,?,?,?,?,NULL,?,NULL,1,?,?,?)')
+      .bind(id, job.title, job.emoji ?? '🔧', job.memberId, job.chorePoints ?? 0, day, sort, now, JSON.stringify(job.petIds ?? [])),
     db.prepare('UPDATE upkeep_jobs SET handed_chore_id = ? WHERE id = ?').bind(id, job.id),
   ]);
   return id;

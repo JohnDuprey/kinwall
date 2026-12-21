@@ -1,3 +1,4 @@
+import { createPetsRoutes } from './routes/pets.ts';
 import { birthdayWelcomeRoutes } from './routes/birthday-welcome.ts';
 import {travelRoutes} from './routes/travel.ts';
 import {awayRoutes} from './routes/away.ts';
@@ -198,6 +199,7 @@ export function createApp() {
   app.use('/mcp', defaultLimit);
   app.use('/oauth/*', defaultLimit);
 
+  app.route('/', createPetsRoutes(app));
   app.route('/', healthRoutes);
   app.route('/', setupRoutes);
   app.route('/', meRoutes);

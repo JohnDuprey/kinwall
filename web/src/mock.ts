@@ -218,6 +218,8 @@ const members: Member[] = [
   { id: 'm3', name: 'Maya', color: '#7ED9A6', avatar: '🦄', picture: 'demo-drawings/maya-picture.webp', birthday: '2018-11-02', grownUp: false, sort: 2, pointsToday: 0, pointsWeek: 15, balance: 42, tempCheck: { on: true, sleep: true, feelings: true, goal: true, showGoal: true, evening: true, eveningTime: '21:00', journal: true, battery: true } },
   // Leo turns 6 tomorrow, so the snapshot's 🎂 always has something to show.
   { id: 'm4', name: 'Leo', color: '#F5A65B', avatar: '🦖', birthday: (t => `${t.getFullYear() - 6}${dateKey(t).slice(4)}`)(new Date(Date.now() + 86_400_000)), grownUp: false, sort: 3, pointsToday: 5, pointsWeek: 20, balance: 18 },
+  { id: 'pet1', name: 'Mochi', kind: 'pet', petType: 'dog', caregiverIds: ['m1', 'm2'], color: '#C9A27E', avatar: '🐕', birthday: null, grownUp: false, sort: 4, pointsToday: 0, pointsWeek: 0, balance: 0 },
+  { id: 'pet2', name: 'Pepper', kind: 'pet', petType: 'cat', caregiverIds: ['m1'], color: '#F2B880', avatar: '🐈', birthday: null, grownUp: false, sort: 5, pointsToday: 0, pointsWeek: 0, balance: 0 },
 ]
 
 // Demo-only birthday preview: ?birthday=m1 (Alex), or m2/m3/m4. Shared mode is a wall screen (api.meStrict) that waits for their day.
@@ -538,7 +540,8 @@ const withLeave = (e: EventInstance): EventInstance =>
 
 const chores: Chore[] = [
   { id: 'ch1', title: 'Make bed', emoji: '🛏️', memberId: 'm2', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 0, listId: null, pluginId: null, pluginMinutes: null },
-  { id: 'ch2', title: 'Feed the dog', emoji: '🐕', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 1, listId: null, pluginId: null, pluginMinutes: null },
+  { id: 'ch2', title: 'Feed Mochi', petIds: ['pet1'], emoji: '🐕', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 1, listId: null, pluginId: null, pluginMinutes: null },
+  { id: 'ch2b', title: 'Fresh water for the pets', petIds: ['pet1', 'pet2'], emoji: '💧', memberId: 'm4', points: 3, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 1, listId: null, pluginId: null, pluginMinutes: null },
   { id: 'ch3', title: 'Take out trash', emoji: '🗑️', memberId: 'm1', points: 10, rrule: 'FREQ=WEEKLY;BYDAY=MO,TH', dueDate: null, dueTime: null, active: true, sort: 2, listId: null, pluginId: null, pluginMinutes: null },
   { id: 'ch4', title: 'Water plants', emoji: '🪴', memberId: null, points: 5, rrule: null, dueDate: todayISO(), dueTime: null, active: true, sort: 3, listId: null, pluginId: null, pluginMinutes: null },
   { id: 'ch5', title: 'Vacuum living room', emoji: '🧹', memberId: 'm2', points: 15, rrule: 'FREQ=WEEKLY', dueDate: null, dueTime: null, active: true, sort: 4, listId: null, pluginId: null, pluginMinutes: null },
@@ -1397,7 +1400,7 @@ export const mock = {
   createMember: async (m: Partial<Member>) => {
     // A helper is a grown-up looking after kids in the family, as on the server (family.ts).
     const helper = !!m.helper, kids = (ids?: string[]) => [...new Set(ids ?? [])].filter(id => members.some(x => x.id === id && !x.grownUp && !x.helper))
-    const nm: Member = { id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, birthdayMessage: m.birthdayMessage?.trim() || null, grownUp: !!m.grownUp || helper, needsApproval: !m.grownUp && !helper && !!m.needsApproval, seesFamily: m.seesFamily ?? (!!m.grownUp && !helper), helper, looksAfter: helper ? kids(m.looksAfter) : [], sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
+    const nm: Member = { kind: m.kind ?? 'person', petType: m.petType ?? null, caregiverIds: m.caregiverIds ?? [], id: uid(), name: m.name ?? 'New', color: m.color ?? '#FF9E7A', avatar: m.avatar ?? '🙂', birthday: m.birthday ?? null, birthdayMessage: m.birthdayMessage?.trim() || null, grownUp: !!m.grownUp || helper, needsApproval: !m.grownUp && !helper && !!m.needsApproval, seesFamily: m.seesFamily ?? (!!m.grownUp && !helper), helper, looksAfter: helper ? kids(m.looksAfter) : [], sort: members.length, pointsToday: 0, pointsWeek: 0, balance: 0 }
     members.push(nm); bump(); return nm
   },
   updateMember: async (id: string, patch: Partial<Member>) => {
@@ -1730,7 +1733,7 @@ export const mock = {
   getLeaderboard: async (period: LeaderboardPeriod): Promise<LeaderboardEntry[]> => {
     const days = period === 'today' ? 1 : period === 'week' ? 7 : 30
     const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days + 1); cutoff.setHours(0, 0, 0, 0)
-    const entries = members.map(m => {
+    const entries = members.filter(m => m.kind !== 'pet').map(m => {
       let points = 0, completed = 0, streak = 0
       for (const [k, v] of completions) {
         const [choreId, date] = k.split(':')

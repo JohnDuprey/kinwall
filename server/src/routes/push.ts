@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
@@ -190,7 +191,7 @@ pushRoutes.openapi(
 pushRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/push/subscriptions',
+    path: '/api/push/subscriptions', middleware: [people('body:memberIds')] as const,
     tags: ['Push'],
     summary: 'Register (or update, by endpoint) this device for push notifications',
     security: [{ Bearer: [] }],
@@ -245,7 +246,7 @@ pushRoutes.openapi(
 pushRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/push/subscriptions/{id}',
+    path: '/api/push/subscriptions/{id}', middleware: [people('body:memberIds')] as const,
     tags: ['Push'],
     summary: 'Update this device\'s notification preferences',
     security: [{ Bearer: [] }],
@@ -332,7 +333,7 @@ pushRoutes.openapi(
 pushRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/notify',
+    path: '/api/notify', middleware: [people('body:memberIds')] as const,
     tags: ['Push'],
     summary: 'Send a custom message to devices following the given members (or all devices)',
     security: [{ Bearer: [] }],

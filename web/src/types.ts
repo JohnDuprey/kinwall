@@ -247,7 +247,12 @@ export interface GeocodeResult extends WeatherLocation { label: string }
 /** Subset of Settings the pre-pairing screen can read with no key — see GET /api/appearance. */
 export type Appearance = Pick<Settings, 'themeMode' | 'darkFrom' | 'darkTo' | 'accent' | 'colorScheme' | 'customColors' | 'customSchemes' | 'backgroundLight' | 'backgroundDark' | 'textScale' | 'density' | 'typeface'>
 
+export type PetType = 'dog' | 'cat' | 'fish' | 'bird' | 'smallAnimal' | 'reptile' | 'other'
+
 export interface Member {
+  kind?: 'person' | 'pet'
+  petType?: PetType | null
+  caregiverIds?: string[]
   id: string
   name: string
   color: string
@@ -468,6 +473,7 @@ export const CATEGORY_PRESETS: { name: string; emoji: string; keywords: string[]
 ]
 
 export interface Chore {
+  petIds?: string[]
   category?: string | null
   ongoing?: boolean
   sourceId?: string | null
@@ -1295,6 +1301,7 @@ export interface UpkeepThing {
 export type UpkeepThingInput = Partial<Omit<UpkeepThing, 'id' | 'createdAt' | 'updatedAt' | 'files'>>
 export type UpkeepStatus = 'overdue' | 'due' | 'soon' | 'later' | 'done'
 export interface UpkeepJob {
+  petIds?: string[]
   id: string; title: string; emoji: string | null; thingId: string | null; areaId: string | null; repeatKind: 'once' | 'after' | 'on'
   every: number | null; unit: 'day' | 'week' | 'month' | 'year' | null; onMonths: number[]; onDay: number | null; startOn: string | null; dueOn: string | null
   headsUpDays: number; snoozedUntil: string | null; skippedUntil: string | null; memberId: string | null; contactId: string | null; usualCostCents: number | null
@@ -1304,8 +1311,17 @@ export interface UpkeepJob {
 }
 export type UpkeepJobInput = Partial<Omit<UpkeepJob, 'id' | 'createdAt' | 'updatedAt' | 'nextDue' | 'status' | 'lastDone' | 'handedChoreId' | 'calendarEventId' | 'calendarEventStart' | 'libraryKey' | 'snoozedUntil' | 'skippedUntil'>>
 export interface UpkeepEntry {
+  petIds?: string[]
   id: string; jobId: string | null; thingId: string | null; title: string; doneOn: string; memberId: string | null; contactId: string | null; costCents: number | null
   reading: number | null; readingUnit: 'mi' | 'km' | 'h' | null; notes: string | null; choreId: string | null; createdBy: string | null; createdAt: string; files: UpkeepFile[]
 }
 export interface UpkeepDoneInput { doneOn?: string; memberId?: string | null; contactId?: string | null; costCents?: number | null; reading?: number | null; readingUnit?: 'mi' | 'km' | 'h' | null; notes?: string | null }
 export interface UpkeepStarter { key: string; title: string; emoji: string; areaId: string; repeatKind: UpkeepJob['repeatKind']; every: number | null; unit: UpkeepJob['unit']; onMonths: number[]; onDay: number | null; supplies: string[] }
+
+export interface PetCare {
+  date: string
+  chores: ChoreDay[]
+  jobs: Pick<UpkeepJob, 'id' | 'title' | 'petIds' | 'memberId' | 'nextDue' | 'status' | 'lastDone'>[]
+  history: Pick<UpkeepEntry, 'id' | 'title' | 'petIds' | 'doneOn' | 'memberId'>[]
+}
+export interface PetStarter { key: string; title: string; emoji: string; rrule: string; dueTime: string | null }

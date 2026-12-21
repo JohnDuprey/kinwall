@@ -4,7 +4,7 @@
 // note either way, and the answer stays there as a card until the kid puts it away.
 import { useEffect, useState } from 'react'
 import { Choose } from './PickField.tsx'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import type { ChoreSuggestion } from './types.ts'
 import { dateKey } from './date.ts'

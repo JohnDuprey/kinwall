@@ -1,3 +1,4 @@
+import { idsOf, type PET_TYPES } from '../pets.ts';
 import { MealDateSchema } from '../meal-schemas.ts';
 import { PlanningExportSchema } from '../weekly-planning-schemas.ts';
 import { exportWeeklyPlans } from '../weekly-planning.ts';
@@ -107,6 +108,7 @@ const ExportSchema = z
     version: z.number(),
     exportedAt: z.string(),
     settings: SettingsSchema,
+    petStarters: z.array(z.object({ petId: z.string(), key: z.string(), choreId: z.string().nullable() })).default([]),
     members: z.array(MemberSchema.omit({ picture: true, pointsToday: true, pointsWeek: true, balance: true, rewardGoal: true, todayGoal: true, tempCheck: true, privateJournal: true }).extend({ tempCheck: TempCheckSettingsSchema.optional(), tempCheckFeelings: z.array(z.string()).default([]),  birthday: BirthdaySchema.nullable().default(null), grownUp: z.boolean().optional(), needsApproval: z.boolean().default(false), seesFamily: z.boolean().optional(), helper: z.boolean().default(false), looksAfter: z.array(z.string()).default([]), transitionReminders: TransitionRemindersSchema.optional(), rewardGoalId: z.string().nullable().default(null), language: LanguageSchema.nullable().default(null) })),
     categories: z.array(CategorySchema),
     contactCategories: z.array(ContactCategorySchema),
@@ -274,7 +276,7 @@ const ExportSchema = z
   })
   .openapi('Export');
 
-type MemberRow = { id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message: string | null; sort: number; grown_up: number; needs_approval: number; sees_family: number; helper: number; looks_after: string; transitions: string | null; reward_goal: string | null; temp_check: string | null; temp_check_feelings: string | null; language: string | null };
+type MemberRow = { kind: 'person' | 'pet'; pet_type: (typeof PET_TYPES)[number] | null; caregiver_ids: string; id: string; name: string; color: string; avatar: string | null; birthday: string | null; birthday_message: string | null; sort: number; grown_up: number; needs_approval: number; sees_family: number; helper: number; looks_after: string; transitions: string | null; reward_goal: string | null; temp_check: string | null; temp_check_feelings: string | null; language: string | null };
 type CalendarRow = { id: string; kind: z.infer<typeof CalendarSchema>['kind']; remote_id: string | null; name: string; color: string | null; member_ids: string; category_id: string | null; enabled: number; display_edit: number; filter: string | null };
 type EventRow = {
   id: string; calendar_id: string; title: string; start: string; end: string; all_day: number; location: string | null;
@@ -318,7 +320,7 @@ dataRoutes.openapi(
     const healthHidden = !!(await healthBlock(c));
     // Column lists are explicit (never SELECT *) so a secret column can't leak in by accident.
     const [members, categories, contactCategories, contacts, calendars, events, memberOverrides, categoryOverrides, travelOverrides, seriesMemberOverrides, seriesCategoryOverrides, chores, completions, lists, items, steps, groups, notes, pointEntries, stickerPacks, checkIns, tempChecks, journal, scrapbook, rewards, redemptions, trackers, passkeys, webhooks, hiddenEvents] = (await db.batch<unknown>([
-      db.prepare('SELECT id, name, color, avatar, birthday, birthday_message, sort, grown_up, needs_approval, sees_family, helper, looks_after, transitions, reward_goal, temp_check, temp_check_feelings, language FROM members ORDER BY sort, created_at'),
+      db.prepare('SELECT kind, pet_type, caregiver_ids, id, name, color, avatar, birthday, birthday_message, sort, grown_up, needs_approval, sees_family, helper, looks_after, transitions, reward_goal, temp_check, temp_check_feelings, language FROM members ORDER BY sort, created_at'),
       db.prepare('SELECT id, name, emoji, color, keywords, sort, created_at FROM categories ORDER BY sort, created_at'),
       db.prepare('SELECT id, name, color, sort, created_at, updated_at FROM contact_categories ORDER BY sort, name COLLATE NOCASE, id'),
       db.prepare('SELECT id, kind, name, organization, title, given_name, family_name, nickname, relationship, favorite, emergency, phones, emails, addresses, websites, dates, notes, category_ids, tags, member_ids, service_hours, service_area, always_open, wall_visible, emergency_visible, phone_visible_on_wall, address_visible_on_wall, visibility, selected_member_ids, source_metadata, private_fields, created_at, updated_at FROM contacts ORDER BY name COLLATE NOCASE, id'),
@@ -332,7 +334,7 @@ dataRoutes.openapi(
       db.prepare('SELECT calendar_id, external_id, travel_minutes, remind_before_leave FROM event_travel_overrides ORDER BY calendar_id, external_id'),
       db.prepare('SELECT calendar_id, series_id, member_ids FROM event_series_member_overrides ORDER BY calendar_id, series_id'),
       db.prepare('SELECT calendar_id, series_id, category_id FROM event_series_category_overrides ORDER BY calendar_id, series_id'),
-      db.prepare('SELECT id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, archived, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids FROM chores ORDER BY sort, created_at'),
+      db.prepare('SELECT id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, archived, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids, pet_ids FROM chores ORDER BY sort, created_at'),
       db.prepare('SELECT id, chore_id, date, member_id, completed_at, points_awarded, status FROM chore_completions ORDER BY date'),
       db.prepare('SELECT id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, is_default, sort, archived, created_at, last_done_at, last_done_by, last_done_by_label FROM lists ORDER BY sort, created_at'),
       db.prepare(
@@ -370,8 +372,8 @@ dataRoutes.openapi(
         version: EXPORT_VERSION,
         exportedAt: date,
         settings: (({ googlePhotos: _, ...settings }) => settings)(await readSettings(db)), // a connection, not a setting
-        members: await Promise.all((members as MemberRow[]).map(async ({ id, name, color, avatar, birthday, birthday_message, sort, grown_up, needs_approval, sees_family, helper, looks_after, transitions, reward_goal, temp_check, temp_check_feelings, language }) => ({
-          id, name, color, avatar, birthday, birthdayMessage: birthday_message ?? null, sort, language: LanguageSchema.safeParse(language).data ?? null, grownUp: !!grown_up, needsApproval: !!needs_approval, seesFamily: !!sees_family, helper: !!helper, looksAfter: helper ? parseMemberIds(looks_after) : [], transitionReminders: parseTransitions(transitions), rewardGoalId: reward_goal,
+        members: await Promise.all((members as MemberRow[]).map(async ({ kind, pet_type, caregiver_ids, id, name, color, avatar, birthday, birthday_message, sort, grown_up, needs_approval, sees_family, helper, looks_after, transitions, reward_goal, temp_check, temp_check_feelings, language }) => ({
+          kind, petType: pet_type, caregiverIds: idsOf(caregiver_ids), id, name, color, avatar, birthday, birthdayMessage: birthday_message ?? null, sort, language: LanguageSchema.safeParse(language).data ?? null, grownUp: !!grown_up, needsApproval: !!needs_approval, seesFamily: !!sees_family, helper: !!helper, looksAfter: helper ? parseMemberIds(looks_after) : [], transitionReminders: parseTransitions(transitions), rewardGoalId: reward_goal,
           tempCheck: parseTempCheck(temp_check), tempCheckFeelings: healthHidden ? [] : await readCustom(c.env, id, temp_check_feelings),
         }))),
         categories: (categories as CategoryRow[]).map(categoryToApi),
@@ -510,6 +512,7 @@ dataRoutes.openapi(
         passkeys: (passkeys as { name: string; created_at: string }[]).map((p) => ({ name: p.name, createdAt: p.created_at })),
         webhooks: (webhooks as WebhookRow[]).map(webhookToApi),
         taskLinks: await exportTaskLinks(db),
+        petStarters: (await db.prepare('SELECT member_id AS petId, template_key AS key, chore_id AS choreId FROM pet_starters').all<{ petId: string; key: string; choreId: string | null }>()).results,
       },
       200,
     );
@@ -812,7 +815,7 @@ dataRoutes.openapi(
     const tempChecks = healthHidden ? [] : body.tempChecks.filter((t) => fileMembers.has(t.memberId));
     // Who is here already. A journal that's private now takes entries only from its owner's device,
     // as POST /api/members/{id}/journal does: an import can't add to it or change what's in it.
-    const here = new Map((await db.prepare('SELECT id, name, grown_up, helper, looks_after, journal_private, journal_private_allowed FROM members').all<PrivacyRow & { id: string; helper: number; looks_after: string }>()).results.map((m) => [m.id, m]));
+    const here = new Map((await db.prepare('SELECT id, name, kind, pet_type, caregiver_ids, grown_up, helper, looks_after, journal_private, journal_private_allowed FROM members').all<PrivacyRow & { id: string; kind: string; pet_type: string | null; caregiver_ids: string; helper: number; looks_after: string }>()).results.map((m) => [m.id, m]));
     const mine = await journalOwner(c);
     const closed = new Set([...here.values()].filter((m) => privateNow(m) && m.id !== mine).map((m) => m.id));
     const journalEntries = healthHidden ? [] : body.journalEntries.filter((e) => fileMembers.has(e.memberId) && !closed.has(e.memberId));
@@ -838,9 +841,32 @@ dataRoutes.openapi(
     // Helpers (family.ts) as filed, or as they are here when a connected app imports; always grown-ups,
     // looking after kids in the file.
     const helper = (m: (typeof body.members)[number]) => (app && here.has(m.id) ? !!here.get(m.id)!.helper : m.helper);
-    const fileKids = new Set(body.members.filter((m) => !helper(m) && !(m.grownUp ?? isAdultBirthday(m.birthday, today))).map((m) => m.id));
+    const allPeople = new Map([...here.values()].map(m => [m.id, { kind: m.kind, grownUp: !!m.grown_up, helper: !!m.helper }]));
+    for (const m of body.members) {
+      if (here.has(m.id) && here.get(m.id)!.kind !== m.kind) return c.json({ error: 'A person cannot become a pet, or a pet become a person.' }, 400);
+      allPeople.set(m.id, { kind: m.kind, grownUp: !!m.grownUp, helper: !!m.helper });
+    }
+    const petIds = new Set([...allPeople].filter(([, m]) => m.kind === 'pet').map(([id]) => id));
+    for (const m of body.members) {
+      if (m.kind !== 'pet') continue;
+      if (!m.petType || !m.caregiverIds.length || m.caregiverIds.some(id => { const p = allPeople.get(id); return !p || p.kind !== 'person' || !p.grownUp || p.helper; }) || m.grownUp || m.helper || m.needsApproval || m.seesFamily || m.tempCheck?.on || m.transitionReminders?.on || m.rewardGoalId) return c.json({ error: 'Choose grown-up caregivers and pet settings.' }, 400);
+    }
+    const subjectSections = new Set(['members', 'calendars', 'events', 'eventMemberOverrides', 'eventSeriesMemberOverrides', 'contacts', 'medications', 'trackers']);
+    const badActor = (value: unknown): boolean => {
+      if (!value || typeof value !== 'object') return false;
+      return Object.entries(value).some(([key, v]) => (['memberId', 'memberIds', 'eaterIds', 'cookId', 'assigneeMemberId', 'doneBy', 'createdBy', 'fromMemberId', 'toMemberId', 'owner'].includes(key) && (Array.isArray(v) ? v : [v]).some(id => typeof id === 'string' && petIds.has(id))) || (typeof v === 'object' && badActor(v)));
+    };
+    for (const [section, value] of Object.entries(body)) if (!subjectSections.has(section) && badActor(value)) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
+    if (body.contacts.some(contact => contact.selectedMemberIds.some(id => petIds.has(id)))) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
+    for (const task of [...body.chores, ...body.upkeepJobs, ...body.upkeepLog]) if (task.petIds?.some(id => !petIds.has(id))) return c.json({ error: 'Choose pets in your family.' }, 400);
+    for (const med of body.medications) if (petIds.has(med.memberId) && med.times.some(t => typeof t !== 'string')) return c.json({ error: 'Choose clock times for a pet’s medicine.' }, 400);
+    // Who gave a dose is kept as a name (a person's, or a device's): never a pet's name or ID.
+    const petNames = new Set([...body.members.filter((m) => m.kind === 'pet').map((m) => m.name), ...[...here.values()].filter((m) => m.kind === 'pet').map((m) => m.name)].map((n) => n.trim()));
+    const petGave = (by: string | null | undefined) => !!by && (petIds.has(by) || petNames.has(by.trim()));
+    if (body.medicationLog.some((d) => petGave(d.by) || petGave(d.first?.by) || petGave(d.editedBy))) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
+    const fileKids = new Set(body.members.filter((m) => m.kind !== 'pet' && !helper(m) && !(m.grownUp ?? isAdultBirthday(m.birthday, today))).map((m) => m.id));
     const looksAfter = (m: (typeof body.members)[number]) => !helper(m) ? [] : app && here.has(m.id) ? parseMemberIds(here.get(m.id)!.looks_after) : [...new Set(m.looksAfter)].filter((id) => fileKids.has(id));
-    const asFiled = (m: (typeof body.members)[number]) => helper(m) || (m.grownUp ?? isAdultBirthday(m.birthday, today));
+    const asFiled = (m: (typeof body.members)[number]) => m.kind !== 'pet' && (helper(m) || (m.grownUp ?? isAdultBirthday(m.birthday, today)));
     const keptGrownUp: { id: string; name: string }[] = [];
     for (const m of body.members) {
       const was = here.get(m.id);
@@ -877,7 +903,7 @@ dataRoutes.openapi(
     const sealedTrackers = await Promise.all(trackers.map((t) => sealRow(c.env, { id: t.id, kind: t.kind, member_id: t.memberId, former_member: t.formerMember, date: t.date, title: t.title, photo_id: t.photoId, photo_own: t.photoOwned ? 1 : 0, data: JSON.stringify(t.data), created_at: t.createdAt, updated_at: t.updatedAt })));
     const writes = [
       ...settingsWrites(db, settings.data),
-      ...upserts(db, 'members', 'id', body.members.map((m, i) => ({ id: m.id, name: m.name, color: m.color, avatar: m.avatar, birthday: m.birthday, birthday_message: m.birthdayMessage?.trim() || null, sort: m.sort, grown_up: grownUp(m) ? 1 : 0, needs_approval: m.needsApproval && !grownUp(m) ? 1 : 0, sees_family: (m.seesFamily ?? (grownUp(m) && !helper(m))) ? 1 : 0, helper: helper(m) ? 1 : 0, looks_after: JSON.stringify(looksAfter(m)), transitions: m.transitionReminders ? JSON.stringify(m.transitionReminders) : null, reward_goal: m.rewardGoalId, temp_check: m.tempCheck ? JSON.stringify(m.tempCheck) : null, language: m.language, ...(healthHidden ? {} : { temp_check_feelings: memberFeelings.get(m.id) }), created_at: stamp(i) })), keepCreated),
+      ...upserts(db, 'members', 'id', body.members.map((m, i) => ({ id: m.id, kind: m.kind, pet_type: m.petType, caregiver_ids: JSON.stringify(m.caregiverIds), name: m.name, color: m.color, avatar: m.avatar, birthday: m.birthday, birthday_message: m.birthdayMessage?.trim() || null, sort: m.sort, grown_up: grownUp(m) ? 1 : 0, needs_approval: m.needsApproval && !grownUp(m) ? 1 : 0, sees_family: (m.seesFamily ?? (grownUp(m) && !helper(m))) ? 1 : 0, helper: helper(m) ? 1 : 0, looks_after: JSON.stringify(looksAfter(m)), transitions: m.transitionReminders ? JSON.stringify(m.transitionReminders) : null, reward_goal: m.rewardGoalId, temp_check: m.tempCheck ? JSON.stringify(m.tempCheck) : null, language: m.language, ...(healthHidden ? {} : { temp_check_feelings: memberFeelings.get(m.id) }), created_at: stamp(i) })), keepCreated),
       ...(await Promise.all(flips.map((m) => grownUpChangeStmts(c, m.id, grownUp(m), m.name)))).flat(),
       ...upserts(
         db,
@@ -1027,6 +1053,7 @@ dataRoutes.openapi(
           archived: ch.archived ? 1 : 0,
           library_id: ch.libraryId,
           group_id: ch.groupId,
+          pet_ids: JSON.stringify(ch.petIds ?? []),
           eligible_member_ids: !ch.memberId && ch.eligibleMemberIds?.length ? JSON.stringify(ch.eligibleMemberIds) : null,
           category: ch.category,
           ongoing: ch.ongoing ? 1 : 0,
@@ -1212,9 +1239,10 @@ dataRoutes.openapi(
       ...upserts(db, 'upkeep_areas', 'id', body.upkeepAreas.map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, sort: a.sort, created_at: new Date().toISOString() })), keepCreated),
       ...upserts(db, 'upkeep_things', 'id', body.upkeepThings.map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, area_id: t.areaId, room: t.room, brand: t.brand, model: t.model, serial: t.serial, part_notes: t.partNotes, bought_on: t.boughtOn, price_cents: t.priceCents, warranty_until: t.warrantyUntil, manual_url: t.manualUrl, contact_id: t.contactId, notes: t.notes, archived: t.archived ? 1 : 0, created_at: t.createdAt, updated_at: t.updatedAt })),
         { ...keepCreated, expr: { area_id: "(SELECT id FROM upkeep_areas WHERE id = j.value->>'area_id')", contact_id: "(SELECT id FROM contacts WHERE id = j.value->>'contact_id')" } }),
-      ...upserts(db, 'upkeep_jobs', 'id', body.upkeepJobs.map((u) => ({ id: u.id, title: u.title, emoji: u.emoji, thing_id: u.thingId, area_id: u.areaId, repeat_kind: u.repeatKind, every: u.every, unit: u.unit, on_months: JSON.stringify(u.onMonths), on_day: u.onDay, start_on: u.startOn, due_on: u.dueOn, heads_up_days: u.headsUpDays, snoozed_until: u.snoozedUntil, skipped_until: u.skippedUntil, member_id: u.memberId, contact_id: u.contactId, usual_cost_cents: u.usualCostCents, steps: JSON.stringify(u.steps), supplies: JSON.stringify(u.supplies), supplies_list_id: u.suppliesListId, supplies_days: u.suppliesDays, chore_points: u.chorePoints, handed_chore_id: u.handedChoreId, calendar_event_id: u.calendarEventId, wall_visible: u.wallVisible ? 1 : 0, library_key: u.libraryKey, archived: u.archived ? 1 : 0, created_at: u.createdAt, updated_at: u.updatedAt })),
+      ...upserts(db, 'pet_starters', 'member_id, template_key', body.petStarters.filter(s => petIds.has(s.petId)).map(s => ({ member_id: s.petId, template_key: s.key, chore_id: s.choreId })), { expr: { chore_id: "(SELECT id FROM chores WHERE id = j.value->>'chore_id')" } }),
+      ...upserts(db, 'upkeep_jobs', 'id', body.upkeepJobs.map((u) => ({ id: u.id, pet_ids: JSON.stringify(u.petIds ?? []), title: u.title, emoji: u.emoji, thing_id: u.thingId, area_id: u.areaId, repeat_kind: u.repeatKind, every: u.every, unit: u.unit, on_months: JSON.stringify(u.onMonths), on_day: u.onDay, start_on: u.startOn, due_on: u.dueOn, heads_up_days: u.headsUpDays, snoozed_until: u.snoozedUntil, skipped_until: u.skippedUntil, member_id: u.memberId, contact_id: u.contactId, usual_cost_cents: u.usualCostCents, steps: JSON.stringify(u.steps), supplies: JSON.stringify(u.supplies), supplies_list_id: u.suppliesListId, supplies_days: u.suppliesDays, chore_points: u.chorePoints, handed_chore_id: u.handedChoreId, calendar_event_id: u.calendarEventId, wall_visible: u.wallVisible ? 1 : 0, library_key: u.libraryKey, archived: u.archived ? 1 : 0, created_at: u.createdAt, updated_at: u.updatedAt })),
         { ...keepCreated, expr: { thing_id: "(SELECT id FROM upkeep_things WHERE id = j.value->>'thing_id')", area_id: "(SELECT id FROM upkeep_areas WHERE id = j.value->>'area_id')", member_id: memberRef('member_id'), contact_id: "(SELECT id FROM contacts WHERE id = j.value->>'contact_id')", supplies_list_id: "(SELECT id FROM lists WHERE id = j.value->>'supplies_list_id')", calendar_event_id: "(SELECT id FROM events WHERE id = j.value->>'calendar_event_id')", handed_chore_id: "(SELECT id FROM chores WHERE id = j.value->>'handed_chore_id')" } }),
-      ...upserts(db, 'upkeep_log', 'id', body.upkeepLog.map((e) => ({ id: e.id, job_id: e.jobId, thing_id: e.thingId, title: e.title, done_on: e.doneOn, member_id: e.memberId, contact_id: e.contactId, cost_cents: e.costCents, reading: e.reading, reading_unit: e.readingUnit, notes: e.notes, chore_id: e.choreId, chore_date: e.choreDate ?? null, created_by: e.createdBy, created_at: e.createdAt })),
+      ...upserts(db, 'upkeep_log', 'id', body.upkeepLog.map((e) => ({ id: e.id, pet_ids: JSON.stringify(e.petIds ?? []), job_id: e.jobId, thing_id: e.thingId, title: e.title, done_on: e.doneOn, member_id: e.memberId, contact_id: e.contactId, cost_cents: e.costCents, reading: e.reading, reading_unit: e.readingUnit, notes: e.notes, chore_id: e.choreId, chore_date: e.choreDate ?? null, created_by: e.createdBy, created_at: e.createdAt })),
         { ...keepCreated, expr: { job_id: "(SELECT id FROM upkeep_jobs WHERE id = j.value->>'job_id')", thing_id: "(SELECT id FROM upkeep_things WHERE id = j.value->>'thing_id')", member_id: memberRef('member_id'), created_by: memberRef('created_by'), contact_id: "(SELECT id FROM contacts WHERE id = j.value->>'contact_id')" } }),
       db.prepare('DELETE FROM weekly_plan_applies WHERE week_start IN (SELECT value FROM json_each(?))').bind(JSON.stringify(body.weeklyPlans.map(p => p.weekStart))),
       ...upserts(db, 'weekly_plans', 'week_start', body.weeklyPlans.map(p => ({ week_start: p.weekStart, revision: p.revision, draft: JSON.stringify(p.draft), applied: JSON.stringify(p.applied) }))),

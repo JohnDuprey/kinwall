@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { stored } from '../i18n.ts';
 import { createRouter } from '../router.ts';
@@ -69,7 +70,7 @@ keysRoutes.openapi(
 keysRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/keys/{id}',
+    path: '/api/keys/{id}', middleware: [people('body:owner')] as const,
     tags: ['API Keys'],
     summary: "Set what a device is (kind: 'wall', 'kid', 'grownup'), who it belongs to (owner: 'shared' or a member id), or rename it. They must fit; a full-access key only belongs to a grown-up (it opens their private journal).",
     security: [{ Bearer: [] }],

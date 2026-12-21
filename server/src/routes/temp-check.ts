@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Temp check: a person's daily questions at the end of their day (sleep, feelings, a goal), turned on
 // per member (members.temp_check, Settings → Family). One temp_checks row per member per household
 // day, changed in place.
@@ -239,7 +240,7 @@ tempCheckRoutes.openapi(
 tempCheckRoutes.openapi(
   createRoute({
     method: 'put',
-    path: '/api/members/{id}/temp-check',
+    path: '/api/members/{id}/temp-check', middleware: [people('param:id')] as const,
     tags: ['Members'],
     summary: "Answer (or change) a member's Temp check for a day (today by default). Only the fields sent change. Display keys: today only (and last night's followup and drained while open), and a member's own device only for them. Connected apps may set the goal; sleep, feelings, followup and drained need aiHealthAccess. followup and drained: today, or last night until noon, their morning Temp check or lastNightSkipped; drained never from a shared wall.",
     security: [{ Bearer: [] }],

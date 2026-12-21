@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Medication reminders: per person, a medicine's name, dose (free text) and daily times, optionally
 // on certain weekdays only. At each time the person's own devices get a reminder (notify.ts
 // runMedicationReminders) and shared walls a "Take now" card; Taken / Skip / Snooze 10 min.
@@ -385,6 +386,7 @@ medicationsRoutes.openapi(
     if ('fail' in g) return c.json(g.fail, g.status);
     if (g.who.kind !== 'parent') return c.json(PARENTS, 403);
     const body = c.req.valid('json');
+    if (body.times.some(t => typeof t !== 'string') && await c.env.DB.prepare("SELECT 1 FROM members WHERE id = ? AND kind = 'pet'").bind(body.memberId).first()) return c.json({ error: 'Choose clock times for a pet’s medicine.' }, 400);
     if (!(await c.env.DB.prepare('SELECT 1 FROM members WHERE id = ?').bind(body.memberId).first())) return c.json({ error: 'member not found' }, 404);
     if (await badPharmacy(c, body.refill?.pharmacyContactId)) return c.json({ error: 'pharmacy contact not found' }, 400);
     if (await badPharmacy(c, body.refill?.contactId)) return c.json({ error: 'refill contact not found' }, 400);
@@ -411,6 +413,7 @@ medicationsRoutes.openapi(
     const found = await findMed(c, c.req.valid('param').id);
     if (!found) return c.json({ error: 'not found' }, 404);
     const body = c.req.valid('json');
+    if (body.times?.some(t => typeof t !== 'string') && await c.env.DB.prepare("SELECT 1 FROM members WHERE id = ? AND kind = 'pet'").bind(found.memberId).first()) return c.json({ error: 'Choose clock times for a pet’s medicine.' }, 400);
     if (await badPharmacy(c, body.refill?.pharmacyContactId)) return c.json({ error: 'pharmacy contact not found' }, 400);
     if (await badPharmacy(c, body.refill?.contactId)) return c.json({ error: 'refill contact not found' }, 400);
     const m: Medication = {
@@ -574,7 +577,7 @@ medicationsRoutes.openapi(
 
 medicationsRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/members/{id}/day-started', tags: TAG, security: [{ Bearer: [] }],
+    method: 'post', path: '/api/members/{id}/day-started', middleware: [people('param:id')] as const, tags: TAG, security: [{ Bearer: [] }],
     summary: 'Their own device opened the app today: starts the day for "When I start my day" doses (the first call a day counts; again changes nothing). The person\'s own device only (theirs paired, or a grown-up\'s own full-access device; never a connected app); the web app calls it once a day.',
     request: { params: idParams },
     responses: { 204: { description: 'noted (or nothing to note)' }, ...denied },

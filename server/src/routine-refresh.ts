@@ -16,7 +16,7 @@ export function routineRefreshQuery(db: KinwallDb, type: string, data: unknown):
   return db.prepare(`SELECT s.id,s.auth,s.endpoint FROM push_subscriptions s
     JOIN api_keys k ON k.id=s.api_key_id JOIN members m ON m.id=k.owner
     JOIN routine_mode r ON r.member_id=m.id
-    WHERE k.scope='display' AND m.grown_up=0 AND s.endpoint LIKE 'apns:%'
+    WHERE k.scope='display' AND m.grown_up=0 AND m.kind = \'person\' AND s.endpoint LIKE 'apns:%'
       AND (k.expires_at IS NULL OR k.expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
       AND (? IS NULL OR m.id=?)`).bind(target, target);
 }

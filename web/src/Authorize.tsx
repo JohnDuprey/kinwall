@@ -159,7 +159,7 @@ export default function AuthorizeScreen() {
                 <div className="chip-row" role="group" aria-labelledby="authorize-owner">
                   <button type="button" className={`chip ${owner === 'shared' ? 'active' : ''}`} aria-pressed={owner === 'shared'} onClick={() => setOwner('shared')}>👪 {t('Shared')}</button>
                   {/* Everyday access may be anyone's: a grown-up's never opens their private journal. Full access is never a helper's. */}
-                  {members.filter(m => scope !== 'admin' || !m.helper).map(m => (
+                  {members.filter(m => m.kind !== 'pet' && (scope !== 'admin' || !m.helper)).map(m => (
                     <button key={m.id} type="button" className={`chip ${owner === m.id ? 'active' : ''}`} aria-pressed={owner === m.id}
                       style={{ ['--chip-color' as string]: m.color }} onClick={() => setOwner(m.id)}><ChipFace m={m} /> {m.name}</button>
                   ))}

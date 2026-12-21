@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { isOrderNight, mealDayLabel, mealRecipe, SLOT_WORD, statusLabel } from './meal-date.ts'
 import { formatTime } from './timeFormat.ts'
 import { OrderNightFacts, OrderSheet, OrderSummary, OrderNightSheet, useMealRestaurant } from './Orders.tsx'

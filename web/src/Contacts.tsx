@@ -201,7 +201,7 @@ export function ContactForm({ initial, draft: start, categories, members, onClos
           { value: 'private', label: t('Parent devices only') },
         ]} />
         <p className="field-hint">{tm(VISIBILITY_HINTS[form.visibility ?? 'household'])}</p></div>
-      {form.visibility === 'selected_members' && <div className="field"><label htmlFor={`${id}-selected`}>{t('Who can see it on their own device')}</label><PickField id={`${id}-selected`} label={t('Who can see it on their own device')} title={t('Who can see it')} multiple none={t('Nobody yet')} options={memberOptions(members)} value={form.selectedMemberIds ?? []} onChange={v => change('selectedMemberIds', v)} /></div>}
+      {form.visibility === 'selected_members' && <div className="field"><label htmlFor={`${id}-selected`}>{t('Who can see it on their own device')}</label><PickField id={`${id}-selected`} label={t('Who can see it on their own device')} title={t('Who can see it')} multiple none={t('Nobody yet')} options={memberOptions(members.filter(m => m.kind !== 'pet'))} value={form.selectedMemberIds ?? []} onChange={v => change('selectedMemberIds', v)} /></div>}
     </fieldset>
     <fieldset className="contact-options"><legend>{t('On the wall')}</legend>
       <p className="field-hint">{t('Wall screens show it only when everyone in the family can see it.')}</p>

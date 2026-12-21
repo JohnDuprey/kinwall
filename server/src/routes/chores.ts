@@ -1,3 +1,4 @@
+import { idsOf, people, petSubjects } from '../pets.ts';
 import {loadAway,effectiveChore,awayStatements,awayFromResults,AWAY_VERSION_SQL} from '../away.ts';
 import { schoolworkVisibleSql } from '../schoolwork.ts';
 import { schoolworkOff } from '../school-days.ts';
@@ -26,6 +27,7 @@ import { schoolFromChore, unschoolFromChore } from './school.ts';
 export const choresRoutes = createRouter();
 
 export type ChoreRow = {
+  pet_ids?: string;
   category?: string | null;
   ongoing?: number;
   source_id?: string | null;
@@ -60,6 +62,7 @@ export type ChoreRow = {
 export function toApi(row: ChoreRow) {
   return {
     id: row.id,
+    petIds: idsOf(row.pet_ids),
     title: row.title,
     emoji: row.emoji,
     memberId: row.member_id,
@@ -119,7 +122,7 @@ export function splitOwners(memberIds: string[] | undefined, oneOf: boolean | un
 
 export async function checkMembers(c: { env: Env }, memberIds: string[] | undefined): Promise<string | null> {
   if (!memberIds?.length) return null;
-  const row = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM members WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(memberIds)).first<{ n: number }>();
+  const row = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM members WHERE kind = 'person' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(memberIds)).first<{ n: number }>();
   return row?.n === memberIds.length ? null : 'unknown member';
 }
 
@@ -130,12 +133,12 @@ async function checkLibrary(c: { env: Env }, libraryId: string | null | undefine
 }
 
 /** Writes a new chore row (POST /api/chores, and assigning from the chore library). */
-function choreInsert(db: Env['DB'], row: ChoreRow) {
+export function choreInsert(db: Env['DB'], row: ChoreRow) {
   return db
     .prepare(
-      'INSERT INTO chores (id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO chores (id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids, pet_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     )
-    .bind(row.id, row.title, row.emoji, row.member_id, row.points, row.rrule, row.due_date, row.due_time, row.active, row.sort, row.created_at, row.list_id ?? null, row.plugin_id ?? null, row.plugin_minutes ?? null, row.needs_approval ?? null, row.approve_timed_play ?? 0, row.library_id ?? null, row.timer_minutes ?? null, row.repeat_goal ?? null, row.group_id ?? null, row.category ?? null, row.ongoing ?? 0, row.source_id ?? null, row.school_subject_id ?? null, row.school_kind ?? null, row.school_minutes ?? null, row.school_days_off ?? 0, row.member_id ? null : row.eligible_member_ids ?? null);
+    .bind(row.id, row.title, row.emoji, row.member_id, row.points, row.rrule, row.due_date, row.due_time, row.active, row.sort, row.created_at, row.list_id ?? null, row.plugin_id ?? null, row.plugin_minutes ?? null, row.needs_approval ?? null, row.approve_timed_play ?? 0, row.library_id ?? null, row.timer_minutes ?? null, row.repeat_goal ?? null, row.group_id ?? null, row.category ?? null, row.ongoing ?? 0, row.source_id ?? null, row.school_subject_id ?? null, row.school_kind ?? null, row.school_minutes ?? null, row.school_days_off ?? 0, row.member_id ? null : row.eligible_member_ids ?? null, row.pet_ids ?? '[]');
 }
 
 async function checkSubject(c: { env: Env }, subjectId: string | null | undefined): Promise<string | null> {
@@ -221,7 +224,7 @@ choresRoutes.openapi(
 choresRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chores',
+    path: '/api/chores', middleware: [people('body:memberId', 'body:memberIds'), petSubjects('body:petIds')] as const,
     tags: ['Chores'],
     summary: 'Create a chore',
     security: [{ Bearer: [] }],
@@ -251,6 +254,7 @@ choresRoutes.openapi(
     const row: ChoreRow = {
       id: crypto.randomUUID(),
       title: body.title,
+      pet_ids: JSON.stringify([...new Set(body.petIds ?? [])]),
       emoji: body.emoji ?? null,
       member_id: body.memberId ?? null,
       points: body.points ?? 0,
@@ -309,7 +313,7 @@ choresRoutes.openapi(
 choresRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/chores/{id}',
+    path: '/api/chores/{id}', middleware: [people('body:memberId', 'body:memberIds'), petSubjects('body:petIds')] as const,
     tags: ['Chores'],
     summary: 'Update a chore',
     security: [{ Bearer: [] }],
@@ -345,6 +349,7 @@ choresRoutes.openapi(
       category: body.category !== undefined ? body.category : existing.category ?? null,
       ongoing: body.ongoing !== undefined ? Number(body.ongoing) : existing.ongoing ?? 0,
       repeat_goal: goal ? JSON.stringify(goal) : null,
+      pet_ids: body.petIds !== undefined ? JSON.stringify([...new Set(body.petIds)]) : existing.pet_ids,
       title: body.title ?? existing.title,
       emoji: body.emoji !== undefined ? body.emoji : existing.emoji,
       member_id: body.memberId !== undefined && !memberIds ? body.memberId : existing.member_id,
@@ -383,16 +388,16 @@ choresRoutes.openapi(
     }
     updated.plugin_minutes = updated.plugin_id ? body.pluginMinutes ?? existing.plugin_minutes ?? DEFAULT_ACTIVITY_MINUTES : null;
     await c.env.DB.prepare(
-      'UPDATE chores SET title=?, emoji=?, member_id=?, points=?, rrule=?, due_date=?, due_time=?, active=?, sort=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=?, ongoing=?, eligible_member_ids=? WHERE id=?',
+      'UPDATE chores SET title=?, emoji=?, member_id=?, points=?, rrule=?, due_date=?, due_time=?, active=?, sort=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=?, ongoing=?, eligible_member_ids=?, pet_ids=? WHERE id=?',
     )
-      .bind(updated.title, updated.emoji, updated.member_id, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.sort, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, updated.ongoing ?? 0, updated.eligible_member_ids ?? null, id)
+      .bind(updated.title, updated.emoji, updated.member_id, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.sort, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, updated.ongoing ?? 0, updated.eligible_member_ids ?? null, updated.pet_ids ?? '[]', id)
       .run();
     // The other copies of a chore for several people follow, keeping their own person and order.
     if (existing.group_id) {
       await c.env.DB.prepare(
-        'UPDATE chores SET title=?, emoji=?, points=?, rrule=?, due_date=?, due_time=?, active=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=? WHERE group_id=? AND id<>? AND archived=0',
+        'UPDATE chores SET title=?, emoji=?, points=?, rrule=?, due_date=?, due_time=?, active=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=?, pet_ids=? WHERE group_id=? AND id<>? AND archived=0',
       )
-        .bind(updated.title, updated.emoji, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, existing.group_id, id)
+        .bind(updated.title, updated.emoji, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, updated.pet_ids ?? '[]', existing.group_id, id)
         .run();
     }
     // Schoolwork fields, for this chore and its copies (a statement of its own keeps the two above as they were).
@@ -816,7 +821,7 @@ function execCtx(c: Context<{ Bindings: Env }>) {
 choresRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chores/{id}/complete',
+    path: '/api/chores/{id}/complete', middleware: [people('body:memberId')] as const,
     tags: ['Chores'],
     summary: 'Mark a chore complete for a date',
     security: [{ Bearer: [] }],

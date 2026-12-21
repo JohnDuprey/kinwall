@@ -1537,7 +1537,7 @@ function ScreenFocusRows() {
           <Choose hideLabel label={t('Show only')} value={focus?.id ?? ''} onChange={next => { set({ focusMemberId: next || undefined }); announce(next ? t('Showing only {name}', { name: members.find(m => m.id === next)?.name ?? '' }) : t('Showing everyone')) }} sheet
             options={[
               { value: '', label: t('Everyone') },
-              ...members.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
+              ...members.filter(m => m.kind !== 'pet').map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
             ]} />
           )}
         </div>
@@ -2129,8 +2129,8 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
   )
 }
 
-type MemberKind = 'kid' | 'grownup' | 'helper'
-const kindOf = (m: Member | null): MemberKind => m?.helper ? 'helper' : m?.grownUp ? 'grownup' : 'kid'
+type MemberKind = 'kid' | 'grownup' | 'helper' | 'pet'
+const kindOf = (m: Member | null): MemberKind => m?.kind === 'pet' ? 'pet' : m?.helper ? 'helper' : m?.grownUp ? 'grownup' : 'kid'
 
 function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { member: Member | null; canDelete: boolean; onClose: () => void; onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
   const dialog = useDialog()
@@ -2150,9 +2150,11 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
   const birthday = !bday ? null : noYear ? `--${bday.slice(5)}` : bday
   // Kid, grown-up or helper (family.ts): a helper is stored as a grown-up.
   const [kind, setKind] = useState<MemberKind>(kindOf(member))
-  const grownUp = kind !== 'kid'
+  const grownUp = kind === 'grownup' || kind === 'helper'
+  const [petType, setPetType] = useState(member?.petType ?? 'dog')
+  const [caregiverIds, setCaregiverIds] = useState<string[]>(member?.caregiverIds ?? [])
   const [looksAfter, setLooksAfter] = useState<string[]>(member?.looksAfter ?? [])
-  const kids = members.filter(m => !m.grownUp && !m.helper && m.id !== member?.id)
+  const kids = members.filter(m => m.kind !== 'pet' && !m.grownUp && !m.helper && m.id !== member?.id)
   const [needsApproval, setNeedsApproval] = useState(!!member?.needsApproval)
   const [seesFamily, setSeesFamily] = useState(member ? !!member.seesFamily : false)
   const [tempCheck, setTempCheck] = useState<TempCheckSettings>({ ...TEMP_CHECK_OFF, ...member?.tempCheck })
@@ -2163,7 +2165,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       // Transition reminders are a parent's setting: only sent from a device that may manage members.
       // The message only when it changed, so a longer one saved before the limit was counted this way stays until edited.
       const message = birthdayMessage !== (member?.birthdayMessage ?? '') ? { birthdayMessage: birthdayMessage.trim() || null } : {}
-      const extra = canDelete ? { ...message, transitionReminders: transitions, grownUp, helper: kind === 'helper', ...(kind === 'helper' ? { looksAfter } : {}), needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
+      const extra = canDelete ? kind === 'pet' ? { ...message, kind: 'pet' as const, petType, caregiverIds } : { ...message, transitionReminders: transitions, grownUp, helper: kind === 'helper', ...(kind === 'helper' ? { looksAfter } : {}), needsApproval: needsApproval && !grownUp, seesFamily, tempCheck, language } : {}
       if (member) await api.updateMember(member.id, { name: name.trim(), color, avatar, birthday, ...extra })
       else await api.createMember({ name: name.trim(), color, avatar, birthday, ...extra })
       onSaved()
@@ -2175,12 +2177,12 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
   }
   const del = async () => {
     if (!member) return
-    if (!await dialog.confirm({ title: t('Remove {name}?', { name: member.name }), body: t('Their chores and tags are unassigned. Their books, memories and health visits are kept under their name.'), confirmLabel: t('Remove'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: member.name }), body: member.kind === 'pet' ? t('Their care chores and jobs stay. Their medicines and dose history are deleted.') : t('Their chores and tags are unassigned. Their books, memories and health visits are kept under their name.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteMember(member.id); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete member'), true) }
   }
   return (
     <Sheet title={member ? t('Edit member') : t('Add member')} onClose={onClose}
-      actions={<>{member && canDelete && <button className="btn btn-danger" onClick={del} aria-label={t('Delete')}><TrashIcon width={18} height={18} /></button>}<button className="btn btn-primary" onClick={save} disabled={!name.trim() || !isValidAvatar(avatar)}>{t('Save')}</button></>}>
+      actions={<><button className="btn btn-primary" onClick={save} disabled={!name.trim() || !isValidAvatar(avatar) || kind === 'pet' && !caregiverIds.length}>{t('Save')}</button></>}>
       <div className="field"><label>{t('Name')}</label><input type="text" value={name} onChange={e => setName(e.target.value)} autoFocus={!member} /></div>
       <div className="field">
         <label>{t('Color')}</label>
@@ -2205,14 +2207,22 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       {canDelete && (
         <div className="field">
           <label id="member-kind-label">{t('Who is this?')}</label>
-          <Segmented className="member-kind" label={t('Who is this?')} aria-labelledby="member-kind-label" aria-describedby="member-kind-hint" value={kind}
-            onChange={k => { setKind(k); setSeesFamily(k === 'grownup') }}
-            options={[{ key: 'kid', label: t('Kid') }, { key: 'grownup', label: t('Grown-up') }, { key: 'helper', label: t('Helper') }]} />
-          <p className="field-hint" id="member-kind-hint">{kind === 'helper'
+          <Choose sheet hideLabel aria-labelledby="member-kind-label" aria-describedby="member-kind-hint" label={t('Who is this?')} value={kind} disabled={!!member && member.kind === 'pet'}
+            onChange={k => { setKind(k as MemberKind); setSeesFamily(k === 'grownup') }}
+            options={[{ value: 'kid', label: t('Kid') }, { value: 'grownup', label: t('Grown-up') }, { value: 'helper', label: t('Helper') }, ...(!member || member.kind === 'pet' ? [{ value: 'pet', label: t('Pet') }] : [])]} />
+          <p className="field-hint" id="member-kind-hint">{kind === 'pet' ? t('A family pet. People look after them; pets never sign in or earn points.') : kind === 'helper'
             ? t('A nanny, sitter or housekeeper. Things for the whole family don’t include them, and grown-ups-only things stay private. They get no points or rewards.')
             : kind === 'grownup' ? t('Parents and other adults: their chores never wait for an OK.') : t('Kids get routines, points and rewards.')}</p>
         </div>
       )}
+      {canDelete && kind === 'pet' && <>
+        <Choose sheet label={t('Pet type')} value={petType} onChange={value => setPetType(value as NonNullable<Member['petType']>)} options={[{ value: 'dog', label: t('Dog') }, { value: 'cat', label: t('Cat') }, { value: 'fish', label: t('Fish') }, { value: 'bird', label: t('Bird') }, { value: 'smallAnimal', label: t('Small animal') }, { value: 'reptile', label: t('Reptile') }, { value: 'other', label: t('Other') }]} />
+        <div className="field"><label htmlFor="pet-caregivers">{t('Grown-up caregivers')}</label>
+          <PickField id="pet-caregivers" label={t('Grown-up caregivers')} multiple none={t('Nobody yet')} value={caregiverIds} onChange={setCaregiverIds}
+            options={members.filter(m => m.kind !== 'pet' && m.grownUp && !m.helper).map(m => ({ value: m.id, label: m.name, lead: <Face m={m} /> }))}
+            aria-describedby="pet-caregivers-hint" />
+          <p className="field-hint" id="pet-caregivers-hint">{t('Choose at least one grown-up. Medicine reminders go to their own parent devices.')}</p></div>
+      </>}
       {canDelete && kind === 'helper' && (
         <div className="field">
           <label id="member-looks-after-label">{t('Looks after')}</label>
@@ -2225,7 +2235,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
           <p className="field-hint">{kids.length ? t('Their phone shows these kids’ events, chores, lists, meals and school runs too, and reminds them about their events and pickups.') : t('Add a kid to the family first.')}</p>
         </div>
       )}
-      {canDelete && (
+      {canDelete && kind !== 'pet' && (
         <div className="field">
           <label htmlFor="member-language">{t('Language')}</label>
           <Choose hideLabel label={t('Language')} id="member-language" value={language ?? ''} onChange={next => setLanguage(LANGUAGES.find(l => l.key === next)?.key ?? null)} sheet
@@ -2258,14 +2268,15 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       <Switch checked={needsApproval} onChange={() => setNeedsApproval(v => !v)} label={t("Their chores need a parent's OK")} id="member-needs-approval" />
       <p className="field-hint">{t("Chores they tick on a wall screen or their own device wait for a parent to approve before the points count. A chore's own setting wins.")}</p>
       </>}
-      {canDelete && <>
+      {canDelete && kind !== 'pet' && <>
       <Switch checked={seesFamily} onChange={() => setSeesFamily(v => !v)} label={t('Their own devices show the whole family')} id="member-sees-family" />
       <p className="field-hint">{kind === 'helper' && !seesFamily ? t('Off: their phone shows only their own events, chores and lists, and those of the kids they look after.') : t("Their paired phone or tablet shows everyone's events, chores and lists, not just theirs. It still does things only as them, and it can't change settings.")}</p>
       </>}
-      {canDelete && <TransitionRemindersField name={name.trim() || t('this person')} value={transitions} onChange={setTransitions} />}
-      {canDelete && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
-      {canDelete && checkIns && member && !member.grownUp && <PrivateJournalField member={member} toast={toast} />}
-      {canDelete && member && <NewscastMemberField member={member} toast={toast} />}
+      {canDelete && kind !== 'pet' && <TransitionRemindersField name={name.trim() || t('this person')} value={transitions} onChange={setTransitions} />}
+      {canDelete && kind !== 'pet' && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
+      {canDelete && kind !== 'pet' && checkIns && member && !member.grownUp && <PrivateJournalField member={member} toast={toast} />}
+      {canDelete && kind !== 'pet' && member && <NewscastMemberField member={member} toast={toast} />}
+      {member && canDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={del}>{t('Delete “{name}”…', { name: member.name })}</button></div>}
     </Sheet>
   )
 }
@@ -3341,7 +3352,7 @@ function KeysSection({ toast }: { toast: (m: string, persist?: boolean) => void 
 /** Who a full-access device (a parent's key, the Kinwall app's sign-in) belongs to: the whole family, or one grown-up. */
 export function OwnerSelect({ value, onChange, members, id, label }: { value: string; onChange: (v: string) => void; members?: Member[]; id?: string; label?: string }) {
   const ctx = useContext(AppContext)
-  const list = members ?? ctx?.members ?? []
+  const list = (members ?? ctx?.members ?? []).filter(m => m.kind !== 'pet')
   return (
     <Choose hideLabel label={label ?? t('Whose device is this?')} id={id} value={value} onChange={next => onChange(next)} sheet
       options={[

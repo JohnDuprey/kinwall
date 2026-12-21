@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { emit } from '../bus.ts';
 import type { Context } from 'hono';
@@ -30,7 +31,7 @@ async function canRead(c: Context<{ Bindings: Env }>, memberId: string) {
   return (await requestKey(c))?.scope === 'admin' || await deviceOwner(c) === memberId;
 }
 async function isChild(c: Context<{ Bindings: Env }>, memberId: string) {
-  return !!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0').bind(memberId).first();
+  return !!await c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first();
 }
 
 routineAppsRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/{memberId}/apps', tags: ['Chores'], summary: 'Parent or own child device: receive opaque Apple app choices', security: [{ Bearer: [] }], request: { params: Params }, responses: { 200: { description: 'App choices; revision zero means none saved', content: { 'application/json': { schema: Selection } } }, ...errors } }), async c => {
@@ -42,7 +43,7 @@ routineAppsRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/
   return c.json({ ...metadata(row), data: row ? await decrypt(c.env, row.data, aad(memberId)) : null }, 200);
 });
 
-routineAppsRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}/apps', tags: ['Chores'], summary: 'Parent: save encrypted Apple app choices for one child', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: Input } } } }, responses: { 200: { description: 'Saved revision and counts; no tokens', content: { 'application/json': { schema: Metadata } } }, ...errors } }), async c => {
+routineAppsRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}/apps', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Parent: save encrypted Apple app choices for one child', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: Input } } } }, responses: { 200: { description: 'Saved revision and counts; no tokens', content: { 'application/json': { schema: Metadata } } }, ...errors } }), async c => {
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change routine mode.') }, 403);
   const { memberId } = c.req.valid('param'), input = c.req.valid('json');
   if (!await isChild(c, memberId)) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
@@ -67,7 +68,7 @@ routineAppsRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/
   return c.json({ selection: row ? metadata(row) : null, devices: results.map(d => ({ id: d.key_id, name: d.name, enrolled: !!d.enrolled, enrollmentPending: !!d.enrollment_pending, authorized: !!d.authorized, appliedRevision: d.applied_revision, locked: !!d.locked, lastSeenAt: d.last_seen_at, platform: d.platform })) }, 200);
 });
 
-routineAppsRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}/device', tags: ['Chores'], summary: 'Child device: report Screen Time authorization and the app-choice revision applied', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: Report } } } }, responses: { 200: { description: 'Device report saved', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } }, ...errors } }), async c => {
+routineAppsRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}/device', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Child device: report Screen Time authorization and the app-choice revision applied', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: Report } } } }, responses: { 200: { description: 'Device report saved', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } }, ...errors } }), async c => {
   const { memberId } = c.req.valid('param'), key = await requestKey(c), report = c.req.valid('json');
   if (!key?.id || key.scope !== 'display' || await deviceOwner(c) !== memberId) return c.json({ error: stored('error', 'This device can only check its own routine.') }, 403);
   if (!await isChild(c, memberId)) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
@@ -90,7 +91,7 @@ routineAppsRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/
   c.header('Cache-Control', 'no-store');
   return c.json({ enrolled: row?.enrolled !== 0 }, 200);
 });
-routineAppsRoutes.openapi(createRoute({ method: 'patch', path: '/api/routine-mode/{memberId}/devices/{deviceId}', tags: ['Chores'], summary: 'Parent: stop or restart routine management for one paired child device', security: [{ Bearer: [] }], request: { params: Params.extend({ deviceId: z.string() }), body: { content: { 'application/json': { schema: Enrollment } } } }, responses: { 200: { description: 'Parent command saved; device applies it on its next check-in', content: { 'application/json': { schema: Enrollment } } }, ...errors } }), async c => {
+routineAppsRoutes.openapi(createRoute({ method: 'patch', path: '/api/routine-mode/{memberId}/devices/{deviceId}', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Parent: stop or restart routine management for one paired child device', security: [{ Bearer: [] }], request: { params: Params.extend({ deviceId: z.string() }), body: { content: { 'application/json': { schema: Enrollment } } } }, responses: { 200: { description: 'Parent command saved; device applies it on its next check-in', content: { 'application/json': { schema: Enrollment } } }, ...errors } }), async c => {
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change routine mode.') }, 403);
   const { memberId, deviceId } = c.req.valid('param'), { enrolled } = c.req.valid('json');
   const device = await c.env.DB.prepare("SELECT id FROM api_keys WHERE id = ? AND owner = ? AND scope = 'display'").bind(deviceId, memberId).first();

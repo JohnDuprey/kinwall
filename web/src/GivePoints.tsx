@@ -2,7 +2,7 @@
 // optional note, the day), then a toast with Undo. Used in the Chores header and on a profile.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { announce } from './a11y.tsx'
 import { todayKeyInTz } from './date.ts'

@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Device-flow style pairing for wall displays (like pairing a TV app): a display starts
 // unauthenticated, gets a 6-digit code, an admin approves it from an already-paired session,
 // and the display polls until it receives its own display-scope key. /api/pair and
@@ -132,7 +133,7 @@ const PairApproveResponseSchema = z.object({ keyId: z.string(), name: z.string()
 pairRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/pair/approve',
+    path: '/api/pair/approve', middleware: [people('body:owner')] as const,
     tags: ['Displays'],
     summary: 'Approve a pending display code (admin only) - creates a display-scope key for it',
     security: [{ Bearer: [] }],

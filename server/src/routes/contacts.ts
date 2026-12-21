@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
@@ -191,7 +192,7 @@ contactsRoutes.openapi(createRoute({ method: 'get', path: '/api/contacts/{id}', 
   return c.json(forViewer(contact, v), 200);
 });
 
-contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts', tags: tag, security, summary: 'Create a contact (admin)', request: { body: jsonBody(ContactInputSchema) }, responses: { 201: answer(ContactSchema, 'created'), 400: error('invalid category') } }), async (c) => {
+contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts', middleware: [people('body:selectedMemberIds')] as const, tags: tag, security, summary: 'Create a contact (admin)', request: { body: jsonBody(ContactInputSchema) }, responses: { 201: answer(ContactSchema, 'created'), 400: error('invalid category') } }), async (c) => {
   const body = c.req.valid('json');
   if (!(await validateReferences(c.env.DB, body))) return c.json({ error: 'invalid category or member ids' }, 400);
   const result = await insert(c.env.DB, body);
@@ -199,7 +200,7 @@ contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts', tags
   return c.json(result, 201);
 });
 
-contactsRoutes.openapi(createRoute({ method: 'patch', path: '/api/contacts/{id}', tags: tag, security, summary: 'Edit a contact (admin)', request: { params: idParam, body: jsonBody(ContactPatchSchema) }, responses: { 200: answer(ContactSchema), 400: error('invalid category'), 404: error('not found') } }), async (c) => {
+contactsRoutes.openapi(createRoute({ method: 'patch', path: '/api/contacts/{id}', middleware: [people('body:selectedMemberIds')] as const, tags: tag, security, summary: 'Edit a contact (admin)', request: { params: idParam, body: jsonBody(ContactPatchSchema) }, responses: { 200: answer(ContactSchema), 400: error('invalid category'), 404: error('not found') } }), async (c) => {
   const { id } = c.req.valid('param'), row = await load(c.env.DB, c.req.valid('param').id);
   if (!row) return c.json({ error: 'not found' }, 404);
   const patch = c.req.valid('json');
@@ -237,14 +238,14 @@ async function preview(db: KinwallDb, vcard: string | undefined, contacts: Conta
   return imported.map((contact) => ({ contact, duplicateIds: existing.filter((other) => duplicateScore(contact, other) > 0).map((other) => other.id) }));
 }
 
-contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts/import/preview', tags: tag, security, summary: 'Preview a vCard import and duplicate matches (admin)', request: { body: jsonBody(ImportSchema) }, responses: { 200: { description: 'ok', content: { 'application/json': { schema: PreviewSchema } } }, 400: error('invalid vCard') } }), async (c) => {
+contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts/import/preview', middleware: [people('body:contacts.selectedMemberIds')] as const, tags: tag, security, summary: 'Preview a vCard import and duplicate matches (admin)', request: { body: jsonBody(ImportSchema) }, responses: { 200: { description: 'ok', content: { 'application/json': { schema: PreviewSchema } } }, 400: error('invalid vCard') } }), async (c) => {
   const { vcard, contacts, categoryId } = c.req.valid('json');
   if (categoryId && !(await validateCategories(c.env.DB, [categoryId]))) return c.json({ error: 'invalid category id' }, 400);
   try { return c.json({ entries: await preview(c.env.DB, vcard, contacts, categoryId) }, 200); }
   catch (e) { return c.json({ error: e instanceof Error ? e.message : 'invalid vCard' }, 400); }
 });
 
-contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts/import', tags: tag, security, summary: 'Import vCards; skip, merge or create duplicates (admin)', request: { body: jsonBody(ImportSchema) }, responses: { 200: { description: 'ok', content: { 'application/json': { schema: ImportResultSchema } } }, 400: error('invalid vCard') } }), async (c) => {
+contactsRoutes.openapi(createRoute({ method: 'post', path: '/api/contacts/import', middleware: [people('body:contacts.selectedMemberIds')] as const, tags: tag, security, summary: 'Import vCards; skip, merge or create duplicates (admin)', request: { body: jsonBody(ImportSchema) }, responses: { 200: { description: 'ok', content: { 'application/json': { schema: ImportResultSchema } } }, 400: error('invalid vCard') } }), async (c) => {
   const { vcard, contacts, strategy, categoryId, mergeTargets, confirmMerge } = c.req.valid('json');
   if (categoryId && !(await validateCategories(c.env.DB, [categoryId]))) return c.json({ error: 'invalid category id' }, 400);
   let incoming: ContactInput[];

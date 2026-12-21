@@ -1,3 +1,4 @@
+import { PetCareSchema } from './routes/pets.ts';
 import { PlanningApplySchema, PlanningSaveSchema, PlanningParamsSchema, PlanningQuerySchema, WeeklyPlanningSchema } from './weekly-planning-schemas.ts';
 import { EventFollowChoiceSchema, EventFollowSchema } from './routes/event-follows.ts';
 import { AnnouncementInputSchema, AnnouncementPatchSchema, AnnouncementSchema, AnnouncementsSchema } from './announcements.ts';
@@ -291,6 +292,7 @@ const SchoolDayOutSchema = z.object({ date: z.string(), kids: z.array(z.object({
   away: z.boolean(),
 })) });
 const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
+  get_pet_care: PetCareSchema.shape,
   ...TRAVEL_TOOL_OUTPUT,
   add_ready_item: MealKitDetailSchema.shape, list_meal_kits: { kits: z.array(MealKitDetailSchema) }, mark_meal_kit_done: { ok: z.boolean() },
   suggest_recipe_tags: { suggestions: z.array(z.object({ tag: RecipeTagSchema, reason: z.string() })), newTagIdeas: z.array(z.object({ name: z.string(), count: z.number(), examples: z.array(z.string()) })) },
@@ -426,7 +428,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   list_reward_milestones: READ, create_reward_milestone: WRITE, update_reward_milestone: SET, mark_milestone_given: SET,
   list_rewards: READ, create_reward: WRITE, update_reward: SET, redeem_reward: WRITE, list_reward_requests: READ, approve_reward: SET, decline_reward: SET, mark_reward_given: SET,
   get_free_time: READ, grant_free_time: WRITE, revoke_free_time: SET, use_free_time: WRITE,
-  add_member: WRITE, update_member: SET,
+  add_member: WRITE, update_member: SET, get_pet_care: READ,
   get_expiring_food: READ, suggest_meals_from_pantry: READ,
   create_list: WRITE, update_list: SET, add_list_items: WRITE, update_list_item: SET, set_store_aisle_order: SET, list_remembered_items: READ, update_remembered_item: WRITE, set_list_item_done: SET, set_step_done: SET, move_list_items: SET, update_category: SET, add_note: WRITE, update_note: SET,
   create_contact: WRITE, update_contact: SET, create_contact_category: WRITE, update_contact_category: SET,
@@ -449,6 +451,14 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     const inputSchema = config.inputSchema && lenientBooleans(config.inputSchema as z.ZodRawShape);
     return server.registerTool(name, { ...config, inputSchema, outputSchema: TOOL_OUTPUT[name], annotations: { title: config.title, ...hints } } as typeof config, cb);
   };
+
+  tool('get_pet_care', { title: 'Read pet care', description: 'Nonmedical care for one pet on a household day, with human completion credit. Tasks covering multiple pets keep a single completion identity. Medicines and health details are never included.', inputSchema: { pet: z.string(), date: z.string().optional() } }, async ({ pet, date }) => {
+    try {
+      const id = await resolveMember(app, env, auth, pet);
+      const response = await call(app, env, auth, 'GET', `/api/pets/${encodeURIComponent(id)}/care${date ? '?date=' + encodeURIComponent(date) : ''}`);
+      return response.status >= 400 ? errorResult(response.json, 'failed to read pet care') : okResult('Pet care.', response.json as Record<string, unknown>);
+    } catch (error) { return errorResult(null, error instanceof Error ? error.message : 'pet not found'); }
+  });
 
   registerTravelTools(tool, (method, path, body) => call(app, env, auth, method, path, body));
 
@@ -987,6 +997,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
       title: 'Create chore',
       description: 'Create a recurring or one-off chore, optionally with a start time and a timer. With subject it is schoolwork (a lesson, homework, a test or a project, e.g. "Maya has a spelling test Friday"): ticking it off logs schoolMinutes of School time under that subject; points default to 0.',
       inputSchema: {
+        petIds: z.array(z.string()).optional().describe('Pet member IDs this task cares for, separate from human assignees. A shared task is completed once for all its pets.'),
         title: z.string(),
         emoji: z.string().optional(),
         member: z.string().optional().describe('Assign to a member by name or id; omit for "anyone".'),
@@ -1042,6 +1053,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         'A chore with a groupId is one linked copy per person: changes apply to every copy, and members sets who has one. ' +
         'rrule uses standard RRULE syntax, e.g. FREQ=DAILY or FREQ=WEEKLY;BYDAY=MO,WE,FR, optionally ending with ;UNTIL=YYYYMMDD to stop the recurrence on a date; pass rrule: null to make it one-off (requires dueDate).',
       inputSchema: {
+        petIds: z.array(z.string()).optional().describe('Pet member IDs this task cares for, separate from human assignees. A shared task is completed once for all its pets.'),
         choreId: z.string(),
         title: z.string().optional(),
         emoji: z.string().optional(),
@@ -1720,6 +1732,10 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
       title: 'Add family member',
       description: 'Add a new family member.',
       inputSchema: {
+        kind: z.enum(['person', 'pet']).optional(),
+        petType: z.enum(['dog', 'cat', 'fish', 'bird', 'smallAnimal', 'reptile', 'other']).optional(),
+        caregiverIds: z.array(z.string()).optional().describe('For a pet: at least one grown-up family member ID, for medicine reminders.'),
+
         name: z.string(),
         color: z.string().describe('Hex color, e.g. #ff6b6b - drives their calendar/chore color.'),
         avatar: z.string().optional().describe('Emoji or initial.'),
@@ -1864,7 +1880,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
               aisle: z.string().optional().describe(AISLE_DOC),
               onSale: z.boolean().optional().describe('Shopping lists: true when it is on sale. Cleared when it is checked off.'),
               member: z.string().optional().describe('Member name or id to assign this item to.'),
-              forMembers: jsonList(z.array(z.string())).optional().describe('Who it is for: member names or ids, e.g. ["Maya"] for a watch band for Maya. Left out = for everyone. Use this instead of writing the name in the title.'),
+              forMembers: jsonList(z.array(z.string())).optional().describe('Who it is for: member or pet names or ids, e.g. ["Maya"] for a watch band for Maya or ["Pepper"] for cat food. Left out = for everyone. Use this instead of writing the name in the title.'),
               dueDate: z.string().optional().describe('YYYY-MM-DD. On a pantry list, the use-by (or best-by) date.'),
               gotOn: z.iso.date().nullable().optional().describe('YYYY-MM-DD food was bought or received (pantry lists). Omitted or null means unknown.'),
               eventId: z.string().optional().describe(EVENT_ID_DOC),

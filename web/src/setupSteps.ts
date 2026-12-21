@@ -11,7 +11,7 @@ export interface SetupResume { step: Step; deviceRole: DeviceRole }
 export const defaultGrownUp = (added: number) => added === 0
 
 /** "Whose device is this?": a full-access device only ever belongs to a grown-up. */
-export const ownerChoices = (members: Member[]) => members.filter(m => m.grownUp && !m.helper)
+export const ownerChoices = (members: Member[]) => members.filter(m => m.kind !== 'pet' && m.grownUp && !m.helper)
 
 /** What a reload reopens. Once claimed (a role is set) setup always continues, since claiming
  * again can't work. */

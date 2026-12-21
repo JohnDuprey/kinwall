@@ -2605,6 +2605,9 @@ a.activity-card:active { transform: scale(0.98); }
 .header .header-left { flex-shrink: 100; min-width: min-content; }
 .header .clock { white-space: nowrap; }
 .header-right .member-filter-row { min-width: 0; flex-shrink: 1; }
+/* A big family (six or more, pets included) on a 1024px landscape tablet: the faces shrink to fit,
+   staying round and at least a 44px target, before the row has to scroll and cut one in half. */
+.header:not(.header-phone) .member-filter-row .member-avatar { flex-shrink: 1; min-width: 44px; height: auto; aspect-ratio: 1; }
 @media (min-width: 601px) and (max-width: 900px) and (min-height: 501px) { .header .header-right { gap: 8px; } .header-right .member-filter-row { --avatar: 48px; gap: 8px; } }
 .header-bell, .header-inbox { position: relative; flex-shrink: 0; }
 .header-right .icon-btn.header-timer-on { width: auto; padding: 0 12px 0 10px; gap: 6px; border-radius: 999px; display: inline-flex; align-items: center; }
@@ -5040,3 +5043,18 @@ html:root[data-cast] {
   ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 40%, transparent); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
   ::-webkit-scrollbar-track { background: transparent; }
 }
+
+/* Pet care extends the existing profile and task rows. */
+.pet-care { padding: var(--space-lg, 24px); }
+.pet-care-header { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.pet-care-header h2, .pet-care-row p { margin: 0; }
+.pet-care nav { gap: 8px; margin-block: 20px; }
+.pet-care nav .btn, .pet-care-row .btn { flex: none; }
+.pet-care > a.btn { display: inline-flex; width: auto; margin-top: 24px; }
+.pet-care h3 { margin: 28px 0 12px; }
+.pet-care-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; border-bottom: 1px solid var(--bg-alt); color: var(--text); }
+.pet-care-row > div { min-width: 0; overflow-wrap: anywhere; }
+a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
+.pet-care .field input { width: 100%; }
+@media (max-width: 600px) { .pet-care { padding: 16px; } }
+@media (hover: hover) and (pointer: fine) { a.pet-care-row:hover { background: var(--bg-alt); } }

@@ -8,7 +8,7 @@
 // Zoom (paintZoom.ts) only moves and scales that layer stack on screen; the picture never changes.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { announce } from './a11y.tsx'
 import Sheet from './Sheet.tsx'

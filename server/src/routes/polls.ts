@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Family polls (docs/using/polls.md, migration 0102): a parent asks a question ("Where are we eating
 // Friday?") with two or more choices: typed ideas, or recipes and restaurants from the binder while
 // Meals is on.
@@ -203,7 +204,7 @@ pollsRoutes.openapi(
 
 pollsRoutes.openapi(
   createRoute({
-    method: 'put', path: '/api/polls/{id}/vote', tags: ['Polls'], summary: "Set or change a family member's vote while the poll is open (optionId null takes it back). A member's own device votes only for them; a shared wall for anyone", security: [{ Bearer: [] }],
+    method: 'put', path: '/api/polls/{id}/vote', middleware: [people('body:memberId')] as const, tags: ['Polls'], summary: "Set or change a family member's vote while the poll is open (optionId null takes it back). A member's own device votes only for them; a shared wall for anyone", security: [{ Bearer: [] }],
     request: { params, body: body(z.object({ memberId: z.string(), optionId: z.string().nullable() })) }, responses: { 200: pollResponse, ...errors },
   }),
   async (c) => {

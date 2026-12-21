@@ -181,6 +181,8 @@ import m0125 from '../migrations/0125_push_retries.sql';
 import m0126 from '../migrations/0126_upkeep.sql';
 import m0127 from '../migrations/0127_upkeep_completion.sql';
 
+import m0180 from '../migrations/0180_pets.sql';
+
 export const MIGRATIONS: Migration[] = [
   { name: '0001_init.sql', sql: m0001 },
   { name: '0002_security.sql', sql: m0002 },
@@ -361,4 +363,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0177_meal_kit_servings.sql', sql: m0177 },
   { name: '0178_query_read_sources.sql', sql: m0178 },
   { name: '0179_list_item_got_on.sql', sql: m0179 },
+  { name: '0180_pets.sql', sql: m0180 },
 ];

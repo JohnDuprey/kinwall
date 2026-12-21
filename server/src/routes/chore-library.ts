@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Chore library: saved chores that aren't on a schedule (clean out the car, wash the windows), for a
 // parent to hand out in a couple of taps. Assigning one makes a normal chore with library_id set, so
 // "last done" and "last person" are read from those chores, never stored. Parent devices only: not
@@ -180,7 +181,7 @@ choreLibraryRoutes.openapi(
 choreLibraryRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chore-library',
+    path: '/api/chore-library', middleware: [people('body:memberId')] as const,
     tags: ['Chores'],
     summary: 'Save a chore to the library, from scratch or from an existing chore (fromChoreId) (parent devices only)',
     security: [{ Bearer: [] }],
@@ -227,7 +228,7 @@ choreLibraryRoutes.openapi(
 choreLibraryRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/chore-library/{id}',
+    path: '/api/chore-library/{id}', middleware: [people('body:memberId')] as const,
     tags: ['Chores'],
     summary: 'Change a library chore; only the fields given change (parent devices only). Chores already made from it stay as they are.',
     security: [{ Bearer: [] }],
@@ -284,7 +285,7 @@ choreLibraryRoutes.openapi(
 choreLibraryRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chore-library/{id}/assign',
+    path: '/api/chore-library/{id}/assign', middleware: [people('body:memberId', 'body:memberIds')] as const,
     tags: ['Chores'],
     summary:
       'Hand out a library chore: makes a normal chore (title, emoji, points, checklist and approval carried over) due on date, for memberId, memberIds (a linked copy each) or the suggested person. With rrule it repeats from that date (parent devices only).',

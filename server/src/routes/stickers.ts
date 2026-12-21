@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Points ledger + sticker book (migration 0025): members spend chore points on sticker packs
 // (defined in ../stickers.ts) and place the stickers on their own scrapbook page.
 import { createRoute, z } from '@hono/zod-openapi';
@@ -89,7 +90,7 @@ stickersRoutes.openapi(
 stickersRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/stickers/packs/{packId}/buy',
+    path: '/api/stickers/packs/{packId}/buy', middleware: [people('body:memberId')] as const,
     tags: ['Stickers'],
     summary: "Unlock a sticker pack for a member, paying its price from their points balance",
     security: [{ Bearer: [] }],
@@ -176,7 +177,7 @@ stickersRoutes.openapi(
 stickersRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/stickers/scrapbook/{memberId}',
+    path: '/api/stickers/scrapbook/{memberId}', middleware: [people('param:memberId')] as const,
     tags: ['Stickers'],
     summary: "Place a sticker on a member's page (it must be from a pack they've unlocked). Defaults: center, scale 1, on top.",
     security: [{ Bearer: [] }],
@@ -231,7 +232,7 @@ const placementParams = z.object({ memberId: z.string(), id: z.string() });
 stickersRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/stickers/scrapbook/{memberId}/{id}',
+    path: '/api/stickers/scrapbook/{memberId}/{id}', middleware: [people('param:memberId')] as const,
     tags: ['Stickers'],
     summary: 'Move, resize, rotate or restack a placed sticker',
     security: [{ Bearer: [] }],
@@ -256,7 +257,7 @@ stickersRoutes.openapi(
 stickersRoutes.openapi(
   createRoute({
     method: 'delete',
-    path: '/api/stickers/scrapbook/{memberId}/{id}',
+    path: '/api/stickers/scrapbook/{memberId}/{id}', middleware: [people('param:memberId')] as const,
     tags: ['Stickers'],
     summary: "Peel a sticker off a member's page",
     security: [{ Bearer: [] }],

@@ -28,6 +28,7 @@
 * [Chores](using/chores.md)
   * [Away days](using/away.md)
   * [Routine mode (Free time)](using/routine-mode.md)
+* [Pets](using/pets.md)
 * [Rewards](using/rewards.md)
 * [Profiles](using/profiles.md)
 * [Journal](using/journal.md)

@@ -56,7 +56,7 @@ export async function createApiKey(
  * a journal: journalOwner). A helper (family.ts) never has full access: 'admin' and 'app' refuse them. */
 export async function validOwner(db: KinwallDb, owner: string, scope: KeyScope | 'app' = 'display'): Promise<string | null> {
   if (owner === 'shared') return owner;
-  const m = await db.prepare('SELECT id, grown_up, helper FROM members WHERE id = ?').bind(owner).first<{ id: string; grown_up: number; helper: number }>();
+  const m = await db.prepare("SELECT id, grown_up, helper FROM members WHERE id = ? AND kind = 'person'").bind(owner).first<{ id: string; grown_up: number; helper: number }>();
   if (!m || (scope !== 'display' && m.helper)) return null;
   return scope !== 'admin' || m.grown_up ? m.id : null;
 }
@@ -81,7 +81,7 @@ export async function deviceKindOwner(db: KinwallDb, scope: KeyScope, kind: Devi
   }
   const owner = ownerIn ?? 'shared';
   if (owner === 'shared') return kind ? { error: 'Pick whose device it is' } : { kind: admin ? null : 'wall', owner };
-  const m = await db.prepare('SELECT id, name, grown_up, helper FROM members WHERE id = ?').bind(owner).first<{ id: string; name: string; grown_up: number; helper: number }>();
+  const m = await db.prepare("SELECT id, name, grown_up, helper FROM members WHERE id = ? AND kind = 'person'").bind(owner).first<{ id: string; name: string; grown_up: number; helper: number }>();
   if (!m) return { error: 'unknown family member' };
   if (admin && m.helper) return { error: 'A full-access device can only belong to someone in the family, not a helper' };
   if (admin && !m.grown_up) return { error: 'A full-access device can only belong to a grown-up' };
@@ -258,6 +258,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'GET', pattern: /^\/api\/me$/ },
   { method: 'GET', pattern: /^\/api\/media-token$/ }, // what this device's <img src>s carry instead of its key
   { method: 'GET', pattern: /^\/api\/members$/ },
+  { method: 'GET', pattern: /^\/api\/pets\/[^/]+\/care$/ },
   { method: 'GET', pattern: /^\/api\/calendars$/ },
   { method: 'GET', pattern: /^\/api\/events(\/[^/]+)?$/ },
   { method: 'GET', pattern: /^\/api\/events\/[^/]+\/items$/ },

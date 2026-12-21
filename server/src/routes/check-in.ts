@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Daily check-in: reading your day's snapshot to the end earns the household's checkInPoints, once per
 // member per household day. The check_ins row makes it once a day; the points go in the ledger
 // (point_entries, reason 'check_in'), so they're spendable and count as earned on the profile. The
@@ -27,7 +28,7 @@ const CheckInResultSchema = z
 checkInRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/check-in',
+    path: '/api/members/{id}/check-in', middleware: [people('param:id')] as const,
     tags: ['Members'],
     summary: "Check in for today (read the day to the end): earns the household's check-in points once per household day. Calling again the same day awards nothing.",
     security: [{ Bearer: [] }],

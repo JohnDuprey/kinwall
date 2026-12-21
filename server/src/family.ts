@@ -7,14 +7,14 @@
 import type { KinwallDb } from './db.ts';
 import { parseMemberIds } from './calendar-members.ts';
 
-/** On members (or an alias's columns): someone in the family. */
-export const FAMILY_SQL = 'not helper';
+/** On members (or an alias's columns): a person in the family, excluding pet subjects. */
+export const FAMILY_SQL = ["helper=0", "kind='person'"].join(" AND ");
 /** On members: a grown-up in the family (a parent), never a helper. */
-export const FAMILY_GROWN_UP_SQL = 'grown_up = 1 AND helper = 0';
+export const FAMILY_GROWN_UP_SQL = "grown_up = 1 AND helper = 0 AND kind = 'person'";
 
 /** The kids a helper can look after, from `ids`: kids in the family, deduped, in the order given. */
 export async function lookAfterIds(db: KinwallDb, ids: string[]): Promise<string[]> {
-  const kids = new Set((await db.prepare(`SELECT id FROM members WHERE grown_up = 0 AND ${FAMILY_SQL}`).all<{ id: string }>()).results.map((r) => r.id));
+  const kids = new Set((await db.prepare(`SELECT id FROM members WHERE grown_up = 0 AND kind = \'person\' AND ${FAMILY_SQL}`).all<{ id: string }>()).results.map((r) => r.id));
   return [...new Set(ids)].filter((id) => kids.has(id));
 }
 

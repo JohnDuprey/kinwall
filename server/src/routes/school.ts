@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // School (docs/using/school.md, migration 0150): subjects, which kids are in school, and a log of
 // school time by kid and subject.
 //
@@ -271,7 +272,7 @@ schoolRoutes.openapi(
 );
 
 schoolRoutes.openapi(
-  createRoute({ method: 'put', path: '/api/school/kids/{id}', tags: ['School'], summary: "Put a family member in school, or change their school settings (parents); id is the member's", security: [{ Bearer: [] }], request: { params, body: body(KidInputSchema) }, responses: { 200: res('kid', SchoolKidSchema), ...errors } }),
+  createRoute({ method: 'put', path: '/api/school/kids/{id}', middleware: [people('param:id')] as const, tags: ['School'], summary: "Put a family member in school, or change their school settings (parents); id is the member's", security: [{ Bearer: [] }], request: { params, body: body(KidInputSchema) }, responses: { 200: res('kid', SchoolKidSchema), ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const { id } = c.req.valid('param');
@@ -328,7 +329,7 @@ async function shareSchool(db: KinwallDb, id: string, sent: Set<string>, before:
 }
 
 schoolRoutes.openapi(
-  createRoute({ method: 'delete', path: '/api/school/kids/{id}', tags: ['School'], summary: 'Take a family member out of school (parents); their logged time stays', security: [{ Bearer: [] }], request: { params }, responses: { 200: ok, ...errors } }),
+  createRoute({ method: 'delete', path: '/api/school/kids/{id}', middleware: [people('param:id')] as const, tags: ['School'], summary: 'Take a family member out of school (parents); their logged time stays', security: [{ Bearer: [] }], request: { params }, responses: { 200: ok, ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const { id } = c.req.valid('param');
@@ -351,7 +352,7 @@ schoolRoutes.openapi(
 );
 
 schoolRoutes.openapi(
-  createRoute({ method: 'put', path: '/api/school/grades', tags: ['School'], summary: 'Set or clear one report card grade (parents only)', security: [{ Bearer: [] }], request: { body: body(GradeInputSchema) }, responses: { 200: res('the grade, or null once cleared', SchoolGradeSchema.nullable()), ...errors } }),
+  createRoute({ method: 'put', path: '/api/school/grades', middleware: [people('body:memberId')] as const, tags: ['School'], summary: 'Set or clear one report card grade (parents only)', security: [{ Bearer: [] }], request: { body: body(GradeInputSchema) }, responses: { 200: res('the grade, or null once cleared', SchoolGradeSchema.nullable()), ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const g = c.req.valid('json');
@@ -434,7 +435,7 @@ schoolRoutes.openapi(
 );
 
 schoolRoutes.openapi(
-  createRoute({ method: 'put', path: '/api/school/report-cards', tags: ['School'], summary: 'Set or clear the photo of a report card (parents only)', security: [{ Bearer: [] }], request: { body: body(z.object({ memberId: z.string(), year: z.number().int().min(2000).max(2100), term: z.number().int().min(1).max(12), photoId: z.string().nullable() })) }, responses: { 200: ok, ...errors } }),
+  createRoute({ method: 'put', path: '/api/school/report-cards', middleware: [people('body:memberId')] as const, tags: ['School'], summary: 'Set or clear the photo of a report card (parents only)', security: [{ Bearer: [] }], request: { body: body(z.object({ memberId: z.string(), year: z.number().int().min(2000).max(2100), term: z.number().int().min(1).max(12), photoId: z.string().nullable() })) }, responses: { 200: ok, ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const b = c.req.valid('json');
@@ -490,7 +491,7 @@ schoolRoutes.openapi(
 );
 
 schoolRoutes.openapi(
-  createRoute({ method: 'put', path: '/api/school/days/{id}/{date}', tags: ['School'], summary: "Mark one kid's day as a school day, a half day or no school (parents), over what the calendars say; kind null clears the mark. id is the member's", security: [{ Bearer: [] }], request: { params: z.object({ id: z.string(), date: DAY }), body: body(z.object({ kind: z.enum(['school', 'half', 'off']).nullable() })) }, responses: { 200: ok, ...errors } }),
+  createRoute({ method: 'put', path: '/api/school/days/{id}/{date}', middleware: [people('param:id')] as const, tags: ['School'], summary: "Mark one kid's day as a school day, a half day or no school (parents), over what the calendars say; kind null clears the mark. id is the member's", security: [{ Bearer: [] }], request: { params: z.object({ id: z.string(), date: DAY }), body: body(z.object({ kind: z.enum(['school', 'half', 'off']).nullable() })) }, responses: { 200: ok, ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const { id, date } = c.req.valid('param');
@@ -549,7 +550,7 @@ schoolRoutes.openapi(
 );
 
 schoolRoutes.openapi(
-  createRoute({ method: 'put', path: '/api/school/lunch/{id}/{date}', tags: ['School'], summary: "Pick school lunch or a packed lunch for a kid on a day. A kid's device picks only for its kid, and a wall or kid's device only until that morning's cutoff. id is the member's", security: [{ Bearer: [] }], request: { params: z.object({ id: z.string(), date: DAY }), body: body(z.object({ choice: z.enum(['school', 'packed']) })) }, responses: { 200: res('lunch', SchoolLunchSchema), ...errors } }),
+  createRoute({ method: 'put', path: '/api/school/lunch/{id}/{date}', middleware: [people('param:id')] as const, tags: ['School'], summary: "Pick school lunch or a packed lunch for a kid on a day. A kid's device picks only for its kid, and a wall or kid's device only until that morning's cutoff. id is the member's", security: [{ Bearer: [] }], request: { params: z.object({ id: z.string(), date: DAY }), body: body(z.object({ choice: z.enum(['school', 'packed']) })) }, responses: { 200: res('lunch', SchoolLunchSchema), ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     if (await lunchOff(c)) return c.json(LUNCH_OFF, 404);
@@ -585,7 +586,7 @@ schoolRoutes.openapi(
 );
 
 schoolRoutes.openapi(
-  createRoute({ method: 'post', path: '/api/school/logs', tags: ['School'], summary: 'Log school time for one kid or several', security: [{ Bearer: [] }], request: { body: body(SchoolLogInputSchema) }, responses: { 201: res('the rows written, one per kid', z.object({ logs: z.array(SchoolLogSchema) })), ...errors } }),
+  createRoute({ method: 'post', path: '/api/school/logs', middleware: [people('body:memberIds')] as const, tags: ['School'], summary: 'Log school time for one kid or several', security: [{ Bearer: [] }], request: { body: body(SchoolLogInputSchema) }, responses: { 201: res('the rows written, one per kid', z.object({ logs: z.array(SchoolLogSchema) })), ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const input = c.req.valid('json');
