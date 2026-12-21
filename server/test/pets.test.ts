@@ -172,3 +172,17 @@ test('pets: a vet visit can be a pet’s health record, a reading log cannot', a
   assert.equal(book.status, 400);
   assert.equal(book.json.error, 'Choose a person in your family.');
 });
+
+test('pets: an import refuses a pet as the one who gave a medicine dose', async () => {
+  const f = await fixture();
+  await f.ok('PATCH', '/api/settings', { medications: true });
+  const med = await f.ok('POST', '/api/medications', { memberId: f.pet.id, name: 'Ear drops', dose: '2 drops', times: ['08:00'] });
+  const backup = await f.ok('GET', '/api/export');
+  const dose = (by: string) => ({ medicationId: med.id, date: '2026-12-21', time: '08:00', status: 'taken', at: '2026-12-21T13:05:00.000Z', by, snoozedUntil: null });
+  assert.equal((await f.req('POST', '/api/import', { ...backup, medicationLog: [dose('Alex')] })).status, 200);
+  for (const log of [[dose('Mochi')], [dose(f.pet.id)], [{ ...dose('Alex'), first: { status: 'taken', by: 'Mochi' }, editedAt: '2026-12-21T13:10:00.000Z', editedBy: 'Alex' }]]) {
+    const r = await f.req('POST', '/api/import', { ...backup, medicationLog: log });
+    assert.equal(r.status, 400, JSON.stringify(log));
+    assert.equal(r.json.error, 'Pets cannot act as people in an import.');
+  }
+});

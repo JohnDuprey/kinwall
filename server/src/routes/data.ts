@@ -860,6 +860,10 @@ dataRoutes.openapi(
     if (body.contacts.some(contact => contact.selectedMemberIds.some(id => petIds.has(id)))) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
     for (const task of [...body.chores, ...body.upkeepJobs, ...body.upkeepLog]) if (task.petIds?.some(id => !petIds.has(id))) return c.json({ error: 'Choose pets in your family.' }, 400);
     for (const med of body.medications) if (petIds.has(med.memberId) && med.times.some(t => typeof t !== 'string')) return c.json({ error: 'Choose clock times for a pet’s medicine.' }, 400);
+    // Who gave a dose is kept as a name (a person's, or a device's): never a pet's name or ID.
+    const petNames = new Set([...body.members.filter((m) => m.kind === 'pet').map((m) => m.name), ...[...here.values()].filter((m) => m.kind === 'pet').map((m) => m.name)].map((n) => n.trim()));
+    const petGave = (by: string | null | undefined) => !!by && (petIds.has(by) || petNames.has(by.trim()));
+    if (body.medicationLog.some((d) => petGave(d.by) || petGave(d.first?.by) || petGave(d.editedBy))) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
     const fileKids = new Set(body.members.filter((m) => m.kind !== 'pet' && !helper(m) && !(m.grownUp ?? isAdultBirthday(m.birthday, today))).map((m) => m.id));
     const looksAfter = (m: (typeof body.members)[number]) => !helper(m) ? [] : app && here.has(m.id) ? parseMemberIds(here.get(m.id)!.looks_after) : [...new Set(m.looksAfter)].filter((id) => fileKids.has(id));
     const asFiled = (m: (typeof body.members)[number]) => m.kind !== 'pet' && (helper(m) || (m.grownUp ?? isAdultBirthday(m.birthday, today)));
