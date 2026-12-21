@@ -1,7 +1,7 @@
 import { familyLang, msg, tm } from '../i18n.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
-import { idsOf, validIds } from '../pets.ts';
+import { idsOf, validIds, people } from '../pets.ts';
 import { requestKey } from '../auth.ts';
 import { ChoreDaySchema, ErrorSchema } from '../schemas.ts';
 import { household, todayInTz } from './members.ts';
@@ -54,7 +54,7 @@ export function createPetsRoutes(app: ReturnType<typeof createRouter>) {
     const used = new Set((await c.env.DB.prepare('SELECT template_key FROM pet_starters WHERE member_id = ?').bind(id).all<{ template_key: string }>()).results.map(r => r.template_key));
     return c.json((templates[pet.pet_type] ?? common).filter(t => !used.has(t.key)).map(t => ({ ...t, title: tm(lang, t.title, { name: pet.name }) })), 200);
   });
-  router.openapi(createRoute({ method: 'post', path: '/api/pets/{id}/starters', tags: ['Members'], summary: 'Add selected editable pet care suggestions once; they become ordinary human-assigned chores', security: [{ Bearer: [] }], request: { params, body: { content: json(z.object({ tasks: z.array(starter.extend({ title: z.string().trim().min(1).max(200), rrule: z.enum(['FREQ=DAILY', 'FREQ=WEEKLY']), dueTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), memberId: z.string().nullable(), points: z.number().int().min(0).max(100).default(0) })).max(20) })) } }, responses: { 201: { description: 'added', content: json(z.object({ added: z.number() })) }, 400: error, 404: error } }), async c => {
+  router.openapi(createRoute({ method: 'post', path: '/api/pets/{id}/starters', middleware: [people('body:tasks.memberId')] as const, tags: ['Members'], summary: 'Add selected editable pet care suggestions once; they become ordinary human-assigned chores', security: [{ Bearer: [] }], request: { params, body: { content: json(z.object({ tasks: z.array(starter.extend({ title: z.string().trim().min(1).max(200), rrule: z.enum(['FREQ=DAILY', 'FREQ=WEEKLY']), dueTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), memberId: z.string().nullable(), points: z.number().int().min(0).max(100).default(0) })).max(20) })) } }, responses: { 201: { description: 'added', content: json(z.object({ added: z.number() })) }, 400: error, 404: error } }), async c => {
     const { id } = c.req.valid('param');
     const pet = await c.env.DB.prepare("SELECT pet_type FROM members WHERE id = ? AND kind = 'pet'").bind(id).first<{ pet_type: string }>();
     if (!pet) return c.json({ error: 'Pet not found.' }, 404);

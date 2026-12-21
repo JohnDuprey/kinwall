@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { stored, requestLang, translateStored } from '../i18n.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
@@ -420,7 +421,7 @@ travelRoutes.openapi(
 travelRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/trips',
+    path: '/api/trips', middleware: [people('body:audienceMemberIds', 'body:memberIds')] as const,
     tags: ['Trips'],
     summary: 'Create a trip idea or dated plan',
     request: { body: body(TripInputSchema) },
@@ -467,7 +468,7 @@ travelRoutes.openapi(
 travelRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/trips/{id}',
+    path: '/api/trips/{id}', middleware: [people('body:audienceMemberIds', 'body:memberIds')] as const,
     tags: ['Trips'],
     summary:
       'Edit a trip; date edits never move existing arrangements or away days',
@@ -539,6 +540,7 @@ for (const item of [false, true])
       path: item
         ? '/api/trips/{id}/items/{childId}/marks'
         : '/api/trips/{id}/marks',
+      middleware: [people('body:memberId')] as const,
       tags: ['Trips'],
       summary: 'Set or remove your interest in a trip or activity',
       request: { params: item ? childParams : params, body: body(markInput) },
@@ -623,6 +625,7 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
           method === 'post'
             ? `/api/trips/{id}/${kind}`
             : `/api/trips/{id}/${kind}/{childId}`,
+        middleware: [people('body:memberIds')] as const, // a leg's travelers
         tags: ['Trips'],
         summary: `${method} trip ${kind}; grown-ups manage plans, children suggest activities`,
         request: {

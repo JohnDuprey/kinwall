@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Family photos (migration 0028): small images stored as blobs in the database, so SQLite, D1 and
 // a Durable Object all behave the same. The web client downscales before upload (web/src/photos.ts);
 // this caps each photo and the family's total. Writes are admin-only (see DISPLAY_ALLOWED in auth.ts).
@@ -115,7 +116,7 @@ photosRoutes.openapi(
 photosRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/photos',
+    path: '/api/photos', middleware: [people('query:by')] as const,
     tags: ['Photos'],
     summary: 'Upload a photo: the raw image as the body (image/webp, image/jpeg or image/png, at most 600 KB), its size in X-Photo-Width / X-Photo-Height. Admin and display keys (so a drawing on the wall can be saved to the family photos); editing and deleting stay admin-only.',
     security: [{ Bearer: [] }],

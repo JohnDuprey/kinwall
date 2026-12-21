@@ -1,3 +1,4 @@
+import { people, petSubjects } from '../pets.ts';
 // Home upkeep (docs/using/upkeep.md, migration 0126): the things a family looks after, the jobs that
 // keep them working and a log of every time one was done. Dates come from upkeep-rules.ts, the
 // shared reads and the chore hand-off from upkeep.ts, the morning notes from notify.ts runUpkeep.
@@ -385,7 +386,7 @@ upkeepRoutes.openapi(
 
 upkeepRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/upkeep/jobs', tags: ['Upkeep'], security: [{ Bearer: [] }],
+    method: 'post', path: '/api/upkeep/jobs', middleware: [people('body:memberId'), petSubjects('body:petIds')] as const, tags: ['Upkeep'], security: [{ Bearer: [] }],
     summary: "Add an upkeep job (parents). repeatKind 'after' (the default) needs every and unit; 'on' needs onMonths and onDay; 'once' takes dueOn",
     request: { body: body(UpkeepJobInputSchema) }, responses: { 201: res('job', UpkeepJobSchema), ...errors },
   }),
@@ -402,7 +403,7 @@ upkeepRoutes.openapi(
 );
 
 upkeepRoutes.openapi(
-  createRoute({ method: 'patch', path: '/api/upkeep/jobs/{id}', tags: ['Upkeep'], summary: 'Change an upkeep job (parents). archived: true puts it away; its history stays', security: [{ Bearer: [] }], request: { params, body: body(UpkeepJobPatchSchema) }, responses: { 200: res('job', UpkeepJobSchema), ...errors } }),
+  createRoute({ method: 'patch', path: '/api/upkeep/jobs/{id}', middleware: [people('body:memberId'), petSubjects('body:petIds')] as const, tags: ['Upkeep'], summary: 'Change an upkeep job (parents). archived: true puts it away; its history stays', security: [{ Bearer: [] }], request: { params, body: body(UpkeepJobPatchSchema) }, responses: { 200: res('job', UpkeepJobSchema), ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const { id } = c.req.valid('param');
@@ -433,7 +434,7 @@ upkeepRoutes.openapi(
 
 upkeepRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/upkeep/jobs/{id}/done', tags: ['Upkeep'], security: [{ Bearer: [] }],
+    method: 'post', path: '/api/upkeep/jobs/{id}/done', middleware: [people('body:memberId')] as const, tags: ['Upkeep'], security: [{ Bearer: [] }],
     summary: "Mark a job done. A kid's own device marks its kid's jobs, a wall screen the ones on the wall (both for the last 7 days); only a parent's device adds a cost, reading, notes or a pro",
     request: { params, body: body(UpkeepDoneInputSchema) }, responses: { 200: res('done', UpkeepDoneResultSchema), ...errors },
   }),
@@ -576,7 +577,7 @@ upkeepRoutes.openapi(
 );
 
 upkeepRoutes.openapi(
-  createRoute({ method: 'patch', path: '/api/upkeep/log/{id}', tags: ['Upkeep'], summary: 'Fix a Done: its day, who, cost, reading or notes (parents)', security: [{ Bearer: [] }], request: { params, body: body(EntryPatchSchema) }, responses: { 200: res('entry', UpkeepEntrySchema), ...errors } }),
+  createRoute({ method: 'patch', path: '/api/upkeep/log/{id}', middleware: [people('body:memberId')] as const, tags: ['Upkeep'], summary: 'Fix a Done: its day, who, cost, reading or notes (parents)', security: [{ Bearer: [] }], request: { params, body: body(EntryPatchSchema) }, responses: { 200: res('entry', UpkeepEntrySchema), ...errors } }),
   async (c) => {
     if (await off(c)) return c.json(OFF, 404);
     const { id } = c.req.valid('param');

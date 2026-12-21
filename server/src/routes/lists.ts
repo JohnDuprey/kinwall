@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { stored } from '../i18n.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
@@ -454,7 +455,7 @@ listsRoutes.openapi(
 listsRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/lists',
+    path: '/api/lists', middleware: [people('body:memberIds')] as const,
     tags: ['Lists'],
     summary: 'Create a list',
     security: [{ Bearer: [] }],
@@ -788,7 +789,7 @@ listsRoutes.openapi(
 listsRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/lists/{id}',
+    path: '/api/lists/{id}', middleware: [people('body:memberIds')] as const,
     tags: ['Lists'],
     summary: 'Update a list',
     description: "A wall screen or kid's device (display key) may change only sortBy, groupBy and keepChecked.",
@@ -885,7 +886,7 @@ listsRoutes.openapi(
 listsRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/lists/{id}/items',
+    path: '/api/lists/{id}/items', middleware: [people('body:memberId')] as const,
     tags: ['Lists'],
     summary: 'Add one or more items to a list (always returns an array). An optional client-made UUID `id` makes a retried add idempotent: an id already on this list returns that item unchanged. On a shopping list, an omitted store/category/aisle is filled from what the household remembers for that item name (case, spacing and simple plurals ignored; aisle per store); explicit values, including null, win - and are remembered. With `?skipExisting=1` (Siri\'s adds) a name already on the list, matched the same way, isn\'t added again: an open one comes back as it is with `existing: "open"`, a ticked one is unticked and comes back with `existing: "reopened"`.',
     security: [{ Bearer: [] }],
@@ -1107,7 +1108,7 @@ listsRoutes.openapi(
 listsRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/lists/{id}/items/{itemId}',
+    path: '/api/lists/{id}/items/{itemId}', middleware: [people('body:doneBy', 'body:memberId')] as const,
     tags: ['Lists'],
     summary: 'Update a list item. done:true sets doneAt/doneBy and ticks every step; done:false clears both and unticks every step. Always bumps updatedAt.',
     security: [{ Bearer: [] }],

@@ -24,7 +24,7 @@ async function fixture() {
   const alex = await ok('POST', '/api/members', { name: 'Alex', color: '#123456', grownUp: true });
   const maya = await ok('POST', '/api/members', { name: 'Maya', color: '#654321' });
   const pet = await ok('POST', '/api/members', { name: 'Mochi', color: '#d79954', avatar: '🐈', kind: 'pet', petType: 'cat', caregiverIds: [alex.id] });
-  return { db, env, req, ok, alex, maya, pet };
+  return { db, env, app, req, ok, alex, maya, pet };
 }
 
 test('pets: identity is separate from human roles and cannot be converted', async () => {
@@ -132,12 +132,14 @@ test('pets: never order at a restaurant or play activities', async () => {
   const f = await fixture();
   const meal = await f.ok('POST', '/api/meals', { date: '2099-10-09', slot: 'dinner', mealKind: 'dining_out', title: 'Pizza place' });
   assert.equal((await f.req('PUT', `/api/meals/${meal.id}/orders/${f.maya.id}`, { items: [{ name: 'Cheese slice' }] })).status, 200);
-  assert.equal((await f.req('PUT', `/api/meals/${meal.id}/orders/${f.pet.id}`, { items: [{ name: 'Kibble' }] })).status, 404);
-  for (const [path, body] of [
-    ['/api/plugins/any/playtime', { member: f.pet.id, seconds: 60 }],
-    ['/api/plugins/any/data', { member: f.pet.id, key: 'level', value: 3 }],
+  const order = await f.req('PUT', `/api/meals/${meal.id}/orders/${f.pet.id}`, { items: [{ name: 'Kibble' }] });
+  assert.equal(order.status, 400);
+  assert.equal(order.json.error, 'Choose a person in your family.');
+  for (const [method, path, body] of [
+    ['POST', '/api/plugins/any/playtime', { member: f.pet.id, seconds: 60 }],
+    ['PUT', '/api/plugins/any/data', { member: f.pet.id, key: 'level', value: 3 }],
   ] as const) {
-    const r = await f.req('POST', path, body);
+    const r = await f.req(method, path, body);
     assert.equal(r.status, 400, path);
     assert.equal(r.json.error, 'Choose a person in your family.');
   }
@@ -161,4 +163,12 @@ test('pets: a reward drop is announced to kids, not pets', async () => {
   try { await runNotifications(f.env, new Date(Date.now() + 5000)); } finally { console.log = log; }
   const row = await f.db.prepare("SELECT member_ids FROM notifications WHERE title LIKE '%New in the shop%'").first<{ member_ids: string }>();
   assert.deepEqual(JSON.parse(row!.member_ids), [f.maya.id]);
+});
+
+test('pets: a vet visit can be a pet’s health record, a reading log cannot', async () => {
+  const f = await fixture();
+  assert.equal((await f.req('POST', '/api/trackers', { kind: 'health', memberId: f.pet.id, title: 'Vet checkup', data: { type: 'checkup' } })).status, 201);
+  const book = await f.req('POST', '/api/trackers', { kind: 'reading', memberId: f.pet.id, title: 'Holes', data: {} });
+  assert.equal(book.status, 400);
+  assert.equal(book.json.error, 'Choose a person in your family.');
 });

@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Holiday countdown (migration 0163): a family calendar of days to open, each giving points or a
 // gift, the same for every kid. Parents set it up (GET/PUT /api/countdown, not in auth.ts's display
 // allow-list); kids open days from walls and their own devices. A day opens from its date on, and a
@@ -310,7 +311,7 @@ countdownRoutes.openapi(
 countdownRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/countdown/{day}/open',
+    path: '/api/members/{id}/countdown/{day}/open', middleware: [people('param:id')] as const,
     tags: ['Chores'],
     summary: "Open a day of the holiday countdown for a kid: says what it held and adds its points, once. Opening it again shows the same and adds nothing. Days still ahead can't be opened.",
     security: [{ Bearer: [] }],
@@ -383,7 +384,7 @@ countdownRoutes.openapi(
 countdownRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/countdown/ask',
+    path: '/api/members/{id}/countdown/ask', middleware: [people('param:id')] as const,
     tags: ['Chores'],
     summary: "A kid asks a grown-up to open today's present (when the countdown needs a grown-up's OK): parent devices are told. Asking again the same day does nothing more.",
     security: [{ Bearer: [] }],
@@ -417,7 +418,7 @@ countdownRoutes.openapi(
 countdownRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/countdown/approve',
+    path: '/api/members/{id}/countdown/approve', middleware: [people('param:id')] as const,
     tags: ['Chores'],
     summary: "A grown-up says OK to a kid opening today's presents (asked or not yet): their own devices are told. Parent devices only.",
     security: [{ Bearer: [] }],

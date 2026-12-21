@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Newscast (docs/using/newscast.md): a calm digest of what the family did and shared. Most of it is
 // read from the family's own tables when it's asked for (approved chores, rewards given, family
 // photos and Paint drawings, finished books, memories' headlines, birthdays), so a deletion or a
@@ -315,7 +316,7 @@ const PostInputSchema = z
 newscastRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/newscast/posts',
+    path: '/api/newscast/posts', middleware: [people('body:memberId')] as const,
     tags: ['Newscast'],
     summary: 'Share an announcement: up to 280 characters, no links, an optional emoji and one family photo. Anyone can post as themselves unless a parent paused their posting.',
     security: [{ Bearer: [] }],
@@ -415,7 +416,7 @@ async function itemInWindow(env: Env, key: string): Promise<boolean> {
 newscastRoutes.openapi(
   createRoute({
     method: 'put',
-    path: '/api/newscast/reactions',
+    path: '/api/newscast/reactions', middleware: [people('body:memberId')] as const,
     tags: ['Newscast'],
     summary: "React to an item (👏 ❤️ 🎉, each once per person), or take it back with on: false. A person's own device reacts as them; a wall screen says who. Reacting never notifies anyone.",
     security: [{ Bearer: [] }],

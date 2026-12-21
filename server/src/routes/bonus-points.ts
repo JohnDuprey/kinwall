@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Bonus points (migration 0095): a parent gives a member points outside a chore ("+10 · Helped
 // carry groceries"). Each is a point_entries row, reason 'bonus', ref = the household day it counts
 // on, so it adds to the balance, today/week, the leaderboard and the profile like chore points; it
@@ -38,6 +39,7 @@ bonusPointsRoutes.openapi(
   createRoute({
     method: 'post',
     path: '/api/points/awards',
+    middleware: [people('body:memberId')] as const,
     tags: ['Chores'],
     summary:
       "Give a member bonus points (1-500) with an optional short note, counted on a day (default today). They count like chore points (balance, today, week, leaderboard, profile) but aren't a chore, so streaks and chore counts don't change. The member's own devices are told; emits points.awarded. Parent devices only.",

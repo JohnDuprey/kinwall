@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import {loadAway} from '../away.ts';
 import { schoolworkVisibleSql } from '../schoolwork.ts';
 import { goalProgressFor } from '../chore-goals.ts';
@@ -476,7 +477,7 @@ pluginsRoutes.openapi(
 
 pluginsRoutes.openapi(
   createRoute({
-    method: 'put', path: '/api/plugins/{id}/data', tags: ['Plugins'], security: [{ Bearer: [] }],
+    method: 'put', path: '/api/plugins/{id}/data', middleware: [people('body:member')] as const, tags: ['Plugins'], security: [{ Bearer: [] }],
     summary: `Save one value for a plugin (per person, or shared with member ''); value null deletes it. At most ${PLUGIN_LIMITS.maxKeys} keys per person and ${PLUGIN_LIMITS.maxValueBytes / 1024} KB per value.`,
     request: { params: IdParam, body: { required: true, content: { 'application/json': { schema: z.object({ member: z.string().default(''), key: z.string().min(1).max(64), value: z.unknown() }) } } } },
     responses: { 204: { description: 'saved' }, 400: errors[400], 403: { description: 'this device belongs to someone else', content: json(ErrorSchema) }, 404: errors[404] },
@@ -543,7 +544,7 @@ const inboxItem = (r: InboxRow): z.infer<typeof PluginActionItemSchema> => ({ id
 
 pluginsRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/plugins/{id}/actions/{name}', tags: ['Plugins'], security: [{ Bearer: [] }],
+    method: 'post', path: '/api/plugins/{id}/actions/{name}', middleware: [people('body:member')] as const, tags: ['Plugins'], security: [{ Bearer: [] }],
     summary: `Ask a plugin to do one of the actions its manifest declares (GET /api/plugins lists them with their input) for one person (member '' = the family's shared data). It's queued, and the plugin applies it the next time that person opens it. The input is checked against the declared shape and can be at most ${PLUGIN_LIMITS.maxActionInputBytes / 1024} KB; at most ${PLUGIN_LIMITS.maxPendingActions} wait per person and plugin. Full access only.`,
     request: {
       params: z.object({ id: z.string(), name: z.string() }),
@@ -629,7 +630,7 @@ export const ActivityChoreProgressSchema = z.object({
 }).openapi('ActivityChoreProgress');
 pluginsRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/plugins/{id}/playtime', tags: ['Plugins'], security: [{ Bearer: [] }],
+    method: 'post', path: '/api/plugins/{id}/playtime', middleware: [people('body:member')] as const, tags: ['Plugins'], security: [{ Bearer: [] }],
     summary: `Add seconds of active play for one person (at most ${PLUGIN_LIMITS.maxPlaytimeCall} per call and no more than the real time since that person's last call for this activity, ${PLUGIN_LIMITS.maxPlaytimeDay / 3600} hours a day) and complete their chores linked to this plugin that are due today once the day's play reaches them. seconds 0 just reads the progress. Returns that person's linked chores due today.`,
     request: { params: IdParam, body: { required: true, content: { 'application/json': { schema: z.object({ member: z.string().min(1), seconds: z.number().min(0) }) } } } },
     responses: { 200: { description: 'ok', content: json(z.array(ActivityChoreProgressSchema)) }, 403: { description: 'this device belongs to someone else', content: json(ErrorSchema) }, 404: errors[404] },
@@ -678,7 +679,7 @@ async function realSecondsSinceLast(db: KinwallDb, member: string, id: string): 
 // the play already completed stays done, points and all: unticking it is a separate, deliberate step.
 pluginsRoutes.openapi(
   createRoute({
-    method: 'delete', path: '/api/plugins/{id}/playtime', tags: ['Plugins'], security: [{ Bearer: [] }],
+    method: 'delete', path: '/api/plugins/{id}/playtime', middleware: [people('query:member')] as const, tags: ['Plugins'], security: [{ Bearer: [] }],
     summary: "Reset one person's play time for this activity on a day (default today, household timezone). Chores it already completed stay done. Returns that person's linked chores due that day. Full access only.",
     request: { params: IdParam, query: z.object({ member: z.string().min(1), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }) },
     responses: { 200: { description: 'ok', content: json(z.array(ActivityChoreProgressSchema)) }, 404: errors[404] },

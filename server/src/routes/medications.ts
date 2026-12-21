@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Medication reminders: per person, a medicine's name, dose (free text) and daily times, optionally
 // on certain weekdays only. At each time the person's own devices get a reminder (notify.ts
 // runMedicationReminders) and shared walls a "Take now" card; Taken / Skip / Snooze 10 min.
@@ -576,7 +577,7 @@ medicationsRoutes.openapi(
 
 medicationsRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/members/{id}/day-started', tags: TAG, security: [{ Bearer: [] }],
+    method: 'post', path: '/api/members/{id}/day-started', middleware: [people('param:id')] as const, tags: TAG, security: [{ Bearer: [] }],
     summary: 'Their own device opened the app today: starts the day for "When I start my day" doses (the first call a day counts; again changes nothing). The person\'s own device only (theirs paired, or a grown-up\'s own full-access device; never a connected app); the web app calls it once a day.',
     request: { params: idParams },
     responses: { 204: { description: 'noted (or nothing to note)' }, ...denied },

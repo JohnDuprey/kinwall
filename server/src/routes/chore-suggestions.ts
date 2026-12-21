@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // Kids suggest chores (migration 0113): "🎹 Piano practice, Mon–Fri at 4 PM for 20 min, I think it's
 // worth 5 points". It waits for a parent, who approves it (as asked, or with other points or schedule)
 // or says "Not this time", with a note either way. Approving makes a normal chore for that kid; "I
@@ -112,7 +113,7 @@ choreSuggestionsRoutes.openapi(
 choreSuggestionsRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chore-suggestions',
+    path: '/api/chore-suggestions', middleware: [people('body:memberId')] as const,
     tags: ['Chores'],
     summary:
       "Suggest a chore for a parent to approve, with the points the kid thinks it's worth. A kid's own device suggests only for them; a wall screen names who. Parents are told. Nothing counts until a parent approves it.",

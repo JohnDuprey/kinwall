@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -153,7 +154,7 @@ async function upsertImport(c: Ctx, input: Omit<z.infer<typeof RecipeImportSchem
   return result;
 }
 
-mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', tags: ['Meals'], summary: 'Import a recipe from another app (e.g. a meal kit), detecting its type from the name unless kind is given, updating it when imported again, and optionally plan it and put it on a calendar (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeImportSchema) }, responses: { 200: { description: 'imported', content: { 'application/json': { schema: RecipeImportResultSchema } } }, ...errors } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', middleware: [people('body:plan.eaterIds')] as const, tags: ['Meals'], summary: 'Import a recipe from another app (e.g. a meal kit), detecting its type from the name unless kind is given, updating it when imported again, and optionally plan it and put it on a calendar (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeImportSchema) }, responses: { 200: { description: 'imported', content: { 'application/json': { schema: RecipeImportResultSchema } } }, ...errors } }), async (c) => {
   const input = c.req.valid('json');
   const db = c.env.DB;
   const { recipe, created } = await upsertImport(c, { ...input, detectedKind: detectRecipeKind(undefined, undefined, input.name) });
@@ -246,7 +247,7 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/{id}/link-
   return c.json({ linked: uses.length }, 200);
 });
 // Rating is a family action like ticking off a chore: wall screens and kids' devices may rate (a member's own device only for them).
-mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/rating', tags: ['Meals'], summary: "Set or clear a family member's 1-5 star rating of a recipe", security: [{ Bearer: [] }], request: { params, body: body(RecipeRatingInputSchema) }, responses: { 200: recipeResponse, ...errors } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/rating', middleware: [people('body:memberId')] as const, tags: ['Meals'], summary: "Set or clear a family member's 1-5 star rating of a recipe", security: [{ Bearer: [] }], request: { params, body: body(RecipeRatingInputSchema) }, responses: { 200: recipeResponse, ...errors } }), async (c) => {
   const { id } = c.req.valid('param');
   const { memberId, stars } = c.req.valid('json');
   const blocked = await ownerBlock(c, memberId);
@@ -264,7 +265,7 @@ mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/rating
   return c.json((await readRecipes(c.env.DB, { id, archived: true, includeTags: true }))[0], 200);
 });
 // A favorite (heart) is a family action like rating, with the same rule: a member's own device only for them.
-mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/favorite', tags: ['Meals'], summary: "Mark or unmark a recipe as a family member's favorite", security: [{ Bearer: [] }], request: { params, body: body(RecipeFavoriteInputSchema) }, responses: { 200: recipeResponse, ...errors } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/recipes/{id}/favorite', middleware: [people('body:memberId')] as const, tags: ['Meals'], summary: "Mark or unmark a recipe as a family member's favorite", security: [{ Bearer: [] }], request: { params, body: body(RecipeFavoriteInputSchema) }, responses: { 200: recipeResponse, ...errors } }), async (c) => {
   const { id } = c.req.valid('param');
   const { memberId, favorite } = c.req.valid('json');
   const blocked = await ownerBlock(c, memberId);
@@ -374,7 +375,7 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/prep', tags:
   for (const meal of selected) if (meal) emit(c, 'meal.changed', { id: meal.id });
   return c.json({ ok: true }, 200);
 });
-mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals', tags: ['Meals'], summary: 'Plan a meal and snapshot its recipe (admin)', security: [{ Bearer: [] }], request: { body: body(MealInputSchema) }, responses: { 201: mealResponse, ...errors } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals', middleware: [people('body:assigneeMemberId', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Plan a meal and snapshot its recipe (admin)', security: [{ Bearer: [] }], request: { body: body(MealInputSchema) }, responses: { 201: mealResponse, ...errors } }), async (c) => {
   const meal = await buildMeal(c.env.DB, c.req.valid('json'));
   if (typeof meal === 'string') return c.json({ error: meal }, 400);
   await mealWrite(c.env.DB, meal).run(); emit(c, 'meal.changed', { id: meal.id });
@@ -384,7 +385,7 @@ mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/meals/{id}', tags: 
   const meal = await readMeal(c.env.DB, c.req.valid('param').id);
   return meal ? c.json(meal, 200) : c.json({ error: 'meal not found' }, 404);
 });
-mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', tags: ['Meals'], summary: 'Edit a meal; assigned members may change only notes/status. A calendar event Kinwall created for it follows the change', security: [{ Bearer: [] }], request: { params, body: body(MealPatchSchema) }, responses: { 200: mealResponse, ...errors, ...providerError } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', middleware: [people('body:assigneeMemberId', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Edit a meal; assigned members may change only notes/status. A calendar event Kinwall created for it follows the change', security: [{ Bearer: [] }], request: { params, body: body(MealPatchSchema) }, responses: { 200: mealResponse, ...errors, ...providerError } }), async (c) => {
   const old = await readMeal(c.env.DB, c.req.valid('param').id);
   if (!old) return c.json({ error: 'meal not found' }, 404);
   const patch = c.req.valid('json');
@@ -474,7 +475,7 @@ async function orderBlock(c: Ctx, mealId: string, memberId: string): Promise<{ e
   if (!await c.env.DB.prepare("SELECT id FROM members WHERE id = ? AND kind = 'person'").bind(memberId).first()) return { error: 'member not found', status: 404 };
   return { meal };
 }
-mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/meals/{id}/orders/{memberId}', tags: ['Meals'], summary: "Set a family member's order for a dining-out meal (wall and member devices too; a member's own device only for them; parents only once it's marked ordered). No items and no note clears it", security: [{ Bearer: [] }],
+mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/meals/{id}/orders/{memberId}', middleware: [people('param:memberId')] as const, tags: ['Meals'], summary: "Set a family member's order for a dining-out meal (wall and member devices too; a member's own device only for them; parents only once it's marked ordered). No items and no note clears it", security: [{ Bearer: [] }],
   request: { params: orderParams, body: body(MealOrderInputSchema) }, responses: { 200: mealResponse, ...errors } }), async (c) => {
   const { id, memberId } = c.req.valid('param');
   const found = await orderBlock(c, id, memberId);
@@ -492,7 +493,7 @@ mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/meals/{id}/orders/{
   emit(c, 'meal.changed', { id });
   return c.json(await readMeal(db, id) as Meal, 200);
 });
-mealsRoutes.openapi(createRoute({ method: 'delete', path: '/api/meals/{id}/orders/{memberId}', tags: ['Meals'], summary: "Clear a family member's order (same rules as setting it)", security: [{ Bearer: [] }], request: { params: orderParams }, responses: { 200: mealResponse, ...errors } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'delete', path: '/api/meals/{id}/orders/{memberId}', middleware: [people('param:memberId')] as const, tags: ['Meals'], summary: "Clear a family member's order (same rules as setting it)", security: [{ Bearer: [] }], request: { params: orderParams }, responses: { 200: mealResponse, ...errors } }), async (c) => {
   const { id, memberId } = c.req.valid('param');
   const found = await orderBlock(c, id, memberId);
   if ('error' in found) return c.json({ error: found.error }, found.status);

@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 import { stored, requestLang, translateStored } from '../i18n.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
@@ -429,7 +430,7 @@ awayRoutes.openapi(
 awayRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/away/preview',
+    path: '/api/away/preview', middleware: [people('body:handoffs.fromMemberId', 'body:handoffs.toMemberId', 'body:keepDue.memberId', 'body:people.memberId')] as const,
     tags: ['Away'],
     summary: 'Review paused chores, handoffs and conflicts before saving',
     request: { body: body(AwayInputSchema) },
@@ -459,6 +460,7 @@ for (const method of ['post', 'patch'] as const)
     createRoute({
       method,
       path: method === 'post' ? '/api/away' : '/api/away/{id}',
+      middleware: [people('body:handoffs.fromMemberId', 'body:handoffs.toMemberId', 'body:keepDue.memberId', 'body:people.memberId')] as const,
       tags: ['Away'],
       summary: 'Save reviewed away days without rewriting schedules',
       request: {

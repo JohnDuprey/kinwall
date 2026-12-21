@@ -1,4 +1,4 @@
-import { idsOf } from '../pets.ts';
+import { idsOf, people, petSubjects } from '../pets.ts';
 import {loadAway,effectiveChore,awayStatements,awayFromResults,AWAY_VERSION_SQL} from '../away.ts';
 import { schoolworkVisibleSql } from '../schoolwork.ts';
 import { schoolworkOff } from '../school-days.ts';
@@ -224,7 +224,7 @@ choresRoutes.openapi(
 choresRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chores',
+    path: '/api/chores', middleware: [people('body:memberId', 'body:memberIds'), petSubjects('body:petIds')] as const,
     tags: ['Chores'],
     summary: 'Create a chore',
     security: [{ Bearer: [] }],
@@ -313,7 +313,7 @@ choresRoutes.openapi(
 choresRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/chores/{id}',
+    path: '/api/chores/{id}', middleware: [people('body:memberId', 'body:memberIds'), petSubjects('body:petIds')] as const,
     tags: ['Chores'],
     summary: 'Update a chore',
     security: [{ Bearer: [] }],
@@ -821,7 +821,7 @@ function execCtx(c: Context<{ Bindings: Env }>) {
 choresRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/chores/{id}/complete',
+    path: '/api/chores/{id}/complete', middleware: [people('body:memberId')] as const,
     tags: ['Chores'],
     summary: 'Mark a chore complete for a date',
     security: [{ Bearer: [] }],

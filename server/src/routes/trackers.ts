@@ -1,3 +1,4 @@
+import { NOT_A_PERSON } from '../pets.ts';
 // Trackers (migration 0031): a family's logs - books read, daily memories, doctor/dentist visits.
 // One table; each kind's fields live in `data`, validated by its zod schema (schemas.ts TRACKER_DATA).
 //
@@ -147,7 +148,11 @@ async function check(
   if (e.kind === 'memory' && !(e.data.text as string)?.trim() && !e.photoId) return { error: 'data.text: write something or add a photo' };
   if (e.photoId && e.kind !== 'memory') return { error: 'photoId: only a memory has a photo' };
   const db = c.env.DB;
-  if (e.memberId && !(await db.prepare('SELECT id FROM members WHERE id = ?').bind(e.memberId).first())) return { error: 'member not found' };
+  if (e.memberId) {
+    const m = await db.prepare('SELECT kind FROM members WHERE id = ?').bind(e.memberId).first<{ kind: string }>();
+    if (!m) return { error: 'member not found' };
+    if (e.kind === 'reading' && m.kind === 'pet') return { error: NOT_A_PERSON }; // health trackers can be a pet's; a reading log is a person's
+  }
   if (!e.photoId) return { own: 0 };
   if (e.photoId === prev?.photo_id) return { own: prev.photo_own };
   const photo = await db.prepare('SELECT family, coloring, avatar FROM photos WHERE id = ?').bind(e.photoId).first<{ family: number; coloring: number; avatar: number }>();

@@ -1,3 +1,4 @@
+import { people as onlyPeople } from '../pets.ts';
 // Outings (docs/using/outings.md, migration 0111): things to do and places to go that the family
 // keeps, apart from the calendar. Upcoming outings have a date (or one still to come); places are any
 // time. Everyone marks interest (👀 interested, ⭐ really want to go); "Add to our calendar" makes a
@@ -373,7 +374,7 @@ outingsRoutes.openapi(
 
 outingsRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/outings', tags: ['Outings'], summary: "Add an outing or a place (parents, and kids on their own device). Leave startsOn out on an upcoming outing whose date isn't announced", security: [{ Bearer: [] }],
+    method: 'post', path: '/api/outings', middleware: [onlyPeople('body:memberIds')] as const, tags: ['Outings'], summary: "Add an outing or a place (parents, and kids on their own device). Leave startsOn out on an upcoming outing whose date isn't announced", security: [{ Bearer: [] }],
     request: { body: body(OutingInputSchema) }, responses: { 201: one, ...errors },
   }),
   async (c) => {
@@ -396,7 +397,7 @@ outingsRoutes.openapi(
 
 outingsRoutes.openapi(
   createRoute({
-    method: 'patch', path: '/api/outings/{id}', tags: ['Outings'], summary: "Change an outing (parents; a kid's own device only the ones it added). archived: true is \"Not for us\"", security: [{ Bearer: [] }],
+    method: 'patch', path: '/api/outings/{id}', middleware: [onlyPeople('body:memberIds')] as const, tags: ['Outings'], summary: "Change an outing (parents; a kid's own device only the ones it added). archived: true is \"Not for us\"", security: [{ Bearer: [] }],
     request: { params, body: body(OutingPatchSchema) }, responses: { 200: one, ...errors },
   }),
   async (c) => {
@@ -437,7 +438,7 @@ outingsRoutes.openapi(
 
 outingsRoutes.openapi(
   createRoute({
-    method: 'put', path: '/api/outings/{id}/interest', tags: ['Outings'], summary: "Mark how much someone wants to go: interested (👀), really (⭐) or null to clear. A kid's own device marks only for that kid; a wall for anyone", security: [{ Bearer: [] }],
+    method: 'put', path: '/api/outings/{id}/interest', middleware: [onlyPeople('body:memberId')] as const, tags: ['Outings'], summary: "Mark how much someone wants to go: interested (👀), really (⭐) or null to clear. A kid's own device marks only for that kid; a wall for anyone", security: [{ Bearer: [] }],
     request: { params, body: body(z.object({ memberId: z.string(), level: LevelSchema.nullable() })) }, responses: { 200: one, ...errors },
   }),
   async (c) => {
@@ -478,7 +479,7 @@ export function outingEventDescription(o: Pick<Outing, 'notes' | 'priceCents' | 
 
 outingsRoutes.openapi(
   createRoute({
-    method: 'post', path: '/api/outings/{id}/calendar', tags: ['Outings'], security: [{ Bearer: [] }],
+    method: 'post', path: '/api/outings/{id}/calendar', middleware: [onlyPeople('body:memberIds')] as const, tags: ['Outings'], security: [{ Bearer: [] }],
     summary: 'Add to our calendar (parents): makes a normal event (in the "🎟 Outing" category, made on first use) with the outing\'s time, place, notes and links, and links it both ways. People: who ⭐ it and who it\'s for, unless given',
     request: { params, body: body(OutingCalendarInputSchema) }, responses: { 200: one, 409: { description: 'already on the calendar', content: { 'application/json': { schema: ErrorSchema } } }, 502: { description: 'a synced calendar refused it', content: { 'application/json': { schema: ErrorSchema } } }, ...errors },
   }),

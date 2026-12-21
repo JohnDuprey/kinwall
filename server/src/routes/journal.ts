@@ -1,3 +1,4 @@
+import { people } from '../pets.ts';
 // A person's journal (#/journal/<id>): their days, newest first, with that day's Temp check (sleep,
 // feelings, goal and the evening goal check) and their own free-form entries (a line of text and an
 // optional mood emoji), the start of bullet journaling.
@@ -181,7 +182,7 @@ journalRoutes.openapi(
 journalRoutes.openapi(
   createRoute({
     method: 'post',
-    path: '/api/members/{id}/journal',
+    path: '/api/members/{id}/journal', middleware: [people('param:id')] as const,
     tags: ['Journal'],
     summary: 'Add a journal entry (text up to 2000 characters, an optional mood emoji). Their own device and parents\' devices only.',
     security: [{ Bearer: [] }],
@@ -214,7 +215,7 @@ async function findEntry(c: C, memberId: string, entryId: string) {
 journalRoutes.openapi(
   createRoute({
     method: 'patch',
-    path: '/api/members/{id}/journal/{entryId}',
+    path: '/api/members/{id}/journal/{entryId}', middleware: [people('param:id')] as const,
     tags: ['Journal'],
     summary: 'Change a journal entry (only the fields sent). Their own device and parents\' devices only.',
     security: [{ Bearer: [] }],
@@ -242,7 +243,7 @@ journalRoutes.openapi(
 journalRoutes.openapi(
   createRoute({
     method: 'delete',
-    path: '/api/members/{id}/journal/{entryId}',
+    path: '/api/members/{id}/journal/{entryId}', middleware: [people('param:id')] as const,
     tags: ['Journal'],
     summary: 'Delete a journal entry. Their own device and parents\' devices only.',
     security: [{ Bearer: [] }],
@@ -265,7 +266,7 @@ journalRoutes.openapi(
 journalRoutes.openapi(
   createRoute({
     method: 'put',
-    path: '/api/members/{id}/journal/privacy',
+    path: '/api/members/{id}/journal/privacy', middleware: [people('param:id')] as const,
     tags: ['Journal'],
     summary: "Private journal settings. private: their own choice, only from a device that belongs to them (a kid: once a parent allows it). allowed: a parent's device lets a kid keep one. Each change writes a line in the family's notification feed.",
     security: [{ Bearer: [] }],

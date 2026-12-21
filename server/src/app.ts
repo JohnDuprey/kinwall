@@ -1,5 +1,4 @@
 import { createPetsRoutes } from './routes/pets.ts';
-import { petAccess } from './pet-access.ts';
 import { birthdayWelcomeRoutes } from './routes/birthday-welcome.ts';
 import {travelRoutes} from './routes/travel.ts';
 import {awayRoutes} from './routes/away.ts';
@@ -196,8 +195,7 @@ export function createApp() {
       try { await runEventLiveActivities(c.env); } catch { /* reminder tick retries */ }
     }
   });
-  app.use('/api/*', bodyLimits);
-  app.use('/api/*', petAccess); // after auth: nobody unauthenticated gets a big upload buffered
+  app.use('/api/*', bodyLimits); // after auth: nobody unauthenticated gets a big upload buffered
   app.use('/mcp', defaultLimit);
   app.use('/oauth/*', defaultLimit);
 
