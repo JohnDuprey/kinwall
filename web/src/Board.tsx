@@ -456,6 +456,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   }, [refreshTick, tick])
   // For the tiles: grocery lists' open items and reward requests waiting for a parent.
   const f = settings.features
+  const wallScreen = !parentDevice && !meMemberId
   const routineRows = useHomeRoutine(f.chores ? routineHomeMembers(members, parentDevice, meMemberId, selectedMemberId, focusMemberId) : [], refreshTick).filter(row => row.state.enabled)
   const rewards = rewardsOn(settings) && !helperDevice // a helper has no points or rewards (family.ts)
   const [lists, setLists] = useState<List[]>([])
@@ -697,9 +698,9 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     // Each kid's free time on its own, so a long one goes behind +N on its own (StatusStrip).
     ...(todayTiles && choresTile ? routineRows.map(row => ({
       key: `routine:${row.id}`,
-      chip: <RoutineHomeIndicator rows={[row]} parent={parentDevice} chip />,
-      row: <RoutineHomeIndicator rows={[row]} parent={parentDevice} />,
-      full: <RoutineHomeIndicator rows={[row]} parent={parentDevice} />,
+      chip: <RoutineHomeIndicator rows={[row]} parent={parentDevice} wall={wallScreen} chip />,
+      row: <RoutineHomeIndicator rows={[row]} parent={parentDevice} wall={wallScreen} />,
+      full: <RoutineHomeIndicator rows={[row]} parent={parentDevice} wall={wallScreen} />,
     })) : []),
     // Right after the chores: what the kids are saving for, at every size the full Chores card isn't on.
     todayTiles && choresTile && goals.length > 0 && {
@@ -838,7 +839,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
                     ))}
                   </span>
                 )}
-              </a>{lateSlot.item?.row}<RoutineHomeIndicator rows={routineRows} parent={parentDevice} /></div>
+              </a>{lateSlot.item?.row}<RoutineHomeIndicator rows={routineRows} parent={parentDevice} wall={wallScreen} /></div>
             )}
             {tiles.includes('due') && (
               <a className="board-tile" href="#/lists">
@@ -1002,7 +1003,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
             </ul>
           )}
           {chores.length === 0 && !goalsOnly.length && <p className="snap-empty">{t('No chores today.')}</p>}
-          <RoutineHomeIndicator rows={routineRows} parent={parentDevice} />
+          <RoutineHomeIndicator rows={routineRows} parent={parentDevice} wall={wallScreen} />
         </Card>}
 
         {has('checklist') && checklist && (() => {

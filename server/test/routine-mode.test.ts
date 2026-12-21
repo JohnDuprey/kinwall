@@ -71,7 +71,7 @@ test('routine API: parents configure, children read only their own status, pendi
   const wall = await createApiKey(db, 'Wall', 'display', { owner: 'shared', deviceKind: 'wall' });
   assert.equal((await req(`/api/routine-mode/${maya.id}`, child.key, 'PUT', policy)).status, 403);
   assert.equal((await req(`/api/routine-mode/${leo.id}`, child.key)).status, 403);
-  assert.equal((await req(`/api/routine-mode/${maya.id}`, wall.key)).status, 403);
+  assert.equal((await req(`/api/routine-mode/${maya.id}`, wall.key)).status, 200, 'a wall screen reads Free time status');
   assert.equal((await req(`/api/routine-mode/${maya.id}`, 'k', 'PUT', { ...policy, cutoff: '25:00' })).status, 400);
   assert.equal((await req(`/api/routine-mode/${maya.id}`, 'k', 'PUT', { ...policy, cutoff: '23:59' })).status, 200);
   const schoolPolicy = { ...policy, cutoff: '23:59', allowedWebsitesOnly: true, allowedWebDomains: ['https://Clever.com/login', 'student.freckle.com', 'clever.com'], schoolLinkDomains: ['clever.com'] };
@@ -169,4 +169,56 @@ test('routine: only selected due chores are prerequisites; an empty selection is
   assert.deepEqual(selected.remaining, []);
   assert.equal(evaluateRoutine({ ...policy, requiredChoreIds: [] }, [chore], 'America/New_York', now).total, 0);
   assert.equal(evaluateRoutine({ ...policy, requiredChoreIds: ['not-due'] }, [chore], 'America/New_York', now).locked, false);
+});
+
+test('routine API: a wall screen reads a kid\'s Free time status only, and can change nothing', async () => {
+  const db = openDb(':memory:');
+  applyMigrations(db, join(import.meta.dirname, '..', 'migrations'));
+  const env = { DB: db, ADMIN_API_KEY: 'k', PUBLIC_URL: 'http://localhost', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } as any;
+  const app = createApp();
+  const req = (path: string, key = 'k', method = 'GET', body?: unknown) => app.request(path, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, env);
+  const maya = await (await req('/api/members', 'k', 'POST', { name: 'Maya', color: '#557799' })).json() as any;
+  const mom = await (await req('/api/members', 'k', 'POST', { name: 'Alex', color: '#335577', grownUp: true })).json() as any;
+  const wall = await createApiKey(db, 'Wall', 'display', { owner: 'shared', deviceKind: 'wall' });
+  const path = `/api/routine-mode/${maya.id}`;
+  const settings = { ...policy, cutoff: '23:59', appMode: 'all', allowedWebsitesOnly: true, allowedWebDomains: ['clever.com'], schoolLinkDomains: ['clever.com'], requiredOneTimeChoreNames: ['Clean your room'] };
+  assert.equal((await req(path, 'k', 'PUT', settings)).status, 200);
+  await req('/api/chores', 'k', 'POST', { title: 'Read', memberId: maya.id, rrule: 'FREQ=DAILY' });
+  const grant = await (await req(`${path}/bonus`, 'k', 'POST', { minutes: 15 })).json() as any;
+
+  const res = await req(path, wall.key);
+  assert.equal(res.status, 200);
+  const seen = await res.json() as any;
+  assert.equal(seen.readOnly, true);
+  assert.equal(seen.enabled, true);
+  assert.equal(typeof seen.locked, 'boolean');
+  assert.equal(typeof seen.reason, 'string');
+  assert.deepEqual(seen.remaining.map((c: any) => c.title), ['Read']);
+  assert.equal(seen.effectiveCutoff, '23:59');
+  assert.ok(seen.bonus.until, 'when the bonus Free time ends');
+  // Nothing a wall screen doesn't need: no app or website lists, enrollment, chores to pick or other settings.
+  for (const field of ['appMode', 'allowedWebsitesOnly', 'allowedWebDomains', 'schoolLinkDomains', 'requiredChoreIds', 'requiredOneTimeChoreNames', 'availableChores', 'enrolled', 'enrollmentRevision', 'appChoicesAfterRevision', 'daySchedules', 'bonusLatest', 'bonusBeforeChores', 'bonusDailyCapMinutes']) assert.equal(field in seen, false, field);
+  assert.deepEqual(Object.keys(seen.bonus).sort(), ['active', 'grantedMinutesToday', 'until']);
+
+  // Only kids: a grown-up or a pet has no Free time, on any device.
+  const pet = await (await req('/api/members', 'k', 'POST', { name: 'Mochi', color: '#c9a27e', kind: 'pet', petType: 'dog', caregiverIds: [mom.id] })).json() as any;
+  for (const id of [mom.id, pet.id]) for (const key of [wall.key, 'k']) assert.equal((await req(`/api/routine-mode/${id}`, key)).status, 404);
+  assert.equal((await req(`/api/routine-mode/${pet.id}/bonus`, 'k', 'POST', { minutes: 15 })).status, 400, 'not a person');
+  // Every change and every other routine read stays a grown-up's (or the kid's own device's).
+  const refused: [string, string, unknown?][] = [
+    [path, 'PUT', { ...policy, enabled: false }],
+    [`${path}/bonus`, 'POST', { minutes: 15 }],
+    [`${path}/bonus/${grant.bonus.grants[0].id}`, 'DELETE'],
+    [`${path}/bonus/use`, 'POST'],
+    [`${path}/apps`, 'GET'],
+    [`${path}/apps`, 'PUT', { expectedRevision: 0, data: 'AAAA', selectedApps: 1, selectedCategories: 0, allowedApps: 0 }],
+    [`${path}/devices`, 'GET'],
+    [`${path}/device`, 'GET'],
+    [`${path}/device`, 'PUT', { authorized: true, appliedRevision: 0, locked: false }],
+  ];
+  for (const [url, method, body] of refused) assert.equal((await req(url, wall.key, method, body)).status, 403, `${method} ${url}`);
+  const after = await (await req(path, 'k')).json() as any;
+  assert.equal(after.enabled, true);
+  assert.equal(after.bonus.grants.length, 1);
+  assert.equal(after.appMode, 'all');
 });

@@ -96,13 +96,21 @@ async function decide(c: Context<{ Bindings: Env }>, memberId: string) {
   const { midnight: _midnight, usableIndex: _usable, ...bonus } = decision.bonus;
   return { decision, banked: bankedRows, body: { ...decision, bonus, requiredChoreIds: deviceRequiredIds, enrolled: enrollment?.enrolled !== 0, enrollmentRevision: enrollment?.revision ?? 0, appChoicesAfterRevision: enrollment?.choices_after_revision ?? 0, availableChores: active.filter(chore => !oneTimeRoutineChore(chore) || !chore.approved_once).map(chore => ({ id: chore.id, title: chore.title, oneTime: oneTimeRoutineChore(chore) })) } };
 }
+/** What a wall screen sees (a display key nobody owns): where a kid stands with Free time and when it
+ * ends, nothing that sets it up (apps, websites, enrollment, chores to pick, bonus rules). */
+const Status = State.pick({ enabled: true, date: true, timezone: true, locked: true, reason: true, total: true, remaining: true, validUntil: true, checkedAt: true, effectiveStart: true, effectiveCutoff: true, start: true, cutoff: true })
+  .extend({ readOnly: z.literal(true), bonus: BonusSchema.pick({ active: true, until: true, grantedMinutesToday: true }) }).openapi('RoutineStatus');
+const statusOnly = (body: z.infer<typeof State>): z.infer<typeof Status> => ({ readOnly: true, enabled: body.enabled, date: body.date, timezone: body.timezone, locked: body.locked, reason: body.reason, total: body.total, remaining: body.remaining, validUntil: body.validUntil, checkedAt: body.checkedAt, effectiveStart: body.effectiveStart, effectiveCutoff: body.effectiveCutoff, start: body.start, cutoff: body.cutoff, bonus: { active: body.bonus.active, until: body.bonus.until, grantedMinutesToday: body.bonus.grantedMinutesToday } });
 const isChild = (c: Context<{ Bindings: Env }>, memberId: string) => c.env.DB.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 0 AND kind = \'person\'').bind(memberId).first();
-routineModeRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/{memberId}', tags: ['Chores'], summary: 'Routine mode decision for a child, using approved chores due today', security: [{ Bearer: [] }], request: { params: Params }, responses: { 200: { description: 'Current decision', content: { 'application/json': { schema: State } } }, ...errors } }), async c => {
+routineModeRoutes.openapi(createRoute({ method: 'get', path: '/api/routine-mode/{memberId}', tags: ['Chores'], summary: "Routine mode decision for a child, using approved chores due today. A wall screen (a display key nobody owns) gets the status only (RoutineStatus, readOnly: true).", security: [{ Bearer: [] }], request: { params: Params }, responses: { 200: { description: 'Current decision', content: { 'application/json': { schema: z.union([State, Status]) } } }, ...errors } }), async c => {
   const { memberId } = c.req.valid('param');
-  if ((await requestKey(c))?.scope !== 'admin' && await deviceOwner(c) !== memberId) return c.json({ error: stored('error', 'This device can only read its own routine.') }, 403);
+  const scope = (await requestKey(c))?.scope, owner = await deviceOwner(c);
+  const wall = scope === 'display' && !owner;
+  if (scope !== 'admin' && owner !== memberId && !wall) return c.json({ error: stored('error', 'This device can only read its own routine.') }, 403);
   if (!await isChild(c, memberId)) return c.json({ error: stored('error', 'Choose a child in your family.') }, 404);
   c.header('Cache-Control', 'no-store');
-  return c.json((await decide(c, memberId)).body, 200);
+  const { body } = await decide(c, memberId);
+  return c.json(wall ? statusOnly(body) : body, 200);
 });
 routineModeRoutes.openapi(createRoute({ method: 'put', path: '/api/routine-mode/{memberId}', middleware: [people('param:memberId')] as const, tags: ['Chores'], summary: 'Parent: enable routine mode and set its household-time cutoff', security: [{ Bearer: [] }], request: { params: Params, body: { content: { 'application/json': { schema: PolicyInput } } } }, responses: { 200: { description: 'Saved policy', content: { 'application/json': { schema: Policy } } }, ...errors } }), async c => {
   if ((await requestKey(c))?.scope !== 'admin') return c.json({ error: stored('error', 'A grown-up must change routine mode.') }, 403);

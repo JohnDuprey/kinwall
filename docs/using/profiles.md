@@ -51,7 +51,7 @@ Pick **Today**, **Week**, **Month**, **Year** or **All time** at the top. Days f
 * **Activities**: time played in each [activity](activities.md) in the period.
 * **Badges**: see below.
 * **Sticker book**: packs unlocked and stickers on the page.
-* **Free time** (a kid's profile, with [routine mode](routine-mode.md) on, only on their own device and parents' devices): where they stand, the chores still to do and when Free time ends, as on their Free time page, with **Open Free time**.
+* **Free time** (a kid's profile, with [routine mode](routine-mode.md) on): where they stand, the chores still to do and when Free time ends, as on their Free time page. On their own device and parents' devices, **Open Free time** goes to that page; a wall screen shows the card without it, read only.
 * **Journal** 🔒 (only on their own device and parents' devices): **Open the journal**, and with the [evening goal check](snapshot.md#evening-goal-check) on, **Goals met this week: 3 of 5** (goals answered Yes out of goals set in the last 7 days). See [Journal](journal.md).
 * **Insights** 🔒 (only on their own device and parents' devices): **Open insights**, for patterns in their check-ins. Nothing from Insights shows on the profile itself. See [Insights](insights.md).
 * **Medicines** 🔒 (with [medication reminders](medications.md) on, only on their own device and parents' devices): **Open medicines**. No names or doses on the profile itself.

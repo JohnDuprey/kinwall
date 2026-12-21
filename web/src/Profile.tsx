@@ -1,7 +1,7 @@
 import PetCare from './PetCare.tsx'
 import { openJournal, openRoutine } from './pageNavigation.ts'
 import FreeTimeStatus from './FreeTimeStatus.tsx'
-import { routineHomeMembers } from './routineHome.ts'
+import { freeTimeControls, routineHomeMembers } from './routineHome.ts'
 import { useHomeRoutine } from './useHomeRoutine.ts'
 // A member's profile (#/profile/{memberId}): what they've been up to - chores and points by period,
 // streak, books, sticker book, activity time, badges, birthday. Opened from a leaderboard pill, a
@@ -168,7 +168,8 @@ function ProfileBody({ member, s }: { member: Member; s: MemberStats }) {
 }
 
 /** The kid's Free time, as on the Free time page: only a kid's, and only where the Board would show it
- *  (a grown-up's device, or the kid's own; routineHomeMembers), while routine mode is on. */
+ *  (a grown-up's device, the kid's own or a wall screen; routineHomeMembers), while routine mode is on.
+ *  A wall screen only reads it, so it gets no way into the Free time page's controls. */
 function FreeTimeCard({ member }: { member: Member }) {
   const { parentDevice, meMemberId, refreshTick } = useApp()
   const row = useHomeRoutine(routineHomeMembers([member], parentDevice, meMemberId, null, null), refreshTick)[0]
@@ -176,7 +177,7 @@ function FreeTimeCard({ member }: { member: Member }) {
   return (
     <section className="board-card profile-card profile-free-time" aria-labelledby="pf-free-time" aria-live="polite">
       <h3 id="pf-free-time" className="snap-heading">{t('Free time')}</h3>
-      <FreeTimeStatus state={row.state} heading="h4" action={<a className="btn btn-secondary profile-link" href={`#/routine?child=${encodeURIComponent(member.id)}`} onClick={openRoutine}>{t('Open Free time')}</a>} />
+      <FreeTimeStatus state={row.state} heading="h4" action={freeTimeControls(parentDevice, meMemberId, member.id) && <a className="btn btn-secondary profile-link" href={`#/routine?child=${encodeURIComponent(member.id)}`} onClick={openRoutine}>{t('Open Free time')}</a>} />
     </section>
   )
 }

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { formatDate, t } from './i18n.ts'
 import { freeTimeHeadline } from './freeTime.ts'
-import type { RoutineState } from './routineMode.ts'
+import type { RoutineStatus } from './routineMode.ts'
 
 /** A child's Free time right now: where they stand, the chores still in the way and when it ends.
  *  The Free time page's card and the child's profile; `action` goes under the chores. */
-export default function FreeTimeStatus({ state, action, heading = 'h2' }: { state: RoutineState; action?: ReactNode; heading?: 'h2' | 'h4' }) {
+export default function FreeTimeStatus({ state, action, heading = 'h2' }: { state: RoutineStatus; action?: ReactNode; heading?: 'h2' | 'h4' }) {
   const clock = (iso: string) => formatDate(new Date(iso), { hour: 'numeric', minute: '2-digit' }, state.timezone)
   const Heading = heading
   return <>

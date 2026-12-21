@@ -19,11 +19,14 @@ set up the kid's iPhone or iPad as below. Turning routine mode on changes nothin
 family's Kinwall, and turning Chores off turns routine mode off too.
 
 The kid's page is **Chores → Free time**. Home also shows a **Free time** indicator for each kid
-whose routine is on: a parent sees each kid's status, and a kid's device shows only their own. On a
-wall or a tablet it's a chip in **Today at a glance** above the cards; when that line is full, as on
-a small screen, it waits behind **+N more**. Each kid's [profile](profiles.md) shows it too, at the
-top: where they stand, the chores still to do and when Free time ends. Tap the indicator or
-**Open Free time** to open that kid's Free time page; **Back** returns to where you came from.
+whose routine is on: a parent's device and a wall screen show each kid's status, and a kid's device
+shows only their own. On a wall or a tablet it's a chip in **Today at a glance** above the cards;
+when that line is full, as on a small screen, it waits behind **+N more**. Each kid's
+[profile](profiles.md) shows it too, at the top: where they stand, the chores still to do and when
+Free time ends. Tap the indicator or **Open Free time** to open that kid's Free time page; **Back**
+returns to where you came from. A wall screen can only look: its indicator opens the kid's profile,
+and it can't give, use or end Free time or see the apps and websites a kid's routine allows. Pets
+never have Free time.
 
 ## What counts
 

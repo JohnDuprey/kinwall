@@ -1,4 +1,4 @@
-import type { RoutineState } from './routineMode.ts'
+import type { RoutineState, RoutineStatus } from './routineMode.ts'
 import { formatDate, t, tn } from './i18n.ts'
 
 /** Why saved Free time can't start now, or null when it can (or there's none). Mirrors the server's usableNow. */
@@ -14,7 +14,7 @@ export function freeTimeBlocker(s: RoutineState): string | null {
 }
 
 /** Where a child stands with Free time, in a line (the Free time page and their profile). `clock`: a time of day. */
-export function freeTimeHeadline(s: RoutineState, clock: (iso: string) => string): string {
+export function freeTimeHeadline(s: RoutineStatus, clock: (iso: string) => string): string {
   if (!s.enabled) return t('Routine mode is off')
   if (s.reason === 'bonus' && s.bonus?.until) return t('Bonus Free time until {time}', { time: clock(s.bonus.until) })
   if (s.reason === 'scheduled') return t('Free time is available')
