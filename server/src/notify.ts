@@ -1180,7 +1180,7 @@ async function runRewardDrops(env: Env, db: KinwallDb, now: Date): Promise<void>
     if (!claimed.meta.changes) continue;
     if (r.holiday && !(await holidayShop(db)).open) continue;
     const ids: string[] = JSON.parse(r.member_ids || '[]');
-    const { results: kids } = await db.prepare('SELECT id FROM members WHERE grown_up = 0').all<{ id: string }>();
+    const { results: kids } = await db.prepare("SELECT id FROM members WHERE grown_up = 0 AND kind = 'person'").all<{ id: string }>();
     const to = kids.filter((k) => !ids.length || ids.includes(k.id));
     if (!to.length) continue;
     const reward = r.emoji ? `${r.emoji} ${r.title}` : r.title;

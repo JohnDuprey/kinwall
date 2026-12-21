@@ -17,7 +17,7 @@ export const petAccess: MiddlewareHandler<{ Bindings: Env }> = async (c, next) =
   const subjects = /^\/api\/(?:members|events|calendars|contacts|photos|medications)(?:\/|$)/.test(path);
   const tracker = /^\/api\/trackers(?:\/|$)/.test(path);
   const subjectKeys = new Set(['memberId', 'memberIds']);
-  const humanKeys = new Set(['owner', 'memberId', 'memberIds', 'eligibleMemberIds', 'eaterIds', 'cookId', 'assigneeMemberId', 'doneBy', 'createdBy', 'voterId', 'fromMemberId', 'toMemberId', 'selectedMemberIds']);
+  const humanKeys = new Set(['owner', 'member', 'memberId', 'memberIds', 'eligibleMemberIds', 'eaterIds', 'cookId', 'assigneeMemberId', 'doneBy', 'createdBy', 'voterId', 'fromMemberId', 'toMemberId', 'selectedMemberIds']);
   const visit = (value: unknown) => {
     if (!value || typeof value !== 'object') return;
     for (const [key, item] of Object.entries(value)) {

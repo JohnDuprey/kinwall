@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import { validOwner } from '../src/auth.ts';
+import { runNotifications } from '../src/notify.ts';
 import type { Env } from '../src/env.ts';
 
 async function fixture() {
@@ -125,4 +126,39 @@ test('pets: exports preserve kind, caregivers and multiple subjects; imports rej
   assert.equal((await f.req('POST', '/api/import', conversion)).status, 400);
   assert.equal((await f.req('DELETE', `/api/members/${f.alex.id}`)).status, 400);
   assert.equal((await f.req('PATCH', `/api/members/${f.alex.id}`, { grownUp: false })).status, 400);
+});
+
+test('pets: never order at a restaurant or play activities', async () => {
+  const f = await fixture();
+  const meal = await f.ok('POST', '/api/meals', { date: '2099-10-09', slot: 'dinner', mealKind: 'dining_out', title: 'Pizza place' });
+  assert.equal((await f.req('PUT', `/api/meals/${meal.id}/orders/${f.maya.id}`, { items: [{ name: 'Cheese slice' }] })).status, 200);
+  assert.equal((await f.req('PUT', `/api/meals/${meal.id}/orders/${f.pet.id}`, { items: [{ name: 'Kibble' }] })).status, 404);
+  for (const [path, body] of [
+    ['/api/plugins/any/playtime', { member: f.pet.id, seconds: 60 }],
+    ['/api/plugins/any/data', { member: f.pet.id, key: 'level', value: 3 }],
+  ] as const) {
+    const r = await f.req('POST', path, body);
+    assert.equal(r.status, 400, path);
+    assert.equal(r.json.error, 'Choose a person in your family.');
+  }
+});
+
+test('pets: changing a shared chore moves its pets to every linked copy', async () => {
+  const f = await fixture();
+  const leo = await f.ok('POST', '/api/members', { name: 'Leo', color: '#abcdef' });
+  const chore = await f.ok('POST', '/api/chores', { title: 'Brush the cat', memberIds: [f.maya.id, leo.id], dueDate: '2026-12-21' });
+  await f.ok('PATCH', `/api/chores/${chore.id}`, { petIds: [f.pet.id] });
+  const copies = (await f.ok('GET', '/api/chores')).filter((c: any) => c.groupId && c.groupId === chore.groupId);
+  assert.equal(copies.length, 2);
+  for (const copy of copies) assert.deepEqual(copy.petIds, [f.pet.id]);
+});
+
+test('pets: a reward drop is announced to kids, not pets', async () => {
+  const f = await fixture();
+  const reward = await f.ok('POST', '/api/rewards', { title: 'Art kit', cost: 40, needsApproval: false, dropsAt: new Date(Date.now() + 60_000).toISOString() });
+  await f.ok('PATCH', `/api/rewards/${reward.id}`, { dropsAt: new Date(Date.now() + 1000).toISOString() });
+  const log = console.log; console.log = () => {};
+  try { await runNotifications(f.env, new Date(Date.now() + 5000)); } finally { console.log = log; }
+  const row = await f.db.prepare("SELECT member_ids FROM notifications WHERE title LIKE '%New in the shop%'").first<{ member_ids: string }>();
+  assert.deepEqual(JSON.parse(row!.member_ids), [f.maya.id]);
 });

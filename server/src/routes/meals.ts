@@ -471,7 +471,7 @@ async function orderBlock(c: Ctx, mealId: string, memberId: string): Promise<{ e
   if (!meal) return { error: 'meal not found', status: 404 };
   if (meal.mealKind !== 'dining_out') return { error: 'orders are for dining-out meals', status: 400 };
   if (meal.status !== 'planned' && (await resolveKey(c))?.scope !== 'admin') return { error: 'This order is in already. Ask a grown-up to change it.', status: 403 };
-  if (!await c.env.DB.prepare('SELECT id FROM members WHERE id = ?').bind(memberId).first()) return { error: 'member not found', status: 404 };
+  if (!await c.env.DB.prepare("SELECT id FROM members WHERE id = ? AND kind = 'person'").bind(memberId).first()) return { error: 'member not found', status: 404 };
   return { meal };
 }
 mealsRoutes.openapi(createRoute({ method: 'put', path: '/api/meals/{id}/orders/{memberId}', tags: ['Meals'], summary: "Set a family member's order for a dining-out meal (wall and member devices too; a member's own device only for them; parents only once it's marked ordered). No items and no note clears it", security: [{ Bearer: [] }],

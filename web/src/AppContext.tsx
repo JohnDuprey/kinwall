@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import type { Category, Member, Settings } from './types.ts'
 
 export interface AppCtx {
@@ -36,5 +36,7 @@ export function useApp(): AppCtx {
 /** Human actors and participants, with pet subjects available separately for care editors. */
 export function usePeople() {
   const app = useApp()
-  return { ...app, allMembers: app.members, members: app.members.filter(m => m.kind !== 'pet'), pets: app.members.filter(m => m.kind === 'pet') }
+  // Stable arrays, so effects and memos that depend on them don't rerun every render.
+  const [members, pets] = useMemo(() => [app.members.filter(m => m.kind !== 'pet'), app.members.filter(m => m.kind === 'pet')], [app.members])
+  return { ...app, allMembers: app.members, members, pets }
 }

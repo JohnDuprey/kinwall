@@ -213,13 +213,13 @@ const settings: Settings = {
 }
 
 const members: Member[] = [
-  { id: 'pet1', name: 'Mochi', kind: 'pet', petType: 'dog', caregiverIds: ['m1', 'm2'], color: '#B69AE8', avatar: '🐕', birthday: null, grownUp: false, sort: 4, pointsToday: 0, pointsWeek: 0, balance: 0 },
-  { id: 'pet2', name: 'Pepper', kind: 'pet', petType: 'cat', caregiverIds: ['m1'], color: '#F2B880', avatar: '🐈', birthday: null, grownUp: false, sort: 5, pointsToday: 0, pointsWeek: 0, balance: 0 },
   { id: 'm1', name: 'Alex', color: '#7AB8FF', avatar: '🦊', birthday: '1988-03-14', grownUp: true, seesFamily: true, sort: 0, pointsToday: 10, pointsWeek: 40, balance: 12 },
   { id: 'm2', name: 'Sam', color: '#FF8FA3', avatar: '🐰', birthday: null, grownUp: true, seesFamily: true, sort: 1, pointsToday: 5, pointsWeek: 25, balance: 30 },
   { id: 'm3', name: 'Maya', color: '#7ED9A6', avatar: '🦄', picture: 'demo-drawings/maya-picture.webp', birthday: '2018-11-02', grownUp: false, sort: 2, pointsToday: 0, pointsWeek: 15, balance: 42, tempCheck: { on: true, sleep: true, feelings: true, goal: true, showGoal: true, evening: true, eveningTime: '21:00', journal: true, battery: true } },
   // Leo turns 6 tomorrow, so the snapshot's 🎂 always has something to show.
   { id: 'm4', name: 'Leo', color: '#F5A65B', avatar: '🦖', birthday: (t => `${t.getFullYear() - 6}${dateKey(t).slice(4)}`)(new Date(Date.now() + 86_400_000)), grownUp: false, sort: 3, pointsToday: 5, pointsWeek: 20, balance: 18 },
+  { id: 'pet1', name: 'Mochi', kind: 'pet', petType: 'dog', caregiverIds: ['m1', 'm2'], color: '#C9A27E', avatar: '🐕', birthday: null, grownUp: false, sort: 4, pointsToday: 0, pointsWeek: 0, balance: 0 },
+  { id: 'pet2', name: 'Pepper', kind: 'pet', petType: 'cat', caregiverIds: ['m1'], color: '#F2B880', avatar: '🐈', birthday: null, grownUp: false, sort: 5, pointsToday: 0, pointsWeek: 0, balance: 0 },
 ]
 
 // Demo-only birthday preview: ?birthday=m1 (Alex), or m2/m3/m4. Shared mode is a wall screen (api.meStrict) that waits for their day.

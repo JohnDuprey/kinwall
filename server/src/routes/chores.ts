@@ -395,9 +395,9 @@ choresRoutes.openapi(
     // The other copies of a chore for several people follow, keeping their own person and order.
     if (existing.group_id) {
       await c.env.DB.prepare(
-        'UPDATE chores SET title=?, emoji=?, points=?, rrule=?, due_date=?, due_time=?, active=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=? WHERE group_id=? AND id<>? AND archived=0',
+        'UPDATE chores SET title=?, emoji=?, points=?, rrule=?, due_date=?, due_time=?, active=?, list_id=?, plugin_id=?, plugin_minutes=?, needs_approval=?, approve_timed_play=?, timer_minutes=?, repeat_goal=?, category=?, pet_ids=? WHERE group_id=? AND id<>? AND archived=0',
       )
-        .bind(updated.title, updated.emoji, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, existing.group_id, id)
+        .bind(updated.title, updated.emoji, updated.points, updated.rrule, updated.due_date, updated.due_time, updated.active, updated.list_id, updated.plugin_id, updated.plugin_minutes, updated.needs_approval, updated.approve_timed_play, updated.timer_minutes, updated.repeat_goal ?? null, updated.category ?? null, updated.pet_ids ?? '[]', existing.group_id, id)
         .run();
     }
     // Schoolwork fields, for this chore and its copies (a statement of its own keeps the two above as they were).

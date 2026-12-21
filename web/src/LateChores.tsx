@@ -2,7 +2,7 @@
 // overdueChores). A count in the Chores spot opens a sheet to tick them off for their own day.
 import { useEffect, useState } from 'react'
 import { api, ApiError } from './api.ts'
-import { useApp } from './AppContext.tsx'
+import { usePeople as useApp } from './AppContext.tsx'
 import { announce } from './a11y.tsx'
 import { DAY, formatDate, intlLocale, t, tn } from './i18n.ts'
 import { Face } from './Face'
