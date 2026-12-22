@@ -1643,7 +1643,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .item-suggest li {
   display: flex; align-items: baseline; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 8px; cursor: pointer;
 }
-.item-suggest li.active, .item-suggest li:hover { background: var(--bg-alt); }
+.item-suggest li.active { background: var(--bg-alt); }
 .item-suggest li.active { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 .item-suggest-name { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-suggest-hint { font-size: 0.8125rem; font-weight: 600; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
@@ -4673,7 +4673,9 @@ html:root[data-cast] {
 .cd-days .cd-tile-value { white-space: normal; }
 .cd-tile.opened { border-color: color-mix(in srgb, var(--m, var(--accent)) 50%, var(--border)); }
 .cd-tile.waiting { border: 2px solid var(--m, var(--accent)); background: color-mix(in srgb, var(--m, var(--accent)) 14%, var(--card)); }
-.cd-tile.later, .cd-tile.later:hover { border-color: var(--border); border-style: dashed; background: var(--bg-alt); color: var(--text-dim); }
+.cd-tile.later { border-color: var(--border); border-style: dashed; background: var(--bg-alt); color: var(--text-dim); }
+/* A day that can't be opened yet doesn't light up under the mouse. */
+@media (hover: hover) and (pointer: fine) { .cd-tile.later:hover { border-color: var(--border); background: var(--bg-alt); } }
 
 /* The holiday shop on a kid's Rewards (HolidayShop.tsx): a paper banner, then the reward cards. */
 .holiday-shop { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; margin: 0 0 16px; }
@@ -4738,7 +4740,7 @@ html:root[data-cast] {
   :where(.leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
-    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item):not(:disabled, .active):hover {
+    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
   /* Switches: a soft accent ring (the "off" track keeps its own inset ring). */
