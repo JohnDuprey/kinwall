@@ -14,7 +14,9 @@ first. This file adds how work gets done.
 - Land finished work on `main` (rebase onto `origin/main`, re-run the checks, push), then
   `scripts/finish-feature.sh <name>` removes the worktree and branch once everything is on `main`,
   squash merges included (`--all` cleans up every landed one). It skips a worktree that still has
-  uncommitted or untracked files.
+  uncommitted or untracked files, or ignored ones a rebuild wouldn't make again (`.env`,
+  `.dev.vars`, `data/`, `*.db`, `.wrangler/`), and names them; `node_modules`, `dist` and
+  `graphify-out` go with the worktree.
 - One feature per branch, in files that don't overlap with other work in progress.
 
 ## Finding your way around

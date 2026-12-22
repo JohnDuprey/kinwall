@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Remove a feature worktree and its branch once every commit on it is on main (merged, rebased or
-# squashed) and the worktree has no uncommitted or untracked files. Refuses otherwise. With no
-# name, lists which worktrees are safe to remove.
+# squashed) and removing the worktree loses nothing: no uncommitted or untracked files, and no
+# ignored ones beyond what a rebuild makes again (node_modules, dist, graphify-out). Refuses
+# otherwise, naming the files. With no name, lists which worktrees are safe to remove.
 #   scripts/finish-feature.sh recipe-timers      scripts/finish-feature.sh --all
 set -euo pipefail
 cd "$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)"
@@ -13,19 +14,25 @@ landed() { # every commit has an equivalent on main (git cherry prints no "+"), 
   squash=$(git commit-tree "$1^{tree}" -p "$base" -m squash) || return 1
   [ -z "$(git cherry origin/main "$squash" 2>/dev/null | grep '^+' || true)" ]; }
 worktree_of() { git worktree list --porcelain | awk -v b="refs/heads/$1" '/^worktree /{w=substr($0, 10)} $0=="branch "b{print w}'; }
-dirty() { [ -n "$1" ] && [ -d "$1" ] && [ -n "$(git -C "$1" status --porcelain)" ]; }
+# Files removing the worktree would lose, one per line. Ignored files count too (.env, .dev.vars,
+# data/, *.db, .wrangler/ local state) except regenerable build output. A worktree git can't read
+# prints a note, so it's never removed.
+kept_files() { [ -n "$1" ] && [ -d "$1" ] || return 0; local out
+  out=$(git -C "$1" status --porcelain --ignored 2>&1) || { echo "(git status failed: ${out%%$'\n'*})"; return 0; }
+  grep -Ev '^!! (.*/)?(node_modules|dist|dist-demo|graphify-out)/$' <<< "$out" | sed 's/^...//' || true; }
 finish() {
   local branch=$1 dir; dir=$(worktree_of "$branch")
   if ! landed "$branch"; then echo "skip $branch: has commits not on main"; return; fi
-  if dirty "$dir"; then echo "skip $branch: $dir has uncommitted or untracked files"; return; fi
-  [ -n "$dir" ] && git worktree remove --force "$dir" # --force only for ignored files (node_modules)
+  local files; files=$(kept_files "$dir")
+  if [ -n "$files" ]; then echo "skip $branch: $dir has files that would be lost:"; sed 's/^/  /' <<< "$files"; return; fi
+  [ -n "$dir" ] && git worktree remove --force "$dir" # --force only for regenerable ignored files
   git branch -D -q "$branch" && echo "removed $branch${dir:+ ($dir)}"
 }
 if [ "${1:-}" = "--all" ] || [ -z "${1:-}" ]; then
   for b in $(git worktree list --porcelain | awk '/^branch refs\/heads\//{sub("refs/heads/","",$2); print $2}' | grep -vx main); do
     if [ "${1:-}" = "--all" ]; then finish "$b"
     elif ! landed "$b"; then echo "in progress: $b"
-    elif dirty "$(worktree_of "$b")"; then echo "uncommitted files: $b"
+    elif [ -n "$(kept_files "$(worktree_of "$b")")" ]; then echo "has files to keep: $b"
     else echo "can remove: $b"; fi
   done
 else finish "$1"; fi
