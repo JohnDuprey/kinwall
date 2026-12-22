@@ -3,7 +3,8 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  # The same checks as scripts/check.sh (AGENTS.md), with the server and the web app in parallel.
+  server:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -11,9 +12,31 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24, cache: npm, cache-dependency-path: '**/package-lock.json' }
       - run: node --test tools/discord-sync/test/*.test.mjs
-      - run: npm ci && npm run typecheck && npm test
+      - run: npm ci
         working-directory: server
-      - run: npm ci && node scripts/i18n-check.mjs && node scripts/i18n-check.mjs --server && npm run build
+      - run: npm run typecheck
+        working-directory: server
+      - run: npm test
+        working-directory: server
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - run: npm ci
+        working-directory: web
+      - name: i18n
+        run: node scripts/i18n-check.mjs && node scripts/i18n-check.mjs --server
+        working-directory: web
+      - run: npm run lint
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm run build:demo
         working-directory: web
   commits:
     # Conventional Commits (AGENTS.md): the commits this push or pull request adds.
