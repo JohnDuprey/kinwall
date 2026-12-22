@@ -10,7 +10,8 @@
     "build:demo": "tsc -b && VITE_MOCK=1 vite build --outDir dist-demo && cp -R demo-drawings dist-demo/ && node scripts/demo-plugins.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test",
+    "test:watch": "node --test --watch"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.2.0",

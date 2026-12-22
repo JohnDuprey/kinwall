@@ -29,6 +29,9 @@ When the web app imports a pure module from `server/src`, include that module in
 web build stage too. Run `docker build -t kinwall:local .` to check the isolated build context;
 the local web build can otherwise pass with files that are missing from the image.
 
+To run one test file, pass it to `npm test` in `server/` or `web/`, for example
+`npm test -- test/announcements.test.ts`. `npm run test:watch` reruns the tests as you save.
+
 ## Conventions
 
 * Server code must run on **both** Workers and Node. Shared code uses only `fetch`, Web Crypto and `Intl`. No `fs`, `node:crypto` or `process` outside `node.ts` / `d1-sqlite.ts`.
