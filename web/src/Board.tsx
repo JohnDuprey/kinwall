@@ -717,6 +717,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const events = dedupeEvents(data.events).filter(show) // each event once, as on Calendar
   const w = data.weather
   const wToday = w?.days.find(d => d.date === today)
+  const [clockTime, clockPeriod] = formatTime(now, clockTimeZone(tz, device)).split(' ')
   const booksDue = data.booksDue ?? [] // an older server sends none
   const later = [...new Set([...events.map(e => e.date), ...data.birthdays.map(b => b.date), ...booksDue.map(b => b.date)])].filter(d => d > today).sort()
   // A borrowed library book due back that day (overdue ones stay on today); opens the library.
@@ -987,14 +988,17 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
           {/* A phone puts today's weather beside the time (styles.css); everywhere else it stacks below. */}
           <div className="board-clock-top">
             <div className="board-clock-when">
-              <div className="board-time">{formatTime(now, clockTimeZone(tz, device))}</div>
+              <div className="board-time">{clockTime}{clockPeriod && <> <span className="board-clock-period">{clockPeriod}</span></>}</div>
               <div className="board-date">{new Intl.DateTimeFormat(intlLocale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: clockTimeZone(tz, device) }).format(now)}</div>
             </div>
             {w && (
               <div className="board-weather" role="group" aria-label={t('Weather in {place}', { place: w.location })}>
                 <div className="board-wx-where snap-dim">{w.location}</div>
                 <div className="board-weather-now">
-                  {w.now && <><span className="board-wx-now"><span className="board-wx-emoji board-wx-big" aria-hidden="true">{w.now.emoji}</span><strong className="board-wx-temp">{w.now.temp}°</strong></span> <span className="board-wx-text">{w.now.text}</span></>}
+                  {w.now && <>
+                    <span className="board-wx-now"><span className="board-wx-emoji board-wx-big" aria-hidden="true">{w.now.emoji}</span><strong className="board-wx-temp">{w.now.temp}°</strong></span>
+                    {' '}<span className="board-wx-summary"><span className="board-wx-text">{w.now.text}</span><span className="board-wx-place-inline" aria-hidden="true"> · {w.location}</span></span>
+                  </>}
                   {wToday && <span className="snap-dim board-wx-range"><span className="board-wx-sep" aria-hidden="true"> · </span><span className="board-wx-unit"><span className="sr-only">{t('high')} </span>{wToday.high}° / <span className="sr-only">{t('low')} </span>{wToday.low}°</span>{wToday.rainChance ? <><span className="board-wx-sep" aria-hidden="true"> ·</span> <span className="board-wx-unit">💧{wToday.rainChance}%</span></> : ''}</span>}
                 </div>
               </div>
@@ -1007,7 +1011,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
                   <span className="board-forecast-day">{dayName(d.date, { weekday: 'short' })}</span>
                   <span className="board-wx-emoji" aria-hidden="true">{d.emoji}</span>
                   <span className="sr-only">{d.text}, </span>
-                  <span>{d.high}° <span className="snap-dim">{d.low}°</span></span>
+                  <span className="board-forecast-range">{d.high}° <span className="snap-dim">{d.low}°</span></span>
                 </li>
               ))}
             </ul>

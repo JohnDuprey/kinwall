@@ -1,12 +1,21 @@
 // node --test test/ (npm test). Board layouts (boardLayout.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   columnRows, addCard, BUILT_IN_PRESETS, cardOn, CUSTOM, layoutAreas, layoutFor, MAX_PER_COLUMN, moveCard, normalizeLayout, removeCard, rowSpans,
   setColumnCount, unplaced, updateCard, type BoardLayout,
 } from '../src/boardLayout.ts'
 
 const L = (tiles: boolean, ...cols: string[][]): BoardLayout => ({ tiles, columns: cols.map(col => col.map(id => ({ id, size: 'm', density: 'normal' }))) } as BoardLayout)
+
+test('the phone clock keeps the place beside the condition and keeps forecasts in four columns', () => {
+  const board = readFileSync(new URL('../src/Board.tsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  assert.match(board, /className="board-wx-summary"[\s\S]*className="board-wx-place-inline"/)
+  assert.match(css, /@container board \(max-width: 619\.98px\) \{\s*\.board-clock \.board-forecast li \{[^}]*display: grid/)
+  assert.match(css, /\.board-forecast \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/)
+})
 
 test('row spans: a share of 12 rows by size, at least one each', () => {
   assert.deepEqual(rowSpans(['m']), [12])
