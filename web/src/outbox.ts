@@ -55,8 +55,10 @@ function tx<T>(store: 'cache' | 'outbox', mode: IDBTransactionMode, fn: (s: IDBO
 
 // ---- GET cache -------------------------------------------------------------------------------
 
-export const cacheGet = <T,>(key: string) => tx<{ v: T }>('cache', 'readonly', s => s.get(key)).then(r => r?.v)
-export const cachePut = (key: string, v: unknown) => tx('cache', 'readwrite', s => s.put({ v }, key)).then(() => {})
+/** A kept answer and when it was read (`at`, ms; missing on copies kept before that was recorded). */
+export const cacheEntry = <T,>(key: string) => tx<{ v: T; at?: number }>('cache', 'readonly', s => s.get(key))
+export const cacheGet = <T,>(key: string) => cacheEntry<T>(key).then(r => r?.v)
+export const cachePut = (key: string, v: unknown, at = Date.now()) => tx('cache', 'readwrite', s => s.put({ v, at }, key)).then(() => {})
 
 // ---- outbox ----------------------------------------------------------------------------------
 

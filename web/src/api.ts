@@ -15,7 +15,9 @@ import { SECURITY_PAGE } from './securityActivity.ts'
 import { libraryQuery } from './library.ts'
 import { readyToCook } from './meal-kits.ts'
 import { readCache } from './readCache.ts'
-import { applyChoreOps, applyListOps, cacheGet, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
+import { dataAge } from './dataAge.ts'
+import { isSave, saveState, saveStateChangesIn, type SaveState } from './saveState.ts'
+import { applyChoreOps, applyListOps, cacheEntry, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
 import type { PasskeyAuthenticator } from './webauthn.ts'
 import type { BasicChoices, ReadyInput, MealKitDetail, Meal, MealInput, OrderItem, ParsedMenuItem, Recipe, RecipeTag, RecipeImport, RecipeInput, RecipePreviewResult, RecipeShare, Restaurant, RestaurantInput, ShoppingProjection } from './meal-types.ts'
@@ -167,37 +169,45 @@ function apiUrl(path: string): string {
   return new URL(path, document.baseURI).toString()
 }
 
-// In-flight changes (non-GET requests) drive the "Saving… / Saved" indicator. Background polling
-// is all GET, and the pairing screen's poll isn't a change, so neither shows as saving.
+// In-flight changes (non-GET requests) drive the "Saving… / Saved / Not saved" pill (saveState.ts).
+// Background polling is all GET, and the pairing screen's poll isn't a change, so neither shows.
 let savesInFlight = 0
 let lastSavedAt = 0
+let lastFailedAt = 0
 const saveListeners = new Set<() => void>()
 const notifySaves = () => saveListeners.forEach(l => l())
-function trackSave<T>(p: Promise<T>): Promise<T> {
+/** `failures: false` for replays of queued changes: one that doesn't go through stays queued (and
+ * one the server refuses is reported by onSynced), so it isn't "Not saved". */
+function trackSave<T>(p: Promise<T>, failures = true): Promise<T> {
   savesInFlight++
   notifySaves()
-  return p.then(v => { lastSavedAt = Date.now(); return v }).finally(() => { savesInFlight--; notifySaves() })
+  return p.then(
+    v => { lastSavedAt = Date.now(); return v },
+    e => { if (failures) lastFailedAt = Date.now(); throw e },
+  ).finally(() => { savesInFlight--; notifySaves() })
 }
 
-/** 'saving' while any change is in flight, then 'saved' for a moment after a successful one. */
-export function useSaveState(): 'idle' | 'saving' | 'saved' {
+const saveTimes = () => ({ inFlight: savesInFlight, savedAt: lastSavedAt, failedAt: lastFailedAt, now: Date.now() })
+
+/** 'saving' while any change is in flight, then 'saved' for a moment after a successful one, or
+ * 'failed' for a little longer when the last one didn't go through. */
+export function useSaveState(): SaveState {
   const [, rerender] = useState(0)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    // "Saved" hides 1.5s after the last save, including one made just before this mounted (the
-    // setup wizard's last step, then the app): without that timer it would stay up for good.
-    const hideSaved = () => {
+    // "Saved" and "Not saved" go on their own, including after a save made just before this mounted
+    // (the setup wizard's last step, then the app): without that timer they would stay up for good.
+    const hideLater = () => {
       clearTimeout(timer)
-      const left = 1500 - (Date.now() - lastSavedAt)
-      if (savesInFlight === 0 && left > 0) timer = setTimeout(() => rerender(n => n + 1), left)
+      const left = saveStateChangesIn(saveTimes())
+      if (left !== null) timer = setTimeout(() => rerender(n => n + 1), left)
     }
-    const onChange = () => { rerender(n => n + 1); hideSaved() }
-    hideSaved()
+    const onChange = () => { rerender(n => n + 1); hideLater() }
+    hideLater()
     saveListeners.add(onChange)
     return () => { saveListeners.delete(onChange); clearTimeout(timer) }
   }, [])
-  if (savesInFlight > 0) return 'saving'
-  return Date.now() - lastSavedAt < 1500 ? 'saved' : 'idle'
+  return saveState(saveTimes())
 }
 
 // ---- offline --------------------------------------------------------------------------------
@@ -221,9 +231,18 @@ function setOffline(v: boolean) {
 }
 const outboxTag = () => apiUrl('api/')
 
-/** { offline, pending }: offline once a request fails for want of a network (or the browser says
- * so) until one gets through; pending = queued changes not yet on the server. */
-export function useOffline(): { offline: boolean; pending: number } {
+// How old what's on screen is, for "Last updated 2:15 PM" while offline (dataAge.ts).
+const ages = dataAge()
+function shownKept(at: number | undefined) {
+  const before = ages.lastUpdated()
+  ages.shown(at)
+  if (ages.lastUpdated() !== before) offlineListeners.forEach(l => l())
+}
+
+/** { offline, pending, lastUpdated }: offline once a request fails for want of a network (or the
+ * browser says so) until one gets through; pending = queued changes not yet on the server;
+ * lastUpdated = when the oldest data on screen came from the server (ms), null when not known. */
+export function useOffline(): { offline: boolean; pending: number; lastUpdated: number | null } {
   const [, rerender] = useState(0)
   useEffect(() => {
     const on = () => rerender(n => n + 1)
@@ -231,7 +250,7 @@ export function useOffline(): { offline: boolean; pending: number } {
     const off = onOutboxChange(on)
     return () => { offlineListeners.delete(on); off() }
   }, [])
-  return { offline, pending: MOCK ? 0 : pendingOps(outboxTag()).length }
+  return { offline, pending: MOCK ? 0 : pendingOps(outboxTag()).length, lastUpdated: MOCK ? null : ages.lastUpdated() }
 }
 
 // Copies kept in memory for speed (readCache.ts): a screen visited a moment ago draws at once.
@@ -248,16 +267,22 @@ function freshened() {
 async function cachedGet<T>(path: string): Promise<T> {
   const k = apiUrl(path)
   const kept = reads.peek(k)
+  // Drawn from the copy in memory: note how old it is, as the IndexedDB path does (useKept), so
+  // "Last updated" offline isn't the time some other screen last reached the server.
+  if (kept) shownKept(kept.at)
   if (kept && !kept.check) return kept.value as T
   const gen = reads.gen()
   const fresh = send<T>(path, {})
   fresh.then(v => { cachePut(k, v); if (reads.put(k, v, gen) && kept) freshened() }).catch(() => {})
   if (kept) return kept.value as T // shown now, checked meanwhile
-  const stale = cacheGet<T>(k)
+  const stale = cacheEntry<T>(k)
   return new Promise<T>((resolve, reject) => {
-    const fallback = (e: unknown) => stale.then(v => (v !== undefined ? resolve(v) : reject(e)), () => reject(e))
-    fresh.then(resolve, e => (e instanceof ApiError && e.status === 0 ? fallback(e) : reject(e)))
-    setTimeout(() => stale.then(v => { if (v !== undefined) resolve(v) }, () => {}), SLOW_MS)
+    let settled = false
+    // The kept copy, noting how old it is; the first answer wins (a fresh one that beat it is current).
+    const useKept = (c: { v: T; at?: number }) => { if (!settled) { settled = true; shownKept(c.at); resolve(c.v) } }
+    const fallback = (e: unknown) => stale.then(c => (c?.v !== undefined ? useKept(c) : reject(e)), () => reject(e))
+    fresh.then(v => { settled = true; resolve(v) }, e => (e instanceof ApiError && e.status === 0 ? fallback(e) : reject(e)))
+    setTimeout(() => stale.then(c => { if (c?.v !== undefined) useKept(c) }, () => {}), SLOW_MS)
   })
 }
 
@@ -271,7 +296,7 @@ export function syncNow() {
   if (MOCK || !getKey() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
   flush(outboxTag(), op => {
     const init = { method: op.method, body: op.body === undefined ? undefined : JSON.stringify(op.body) }
-    return offline ? send(op.path, init) : trackSave(send(op.path, init)) // no "Saving…" flashes while retrying offline
+    return offline ? send(op.path, init) : trackSave(send(op.path, init), false) // no "Saving…" flashes while retrying offline
   }).then(r => { if (r.sent || r.dropped.length) syncListeners.forEach(l => l(r)) }, () => {})
 }
 
@@ -293,9 +318,10 @@ if (!MOCK && typeof window !== 'undefined') {
 }
 
 async function req<T>(path: string, { quiet, ...opts }: RequestInit & { useAdmin?: boolean; quiet?: boolean } = {}): Promise<T> {
-  // Reading a recipe page into a preview changes nothing, so it doesn't flash "Saved"; nor does a
-  // write the app makes on its own (`quiet`), since the person didn't save anything.
-  const isChange = !quiet && !!opts.method && opts.method !== 'GET' && !/^api\/(pair\/poll|recipes\/(import-url|parse-text)|restaurants\/(parse-menu|details)|trips\/link-preview|away\/preview)$/.test(path)
+  // Only saves show in the pill (saveState.ts isSave): a preview, a sign-in step or a PIN check
+  // changes nothing, so it never says "Saved" or "Not saved"; nor does a write the app makes on its
+  // own (`quiet`), since the person didn't save anything.
+  const isChange = !quiet && isSave(opts.method, path)
   return isChange ? trackSave(send<T>(path, opts)) : send<T>(path, opts)
 }
 
@@ -359,6 +385,7 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
     setOffline(true)
     throw new ApiError(0, tm(OFFLINE_MESSAGE))
   }
+  ages.reached(Date.now())
   setOffline(false)
   if (change) reads.changed() // reads that started while it was on its way may predate it
   if (!res.ok) {

@@ -2153,6 +2153,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   font-size: 0.875rem; font-weight: 700; pointer-events: none;
 }
 .save-indicator.saved { color: var(--accent-text); }
+.save-indicator.failed { color: var(--danger); } /* with ✕ and the words, never the color alone */
 @media (max-width: 600px) { .save-indicator { top: calc(var(--safe-t) + 76px); } }
 /* When the iPhone/iPad app hides its status bar: no gap under it, just clear of the notch or island. */
 :root[data-native="ios"][data-status-bar="hidden"] .header-phone { padding-top: calc(var(--safe-t) + 4px); }
@@ -2670,6 +2671,13 @@ a.activity-card:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) { .timer-alarm { animation: none; } }
 .header-offline { color: var(--text-dim); }
 .header-offline .bell-badge { background: var(--text-dim); color: var(--card); } /* a count, not an alarm */
+/* "Last updated 2:15 PM" beside the cloud on wall displays. Phones and tablets keep the icon (at
+   1024px the label squeezes the avatars and the date); the time is in its name and its tap message. */
+.header-offline-age { display: none; }
+@media (min-width: 1200px) {
+  .header:not(.header-phone) .header-right .icon-btn.header-offline.has-age { width: auto; padding: 0 14px 0 10px; gap: 6px; border-radius: 999px; display: inline-flex; align-items: center; }
+  .header:not(.header-phone) .header-offline.has-age .header-offline-age { display: inline; font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
+}
 /* Offline: a list item changed here and not on the server yet. Deliberately quiet. */
 .list-item-row.pending .list-item-check { border-style: dashed; }
 .bell-badge {

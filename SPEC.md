@@ -394,7 +394,10 @@ For a phone in a store with poor or no signal. Design note; user docs in `docs/u
   `notes`, `notifications`, `leaderboard`, `appearance`, `restaurants`, `outings`, `outing-categories`, `outing-feeds`; never admin-key calls, trackers, keys or accounts) are
   network-first with a 4 s timeout, falling back to the last good response in IndexedDB. Stored per
   server by full URL; IndexedDB is per origin, and a hosted family has its own subdomain. Sign-out
-  clears it (and Cache Storage), and so does start-up without a key.
+  clears it (and Cache Storage), and so does start-up without a key. Each copy keeps when it was
+  read (`at`), as do the in-memory copies (`readCache.ts`); while offline the header's cloud says
+  "Last updated …" from the oldest copy shown, from either, or the server's last answer, whichever
+  is older (`dataAge.ts`).
 - **Outbox** (`web/src/outbox.ts`): list item add/edit/tick/delete and chore complete/uncomplete
   are always queued (online too: one code path), shown at once, and replayed oldest first on
   `online`, `visibilitychange`, key change, and every 15 s while any wait. Replays are idempotent:
@@ -408,6 +411,9 @@ For a phone in a store with poor or no signal. Design note; user docs in `docs/u
   401, 408, 429 and 5xx retry, in order, at most 20 times each; time without a network never counts.
 - **Everything else** is online-only: a request that gets no response throws `ApiError(0,
   "You're offline. This will work when you're back online.")`, which every caller already toasts.
+  The save pill (`saveState.ts`) shows **Not saved** after any change that fails, for 6 s or until
+  the next change goes through; queued replays don't count, since they stay queued. Only saves
+  count (`isSave`): sign-in steps, code and PIN checks, pairing and previews never show in the pill.
 - **Degrades** without a service worker (iOS web views, private windows) to cache + outbox while the
   page is open, and without IndexedDB to an in-memory outbox (online-only plus retries). The demo
   build (`VITE_MOCK`) never uses either.

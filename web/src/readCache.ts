@@ -24,16 +24,17 @@ export function readCache({ now = Date.now, freshMs = 60_000, maxAgeMs = 10 * 60
     /** Where things stand now; pass it to `put` with the answer of a read started now. */
     gen: () => generation,
 
-    /** A copy of `key` to show at once (its own copy: changing it changes nothing kept) and whether
-     * it still needs checking with the server; null when there is none to show. */
-    peek(key: string): { value: unknown; check: boolean } | null {
+    /** A copy of `key` to show at once (its own copy: changing it changes nothing kept), when the
+     * server sent it (`at`, ms) and whether it still needs checking with the server; null when
+     * there is none to show. */
+    peek(key: string): { value: unknown; at: number; check: boolean } | null {
       const e = entries.get(key)
       if (!e) return null
       const age = now() - e.at
       entries.delete(key)
       if (age > maxAgeMs) return null
       entries.set(key, e)
-      return { value: JSON.parse(e.json), check: !e.sure || age > freshMs }
+      return { value: JSON.parse(e.json), at: e.at, check: !e.sure || age > freshMs }
     },
 
     /** Keeps the server's answer for `key` from a read started at `gen`. True when it differs from
