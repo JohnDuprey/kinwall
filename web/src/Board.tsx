@@ -37,7 +37,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -97,28 +97,57 @@ function fitCastBoard(el: HTMLElement) {
 }
 
 /** Fixed boards share height independently in each column. Unplaced children are sheets,
- * which keep their normal owner. Scrolling boards retain their row-by-row reading order. */
-function BoardGrid({ columns, automatic, style, children }: {
-  columns?: BoardCardSpec[][]; automatic?: boolean; style: React.CSSProperties; children: React.ReactNode
+ * which keep their normal owner. Scrolling boards retain their row-by-row reading order.
+ * `balance` (a layout on a short cast screen): cards move between columns when that leaves fewer
+ * of them at just "+3 more" (boardFit.ts balanceColumns), from what each column measured. */
+function BoardGrid({ columns, automatic, balance = false, style, children }: {
+  columns?: BoardCardSpec[][]; automatic?: boolean; balance?: boolean; style: React.CSSProperties; children: React.ReactNode
 }) {
-  if (!columns) return <div className="board" style={style}>{children}</div>
+  const ref = useRef<HTMLDivElement>(null)
+  const [moved, setMoved] = useState('') // balanceColumns' columns as JSON, when a card moved
   const slots = new Map<string, React.ReactNode>(), sheets: React.ReactNode[] = []
   Children.toArray(children).forEach(child => {
     if (!isValidElement<{ area?: string; 'data-board-area'?: string }>(child)) return
     const area = child.props.area ?? child.props['data-board-area']
     if (area) slots.set(area, child); else sheets.push(child)
   })
+  const placed = (columns ?? []).map(col => col.map(c => c.id as string).filter(id => slots.has(id)))
+  const layoutKey = JSON.stringify(placed)
+  useLayoutEffect(() => {
+    const grid = ref.current
+    if (!balance || !grid) { setMoved(''); return }
+    const from: string[][] = JSON.parse(layoutKey)
+    // Always from the layout's own columns: a card measures the same in any column, so this settles.
+    const run = () => {
+      const packs = new Map([...grid.querySelectorAll<HTMLElement>('[data-board-pack]')].map(e => [e.dataset.boardId, JSON.parse(e.dataset.boardPack!)]))
+      const columns = [...grid.querySelectorAll<HTMLElement>(':scope > .board-custom-column')]
+      if (columns.length !== from.length || columns.some(c => !c.dataset.space) || !from.flat().every(id => packs.has(id))) return
+      const next = balanceColumns(from.map(col => col.map(id => ({ id, ...packs.get(id), movable: id !== 'clock' && id !== 'photo' }))),
+        columns.map(c => Number(c.dataset.space)), parseFloat(getComputedStyle(columns[0]).gap) || 0)
+      const key = JSON.stringify(next) === layoutKey ? '' : JSON.stringify(next)
+      setMoved(m => m === key ? m : key)
+    }
+    run()
+    const watch = new MutationObserver(run)
+    watch.observe(grid, { attributes: true, attributeFilter: ['data-board-pack', 'data-space'], subtree: true })
+    const resize = new ResizeObserver(run)
+    resize.observe(grid)
+    return () => { watch.disconnect(); resize.disconnect() }
+  }, [balance, layoutKey])
+  if (!columns) return <div className="board" style={style}>{children}</div>
+  const shownColumns = (moved ? JSON.parse(moved) as string[][] : placed).map(col => col.filter(id => slots.has(id)))
   const tiles = slots.get('tiles')
-  return <div className={`board board-custom-columns${automatic ? ' board-auto-columns' : ''}`} style={{ ...style, gridTemplateAreas: 'none', gridTemplateRows: tiles ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
+  return <div ref={ref} className={`board board-custom-columns${automatic ? ' board-auto-columns' : ''}`} style={{ ...style, gridTemplateAreas: 'none', gridTemplateRows: tiles ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
     {tiles}
-    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col) }}>
-      {col.map(c => slots.get(c.id))}
+    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} ids={balance ? shownColumns[i] : undefined} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col) }}>
+      {(balance ? shownColumns[i] : col.map(c => c.id)).map(id => slots.get(id))}
     </BoardColumn>)}
     {sheets}
   </div>
 }
 
-function BoardColumn({ automatic, style, children }: { automatic?: boolean; style: React.CSSProperties; children: React.ReactNode }) {
+/** `ids`: the cards' ids, in order, when the grid balances its columns: each card then says how it packs. */
+function BoardColumn({ automatic, ids, style, children }: { automatic?: boolean; ids?: string[]; style: React.CSSProperties; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const column = ref.current
@@ -140,11 +169,20 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
       }).map((choices, i) => columnCard(cards[i].matches('.board-photo, .board-glance-stack:not(.board-glance-rows)') ? 'stretch'
         : !cards[i].matches('.board-tidbit') ? 'card' : cards[i].querySelector('.board-trivia-body') ? 'stretch' : 'text',
       choices.map(c => ({ ...c, height: Math.ceil(c.height * zooms[i]) }))))
+      if (ids) cards.forEach((card, i) => {
+        const pack = JSON.stringify(packed[i])
+        card.dataset.boardId = ids[i]
+        if (card.dataset.boardPack !== pack) card.dataset.boardPack = pack
+      })
       const choices = packed.map(p => p.choices)
       const gap = parseFloat(getComputedStyle(column).gap) || 0
       // A short board's "More today" cards go last and can't go beside the add button, so their column ends above it.
+      // A balanced layout's rows end above it too, with room for More beside it (FitBody), so cards move to show them.
       const box = column.getBoundingClientRect(), scale = column.clientHeight ? box.height / column.clientHeight : 1
-      const height = cards.some(card => card.matches('.board-glance-rows')) ? Math.min(column.clientHeight, aboveFab(column, box).space / scale) : column.clientHeight
+      const above = aboveFab(column, box).space / scale
+      const height = cards.some(card => card.matches('.board-glance-rows')) ? Math.min(column.clientHeight, above)
+        : ids ? Math.min(column.clientHeight, above + MORE_SPACE) : column.clientHeight
+      if (ids && column.dataset.space !== String(Math.floor(height))) column.dataset.space = String(Math.floor(height))
       const space = height - gap * Math.max(0, cards.length - 1)
       const heights = packBoardColumn(choices, space, packed.map(p => p.stretch))
       const least = choices.reduce((sum, c) => sum + c[0].height, 0)
@@ -162,7 +200,7 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
     const content = new MutationObserver(fit)
     content.observe(column, { attributes: true, attributeFilter: ['style', 'data-board-choices'], childList: true, subtree: true })
     return () => { resize.disconnect(); content.disconnect() }
-  }, [automatic, children])
+  }, [automatic, ids, children])
   return <div ref={ref} className="board-custom-column" style={style}>{children}</div>
 }
 
@@ -839,7 +877,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   })], now.getTime(), meMemberId)
   const slotStrip = (fixed || boardW >= 700) && stripItems.length > 0
   return (
-    <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined}>
+    <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined} data-short={fixed && short || undefined}>
       <ToolbarChips host={chips ? chipHost : null} tiles={countTiles} />
       {parentDevice && <ApprovalSheet queue={approvals} open={approvalsOpen} onClose={() => setApprovalsOpen(false)} />}
       <FamilyAnnouncements />
@@ -849,7 +887,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
       {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
       {readyOpen && <BoardReadyToCook admin={parentDevice} onClose={() => setReadyOpen(false)} />}
       <BoardGrid columns={fixed ? custom?.columns ?? boardColumns(shown, short).map(col => col.map(id => ({ id: id as BoardCardId, size: 'm', density: 'normal' }))) : undefined}
-        automatic={!custom || cast}
+        automatic={!custom || cast} balance={!!custom && cast && short}
         style={custom ? custom.style : boardAreas(shown, short)}>
         {has('tiles') && (
           <nav data-board-area="tiles" className="board-tiles" aria-label={t('At a glance')} style={{ '--tile-cols': tileColumns(boardW, tiles.length) } as React.CSSProperties}>

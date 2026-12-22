@@ -4458,6 +4458,8 @@ html:root[data-cast] {
   :root[data-cast] .board-scroll[data-fixed] .board-clock .board-forecast { display: none; }
   /* The clock grows to its weather (Board.tsx), so the line wraps between its parts rather than cut "💧…" off. */
   :root[data-cast] .board-scroll[data-fixed] .board-weather-now { white-space: normal; }
+  /* A short cast screen's text is already drawn bigger: a layout's big text stays that size there, so every card gets its rows. */
+  :root[data-cast] .board-scroll[data-short] .board-density-big { zoom: 1; }
   :root[data-cast] .board-scroll[data-fixed] .board-photo { min-height: 0; }
   :root[data-cast] .board-scroll[data-fixed] .board-polls:not(:empty) ~ .board { height: auto; flex: 1 1 0; min-height: 0; }
 }

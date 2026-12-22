@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, tidbitCardsShown, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace } from '../src/boardFit.ts'
+import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, tidbitCardsShown, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace, balanceColumns } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -468,4 +468,20 @@ test('tidbitCardsShown: a layout\'s tips and quotes stay off a short screen, so 
   assert.equal(tidbitCardsShown({ layout: true, roomFor: 3, fixed: true, short: false }), 3, 'a wall keeps them')
   assert.equal(tidbitCardsShown({ layout: true, roomFor: 1, fixed: false, short: true }), 3, 'a board that scrolls keeps them')
   assert.equal(tidbitCardsShown({ layout: false, roomFor: 1, fixed: false, short: false }), 1, 'the default arrangement: what fits')
+})
+
+test('balanceColumns: a card hiding all its rows moves to a column with room, so each card shows a row first', () => {
+  const card = (id: string, ...hs: number[]) => ({ id, stretch: false, movable: true, choices: hs.map((height, i) => ({ height, rows: i, full: i === hs.length - 1 })) })
+  const clock = { id: 'clock', stretch: false, movable: false, choices: [{ height: 160, rows: 0, full: true }] }
+  const photo = { id: 'photo', stretch: true, movable: false, choices: [{ height: 100, rows: 0, full: false }, { height: 300, rows: 0, full: true }] }
+  // Kids on a Nest Hub: Today and Chores can't both show a row, Coming up has room under its last one.
+  const today = card('today', 90, 200, 300), chores = card('chores', 90, 180, 250), coming = card('coming', 90, 120)
+  assert.deepEqual(balanceColumns([[clock, photo], [today, chores], [coming]], 340, 8), [['clock', 'photo'], ['today'], ['coming', 'chores']])
+  // When each card already shows a row, nothing moves, even if a move would show one more.
+  const roomy = card('coming', 90, 150, 300)
+  assert.deepEqual(balanceColumns([[clock, photo], [card('today', 90, 160, 230), card('chores', 90, 150)], [roomy]], 340, 8), [['clock', 'photo'], ['today', 'chores'], ['coming']])
+  // No column has room for the card: it stays where the layout put it.
+  assert.deepEqual(balanceColumns([[clock, photo], [today, chores], [card('coming', 90, 260, 400)]], 340, 8), [['clock', 'photo'], ['today', 'chores'], ['coming']])
+  // The clock and the picture never move, and a column is never emptied.
+  assert.deepEqual(balanceColumns([[clock], [today, chores]], 340, 8), [['clock'], ['today', 'chores']])
 })
