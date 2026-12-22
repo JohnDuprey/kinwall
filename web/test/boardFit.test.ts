@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, tidbitCardsShown, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace, balanceColumns } from '../src/boardFit.ts'
+import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, tidbitCardsShown, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace, balanceColumns, packAboveFab } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -484,4 +484,19 @@ test('balanceColumns: a card hiding all its rows moves to a column with room, so
   assert.deepEqual(balanceColumns([[clock, photo], [today, chores], [card('coming', 90, 260, 400)]], 340, 8), [['clock', 'photo'], ['today', 'chores'], ['coming']])
   // The clock and the picture never move, and a column is never emptied.
   assert.deepEqual(balanceColumns([[clock], [today, chores]], 340, 8), [['clock'], ['today', 'chores']])
+})
+
+test('packAboveFab: when none of the strip\'s group cards fits above the add button, the card above them uses the room beside it', () => {
+  // Coming up (one row at 205, two at 310) above a group card (120), 300 above the button, 50 beside it.
+  const coming = [{ height: 90, rows: 0, full: false }, { height: 205, rows: 1, full: false }, { height: 310, rows: 2, full: false }, { height: 900, rows: 9, full: true }]
+  const glance = glanceChoices([120], 8)
+  // Above the button, Coming up's row and the group card don't fit together (325), nor do its two rows.
+  assert.deepEqual(packBoardColumn([coming, glance], 300), [90, 120])
+  // Beside the button, More fits: two rows rather than none.
+  assert.deepEqual(packAboveFab([coming, glance], 400, 300, 50), [310, 0])
+  // A group card that fits with a row still ends above the button, and still comes first.
+  assert.deepEqual(packAboveFab([coming, glance], 400, 330, 50), [205, 120])
+  // Nothing beside the button (it leaves no room for More), or a column too short for it: as before.
+  assert.deepEqual(packAboveFab([coming, glance], 400, 300, 0), [90, 120])
+  assert.deepEqual(packAboveFab([coming, glance], 305, 300, 50), [90, 120])
 })

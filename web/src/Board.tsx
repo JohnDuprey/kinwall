@@ -37,7 +37,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, packAboveFab, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -94,6 +94,43 @@ function fitCastBoard(el: HTMLElement) {
   const rooms = columns.map(c => c.dataset.room).filter(r => r !== undefined).map(Number)
   const z = castFit(el.clientHeight, el.scrollHeight + over, current, columns.length && rooms.length === columns.length ? Math.min(...rooms) : undefined)
   if (z !== current) el.style.setProperty('--board-fit', String(z))
+}
+
+/** `?fitDebug=1`: what the fixed Board measured, over it, so one photo of a screen we can't attach a
+ * debugger to (a Nest Hub) says why a card shows the rows it does. Each column: its height, the
+ * space it packs into, how much its smallest cards overflow; each card: its text zoom, its height,
+ * the rows it shows of all, and its choices (height/rows, F when whole). Not copy: never translated. */
+const FIT_DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fitDebug')
+function FitDebug({ board }: { board: React.RefObject<HTMLElement | null> }) {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    // Each line is name-value pairs: a name, then what it measured.
+    const line = (pairs: Record<string, unknown>) => Object.entries(pairs).map(([k, v]) => k + v).join(' ')
+    const r = (b: DOMRect) => [b.left, b.top, b.width, b.height].map(Math.round).join(',')
+    const read = () => {
+      const el = board.current
+      if (!el) return
+      const fab = document.querySelector('.fab')?.getBoundingClientRect()
+      const head = line({ screen: [innerWidth, innerHeight].join(','), dpr: devicePixelRatio, fit: el.style.getPropertyValue('--board-fit') || 1, board: [el.clientHeight, el.scrollHeight].join('/'), fab: fab ? r(fab) : '-' })
+      // Above the add button: the column's (BoardColumn) and a card's rows' (FitBody), in their own units.
+      const above = (e: HTMLElement) => { const b = e.getBoundingClientRect(); return Math.round(aboveFab(e, b).space / (e.clientHeight ? b.height / e.clientHeight : 1)) }
+      const columns = [...el.querySelectorAll<HTMLElement>('.board-custom-column')].flatMap((c, i) => [
+        line({ c: i, box: r(c.getBoundingClientRect()), h: c.clientHeight, fab: above(c), space: c.dataset.space ?? '-', over: c.dataset.over, room: c.dataset.room }),
+        ...([...c.children] as HTMLElement[]).map(k => {
+          const rows = [...k.querySelectorAll<HTMLElement>(ROWS)].filter(e => !e.matches('.snap-day-heading'))
+          const fit = k.querySelector<HTMLElement>(':scope > .board-fit')
+          const choices = (JSON.parse(k.getAttribute('data-board-choices') || '[]') as CardHeightChoice[]).map(x => [x.height, x.rows].join('/') + (x.full ? 'F' : ''))
+          return '  ' + line({ [k.className.replace(/board-card |board-/g, '')]: '', z: parseFloat(getComputedStyle(k).zoom) || 1, h: k.offsetHeight, set: k.style.getPropertyValue('--board-height') || '-',
+            rows: [rows.filter(e => !e.hidden).length, rows.length].join('/'), ...fit ? { fit: fit.clientHeight, fitfab: above(fit) } : {}, choices: choices.join(',') })
+        }),
+      ])
+      setText([head, ...columns].join('\n'))
+    }
+    read()
+    const timer = setInterval(read, 2000)
+    return () => clearInterval(timer)
+  }, [board])
+  return <pre className="board-fit-debug" aria-hidden="true">{text}</pre>
 }
 
 /** Fixed boards share height independently in each column. Unplaced children are sheets,
@@ -178,13 +215,16 @@ function BoardColumn({ automatic, ids, style, children }: { automatic?: boolean;
       const gap = parseFloat(getComputedStyle(column).gap) || 0
       // A short board's "More today" cards go last and can't go beside the add button, so their column ends above it.
       // A balanced layout's rows end above it too, with room for More beside it (FitBody), so cards move to show them.
+      // On the default board, when none of those cards shows, the card above them has More beside the button, where there's room for it.
       const box = column.getBoundingClientRect(), scale = column.clientHeight ? box.height / column.clientHeight : 1
-      const above = aboveFab(column, box).space / scale
-      const height = cards.some(card => card.matches('.board-glance-rows')) ? Math.min(column.clientHeight, above)
+      const fab = aboveFab(column, box), above = fab.space / scale
+      const glance = cards.some(card => card.matches('.board-glance-rows'))
+      const height = glance ? Math.min(column.clientHeight, above)
         : ids ? Math.min(column.clientHeight, above + MORE_SPACE) : column.clientHeight
       if (ids && column.dataset.space !== String(Math.floor(height))) column.dataset.space = String(Math.floor(height))
-      const space = height - gap * Math.max(0, cards.length - 1)
-      const heights = packBoardColumn(choices, space, packed.map(p => p.stretch))
+      const gaps = gap * Math.max(0, cards.length - 1), space = height - gaps
+      const heights = glance && !ids ? packAboveFab(choices, column.clientHeight - gaps, space, fab.beside ? MORE_SPACE : 0, packed.map(p => p.stretch))
+        : packBoardColumn(choices, space, packed.map(p => p.stretch))
       const least = choices.reduce((sum, c) => sum + c[0].height, 0)
       column.dataset.over = String(Math.max(0, Math.ceil(least - space)))
       column.dataset.room = String(space > 0 ? Math.round((space - least) / space * 1000) / 1000 : 0)
@@ -879,6 +919,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   return (
     <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined} data-short={fixed && short || undefined}>
       <ToolbarChips host={chips ? chipHost : null} tiles={countTiles} />
+      {FIT_DEBUG && fixed && <FitDebug board={scrollRef} />}
       {parentDevice && <ApprovalSheet queue={approvals} open={approvalsOpen} onClose={() => setApprovalsOpen(false)} />}
       <FamilyAnnouncements />
       <GetStarted />
