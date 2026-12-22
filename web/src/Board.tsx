@@ -96,6 +96,43 @@ function fitCastBoard(el: HTMLElement) {
   if (z !== current) el.style.setProperty('--board-fit', String(z))
 }
 
+/** `?fitDebug=1`: what the fixed Board measured, over it, so one photo of a screen we can't attach a
+ * debugger to (a Nest Hub) says why a card shows the rows it does. Each column: its height, the
+ * space it packs into, how much its smallest cards overflow; each card: its text zoom, its height,
+ * the rows it shows of all, and its choices (height/rows, F when whole). Not copy: never translated. */
+const FIT_DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fitDebug')
+function FitDebug({ board }: { board: React.RefObject<HTMLElement | null> }) {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    // Each line is name-value pairs: a name, then what it measured.
+    const line = (pairs: Record<string, unknown>) => Object.entries(pairs).map(([k, v]) => k + v).join(' ')
+    const r = (b: DOMRect) => [b.left, b.top, b.width, b.height].map(Math.round).join(',')
+    const read = () => {
+      const el = board.current
+      if (!el) return
+      const fab = document.querySelector('.fab')?.getBoundingClientRect()
+      const head = line({ screen: [innerWidth, innerHeight].join(','), dpr: devicePixelRatio, fit: el.style.getPropertyValue('--board-fit') || 1, board: [el.clientHeight, el.scrollHeight].join('/'), fab: fab ? r(fab) : '-' })
+      // Above the add button: the column's (BoardColumn) and a card's rows' (FitBody), in their own units.
+      const above = (e: HTMLElement) => { const b = e.getBoundingClientRect(); return Math.round(aboveFab(e, b).space / (e.clientHeight ? b.height / e.clientHeight : 1)) }
+      const columns = [...el.querySelectorAll<HTMLElement>('.board-custom-column')].flatMap((c, i) => [
+        line({ c: i, box: r(c.getBoundingClientRect()), h: c.clientHeight, fab: above(c), space: c.dataset.space ?? '-', over: c.dataset.over, room: c.dataset.room }),
+        ...([...c.children] as HTMLElement[]).map(k => {
+          const rows = [...k.querySelectorAll<HTMLElement>(ROWS)].filter(e => !e.matches('.snap-day-heading'))
+          const fit = k.querySelector<HTMLElement>(':scope > .board-fit')
+          const choices = (JSON.parse(k.getAttribute('data-board-choices') || '[]') as CardHeightChoice[]).map(x => [x.height, x.rows].join('/') + (x.full ? 'F' : ''))
+          return '  ' + line({ [k.className.replace(/board-card |board-/g, '')]: '', z: parseFloat(getComputedStyle(k).zoom) || 1, h: k.offsetHeight, set: k.style.getPropertyValue('--board-height') || '-',
+            rows: [rows.filter(e => !e.hidden).length, rows.length].join('/'), ...fit ? { fit: fit.clientHeight, fitfab: above(fit) } : {}, choices: choices.join(',') })
+        }),
+      ])
+      setText([head, ...columns].join('\n'))
+    }
+    read()
+    const timer = setInterval(read, 2000)
+    return () => clearInterval(timer)
+  }, [board])
+  return <pre className="board-fit-debug" aria-hidden="true">{text}</pre>
+}
+
 /** Fixed boards share height independently in each column. Unplaced children are sheets,
  * which keep their normal owner. Scrolling boards retain their row-by-row reading order.
  * `balance` (a layout on a short cast screen): cards move between columns when that leaves fewer
@@ -882,6 +919,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   return (
     <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined} data-short={fixed && short || undefined}>
       <ToolbarChips host={chips ? chipHost : null} tiles={countTiles} />
+      {FIT_DEBUG && fixed && <FitDebug board={scrollRef} />}
       {parentDevice && <ApprovalSheet queue={approvals} open={approvalsOpen} onClose={() => setApprovalsOpen(false)} />}
       <FamilyAnnouncements />
       <GetStarted />

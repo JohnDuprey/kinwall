@@ -3035,6 +3035,8 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 /* ---------- Board view (Board.tsx): one column on phones, two when there's room, and a
    full-height three-column bulletin board on the wall (cards show what fits, and "+3 more" opens the rest). ---------- */
 .board-scroll { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; container: board / inline-size; }
+/* ?fitDebug=1 (Board.tsx FitDebug): what the Board measured, over it, for a photo of a cast screen. */
+.board-fit-debug { position: fixed; left: 0; top: 0; z-index: 1000; margin: 0; padding: 4px; max-width: 100vw; background: rgb(0 0 0 / 0.75); color: #fff; font: 700 13px/1.3 ui-monospace, monospace; white-space: pre-wrap; pointer-events: none; }
 .board {
   display: grid; gap: var(--gap); padding: 4px var(--pad) var(--pad); grid-template-columns: minmax(0, 1fr);
   grid-template-areas: var(--board-areas-1); /* each layout's areas come from boardAreas() in Board.tsx: only the cards shown */
