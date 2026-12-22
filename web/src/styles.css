@@ -2978,13 +2978,14 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 :root[data-density="icons"] .snap-emoji, :root[data-density="icons"] .snap-time.snap-emoji { font-size: 1.75rem; }
 :root[data-density="icons"] .snap-avatar { width: 72px; height: 72px; font-size: 2.25rem; }
 @media (min-width: 900px) { .snap-greeting { font-size: 1.875rem; } }
-/* A short cast screen on its side (a Nest Hub): someone's day is a full-height panel clear of the
-   nav rail on either side, its greeting small and Profile, Show only and Day / Week on one row with
+/* A short cast screen on its side (a Nest Hub): a sheet is a full-height panel clear of the nav rail
+   on either side, scrolling inside; in someone's day, its greeting small and Profile, Show only and Day / Week on one row with
    it, so the day itself starts near the top instead of at the bottom edge. */
 @media (orientation: landscape) and (max-height: 820px) {
-  :root[data-cast] .sheet.snap-sheet { max-width: none; width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); height: calc(100% - var(--gap)); max-height: none; }
-  :root[data-cast] .snap-sheet .sheet-grabber { margin: 6px auto 0; }
-  :root[data-cast] .snap-sheet .sheet-header { padding-top: 2px; padding-bottom: 4px; }
+  /* Every sheet there (a card's +3 more, the strip's +N more, someone's day), not a small dialog. */
+  :root[data-cast] .sheet:not(.sheet-dialog) { max-width: none; width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); height: calc(100% - var(--gap)); max-height: none; margin-bottom: calc(var(--gap) / 2); border-radius: 26px; }
+  :root[data-cast] .sheet:not(.sheet-dialog) .sheet-grabber { margin: 6px auto 0; }
+  :root[data-cast] .sheet:not(.sheet-dialog) .sheet-header { padding-top: 2px; padding-bottom: 4px; }
   :root[data-cast] .snap-sheet .snap-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
   :root[data-cast] .snap-sheet .snap-hero { display: contents; }
   :root[data-cast] .snap-sheet .snap-hero > div { flex: 1 1 200px; min-width: 0; }
@@ -3281,6 +3282,11 @@ a.btn { text-decoration: none; } /* a link that looks like a button (the Board's
 
 .board-avatars { display: flex; gap: 2px; flex-shrink: 0; align-self: center; }
 .board-avatar { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.9375rem; flex-shrink: 0; }
+/* A row's faces stack, each a little over the one before with a ring in the row's color, so the title
+   gets the width. --face-ring: the row's background. */
+.board-avatars { gap: 0; }
+.board-avatars > .board-avatar { box-shadow: 0 0 0 2px var(--face-ring, var(--bg-alt)); }
+.board-avatars > .board-avatar + .board-avatar { margin-inline-start: -8px; }
 .board-bar { width: 5px; align-self: stretch; border-radius: 3px; flex-shrink: 0; }
 .board-event { align-items: flex-start; }
 .board-when { font-size: 0.8125rem; font-weight: 800; color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -3504,8 +3510,11 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
   inset: -2px var(--board-row-inline) auto; border-top: 1px solid var(--border);
 }
 .board-today .board-timeline > li > .snap-row,
-.board-today .board-timeline > .board-goal-line { background: transparent; }
+.board-today .board-timeline > .board-goal-line { background: transparent; --face-ring: var(--card); }
 .board-today .board-timeline > li > .board-action-due { background: var(--accent-tint); }
+/* A short family Board on a cast screen (a Nest Hub): in a card with two rows or more, titles keep to one line and end
+   in "…", so more rows show; the faces stay. The whole title is a tap away, in the event or More. */
+.board-scroll[data-one-line] .board-card[data-board-many] .board-fit .snap-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-today .board-action-due .snap-meta { color: var(--text); font-weight: 800; }
 
 .lib-reader-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
