@@ -17,7 +17,7 @@ Get Kinwall for iPhone and iPad (the Apple Watch app comes with the iPhone app):
 
 [![Download on the App Store](assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
 
-Google Play coming soon.
+[Android: join the closed test](getting-started/apps.md#android-closed-test).
 
 See [The Kinwall apps](getting-started/apps.md) for installation and sign-in.
 

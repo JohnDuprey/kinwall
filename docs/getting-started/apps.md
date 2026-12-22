@@ -4,9 +4,16 @@ Kinwall for iPhone and iPad is on the App Store. The Apple Watch app comes with 
 
 [![Download on the App Store](../assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
 
-Google Play is coming soon. Until then, Android phones can join the test (below) or use Kinwall in
-the browser and [add it to the Home Screen](put-it-on-the-wall.md#1-install-it-as-an-app-pwa),
+[Android: join the closed test](#android-closed-test). You can also use Kinwall in the browser and [add it to the Home Screen](put-it-on-the-wall.md#1-install-it-as-an-app-pwa),
 which works on any phone without an app store.
+
+## Android closed test
+
+1. Join the [kinwall-testers group](https://groups.google.com/g/kinwall-testers).
+2. [Become a tester](https://play.google.com/apps/testing/family.kinwall.app) with the same Google account.
+3. Install [Kinwall from Google Play](https://play.google.com/store/apps/details?id=family.kinwall.app).
+
+The Play page shows only after you opt in; if it says the app isn't found, wait a few minutes and try again.
 
 ## Signing in
 
@@ -27,7 +34,7 @@ Widgets and the Watch use the phone's sign-in, so they show the same family and 
 To try upcoming versions:
 
 * **iPhone and iPad**: open the [Kinwall beta on TestFlight](https://testflight.apple.com/join/WhWaQB2G) on the device and follow its steps.
-* **Android**: join the [kinwall-testers group](https://groups.google.com/g/kinwall-testers), then [become a tester](https://play.google.com/apps/testing/family.kinwall.app) with the same Google account, then install [Kinwall from Google Play](https://play.google.com/store/apps/details?id=family.kinwall.app). The Play page shows only after you opt in; if it says the app isn't found, wait a few minutes and try again.
+* **Android**: [join the closed test](#android-closed-test).
 
 Test builds can change, expire or stop taking new testers.
 
