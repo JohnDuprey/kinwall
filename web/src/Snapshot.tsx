@@ -133,9 +133,11 @@ function PersonSnapshot({ member, onClose, toCheckIn }: { member: Member; onClos
   }
 
   return (
-    <Sheet title={range === 'day' ? t("{name}'s day", { name: member.name }) : t("{name}'s week", { name: member.name })} onClose={onClose}>
+    <Sheet title={range === 'day' ? t("{name}'s day", { name: member.name }) : t("{name}'s week", { name: member.name })} onClose={onClose} className="snap-sheet">
       <BirthdayWelcome openedMember={member} />
       <CountdownGift member={member} />
+      {/* One compact row on a short cast screen (styles.css), so the day itself shows without scrolling. */}
+      <div className="snap-top">
       <div className="snap-hero">
         <Face m={member} className="snap-avatar" aria-hidden="true" />
         <div>
@@ -152,6 +154,7 @@ function PersonSnapshot({ member, onClose, toCheckIn }: { member: Member; onClos
       )}
       <Segmented label={t('Show')} value={range} onChange={setRange} className="snap-range"
         options={[{ key: 'day', label: t('Day') }, { key: 'week', label: t('Week') }]} />
+      </div>
       {error && <p className="snap-empty" role="alert">{error}</p>}
       {!shown && !error && <p className="snap-empty">{t('Loading…')}</p>}
       {range === 'day' && <TakeNow memberId={member.id} className="meds-now-day" />}

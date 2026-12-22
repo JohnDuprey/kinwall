@@ -2,6 +2,8 @@
 
 Tap a family member's avatar in the header (on a phone, tap the family button, then the person) to see **their day** at a glance. Switch to **Week** at the top for the next 7 days.
 
+On a short cast screen such as a Nest Hub, their day fills the screen's height, clear of the menu on the side. The greeting is smaller, with **Profile**, **Show only** and **Day** / **Week** beside it in one row, so the day itself starts near the top.
+
 ## Birthday welcome
 
 On your birthday, the first time you open Kinwall on a device that belongs to you, a birthday welcome shows your avatar, name and a short message. On a shared family display it appears when you open your day by tapping your avatar. A grown-up's full-access phone or computer shows only its owner's welcome, so opening a kid's day there saves the welcome for the kid. **Thanks!**, Close, Back or Escape dismisses it and keeps you where you were heading. It does not close on a timer.

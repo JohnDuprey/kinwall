@@ -2902,6 +2902,7 @@ button.notif-item:active { transform: scale(0.99); }
 }
 
 /* ---------- Member snapshot (Snapshot.tsx) ---------- */
+.snap-top { display: contents; } /* its own row only on a short cast screen, below */
 .snap-hero { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .snap-hero .snap-profile { margin-left: auto; flex: 0 0 auto; min-height: 44px; padding: 8px 16px; text-decoration: none; }
 .snap-avatar { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.75rem; flex-shrink: 0; }
@@ -2977,6 +2978,22 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 :root[data-density="icons"] .snap-emoji, :root[data-density="icons"] .snap-time.snap-emoji { font-size: 1.75rem; }
 :root[data-density="icons"] .snap-avatar { width: 72px; height: 72px; font-size: 2.25rem; }
 @media (min-width: 900px) { .snap-greeting { font-size: 1.875rem; } }
+/* A short cast screen on its side (a Nest Hub): someone's day is a full-height panel clear of the
+   nav rail on either side, its greeting small and Profile, Show only and Day / Week on one row with
+   it, so the day itself starts near the top instead of at the bottom edge. */
+@media (orientation: landscape) and (max-height: 820px) {
+  :root[data-cast] .sheet.snap-sheet { max-width: none; width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); height: calc(100% - var(--gap)); max-height: none; }
+  :root[data-cast] .snap-sheet .sheet-grabber { margin: 6px auto 0; }
+  :root[data-cast] .snap-sheet .sheet-header { padding-top: 2px; padding-bottom: 4px; }
+  :root[data-cast] .snap-sheet .snap-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+  :root[data-cast] .snap-sheet .snap-hero { display: contents; }
+  :root[data-cast] .snap-sheet .snap-hero > div { flex: 1 1 200px; min-width: 0; }
+  :root[data-cast] .snap-sheet .snap-avatar { width: 44px; height: 44px; font-size: 1.375rem; }
+  :root[data-cast] .snap-sheet .snap-greeting { font-size: 1.25rem; }
+  :root[data-cast] .snap-sheet .snap-sub { font-size: 0.875rem; }
+  :root[data-cast] .snap-sheet :is(.snap-profile, .snap-filter, .snap-range) { margin: 0; flex: none; width: auto; }
+  :root[data-cast] .snap-sheet .snap-filter { padding-inline: 16px; }
+}
 
 /* Phones with 4+ members and the bell: smaller avatars. */
 @media (max-width: 600px) {
@@ -4458,6 +4475,8 @@ html:root[data-cast] {
   :root[data-cast] .board-scroll[data-fixed] .board-clock .board-forecast { display: none; }
   /* The clock grows to its weather (Board.tsx), so the line wraps between its parts rather than cut "💧…" off. */
   :root[data-cast] .board-scroll[data-fixed] .board-weather-now { white-space: normal; }
+  /* A short cast screen's text is already drawn bigger: a layout's big text stays that size there, so every card gets its rows. */
+  :root[data-cast] .board-scroll[data-short] .board-density-big { zoom: 1; }
   :root[data-cast] .board-scroll[data-fixed] .board-photo { min-height: 0; }
   :root[data-cast] .board-scroll[data-fixed] .board-polls:not(:empty) ~ .board { height: auto; flex: 1 1 0; min-height: 0; }
 }

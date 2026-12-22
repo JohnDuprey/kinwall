@@ -113,11 +113,35 @@ export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], 
  * then scrolls) or a longer quote never takes height from the picture or another card's rows.
  * When even every card's smallest overflows (a cast screen), they go below theirs, the picture first. */
 export function packBoardColumn(all: CardHeightChoice[][], space: number, stretch: boolean[] = []): number[] {
+  const budget = Math.max(0, Math.floor(space))
+  const best = columnFit(all, space, stretch)
+  if (!best) { // even the smallest heights overflow: the picture and tidbits give up theirs before anything clips
+    let over = all.reduce((sum, choices) => sum + choices[0].height, 0) - budget
+    return all.map((choices, i) => {
+      const cut = stretch[i] ? Math.min(choices[0].height, over) : 0
+      over -= cut
+      return choices[0].height - cut
+    })
+  }
+  let spare = budget - best.used
+  return best.heights.map((height, i) => {
+    const grow = stretch[i] ? Math.max(0, Math.min(spare, all[i][all[i].length - 1].height - height)) : 0
+    spare -= grow
+    return height + grow
+  })
+}
+
+type ColumnFit = { bare: number; rows: number; whole: number; heights: number[]; used: number }
+const betterFit = (a: Omit<ColumnFit, 'heights' | 'used'>, b: Omit<ColumnFit, 'heights' | 'used'>) =>
+  a.bare < b.bare || a.bare === b.bare && (a.rows > b.rows || a.rows === b.rows && a.whole > b.whole)
+
+/** packBoardColumn's pick before stretching, with how many cards it leaves at just More (`bare`) and
+ * the rows it shows; null when even every card's smallest overflows. */
+function columnFit(all: CardHeightChoice[][], space: number, stretch: boolean[] = []): ColumnFit | null {
   const cards = all.map((choices, i) => stretch[i] ? choices.slice(0, 1) : choices)
-  type Fit = { bare: number; rows: number; whole: number; heights: number[] }
+  type Fit = Omit<ColumnFit, 'used'>
   const budget = Math.max(0, Math.floor(space))
   let fits = new Map<number, Fit>([[0, { bare: 0, rows: 0, whole: 0, heights: [] }]])
-  const better = (a: Fit, b: Fit) => a.bare < b.bare || a.bare === b.bare && (a.rows > b.rows || a.rows === b.rows && a.whole > b.whole)
   for (const choices of cards) {
     const next = new Map<number, Fit>()
     for (const [used, fit] of fits) for (const choice of choices) {
@@ -125,27 +149,50 @@ export function packBoardColumn(all: CardHeightChoice[][], space: number, stretc
       if (height > budget) continue
       const candidate = { bare: fit.bare + +(!choice.rows && !choice.full), rows: fit.rows + choice.rows, whole: fit.whole + +choice.full, heights: [...fit.heights, choice.height] }
       const previous = next.get(height)
-      if (!previous || better(candidate, previous)) next.set(height, candidate)
+      if (!previous || betterFit(candidate, previous)) next.set(height, candidate)
     }
-    if (!next.size) { // even the smallest heights overflow: the picture and tidbits give up theirs before anything clips
-      let over = cards.reduce((sum, choices) => sum + choices[0].height, 0) - budget
-      return cards.map((choices, i) => {
-        const cut = stretch[i] ? Math.min(choices[0].height, over) : 0
-        over -= cut
-        return choices[0].height - cut
-      })
-    }
+    if (!next.size) return null
     fits = next
   }
   let result: Fit | undefined, used = Infinity
   // Ties go to the fuller column: the same rows, but taller ones, rather than space left empty.
-  for (const [height, fit] of fits) if (!result || better(fit, result) || !better(result, fit) && height > used) { result = fit; used = height }
-  let spare = budget - used
-  return (result?.heights ?? []).map((height, i) => {
-    const grow = stretch[i] ? Math.max(0, Math.min(spare, all[i][all[i].length - 1].height - height)) : 0
-    spare -= grow
-    return height + grow
-  })
+  for (const [height, fit] of fits) if (!result || betterFit(fit, result) || !betterFit(result, fit) && height > used) { result = fit; used = height }
+  return result ? { ...result, used } : null
+}
+
+export type BalanceCard = { id: string; choices: CardHeightChoice[]; stretch: boolean; movable: boolean }
+/** A short cast screen's layout columns (cards in order, `space`: a column's height, `gap` between
+ * cards; or each column's, as one under the add button has less), with cards moved to the foot of another column while that leaves fewer cards at just
+ * More (of those, the one showing the most rows; the lowest card in a column first): so every card
+ * with rows shows one before another card shows a second, and spare room in one column goes to a
+ * card hiding all its rows in another. Only `movable` cards move
+ * (not the clock or the picture), a column is never emptied, and a move must do better, so the
+ * columns stay as the layout has them when that's as good. Returns each column's ids. */
+export function balanceColumns(columns: BalanceCard[][], space: number | number[], gap: number): string[][] {
+  const score = (col: BalanceCard[], i: number) => {
+    const fit = columnFit(col.map(c => c.choices), (typeof space === 'number' ? space : space[i]) - gap * Math.max(0, col.length - 1), col.map(c => c.stretch))
+    return fit ?? { bare: col.length + 1, rows: 0, whole: 0 }
+  }
+  const total = (cols: BalanceCard[][]) => cols.map(score).reduce((a, b) => ({ bare: a.bare + b.bare, rows: a.rows + b.rows, whole: a.whole + b.whole }))
+  let cols = columns.map(col => [...col]), now = total(cols)
+  for (let moves = 0; moves < 4; moves++) {
+    let best: { cols: BalanceCard[][]; score: typeof now } | null = null
+    cols.forEach((from, a) => [...from.entries()].reverse().forEach(([i, card]) => { // the lowest card in a column first
+      if (!card.movable || from.length < 2) return
+      cols.forEach((_, b) => {
+        if (a === b) return
+        const next = cols.map(col => [...col])
+        next[a].splice(i, 1)
+        next[b].push(card)
+        const s = total(next)
+        const than = best?.score ?? now
+        if (s.bare < than.bare || best && s.bare === than.bare && s.rows > than.rows) best = { cols: next, score: s }
+      })
+    }))
+    if (!best) break
+    ;({ cols, score: now } = best as { cols: BalanceCard[][]; score: typeof now })
+  }
+  return cols.map(col => col.map(c => c.id))
 }
 
 /** How a card packs in its column (packBoardColumn): `stretch` ones (the picture, trivia, which
