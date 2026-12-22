@@ -376,8 +376,14 @@ rate limits preserve it.
 
 `GET /api/routine-mode/{memberId}` returns an uncached decision for the current household day:
 `enabled`, `cutoff`, `date`, `timezone`, `locked`, `reason`, `remaining`, `total`, `validUntil`, and
-`checkedAt`. Parents can inspect children; a child's device can read only its own decision. Wall
-screens cannot read these decisions. Approved, assigned chores due today determine access.
+`checkedAt`. Parents can inspect children; a child's device can read only its own decision. A wall
+screen (a display key nobody owns) gets the status only, with `readOnly: true`: `enabled`, `date`,
+`timezone`, `locked`, `reason`, `total`, `remaining`, `start`, `cutoff`, `effectiveStart`,
+`effectiveCutoff`, `validUntil`, `checkedAt` and `bonus` with just `active`, `until` and
+`grantedMinutesToday`. No app or website lists, enrollment, chores to pick or bonus rules, and every
+other routine endpoint (changes, bonus Free time, apps, devices) still refuses it with 403. Only
+kids have a decision: a grown-up or a pet is 404. Approved, assigned chores due today determine
+access.
 
 `PUT /api/routine-mode/{memberId}` saves `{ enabled: boolean, cutoff: "HH:mm" }`. Parent access is
 required; only existing child members are accepted. The policy is opt-in and follows the chores

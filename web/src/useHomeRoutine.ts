@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api, getKey } from './api.ts'
 import { routinePoller } from './routinePolling.ts'
-import type { RoutineState } from './routineMode.ts'
-export type HomeRoutine = { id: string; name: string; state: RoutineState; unavailable: boolean }
+import type { RoutineStatus } from './routineMode.ts'
+export type HomeRoutine = { id: string; name: string; state: RoutineStatus; unavailable: boolean }
 
 /** One read loop for Home, shared by the compact and full chore layouts. */
 export function useHomeRoutine(members: { id: string; name: string }[], refreshTick: number): HomeRoutine[] {
-  const [states, setStates] = useState<Record<string, { state: RoutineState; unavailable: boolean }>>({})
+  const [states, setStates] = useState<Record<string, { state: RoutineStatus; unavailable: boolean }>>({})
   const ids = members.map(m => m.id).join(',')
   useEffect(() => {
     let active = true

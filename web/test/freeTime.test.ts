@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { freeTimeBlocker } from '../src/freeTime.ts'
+import { freeTimeBlocker, freeTimeHeadline } from '../src/freeTime.ts'
 import type { RoutineState } from '../src/routineMode.ts'
 
 const base = { enabled: true, cutoff: '19:30', allowedWebsitesOnly: false, allowedWebDomains: [], date: '2026-10-22', timezone: 'UTC', locked: false, reason: 'ready', total: 1, remaining: [], validUntil: '2026-10-22T19:30:00Z', checkedAt: '2026-10-22T19:00:00Z' } satisfies RoutineState
@@ -13,4 +13,16 @@ test('saved Free time says why it has to wait', () => {
   assert.match(freeTimeBlocker({ ...base, bonus: { ...bonus, capRemaining: 15 } })!, /all the extra/)
   assert.match(freeTimeBlocker({ ...base, checkedAt: '2026-10-22T20:25:00Z', bonus: { ...bonus, nextMinutes: 60, bankedMinutes: 60 } })!, /all 60 minutes/)
   assert.match(freeTimeBlocker({ ...base, checkedAt: '2026-10-22T21:00:00Z', bonus })!, /too late/)
+})
+
+test('Free time says where a child stands, for the Free time page and their profile', () => {
+  const clock = (iso: string) => iso.slice(11, 16)
+  const todo = { id: 'c', title: 'Read', completed: false, pending: false }
+  assert.equal(freeTimeHeadline({ ...base, enabled: false }, clock), 'Routine mode is off')
+  assert.equal(freeTimeHeadline({ ...base, reason: 'bonus', bonus: { ...bonus, until: '2026-10-22T20:00:00Z' } }, clock), 'Bonus Free time until 20:00')
+  assert.equal(freeTimeHeadline({ ...base, reason: 'scheduled' }, clock), 'Free time is available')
+  assert.equal(freeTimeHeadline({ ...base, reason: 'bedtime', locked: true }, clock), 'Free time is finished for today')
+  assert.equal(freeTimeHeadline({ ...base, locked: true, reason: 'chores', remaining: [todo] }, clock), 'One thing left before free time')
+  assert.equal(freeTimeHeadline({ ...base, locked: true, reason: 'chores', remaining: [todo, { ...todo, id: 'd' }] }, clock), '2 things left before free time')
+  assert.equal(freeTimeHeadline(base, clock), 'Ready for free time!')
 })

@@ -8,6 +8,7 @@ import { api, ApiError, MOCK } from './api.ts'
 import { useDialog } from './dialog.tsx'
 import { announce } from './a11y.tsx'
 import { freeTimeBlocker } from './freeTime.ts'
+import FreeTimeStatus from './FreeTimeStatus.tsx'
 import type { RoutineState } from './routineMode.ts'
 import type { RoutineNativeStatus } from './routineDevices.ts'
 import { demoChild, routineDemoStep, setDemoChild } from './routineDemo.ts'
@@ -56,17 +57,7 @@ export default function RoutineMode() {
         <div className="routine-school-links">{schoolLinks.map(domain => <a key={domain} className="btn btn-secondary" href={`https://${domain}`}>{domain}</a>)}</div>
       </section>}
       <section className="routine-card" aria-live="polite">
-        <div className="routine-symbol" aria-hidden="true">{!state.enabled ? '○' : state.locked ? '🔒' : '✓'}</div>
-        <h2>{!state.enabled ? t('Routine mode is off') : state.reason === 'bonus' && state.bonus?.until ? t('Bonus Free time until {time}', { time: clock(state.bonus.until) }) : state.reason === 'scheduled' ? t('Free time is available') : state.reason === 'bedtime' ? t('Free time is finished for today') : state.locked ? tn(state.remaining.length, 'One thing left before free time', '{n} things left before free time') : t('Ready for free time!')}</h2>
-        <p>{t('{done} of {total} chores approved', { done: state.total - state.remaining.length, total: state.total })}</p>
-        <progress aria-label={t('Approved chores')} max={Math.max(1, state.total)} value={state.total - state.remaining.length} />
-        {state.allowedWebsitesOnly && <p>{t('Allowed websites are available during routine mode.')}</p>}
-        <ul className="routine-list">{state.remaining.map(c => <li key={c.id}><span>{c.title}</span><span className="chip-static">{c.pending ? t('Waiting for a grown-up') : t('To do')}</span></li>)}</ul>
-        <a className="btn btn-primary" href="#/chores">{t('Open chores')}</a>
-        {state.reason === 'scheduled' && <p>{t('Routine mode starts at {time}.', { time: state.effectiveStart ?? state.start ?? '00:00' })}</p>}
-        <p className="settings-row-sub">{state.bonus?.until && state.bonus.grantedMinutesToday > 0
-          ? t('Free time ends at {time}, including bonus time.', { time: clock(state.bonus.until) })
-          : t('Free time ends at {time}, using your family’s timezone.', { time: state.effectiveCutoff ?? state.cutoff })}</p>
+        <FreeTimeStatus state={state} action={<a className="btn btn-primary" href="#/chores">{t('Open chores')}</a>} />
       </section>
       {state.enabled && !!state.bonus?.bankedMinutes && <section className="routine-card" aria-labelledby="routine-saved">
         <h2 id="routine-saved">{tn(state.bonus.bankedMinutes, 'One minute of Free time saved', '{n} minutes of Free time saved')}</h2>
