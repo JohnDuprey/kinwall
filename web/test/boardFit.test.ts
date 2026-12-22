@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace } from '../src/boardFit.ts'
+import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, tidbitCardsShown, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -461,4 +461,11 @@ test('castFit: a shrink left by the page loading grows back once every column ha
   scale = castFit(405, 419, scale)
   assert.equal(scale, 0.966)
   assert.equal(castFit(419, 419, scale, 0.01), 0.966)
+})
+
+test('tidbitCardsShown: a layout\'s tips and quotes stay off a short screen, so Chores today and Coming up get rows', () => {
+  assert.equal(tidbitCardsShown({ layout: true, roomFor: 0, fixed: true, short: true }), 0, 'Kids on a Nest Hub (1024×600 or 1280×800)')
+  assert.equal(tidbitCardsShown({ layout: true, roomFor: 3, fixed: true, short: false }), 3, 'a wall keeps them')
+  assert.equal(tidbitCardsShown({ layout: true, roomFor: 1, fixed: false, short: true }), 3, 'a board that scrolls keeps them')
+  assert.equal(tidbitCardsShown({ layout: false, roomFor: 1, fixed: false, short: false }), 1, 'the default arrangement: what fits')
 })

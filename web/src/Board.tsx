@@ -37,7 +37,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -586,11 +586,11 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   // with no params, as before, and each own card with its sources and categories (one at a time,
   // so a free API isn't asked twice at once). Keyed by query; '' is the family's.
   const own = !!device.tidbitCards?.length
-  // A layout (Settings -> This display -> Board layout) places its cards itself; the default arrangement
-  // takes as many quote cards as the screen has room for.
+  // A layout (Settings -> This display -> Board layout) places its cards itself, but leaves its quote
+  // cards out on a short screen; the default arrangement takes as many as the screen has room for.
   const layout = layoutFor(device.boardLayout, device.boardCustom, settings.boardPresets ?? [])
   const placed = new Set(layout?.columns.flat().map(c => c.id))
-  const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, layout ? 3 : roomFor)
+  const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, tidbitCardsShown({ layout: !!layout, roomFor, fixed, short }))
   const queries = [...new Set(cards.map(c => tidbitQuery(c) === null ? null : own ? tidbitQuery(c)! : ''))].filter((q): q is string => q !== null)
   const dayKey = `${p.year}-${p.month}-${p.day}`
   const [online, setOnline] = useState<Record<string, OnlineTidbits>>({})

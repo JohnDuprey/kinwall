@@ -193,6 +193,12 @@ export function tidbitCardsThatFit(width: number, height: number, fixed = false)
   return width < 880 || height >= 640 ? 3 : 1
 }
 
+/** How many quote cards the Board shows: a layout's own (up to 3), except on a short fixed board (a
+ *  Nest Hub, a tablet on its side), where Chores today and Coming up need the height; else what the
+ *  default arrangement has room for (`roomFor`, tidbitCardsThatFit). */
+export const tidbitCardsShown = ({ layout, roomFor, fixed, short }: { layout: boolean; roomFor: number; fixed: boolean; short: boolean }) =>
+  !layout ? roomFor : fixed && short ? 0 : 3
+
 /** Whether a fixed board (`height`: its CSS px) is short, a tablet on its side or a Nest Hub: boardAreas' `short`. */
 export const boardShort = (height: number) => height < 700
 
