@@ -32,7 +32,6 @@ test('a row\'s faces stack with a ring in the row\'s color', () => {
   assert.match(css, /background: transparent; --face-ring: var\(--card\);/)
 })
 
-test('the panel is centered beside the nav rail, as far from it as from the other edge', () => {
-  assert.match(short, /:root\[data-cast\]:has\(\.app-shell-rail-right\) \.sheet:not\(\.sheet-dialog\) \{ margin-right: calc\(var\(--rail-w\) \+ var\(--safe-r\) \+ var\(--scroll-clearance, 0px\)\); \}/)
-  assert.match(short, /:root\[data-cast\]:has\(\.app-shell-rail-left\) \.sheet:not\(\.sheet-dialog\) \{ margin-left: calc\(var\(--rail-w\) \+ var\(--safe-l\) \+ var\(--scroll-clearance, 0px\)\); \}/)
+test('the panel is centered on the whole screen, not beside the nav rail', () => {
+  assert.doesNotMatch(short, /\.sheet:not\(\.sheet-dialog\) \{ margin-(left|right):/)
 })

@@ -2996,10 +2996,6 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 @media (orientation: landscape) and (max-height: 820px) {
   /* Every sheet there (a card's +3 more, the strip's +N more, someone's day), not a small dialog. */
   :root[data-cast] .sheet:not(.sheet-dialog) { max-width: none; width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); height: calc(100% - var(--gap)); max-height: none; margin-bottom: calc(var(--gap) / 2); border-radius: 26px; }
-  /* Centered beside the rail, not over the whole screen, so it's as far from the rail as from the
-     other edge. The rail's width: its own, the notch side's safe area and the scrollbar's clearance. */
-  :root[data-cast]:has(.app-shell-rail-right) .sheet:not(.sheet-dialog) { margin-right: calc(var(--rail-w) + var(--safe-r) + var(--scroll-clearance, 0px)); }
-  :root[data-cast]:has(.app-shell-rail-left) .sheet:not(.sheet-dialog) { margin-left: calc(var(--rail-w) + var(--safe-l) + var(--scroll-clearance, 0px)); }
   :root[data-cast] .sheet:not(.sheet-dialog) .sheet-grabber { margin: 6px auto 0; }
   :root[data-cast] .sheet:not(.sheet-dialog) .sheet-header { padding-top: 2px; padding-bottom: 4px; }
   :root[data-cast] .snap-sheet .snap-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
