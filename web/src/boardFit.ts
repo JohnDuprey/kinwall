@@ -91,8 +91,9 @@ export type CardHeightChoice = { height: number; rows: number; full: boolean }
 
 /** Only useful card heights: complete rows with More, or the complete content without More.
  * Drop a partial height when showing everything would be shorter than reserving the button.
- * The smallest is no rows, just More ("5 meals"), so a tall first row never pushes a column over. */
-export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], content: number, chrome: number, moreSpace: number): CardHeightChoice[] {
+ * The smallest is no rows, just More ("5 meals"), so a tall first row never pushes a column over.
+ * `fill`: filler rows' bottoms (FitBody), whole heights past the last row, taken only when it's spare. */
+export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], content: number, chrome: number, moreSpace: number, fill: number[] = []): CardHeightChoice[] {
   const full = Math.ceil(chrome + content)
   let count = 0
   const choices: CardHeightChoice[] = rows.some(row => !row.heading) ? [{ height: Math.ceil(chrome + moreSpace), rows: 0, full: false }] : []
@@ -102,6 +103,8 @@ export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], 
     if (i < rows.length - 1) choices.push({ height: Math.ceil(chrome + row.bottom + moreSpace), rows: count, full: false })
   })
   choices.push({ height: full, rows: count, full: true })
+  // Filler rows after them (Today's other chores, their `fill` bottoms) only take room that's left.
+  for (const bottom of fill) if (bottom > content) choices.push({ height: Math.ceil(chrome + bottom), rows: count, full: true })
   return choices.filter((choice, i) => !choices.slice(i + 1).some(later => later.height <= choice.height))
 }
 
@@ -135,8 +138,9 @@ type ColumnFit = { bare: number; rows: number; whole: number; heights: number[];
 const betterFit = (a: Omit<ColumnFit, 'heights' | 'used'>, b: Omit<ColumnFit, 'heights' | 'used'>) =>
   a.bare < b.bare || a.bare === b.bare && (a.rows > b.rows || a.rows === b.rows && a.whole > b.whole)
 
-/** packBoardColumn's pick before stretching, with how many cards it leaves at just More (`bare`) and
- * the rows it shows; null when even every card's smallest overflows. */
+/** packBoardColumn's pick before stretching, with how many cards it leaves at just More (`bare`: not
+ * the strip's group cards at no height, which show nothing rather than "+3 more", so a card's own
+ * first row comes before them) and the rows it shows; null when even every card's smallest overflows. */
 function columnFit(all: CardHeightChoice[][], space: number, stretch: boolean[] = []): ColumnFit | null {
   const cards = all.map((choices, i) => stretch[i] ? choices.slice(0, 1) : choices)
   type Fit = Omit<ColumnFit, 'used'>
@@ -147,7 +151,7 @@ function columnFit(all: CardHeightChoice[][], space: number, stretch: boolean[] 
     for (const [used, fit] of fits) for (const choice of choices) {
       const height = used + choice.height
       if (height > budget) continue
-      const candidate = { bare: fit.bare + +(!choice.rows && !choice.full), rows: fit.rows + choice.rows, whole: fit.whole + +choice.full, heights: [...fit.heights, choice.height] }
+      const candidate = { bare: fit.bare + +(!choice.rows && !choice.full && choice.height > 0), rows: fit.rows + choice.rows, whole: fit.whole + +choice.full, heights: [...fit.heights, choice.height] }
       const previous = next.get(height)
       if (!previous || betterFit(candidate, previous)) next.set(height, candidate)
     }
@@ -166,8 +170,25 @@ function columnFit(all: CardHeightChoice[][], space: number, stretch: boolean[] 
  * than leave that room empty. `space` is the column's. */
 export function packAboveFab(all: CardHeightChoice[][], space: number, above: number, beside: number, stretch: boolean[] = []): number[] {
   const last = all.length - 1
-  const raised = all.map((choices, i) => i === last ? choices.map(c => c.height ? { ...c, height: c.height + beside } : c) : choices)
-  return packBoardColumn(raised, Math.min(space, above + beside), stretch).map((h, i) => i === last && h ? h - beside : h)
+  return packBoardColumn(raiseLast(all, beside), Math.min(space, above + beside), stretch).map((h, i) => i === last && h ? h - beside : h)
+}
+const raiseLast = (all: CardHeightChoice[][], by: number) => all.map((choices, i) => i === all.length - 1 ? choices.map(c => c.height ? { ...c, height: c.height + by } : c) : choices)
+
+/** Which column of a short board the strip's group cards (`glance`, its choices) go at the foot of:
+ * where they are (`from`) unless another shows more in all (fewer cards at just More, then more rows,
+ * then more cards whole), as packed (packAboveFab under the add button: each column's `room`, its
+ * height, the space above the button and how far More can go beside it). `columns`: each one's other
+ * cards, as they pack (columnCard). A card's own rows count before the group cards', so they never take a row's room. */
+export function glanceColumn(columns: { choices: CardHeightChoice[]; stretch: boolean }[][], glance: CardHeightChoice[], from: number, room: { space: number; above: number; beside: number }[], gap: number): number {
+  const score = (at: number) => columns.map((cards, i) => {
+    const all = i === at ? [...cards, { choices: glance, stretch: false }] : cards, gaps = gap * Math.max(0, all.length - 1)
+    const { space, above, beside } = room[i], choices = all.map(c => c.choices), stretch = all.map(c => c.stretch)
+    const fit = i === at ? columnFit(raiseLast(choices, beside), Math.min(space, above + beside) - gaps, stretch) : columnFit(choices, space - gaps, stretch)
+    return fit ?? { bare: all.length + 1, rows: 0, whole: 0 }
+  }).reduce((a, b) => ({ bare: a.bare + b.bare, rows: a.rows + b.rows, whole: a.whole + b.whole }))
+  let best = from, top = score(from)
+  columns.forEach((_, i) => { const s = score(i); if (betterFit(s, top)) { best = i; top = s } })
+  return best
 }
 
 export type BalanceCard = { id: string; choices: CardHeightChoice[]; stretch: boolean; movable: boolean }
