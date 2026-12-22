@@ -364,7 +364,11 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
   display: flex;
   flex-direction: column;
 }
-.scroll-y { overflow-y: auto; padding-inline-end: var(--scroll-clearance); -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+.scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+/* :where(): the build lowers inline padding for old Safari as `:not(:lang(…))` + padding-right, one
+   class heavier, so a bare .scroll-y would beat .sheet-body's own padding and leave pure-touch
+   screens (clearance 0) with nothing on the right. This keeps it as light as a plain class there. */
+:where(.scroll-y) { padding-inline-end: var(--scroll-clearance); }
 
 /* ---------- Segmented control ---------- */
 .segmented {

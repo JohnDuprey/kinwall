@@ -6,10 +6,19 @@ const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
 const mealsCss = readFileSync(new URL('../src/meals.css', import.meta.url), 'utf8')
 
 test('nested list scrollers keep clearance when overlay bars ignore gutters', () => {
-  for (const selector of ['.scroll-y', '.lists-col']) {
+  for (const selector of [':where(.scroll-y)', '.lists-col']) {
     const rule = css.split(selector + ' {')[1]?.split('}')[0] ?? ''
     assert.match(rule, /padding-inline-end: var\(--scroll-clearance\)/, selector)
   }
+})
+
+// The build lowers padding-inline-* for old Safari as `:not(:lang(…))` + padding-right, one class
+// heavier: a bare .scroll-y then beat .sheet-body's padding, so sheets on touch-only screens (the
+// Nest Hub, phones) had none on the right. :where() keeps the built rule as light as a class.
+test('scroll clearance stays lighter than a sheet body or page padding once built', () => {
+  const bare = css.split('\n.scroll-y {')[1]?.split('}')[0] ?? ''
+  assert.doesNotMatch(bare, /padding/)
+  assert.match(css, /\n:where\(\.scroll-y\) \{ padding-inline-end: var\(--scroll-clearance\); \}/)
 })
 
 test('a secondary fine pointer gets clearance while pure touch keeps its spacing', () => {
