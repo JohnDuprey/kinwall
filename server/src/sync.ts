@@ -10,6 +10,7 @@ import { providerEnv } from './providers/config.ts';
 import { redact } from './redact.ts';
 import { stored } from './i18n.ts';
 import { deterministicEventIds } from './event-id.ts';
+import { readSyncEvents, type StoredEvent } from './sync-event-reads.ts';
 import { parseMemberIds } from './calendar-members.ts';
 import { syncDueTaskLinks, taskSyncCutoff } from './tasks/sync.ts';
 
@@ -119,19 +120,6 @@ function insertEventStmt(env: Env, calendarId: string, ev: NormalizedEvent, now:
   );
 }
 
-type StoredEvent = {
-  id: string;
-  title: string;
-  start: string;
-  end: string;
-  all_day: number;
-  location: string | null;
-  description: string | null;
-  series_id: string | null;
-  reminders: string | null;
-  busy: number;
-};
-
 // The provider-sourced columns insertEventStmt writes, compared as stored.
 function sameAsStored(ev: NormalizedEvent, row: StoredEvent): boolean {
   return (
@@ -147,26 +135,11 @@ function sameAsStored(ev: NormalizedEvent, row: StoredEvent): boolean {
   );
 }
 
-// Hosted Kinwall is billed per row written, so a sync writes only the difference: insert new
-// ids, update rows whose provider fields changed, delete stored rows the provider no longer has.
-// An unchanged event is never touched. `window` limits deletes to events that start inside it
-// (a slice); without it the whole calendar is compared (full sync, ICS). Stored rows are read by
-// window and by id, since providers also return events that started before the window. Rows read are
-// billed too: the window half reads idx_events_calendar_start, the id half the primary key (`+` keeps
-// SQLite from walking the whole calendar for it instead).
-// An all-day row is a bare date, which sorts before every time that day, so one dated on the day the
-// window ends counts only once the window covers that whole day: providers start it at local midnight
-// (04:00Z in New York), and a slice ending earlier leaves it out without it being gone.
+// Compare only the sync slice and returned IDs. The reader avoids duplicate seeks and preserves
+// full-sync deletion detection, outside IDs and all-day boundaries under concurrent writes.
 async function diffEventStmts(env: Env, calendarId: string, events: NormalizedEvent[], window: { from: Date; to: Date } | null) {
   const ids = await deterministicEventIds(calendarId, events.map((ev) => ev.externalId));
-  const cols = 'id, title, start, end, all_day, location, description, series_id, reminders, busy';
-  const stored = window
-    ? env.DB.prepare(
-        `SELECT ${cols} FROM events WHERE calendar_id = ? AND start >= ? AND start < ? AND (all_day = 0 OR start < ?)
-         UNION SELECT ${cols} FROM events WHERE id IN (SELECT value FROM json_each(?)) AND +calendar_id = ?`,
-      ).bind(calendarId, window.from.toISOString(), window.to.toISOString(), window.to.toISOString().slice(0, 10), JSON.stringify(ids), calendarId)
-    : env.DB.prepare(`SELECT ${cols} FROM events WHERE calendar_id = ?`).bind(calendarId);
-  const byId = new Map((await stored.all<StoredEvent>()).results.map((r) => [r.id, r]));
+  const byId = new Map((await readSyncEvents(env.DB, calendarId, ids, window)).map(r => [r.id, r]));
   const now = new Date();
   const stmts = [];
   events.forEach((ev, i) => {

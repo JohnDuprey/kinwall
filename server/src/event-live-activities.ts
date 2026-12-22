@@ -7,7 +7,7 @@ import { sha256Hex } from './auth.ts';
 import { unseal } from './crypto.ts';
 import { swiftDate, unixSeconds } from './apns.ts';
 import type { Env } from './env.ts';
-export async function runEventLiveActivities(env: Env, now = new Date(), readPlans: EventPlanReader = createEventPlanReader(env.DB)) {
+export async function runEventLiveActivities(env: Env, now = new Date(), readPlans: EventPlanReader = createEventPlanReader(env.DB, true)) {
   if (!(await nativePushConfigured(env))) return;
   const db = env.DB;
   const { results: tokens } = await db

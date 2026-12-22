@@ -27,7 +27,7 @@ test('notification parts log the rows they read when the host counts them', asyn
   const logged = await run(true);
   const names = logged.map((l) => l.what);
   assert.ok(names.includes('notifications: event reminders'), names.join(', '));
-  assert.ok(names.includes('notifications: prune'), names.join(', '));
+  assert.ok(names.includes('notifications: hourly cleanup'), names.join(', '));
   assert.ok(logged.every((l) => l.rows >= 100));
 });
 

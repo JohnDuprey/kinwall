@@ -92,6 +92,25 @@ on period, person and rule writes, including imports and cascades. Chore duty gu
 revision in the same transaction as completion writes. This derived metadata is not exported or
 imported. Query-plan and behavior tests cover the bounded reads and transaction rollback.
 
+### Read-source refinements
+
+Migration 0181 adds three internal read revisions, hourly-cleanup progress and source triggers; it does not backfill,
+change or delete existing family data. Calendar slice sync reads its stored window once and
+looks up only missing provider IDs. Transactional event revisions detect writes between the
+read phases; repeated conflicts fall back to one atomic read. Full sync, moved events,
+all-day boundaries and deletion detection retain their existing behavior.
+
+Recipe ingredients and grocery ingredient suggestions use bounded, per-database memory
+caches. Recipe/ingredient inserts, edits, archive changes, deletes and imports invalidate
+those caches in the same transaction. Ratings, favorites, cooked history and meal kits remain
+live. Internal read revisions are neither exported nor imported; imports invalidate caches
+through their normal source writes. Restarts and eviction rebuild the caches.
+
+Chore input caches check dedicated chore, calendar-event and away revisions, including
+calendar visibility, school, household/member and relevant settings changes.
+Unrelated recipe, meal, list and upkeep writes no longer invalidate chore inputs. Permissions,
+routine policy and time windows are still checked on each request.
+
 ### Recipe reads
 
 Single-recipe reads use direct equality filters for the recipe and related rows, including tags,
@@ -201,3 +220,23 @@ Planning reuses `buildMeal`/`mealWrite` and `listItemInsert`, then emits ordinar
 after commit. No provider events or timed alerts are created. Source counters and receipts
 are not exported; shared drafts and applied item links are. Imports of older exports keep
 working, and an import replaces receipts only for weeks explicitly included in that file.
+
+### Reminder inputs and background cleanup
+
+Regular reminders and followed-event activity planning reuse bounded per-database input windows
+within each UTC hour. Personal follow rules stay live in each pass. The windows
+include forward slack for later ticks; delivery still evaluates the exact clock, household
+timezone, reminders, quiet hours and deduplication state each time. Event, calendar visibility,
+member/category, travel and meal/recipe changes invalidate the appropriate revisions, including
+imports and cascades. These caches hold no medicine or other health schedules.
+
+Notification retention, expired checked shopping items and old upkeep claims are cleaned at
+most hourly after a successful run. Progress persists across restarts and is excluded from
+export/import. Failed cleanup retries on the next maintenance tick; partial cleanup is
+idempotent. Existing retention cutoffs are unchanged. Security capability revocation keeps its
+existing prompt retry cadence, independently of hourly retention cleanup.
+
+Exact reminder wakes include followed-event Live Activities as well as medicine and school
+travel. Planning reads far enough ahead to find pre-start activity deadlines, then chooses only
+times before the next maintenance tick. An event activity failure cannot stop medicine delivery;
+failures propagate after both handlers finish so the host can schedule its retry.

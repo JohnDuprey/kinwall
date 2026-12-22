@@ -53,7 +53,7 @@ test('createKinwall: a failing part of the scheduled tick is logged and the rest
   const realError = console.error;
   console.error = (...args: unknown[]) => { logged.push(args.join(' ')); };
   try {
-    await kinwall.scheduled(new Date()); // resolves
+    await kinwall.scheduled(new Date(Date.now() + 3600000)); // resolves; hourly cleanup is due again
   } finally {
     console.error = realError;
   }

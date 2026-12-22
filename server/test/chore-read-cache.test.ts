@@ -167,9 +167,11 @@ test('read-source migration preserves existing records, remains idempotent and u
   raw.prepare("UPDATE chores SET title='Changed'").run();
   raw.exec(migration);
   assert.equal(raw.prepare('SELECT version FROM routine_read_source').first<{ version: number }>()!.version, 1);
+  raw.exec(readFileSync(new URL('0181_read_source_refinements.sql', directory), 'utf8'));
   const plan = raw.prepare('EXPLAIN QUERY PLAN ' + CHORE_READ_VERSION_SQL).all<{ detail: string }>().results.map(r => r.detail).join('\n');
-  assert.equal((plan.match(/USING INTEGER PRIMARY KEY/g) ?? []).length, 3, plan);
+  assert.equal((plan.match(/USING INTEGER PRIMARY KEY/g) ?? []).length, 2, plan);
   assert.doesNotMatch(plan, /SCAN/, plan);
+  assert.match(plan, /SEARCH e USING PRIMARY KEY/, plan);
   for (const [sql, values] of [
     ['SELECT item_id FROM task_link_items WHERE list_id=? AND parent_id IS NULL', ['list']],
     ['SELECT item_id FROM task_link_items WHERE list_id=? AND parent_id IN (SELECT value FROM json_each(?))', ['list', '["parent"]']],
@@ -177,4 +179,15 @@ test('read-source migration preserves existing records, remains idempotent and u
     const detail = raw.prepare('EXPLAIN QUERY PLAN ' + sql).bind(...values).all<{ detail: string }>().results.map(r => r.detail).join('\n');
     assert.match(detail, /idx_task_link_items_parent.*list_id=\? AND parent_id=\?/, detail);
   }
+});
+
+test('unrelated recipe/list changes leave warm chore inputs cached', async () => {
+  const f=fixture();let loads=0;const read=()=>cachedChoreRead(f.db,'dependency',async()=>++loads);
+  assert.equal(await read(),1);
+  f.raw.prepare("INSERT INTO recipes(id,name,default_servings,created_at,updated_at) VALUES('meal','Rice',4,'x','x')").run();
+  assert.equal(await read(),1);
+  f.raw.prepare("INSERT INTO lists(id,name,kind,created_at) VALUES('g','Groceries','shopping','x')").run();
+  assert.equal(await read(),1);
+  f.raw.prepare("UPDATE members SET name='Maya changed'").run();assert.equal(await read(),2);
+  f.raw.prepare("INSERT INTO settings VALUES('weekStart','1')").run();assert.equal(await read(),3);
 });

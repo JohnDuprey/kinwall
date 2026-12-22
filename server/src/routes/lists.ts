@@ -1,4 +1,5 @@
 import { people } from '../pets.ts';
+import { groceryIngredientsPlan } from '../ingredient-read-cache.ts';
 import { stored } from '../i18n.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
@@ -678,12 +679,13 @@ listsRoutes.openapi(
     const { id } = c.req.valid('param');
     const { store: tripStore, suggestions } = c.req.valid('query');
     const want = suggestions === 'false' && !tripStore ? 0 : 1; // a trip needs the aisles
-    // One round trip: list + items + groups + suggestions, all independent reads. The shopping-only
+    // List-specific data and catalog places share one batch; stable recipe suggestions are cached. The shopping-only
     // reads start from the list's row (`shop`, CROSS JOIN keeps it the outer loop), so on any other list
     // (or with suggestions=false) SQLite finds no row there and never reads the household-wide tables:
     // hosted is billed per row read.
     // Everything remembered comes from the list's own catalog (groceries or shopping).
     const shop = "l.id = ?1 AND l.kind = 'shopping' AND ?2";
+    const ingredientPlan = groceryIngredientsPlan(c.env.DB, id, want);
     const batch = await c.env.DB.batch<unknown>([
       c.env.DB.prepare('SELECT * FROM lists WHERE id = ?').bind(id),
       c.env.DB.prepare('SELECT * FROM list_items WHERE list_id = ?').bind(id), // ordered below, by the list's sortBy
@@ -715,8 +717,7 @@ listsRoutes.openapi(
       // Everything remembered: the values above, and where the top names go (memoryOf; sorted there, as a
       // SQL ORDER BY would read every row twice).
       c.env.DB.prepare(`SELECT m.name_key, m.store, m.category, m.aisle, m.updated_at FROM lists l CROSS JOIN item_memory m WHERE ${shop} AND m.catalog = coalesce(l.catalog, 'groceries')`).bind(id, want),
-      // Recipe ingredients: groceries only.
-      c.env.DB.prepare(`SELECT DISTINCT ri.name, ri.category FROM lists l CROSS JOIN recipes r JOIN recipe_ingredients ri ON ri.recipe_id = r.id WHERE ${shop} AND coalesce(l.catalog, 'groceries') = 'groceries' AND r.archived = 0 ORDER BY ri.name`).bind(id, want),
+      ...ingredientPlan.statements,
       // A trip at a store also walks the other type's lists' items for that store: planned for it, or
       // for anywhere and found there before (their own catalog's places) - with their aisle there.
       ...(tripStore
@@ -725,8 +726,8 @@ listsRoutes.openapi(
           ]
         : []),
     ]);
-    const [alsoRes] = batch.slice(13);
-    const [listRes, itemsRes, groupsRes, stepsRes, valuesRes, tzRes, notesRes, orderRes, mealsRes, placesRes, namesRes, memoryRes, ingredientsRes] = batch;
+    const [alsoRes] = batch.slice(14);
+    const [listRes, itemsRes, groupsRes, stepsRes, valuesRes, tzRes, notesRes, orderRes, mealsRes, placesRes, namesRes, memoryRes] = batch;
     const noteCounts = new Map((notesRes.results as { target_id: string; n: number }[]).map((r) => [r.target_id, r.n]));
     const list = (listRes.results as ListRow[])[0];
     if (!list) return c.json({ error: 'not found' }, 404);
@@ -739,6 +740,7 @@ listsRoutes.openapi(
     const steps = groupSteps(stepsRes.results as ListItemStepRow[]);
     const orderRows = orderRes.results as { store: string; aisle: string }[];
     const suggest = list.kind === 'shopping' && want === 1;
+    const ingredientsRes = { results: ingredientPlan.read(batch.slice(12, 14)) };
     const settingRows = new Map((tzRes.results as { key: string; value: string }[]).map((r) => [r.key, r.value]));
     const { stores, categories, aisles } = suggest ? suggestedValues(valuesRes.results as ValueRow[], memoryRes.results as ValueRow[], orderRows) : { stores: [], categories: [], aisles: [] };
     // The family's default store for this list type (settings), when it's one of these stores: first in every picker.

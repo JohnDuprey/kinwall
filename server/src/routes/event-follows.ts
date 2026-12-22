@@ -1,3 +1,4 @@
+import { cachedActivityInputs } from '../reminder-read-cache.ts';
 import { stored } from '../i18n.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
@@ -63,9 +64,10 @@ function plansFrom(events: Awaited<ReturnType<typeof eventInstances>>, rules: Fo
 }
 export type EventPlanReader = (member: string, from: Date, to: Date) => ReturnType<typeof eventPlans>;
 
-/** One notification/planning pass only. Calendar instances are shared by exact window, while
- * follow rules/plans stay per person. A new pass/request rereads edits and time boundaries. */
-export function createEventPlanReader(db: KinwallDb): EventPlanReader {
+/** Per-pass rules and plans. Calendar instances are shared by exact window, while
+ * follow rules/plans stay per person. Background callers may reuse revisioned hourly inputs;
+ * personal rules and exact time-window filtering are still evaluated in every pass. */
+export function createEventPlanReader(db: KinwallDb, reuseInputs = false): EventPlanReader {
   const plans = new Map<string, ReturnType<typeof eventPlans>>();
   const rulesByMember = new Map<string, ReturnType<typeof followRules>>();
   const eventsByWindow = new Map<string, ReturnType<typeof eventInstances>>();
@@ -84,7 +86,13 @@ export function createEventPlanReader(db: KinwallDb): EventPlanReader {
         if (!personalRules.length) return [];
         let events = eventsByWindow.get(window);
         if (!events) {
-          events = eventInstances(db, from, to, undefined, { purpose: 'activity' });
+          if (reuseInputs) {
+            const hour = 3600000;
+            const lo = Math.floor(from.getTime() / hour) * hour;
+            const hi = (Math.floor(to.getTime() / hour) + 1) * hour;
+            events = cachedActivityInputs(db, JSON.stringify([lo, hi]), () => eventInstances(db, new Date(lo), new Date(hi), undefined, { purpose: 'activity' }))
+              .then(rows => rows.filter(e => !e.allDay && Date.parse(e.start) < to.getTime() && Date.parse(e.end) > from.getTime()));
+          } else events = eventInstances(db, from, to, undefined, { purpose: 'activity' });
           eventsByWindow.set(window, events);
         }
         return plansFrom(await events, personalRules);

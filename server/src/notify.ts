@@ -1,3 +1,5 @@
+import { cachedReminderInputs } from './reminder-read-cache.ts';
+import { hourlyCleanup } from './hourly-cleanup.ts';
 import { schoolworkVisibleSql } from './schoolwork.ts';
 import { classifyDay, loadSchoolDays, schoolworkOff } from './school-days.ts';
 import { dueTravel, travelLegs, type TravelReminder } from './school-reminders.ts';
@@ -385,6 +387,8 @@ export async function sendToSub(env: Env, db: KinwallDb, row: PushSubRow, payloa
 // mealName names a meal's event there ("Tuesday Tacos", not "Dinner · Tuesday Tacos").
 type Occurrence = { eventId: string; occurrenceKey: string; title: string; start: string; allDay: boolean; memberIds: string[]; effective: number[]; leadMinutes: number; travelMinutes: number; location: string | null; prepAt: string | null; prepFor: string[]; category: string | null; step: string | null; mealName: string | null };
 
+const REMINDER_HOUR_MS = 3600000;
+
 async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string, h12: boolean, defaultReminders: number[], subs: PushSubRow[], hold: boolean, readPlans: EventPlanReader): Promise<void> {
   const eligible = subs.filter((s) => subPrefs(s).eventReminders);
   const fam = await familyLang(db);
@@ -392,21 +396,6 @@ async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string,
   const from = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const to = new Date(now.getTime() + SEARCH_WINDOW_MS);
 
-  // A long household default reaches every event without its own reminders: those can't be indexed, so
-  // that (rare) family scans the four weeks.
-  const longDefault = defaultReminders.some((m) => m > LONG_REMINDER_MINUTES);
-  const [calsRes, eventsRes, openRes, farRes, categoriesRes, membersRes] = await db.batch<unknown>([
-    db.prepare("SELECT id, kind, name, member_ids, enabled FROM calendars WHERE enabled = 1"),
-    ...eventRowsStmts(db, ENABLED, [], from, to),
-    // The GLOB (reminders holding a number of 1000 or more, a superset of the long ones) must match
-    // idx_events_long_reminders' WHERE (migrations/0145) exactly, or SQLite scans the four weeks.
-    db.prepare(longDefault
-      ? `SELECT * FROM events WHERE calendar_id ${ENABLED} AND start >= ? AND start < ? AND (reminders IS NULL OR ${HAS_LONG_REMINDER})`
-      : `SELECT * FROM events WHERE calendar_id ${ENABLED} AND start >= ? AND start < ? AND reminders GLOB '*[0-9][0-9][0-9][0-9]*' AND ${HAS_LONG_REMINDER}`).bind(to.toISOString().slice(0, 10), new Date(now.getTime() + FARTHEST_REMINDER_MS).toISOString(), LONG_REMINDER_MINUTES),
-    db.prepare('SELECT id, name, emoji FROM categories'),
-    db.prepare('SELECT id, name FROM members'),
-  ]);
-  const events = eventRowsFrom([eventsRes, openRes, farRes]);
   const effectiveOf = (row: EventRow): number[] => {
     let reminders: number[] | null = null;
     if (row.reminders) {
@@ -422,17 +411,41 @@ async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string,
   // How far ahead an event's reminders reach: its longest one, with room for travel, at least `to`.
   const reachOf = (effective: number[]) =>
     Math.min(now.getTime() + FARTHEST_REMINDER_MS, Math.max(to.getTime(), now.getTime() + (Math.max(0, ...effective.filter(Number.isFinite)) + 600) * 60000 + 24 * 60 * 60 * 1000));
-  const far = new Date(Math.max(to.getTime(), ...events.map((row) => reachOf(effectiveOf(row)))));
-  const refs = JSON.stringify(events.map(row => ({ calendarId: row.calendar_id, externalId: row.external_id })));
-  // Read links for the same candidates as the reminder loop. Hidden/filter resolution can run
-  // alongside this batch and reuses the event rows, without reading calendar history again.
-  const [[travelRes, mealsRes], hidden] = await Promise.all([
-    db.batch<unknown>([
-      db.prepare("SELECT calendar_id, external_id, travel_minutes, remind_before_leave FROM event_travel_overrides WHERE (calendar_id, external_id) IN (SELECT value->>'calendarId', value->>'externalId' FROM json_each(?))").bind(refs),
-      mealLinksQuery(db, events.map(row => row.id)),
-    ]),
-    hiddenInstanceKeys(db, from, far, events),
-  ]);
+  const hour = Math.floor(now.getTime() / REMINDER_HOUR_MS) * REMINDER_HOUR_MS;
+  const hourEnd = hour + REMINDER_HOUR_MS;
+  const { calsRes, events, categoriesRes, membersRes, travelRes, mealsRes, hidden } = await cachedReminderInputs(db, JSON.stringify([hour, tz, defaultReminders]), async () => {
+    // Superset of every exact per-tick window in this hour. Delivery still uses from/to above.
+    const from = new Date(hour - 24 * 3600000);
+    const to = new Date(hourEnd + SEARCH_WINDOW_MS);
+    // A long household default reaches every event without its own reminders: those can't be indexed, so
+    // that (rare) family scans the four weeks.
+    const longDefault = defaultReminders.some((m) => m > LONG_REMINDER_MINUTES);
+    const [calsRes, eventsRes, openRes, farRes, categoriesRes, membersRes] = await db.batch<unknown>([
+      db.prepare("SELECT id, kind, name, member_ids, enabled FROM calendars WHERE enabled = 1"),
+      ...eventRowsStmts(db, ENABLED, [], from, to),
+      // The GLOB (reminders holding a number of 1000 or more, a superset of the long ones) must match
+      // idx_events_long_reminders' WHERE (migrations/0145) exactly, or SQLite scans the four weeks.
+      db.prepare(longDefault
+        ? `SELECT * FROM events WHERE calendar_id ${ENABLED} AND start >= ? AND start < ? AND (reminders IS NULL OR ${HAS_LONG_REMINDER})`
+        : `SELECT * FROM events WHERE calendar_id ${ENABLED} AND start >= ? AND start < ? AND reminders GLOB '*[0-9][0-9][0-9][0-9]*' AND ${HAS_LONG_REMINDER}`).bind(to.toISOString().slice(0, 10), new Date(hourEnd + FARTHEST_REMINDER_MS).toISOString(), LONG_REMINDER_MINUTES),
+      db.prepare('SELECT id, name, emoji FROM categories'),
+      db.prepare('SELECT id, name FROM members'),
+    ]);
+    const events = eventRowsFrom([eventsRes, openRes, farRes]);
+    // Forward slack also covers a later tick's longest reminder reach in this bucket.
+    const far = new Date(Math.max(to.getTime(), ...events.map(row => reachOf(effectiveOf(row)) + REMINDER_HOUR_MS)));
+    const refs = JSON.stringify(events.map(row => ({ calendarId: row.calendar_id, externalId: row.external_id })));
+    // Read links for the same candidates as the reminder loop. Hidden/filter resolution can run
+    // alongside this batch and reuses the event rows, without reading calendar history again.
+    const [[travelRes, mealsRes], hidden] = await Promise.all([
+      db.batch<unknown>([
+        db.prepare("SELECT calendar_id, external_id, travel_minutes, remind_before_leave FROM event_travel_overrides WHERE (calendar_id, external_id) IN (SELECT value->>'calendarId', value->>'externalId' FROM json_each(?))").bind(refs),
+        mealLinksQuery(db, events.map(row => row.id)),
+      ]),
+      hiddenInstanceKeys(db, from, far, events),
+    ]);
+    return { calsRes, events, categoriesRes, membersRes, travelRes, mealsRes, hidden };
+  });
   const travelOverrides = new Map(
     (travelRes.results as unknown as { calendar_id: string; external_id: string; travel_minutes: number | null; remind_before_leave: number }[]).map((r) => [`${r.calendar_id}\u0000${r.external_id}`, r]),
   );
@@ -1452,7 +1465,6 @@ export async function runUpkeep(env: Env, db: KinwallDb, now: Date, tz: string, 
     await sendUpkeepNote(env, db, n, j, j.thingId ? thingById.get(j.thingId)?.name ?? null : null, today, now, kids, awayKids);
     publish(env, execCtx, 'upkeep.due', { jobId: j.id, title: j.title, dueOn: n.due, status: j.status }, false);
   }
-  await db.prepare('DELETE FROM upkeep_sent WHERE sent_at < ?').bind(new Date(now.getTime() - 400 * 86400000).toISOString()).run();
 }
 
 /** One upkeep note: in the bell and pushed (where "Home upkeep" is on) to the job's person, and the
@@ -1576,7 +1588,7 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   // Hold reminders at night (on unless the family turned it off): transitions, Live Activities,
   // battery alerts and the morning check-in reminder wait; event and medicine reminders don't.
   const hold = prefs.get('nightHoldReminders') !== 'false' && isNight(prefs.get('quietFrom'), prefs.get('quietTo'), now, tz);
-  const readPlans = createEventPlanReader(env.DB);
+  const readPlans = createEventPlanReader(env.DB, true);
   await part('event live activities', () => runEventLiveActivities(env,now,readPlans));
   await part('event reminders', () => runEventReminders(env, env.DB, now, tz, h12, defaultReminders, subs, hold,readPlans));
   const features = await readFeatures(env.DB);
@@ -1601,8 +1613,11 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   if (features.upkeep && !hold) await part('home upkeep', () => runUpkeep(env, env.DB, now, tz, _execCtx)); // held at night too
   if (!hold) await part('calendar reconnect', () => runCalendarReconnect(env, env.DB, now)); // held at night: the Board's banner shows it meanwhile
   if (!hold) await part('to-do list reconnect', () => runTaskLinkReconnect(env, env.DB, now)); // held at night too: the list shows its warning meanwhile
-  await part('prune', () => pruneSentNotifications(env.DB, now));
-  if (features.lists) await part('clear old ticked items', async () => { for (const id of await clearOldChecked(env.DB, now)) publish(env, _execCtx, 'list.changed', { id }); });
+  await part('hourly cleanup', () => hourlyCleanup(env.DB, now, async () => {
+    await pruneSentNotifications(env.DB, now);
+    if (features.lists) for (const id of await clearOldChecked(env.DB, now)) publish(env, _execCtx, 'list.changed', { id });
+    if (features.upkeep) await env.DB.prepare('DELETE FROM upkeep_sent WHERE sent_at < ?').bind(new Date(now.getTime() - 400 * 86400000).toISOString()).run();
+  }));
   if (!retry) await setTickWindowEnd(env.DB, now);
   // Retired capabilities are housekeeping, never a prerequisite for time-sensitive alerts.
   // Hosts with waitUntil can finish the alarm while the bounded cleanup batch is in flight.

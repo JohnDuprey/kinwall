@@ -8,7 +8,7 @@ import { MIGRATIONS } from './server/src/worker-migrations.ts'; // bundler must 
 const kinwall = createKinwall(env, { migrations: MIGRATIONS }); // env: Env, env.DB: KinwallDb
 await kinwall.fetch(request, ctx?);  // Response
 await kinwall.scheduled(now?, ctx?); // one cron tick: syncDue + runNotifications
-await kinwall.reminders(now?);       // medicine reminders only, without calendar sync
+await kinwall.reminders(now?);       // medicine, school and event activities; no calendar sync
 const next = await kinwall.nextReminderAt(now, nextRoutineTick); // Unix ms or null
 ```
 
@@ -20,19 +20,23 @@ const next = await kinwall.nextReminderAt(now, nextRoutineTick); // Unix ms or n
 ## Reminder alarms
 
 An embedding host with a durable timer can call `nextReminderAt(now, nextRoutineTick)` to find a
-pending medicine deadline before its normal maintenance tick (up to 24 hours ahead). It includes
+pending medicine, school travel or followed-event deadline before its maintenance tick. Medicine planning includes
 dose times, snoozes, follow-ups, parent late notes, refills and pending gateway retries, using the
 household timezone and the same timing rules and claim keys as delivery. Taken/skipped doses,
 disabled medicine reminders and completed claims are excluded. An overdue, unclaimed reminder
 within its delivery grace window returns `now`; a host should schedule a short asynchronous wake.
 
 Wake at the earlier of that deadline and the routine tick. For an earlier wake, call `reminders`;
-it sends only due medicine reminders and keeps existing feed/push deduplication. Keep the routine
+it delivers due medicine/school reminders and updates followed-event Live Activities, keeping
+existing deduplication. A pre-start event activity can wake the host before the event itself
+starts. Medicine and event-activity failures reach the host for retry after both handlers finish;
+school failures retain their existing logged retry behavior. Keep the routine
 sync deadline independently, and recalculate after successful writes, reminders and routine ticks.
 A host should retain a fallback alarm before outbound work and back off failures. These methods
 do not change the bundled Node or cron intervals, and do not guarantee APNs/device delivery time.
 The planner returns a timestamp only; medicine schedules and retry payloads remain encrypted in
-storage. No schema migration or backfill is required.
+storage. Apply the current server migrations, including 0181 for internal read revisions and
+cleanup progress; no family-data backfill is required.
 
 ## The database interface
 

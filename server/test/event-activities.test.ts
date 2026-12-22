@@ -352,3 +352,23 @@ test('event activities: an old activity the server can no longer reach does not 
   assert.deepEqual(events, ['end', 'start'], 'the unreachable Soccer activity is dropped, then Piano starts');
   assert.equal((await f.db.prepare("SELECT count(*) AS n FROM live_activity_tokens WHERE id='stale'").first<{ n: number }>())?.n, 0);
 });
+
+
+test('exact event wake starts a followed activity without maintenance and does not replay it', async () => {
+  const f = await setup();
+  await f.json(`/api/events/${f.event.id}/follow`, 'PUT', { enabled: true }, f.phone.key);
+  await f.json('/api/live-activities/tokens', 'PUT', { kind: 'start', token: 'ab'.repeat(32), preferences: { events: true } }, f.phone.key);
+  const { createKinwall } = await import('../src/entry.ts');
+  const host = createKinwall(f.env);
+  assert.equal(await host.nextReminderAt(new Date('2030-03-04T15:44:00Z'), new Date('2030-03-04T15:49:00Z')), Date.parse('2030-03-04T15:45:00Z'));
+  const prepare = f.db.prepare.bind(f.db);
+  f.db.prepare = ((sql: string) => {
+    assert.doesNotMatch(sql, /SELECT id FROM calendars WHERE kind/, 'exact wake must not run sync');
+    return prepare(sql);
+  }) as typeof f.db.prepare;
+  f.sent.length = 0;
+  await host.reminders(new Date('2030-03-04T15:45:00Z'));
+  assert.equal(f.sent.filter(aps => aps.event === 'start').length, 1);
+  await host.reminders(new Date('2030-03-04T15:45:01Z'));
+  assert.equal(f.sent.filter(aps => aps.event === 'start').length, 1);
+});

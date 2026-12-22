@@ -5,6 +5,7 @@ import { KIT_QUALIFIER, type Ingredient, type Meal, type Recipe, type RecipeTag,
 import { fillPlace, itemKey, recall } from './item-memory.ts';
 import { words, type Lang } from './i18n.ts';
 import { readMealKits } from './meal-kits.ts';
+import { recipeIngredientsPlan } from './ingredient-read-cache.ts';
 import { germanUnit, germanUnitFor } from './recipe-units.ts';
 
 export function normalizeIngredient(value: string): string {
@@ -132,15 +133,22 @@ export async function readRecipes(db: KinwallDb, opts: { id?: string; search?: s
   const related = candidates ? [JSON.stringify(tagIds), ...exact, tagIds.length] : exact;
   const match = (column: string) => candidates ? `${column} IN (SELECT recipe_id FROM matching_recipes)` : opts.id === undefined ? '1' : `${column} = ?`;
   const includeTags = opts.includeTags || tagIds.length > 0;
-  const [recipes, ingredients, ratings, favorites, cooking, tags] = await db.batch<unknown>([
+  const fullIngredients = !candidates && opts.id === undefined;
+  const ingredientRead = db.prepare(`${candidates}SELECT i.*, b.name AS basic_name FROM recipe_ingredients i LEFT JOIN recipes b ON b.id = i.basic_id WHERE ${match('i.recipe_id')} ORDER BY i.sort, i.id`).bind(...related);
+  const ingredientPlan = fullIngredients ? recipeIngredientsPlan(db) : null;
+  const batch = await db.batch<unknown>([
     db.prepare(`${candidates}SELECT * FROM recipes WHERE ${match('id')} AND (? = 1 OR archived = 0) AND (? IS NULL OR CASE WHEN kind = 'basic' THEN 'basic' ELSE coalesce(course, 'meal') END = ?) AND (? IS NULL OR instr(lower(name || coalesce(description, '')), lower(?)) > 0) ORDER BY name, id`).bind(...related, opts.archived ? 1 : 0, opts.kind ?? null, opts.kind ?? null, opts.search ?? null, opts.search ?? null),
-    db.prepare(`${candidates}SELECT i.*, b.name AS basic_name FROM recipe_ingredients i LEFT JOIN recipes b ON b.id = i.basic_id WHERE ${match('i.recipe_id')} ORDER BY i.sort, i.id`).bind(...related),
     db.prepare(`${candidates}SELECT recipe_id, member_id, stars FROM recipe_ratings WHERE ${match('recipe_id')}`).bind(...related),
     db.prepare(`${candidates}SELECT recipe_id, member_id FROM recipe_favorites WHERE ${match('recipe_id')} ORDER BY member_id`).bind(...related),
     db.prepare(`${candidates}SELECT recipe_id, count(*) AS cooked_count, max(date) AS last_cooked_date FROM meals WHERE status = 'prepared' AND recipe_id IS NOT NULL AND ${match('recipe_id')} GROUP BY recipe_id`).bind(...related),
     ...(includeTags ? [db.prepare(`${candidates}SELECT links.recipe_id, t.id, t.name FROM recipe_tag_links links
       JOIN recipe_tags t ON t.id = links.tag_id WHERE ${match('links.recipe_id')} ORDER BY t.name_key, t.id`).bind(...related)] : []),
+    ...(ingredientPlan ? ingredientPlan.statements : [ingredientRead]),
   ]);
+  const [recipes, ratings, favorites, cooking] = batch;
+  const tags = includeTags ? batch[4] : undefined;
+  const ingredientOffset = includeTags ? 5 : 4;
+  const ingredients = ingredientPlan ? { results: ingredientPlan.read(batch.slice(ingredientOffset)) } : batch[ingredientOffset];
   const kits = await readMealKits(db, opts.id ?? (recipes.results as RecipeRow[]).map(r => r.id));
   const tagsByRecipe = new Map<string, RecipeTag[]>();
   for (const { recipe_id, id, name } of (tags?.results ?? []) as (RecipeTag & { recipe_id: string })[]) {

@@ -1,6 +1,7 @@
 // Workers-compatible. The one way to host the server: worker.ts, node.ts and embedders (e.g. a
 // Durable Object per household) all go through createKinwall. See SPEC.md "Embedding the server".
 import { nextReminderAt } from './reminder-schedule.ts';
+import { runEventLiveActivities } from './event-live-activities.ts';
 import { createApp } from './app.ts';
 import type { Env, WaitCtx } from './env.ts';
 import { syncDue } from './sync.ts';
@@ -74,14 +75,16 @@ export function createKinwall(env: Env, opts: KinwallOptions = {}) {
       await ready();
       return app.fetch(request, env, ctx);
     },
-    /** Medicine and school travel reminders; hosts may wake at exact due times between routine ticks. */
+    /** Medicine, school travel and followed-event activities at exact deadlines between routine ticks. */
     async reminders(now = new Date()): Promise<void> {
       await ready();
       // A school reminder's failure is logged; a medicine failure still reaches the host, which retries.
       await runSchoolReminders(env, now).catch(e => console.error('school reminders skipped:', e instanceof Error ? e.name : 'error'));
-      await runMedicineReminders(env, now);
+      const results = await Promise.allSettled([runMedicineReminders(env, now), runEventLiveActivities(env, now)]);
+      // Both run even if one fails. Propagate failures so the host schedules a retry.
+      for (const result of results) if (result.status === 'rejected') throw result.reason;
     },
-    /** Earliest pending medicine or school travel deadline before the next routine tick, or null. */
+    /** Earliest pending medicine, school travel or followed-event deadline before maintenance, or null. */
     async nextReminderAt(now: Date, before: Date): Promise<number | null> {
       await ready();
       const times = (await Promise.all([nextReminderAt(env, now, before), nextSchoolTravelAt(env, now, before).catch(() => null)])).filter((x): x is number => x !== null);

@@ -70,9 +70,10 @@ export async function nextReminderAt(env:Env,now:Date,before:Date):Promise<numbe
  const medicine=await nextMedicineReminderAt(env,now,before);
  const {results:tokens}=await env.DB.prepare("SELECT t.preferences,COALESCE(k.owner,g.owner) AS owner FROM live_activity_tokens t LEFT JOIN api_keys k ON k.id=t.api_key_id LEFT JOIN oauth_grants g ON g.id=t.oauth_grant_id WHERE t.kind='start'").all<{preferences:string;owner:string|null}>();
  let next=medicine;
- const readPlans=createEventPlanReader(env.DB);
+ const readPlans=createEventPlanReader(env.DB,true);
  for(const owner of new Set(tokens.filter(t=>t.owner&&t.owner!=='shared'&&activityPreferences(t.preferences).events).map(t=>t.owner!))) {
-  const plans=await readPlans(owner,new Date(now.getTime()-8*3600000),before);
+  // A pre-start activity may be due before maintenance even though its event starts later.
+  const plans=await readPlans(owner,new Date(now.getTime()-8*3600000),new Date(now.getTime()+48*3600000));
   for(const p of plans)for(const iso of [p.showAt,p.leadAt,p.startsAt,p.endsAt]) {
    const at=iso?Date.parse(iso):NaN;
    if(at>now.getTime()&&at<=before.getTime())next=Math.min(next??Infinity,at);

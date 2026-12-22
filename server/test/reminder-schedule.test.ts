@@ -101,3 +101,15 @@ test('medicine Live Activity deadlines include personal snoozes and the exact wi
  assert.equal(await nextReminderAt(f.env,at('11:59:00'),at('12:04:00')),at('12:00:00').getTime());
  assert.equal(await nextReminderAt(f.env,at('12:00:01'),at('12:04:00')),null);
 });
+
+
+test('an event activity failure does not prevent a medicine deadline from being delivered', async () => {
+  const f = await fixture();
+  f.env.NATIVE_PUSH_SEND = async () => ({ ok: true, gone: false });
+  f.DB.prepare("INSERT INTO api_keys(id,name,hash,prefix,scope,owner,created_at) VALUES('event-phone','Phone','fake-event','fake','display','sam','x')").run();
+  f.DB.prepare("INSERT INTO live_activity_tokens(id,device,api_key_id,kind,activity,token,created_at,preferences) VALUES('event-start','event-device','event-phone','start','','fake','x',?)").bind(JSON.stringify({ events: true, medications: false, leaveBy: false })).run();
+  const prepare = f.DB.prepare.bind(f.DB);
+  f.DB.prepare = ((sql: string) => { if (/FROM event_follows/.test(sql)) throw new Error('test event failure'); return prepare(sql); }) as typeof f.DB.prepare;
+  await assert.rejects(createKinwall(f.env).reminders(at('09:00:00')), /test event failure/);
+  assert.equal(f.DB.prepare("SELECT count(*) AS n FROM notifications WHERE kind='medication'").first<{ n: number }>()!.n, 1);
+});

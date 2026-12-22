@@ -97,3 +97,19 @@ test('one pass shares a person’s plans, isolates people/windows and refreshes 
   const fresh = await follows.createEventPlanReader(f.db)('sam', from, to);
   assert.ok(fresh.every(p => p.title === 'Changed practice'));
 });
+
+test('background activity readers reuse hourly inputs but keep follow rules and exact windows live', async () => {
+  const f = setup(); f.follow('sam');
+  const first = await follows.createEventPlanReader(f.db, true)('sam', from, to);
+  f.queries.length = 0;
+  const laterFrom = new Date(from.getTime() + 60000), laterTo = new Date(to.getTime() + 60000);
+  const expected = await follows.createEventPlanReader(f.db)('sam', laterFrom, laterTo);
+  f.queries.length = 0;
+  assert.deepEqual(await follows.createEventPlanReader(f.db, true)('sam', laterFrom, laterTo), expected);
+  assert.equal(f.calendarReads(), 0, 'a new background pass reuses stable hourly windows');
+  f.raw.prepare("UPDATE event_follows SET enabled=0 WHERE member_id='sam'").run();
+  assert.equal((await follows.createEventPlanReader(f.db, true)('sam', laterFrom, laterTo)).every(p => p.muted), true);
+  assert.ok(first.some(p => !p.muted));
+  f.raw.prepare("UPDATE events SET title='Changed activity' WHERE id='repeat'").run();
+  assert.ok((await follows.createEventPlanReader(f.db, true)('sam', laterFrom, laterTo)).every(p => p.title === 'Changed activity'));
+});
