@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Fitting a Board card's rows to its space.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceCardsThatFit } from '../src/boardFit.ts'
+import { boardCardChoices, packBoardColumn, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, tidbitCardsThatFit, castFit, boardItems, moreLabel, pollHost, slotLayout, rowsThatFit, chipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, stripGroups, glanceArea, glanceFit, columnCard, glanceChoices, fabSpace } from '../src/boardFit.ts'
 
 const rows = (...bottoms: number[]) => bottoms.map(bottom => ({ bottom }))
 
@@ -394,17 +394,71 @@ test('glanceArea: the first quote slot left empty, only on a fixed board with so
   assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 1, roomFor: 3 }), 'tidbit2')
   assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 0, roomFor: 3 }), 'tidbit')
   assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 3, roomFor: 3 }), null, 'every slot has a quote card')
-  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 0, roomFor: 0 }), null, 'a short board: no room')
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 0, roomFor: 0 }), null, 'a wall with no room for quote cards')
+  assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 0, roomFor: 0, short: true }), 'tidbit2', 'a Nest Hub: under Coming up, not behind +N more')
   assert.equal(glanceArea({ fixed: true, hidden: 2, tidbits: 1, roomFor: 1 }), null)
   assert.equal(glanceArea({ fixed: true, hidden: 0, tidbits: 1, roomFor: 3 }), null, 'nothing hidden')
   assert.equal(glanceArea({ fixed: false, hidden: 2, tidbits: 1, roomFor: 3 }), null, 'a board that scrolls keeps +N more')
 })
 
-test('glanceCardsThatFit: whole group cards, in order, never part of one', () => {
-  assert.equal(glanceCardsThatFit([100, 80, 120], 400, 12), 3)
-  assert.equal(glanceCardsThatFit([100, 80, 120], 192, 12), 2, 'exactly two with the gap between them')
-  assert.equal(glanceCardsThatFit([100, 80, 120], 191, 12), 1)
-  assert.equal(glanceCardsThatFit([100, 80, 120], 99, 12), 0, 'a busy board: none, so +N more stays in the strip')
-  assert.equal(glanceCardsThatFit([100, 20], 110, 12), 1, 'a later small card does not jump the ranking')
-  assert.equal(glanceCardsThatFit([], 500, 12), 0)
+test('glanceFit: whole group cards in their order, each that still fits, never part of one', () => {
+  assert.deepEqual(glanceFit([100, 80, 120], 400, 12), [true, true, true])
+  assert.deepEqual(glanceFit([100, 80, 120], 192, 12), [true, true, false], 'exactly two with the gap between them')
+  assert.deepEqual(glanceFit([100, 80, 120], 191, 12), [true, false, false])
+  assert.deepEqual(glanceFit([100, 80, 120], 79, 12), [false, false, false], 'a busy board: none, so +N more stays in the strip')
+  assert.deepEqual(glanceFit([469, 259, 88], 360, 8), [false, true, true], 'a tall Chores group does not keep Family and Now off the Board')
+  assert.deepEqual(glanceFit([], 500, 12), [])
+})
+
+test('a Nest Hub: a tip shows whole above Coming up, never just "+1 more" beside empty space', () => {
+  // Kids on 1024×600: the tip (two lines) over Coming up's rows, in a 379px column.
+  const tip = boardCardChoices(rows(52, 70), 70, 79, 50)
+  assert.deepEqual(tip[0], { height: 129, rows: 0, full: false }, 'its smallest is just its heading and "+1 more"')
+  const coming = boardCardChoices([{ bottom: 30, heading: true }, ...rows(100, 170, 240, 310, 380)], 380, 40, 50)
+  const t = columnCard('text', tip), c = columnCard('card', coming)
+  assert.deepEqual(t, { choices: [{ height: 149, rows: 2, full: true }], stretch: false })
+  const heights = packBoardColumn([t.choices, c.choices], 379 - 8, [t.stretch, c.stretch])
+  assert.equal(heights[0], 149, 'the tip, whole')
+  assert.equal(heights[1], 190, 'Coming up: its day and first row, then More')
+  assert.ok(heights[0] + heights[1] <= 371, 'nothing overlaps')
+  assert.deepEqual(columnCard('stretch', tip), { choices: tip, stretch: true }, 'trivia still scrolls in what is left')
+})
+
+test('glanceChoices: the strip\'s hidden chips get a card on the Board before Coming up gets more rows', () => {
+  assert.deepEqual(glanceChoices([100, 80], 8), [{ height: 0, rows: 0, full: false }, { height: 80, rows: 1, full: false }, { height: 100, rows: 1, full: false }, { height: 188, rows: 2, full: true }])
+  assert.deepEqual(glanceChoices([], 8), [{ height: 0, rows: 0, full: true }])
+  // Each height is what glanceFit shows there, so the stack shows the cards its column made room for.
+  for (const c of glanceChoices([469, 259, 88, 187], 8)) assert.equal(glanceFit([469, 259, 88, 187], c.height, 8).filter(Boolean).length, c.rows)
+  // 1024×600: Coming up alone would take the column; with the group cards it keeps a row and one card shows.
+  const coming = boardCardChoices([{ bottom: 30, heading: true }, ...rows(78, 170, 262, 354)], 354, 40, 50)
+  assert.deepEqual(packBoardColumn([coming, glanceChoices([110, 96], 8)], 349 - 8), [168, 110])
+  // More room: the most rows and cards together, Coming up whole before a second card.
+  assert.deepEqual(packBoardColumn([coming, glanceChoices([110, 96], 8)], 520 - 8), [394, 110])
+  assert.deepEqual(packBoardColumn([coming, glanceChoices([110, 96], 8)], 620 - 8), [394, 214])
+})
+
+test('fabSpace: rows under the add button go to More, measured in the board\'s own units', () => {
+  const box = { left: 590, right: 870, top: 230, bottom: 580, height: 350 }
+  const fab = { left: 834, right: 898, top: 512, bottom: 576, height: 64 }
+  assert.deepEqual(fabSpace(box, null), { space: 350, beside: 0 })
+  assert.deepEqual(fabSpace(box, fab), { space: 274, beside: 76 }, 'More goes beside the button')
+  assert.deepEqual(fabSpace({ ...box, right: 580 }, fab), { space: 350, beside: 0 }, 'a column left of the button')
+  // Chrome 114 (a Nest Hub) at zoom 0.75: the card reports its own units (screen px / 0.75), the button screen px.
+  const z = 0.75, legacy = { left: 590 / z, right: 870 / z, top: 230 / z, bottom: 500 / z, height: 270 / z }
+  const old = fabSpace(legacy, fab)
+  assert.ok(old.space < 200, `mixing units hides rows that are clear of the button (${old.space})`)
+  assert.deepEqual(fabSpace(legacy, fab, 1 / z), { space: 360, beside: 0 }, 'clear of the button: every row')
+  assert.equal(Math.round(fabSpace({ ...legacy, bottom: 580 / z, height: 350 / z }, fab, 1 / z).space * z), 274, 'under it: the same rows as at full size')
+})
+
+test('castFit: a shrink left by the page loading grows back once every column has room to spare', () => {
+  assert.equal(castFit(536, 536, 0.755, 0.27), 1, 'Chrome 114 on load: three quarters size with a quarter of every column empty')
+  assert.equal(castFit(536, 536, 0.755, 0.09), 0.755, 'a fit that just fits stays')
+  assert.equal(castFit(536, 536, 0.755), 0.755, 'a column that does not say keeps the scale')
+  assert.equal(castFit(400, 420, 0.95, 0.5), 0.904, 'overflow still shrinks')
+  // Growing then shrinking settles: the shrink leaves almost nothing spare.
+  let scale = castFit(536, 536, 0.755, 0.27)
+  scale = castFit(405, 419, scale)
+  assert.equal(scale, 0.966)
+  assert.equal(castFit(419, 419, scale, 0.01), 0.966)
 })

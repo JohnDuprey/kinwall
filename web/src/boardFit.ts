@@ -107,7 +107,7 @@ export function boardCardChoices(rows: { bottom: number; heading?: boolean }[], 
 
 /** Pack whole rows across one column. Empty/short cards have one content-sized choice, never
  * a stretchy remainder. Prefer the fewest cards down to just More, then the most visible rows,
- * then complete cards, then less space.
+ * then complete cards, then more of the column used.
  * `stretch` cards (the picture, tidbits) pack at their smallest, then share what's left in column order,
  * each up to its full height: the picture above a tidbit gets it first, so answering trivia (which
  * then scrolls) or a longer quote never takes height from the picture or another card's rows.
@@ -138,13 +138,49 @@ export function packBoardColumn(all: CardHeightChoice[][], space: number, stretc
     fits = next
   }
   let result: Fit | undefined, used = Infinity
-  for (const [height, fit] of fits) if (!result || better(fit, result) || !better(result, fit) && height < used) { result = fit; used = height }
+  // Ties go to the fuller column: the same rows, but taller ones, rather than space left empty.
+  for (const [height, fit] of fits) if (!result || better(fit, result) || !better(result, fit) && height > used) { result = fit; used = height }
   let spare = budget - used
   return (result?.heights ?? []).map((height, i) => {
     const grow = stretch[i] ? Math.max(0, Math.min(spare, all[i][all[i].length - 1].height - height)) : 0
     spare -= grow
     return height + grow
   })
+}
+
+/** How a card packs in its column (packBoardColumn): `stretch` ones (the picture, trivia, which
+ * scrolls, and a wall's "More today" cards) take their smallest, then share what's left; `text` (a
+ * quote or a tip) shows whole or not at all, since its "+1 more" alone says nothing and leaves its
+ * space empty; anything else picks among its choices. */
+export function columnCard(kind: 'stretch' | 'text' | 'card', choices: CardHeightChoice[]): { choices: CardHeightChoice[]; stretch: boolean } {
+  return kind === 'text' ? { choices: choices.slice(-1), stretch: false } : { choices, stretch: kind === 'stretch' }
+}
+
+/** The "More today" group cards' useful heights in a short board's column (GlanceStack): what
+ * glanceFit shows at each, each card counted like a row, so the column makes room for at least one before it gives
+ * another card more rows, and the strip's hidden chips show on the Board rather than behind its +N more. */
+export function glanceChoices(heights: number[], gap: number): CardHeightChoice[] {
+  const shows = new Map<number, number>() // a height -> how many cards it shows
+  for (let set = 0; set < 1 << heights.length; set++) { // every height the cards can add up to (a handful of groups)
+    const budget = heights.reduce((sum, h, i) => set & 1 << i ? sum + h + gap : sum, -gap)
+    const fit = glanceFit(heights, budget, gap)
+    shows.set(Math.ceil(Math.max(0, heights.reduce((sum, h, i) => fit[i] ? sum + h + gap : sum, -gap))), fit.filter(Boolean).length)
+  }
+  return [...shows].sort((a, b) => a[0] - b[0]).map(([height, n]) => ({ height, rows: n, full: n === heights.length }))
+}
+
+type Box = { left: number; right: number; top: number; bottom: number; height: number }
+/** Where a card's rows end above the add button (FitBody): rows under it go to More, and More itself
+ * sits beside it when there's room (`scale`: the card's text zoom, `beside`: how much of More's height
+ * that frees). `box` is the rows' space as getBoundingClientRect gives it, `fab` the add button's, and
+ * `k` turns the button's screen px into the box's units: 1, or 1 / zoom on a browser whose zoomed
+ * elements report their own units (Chrome before 128, a Nest Hub's), else every row looks covered. */
+export function fabSpace(box: Box, fab: Box | null, k = 1, scale = 1): { space: number; beside: number } {
+  if (!fab) return { space: box.height, beside: 0 }
+  const f = { left: fab.left * k, right: fab.right * k, top: fab.top * k }
+  if (!(f.left < box.right && f.right > box.left && f.top < box.bottom)) return { space: box.height, beside: 0 }
+  const space = Math.max(0, f.top - 8 * k - box.top)
+  return { space, beside: f.left - box.left >= 160 * scale ? box.height - space : 0 }
 }
 
 /** How many tidbit cards a Board this size (CSS px) has room for: one on a phone (one column) and on
@@ -171,7 +207,12 @@ export const boardFixed = (width: number, tall: boolean, cast = false) => cast ?
  *  and nothing scrolls; never under 75%, where a long Board scrolls rather than go unreadable. */
 // Keep an existing fit when its cards resize: zoom changes wrapping and which rows fit, so growing
 // back to full size on those notifications can start an endless shrink/grow loop. A fresh fit uses 1.
-export const castFit = (client: number, need: number, current = 1) => need > client + 0.5 ? Math.max(0.75, Math.floor(current * client / need * 1000) / 1000) : current
+// `room`: the least spare share of any column's height at its cards' smallest (BoardColumn's
+// data-over), when every column says. A tenth or more spare everywhere means the shrink came from
+// something passing (the page still loading), so it starts again at full size; a shrink lands with
+// almost none spare, so that can't repeat.
+export const castFit = (client: number, need: number, current = 1, room?: number) =>
+  need > client + 0.5 ? Math.max(0.75, Math.floor(current * client / need * 1000) / 1000) : current < 1 && room !== undefined && room >= 0.1 ? 1 : current
 
 /** Columns for the Board's count tiles: one row when each gets `min` px, else as few balanced rows as
  * fit (six on a tablet: 3 + 3, not six slivers with their words cut off, nor 4 + 2). */
@@ -266,23 +307,22 @@ export function stripGroups<T extends { key: string }>(items: T[]): { group: Str
 }
 
 /** The quote-card slot a fixed Board's "More today" card takes (the strip's hidden chips, grouped):
- *  the first one no quote card fills, while the screen has room for it (tidbitCardsThatFit). None
- *  on a short or scrolling board: the strip's +N more holds them there. */
-export function glanceArea({ fixed, hidden, tidbits, roomFor }: { fixed: boolean; hidden: number; tidbits: number; roomFor: number }): string | null {
-  if (!fixed || !hidden || tidbits >= roomFor) return null
+ *  the first one no quote card fills, while the screen has room for it (tidbitCardsThatFit), else on a
+ *  short one (`short`, boardShort) the second's, under Coming up. None on a scrolling board: the
+ *  strip's +N more holds them there. */
+export function glanceArea({ fixed, hidden, tidbits, roomFor, short = false }: { fixed: boolean; hidden: number; tidbits: number; roomFor: number; short?: boolean }): string | null {
+  if (!fixed || !hidden) return null
+  // A short board (a Nest Hub) has no quote cards: the cards go under Coming up, which makes room for one.
+  if (tidbits >= roomFor) return short && !tidbits ? 'tidbit2' : null
   return ['tidbit', 'tidbit2', 'tidbit3'][tidbits] ?? null
 }
 
-/** How many of the stacked group cards (their `heights`, in order) fit `space` whole, with `gap`
- *  between them. Never part of a card: the rest stay behind the strip's +N more. */
-export function glanceCardsThatFit(heights: number[], space: number, gap: number): number {
-  let used = -gap, n = 0
-  for (const h of heights) {
-    if (used + gap + h > space + 0.5) break
-    used += gap + h
-    n++
-  }
-  return n
+/** Which of the stacked group cards (their `heights`, in order) fit `space` whole, with `gap` between
+ *  them: each in turn that still fits, so one tall group doesn't keep the smaller ones after it off
+ *  the Board (stripFit's rule). Never part of a card: the rest stay behind the strip's +N more. */
+export function glanceFit(heights: number[], space: number, gap: number): boolean[] {
+  let used = -gap
+  return heights.map(h => used + gap + h <= space + 0.5 ? (used += gap + h, true) : false)
 }
 
 /** How pressing a status chip is: 0 now (a dose due, time to leave), 1 needs someone today (a lunch
