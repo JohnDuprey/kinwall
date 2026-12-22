@@ -37,7 +37,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, packAboveFab, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -178,13 +178,16 @@ function BoardColumn({ automatic, ids, style, children }: { automatic?: boolean;
       const gap = parseFloat(getComputedStyle(column).gap) || 0
       // A short board's "More today" cards go last and can't go beside the add button, so their column ends above it.
       // A balanced layout's rows end above it too, with room for More beside it (FitBody), so cards move to show them.
+      // On the default board, when none of those cards shows, the card above them has More beside the button, where there's room for it.
       const box = column.getBoundingClientRect(), scale = column.clientHeight ? box.height / column.clientHeight : 1
-      const above = aboveFab(column, box).space / scale
-      const height = cards.some(card => card.matches('.board-glance-rows')) ? Math.min(column.clientHeight, above)
+      const fab = aboveFab(column, box), above = fab.space / scale
+      const glance = cards.some(card => card.matches('.board-glance-rows'))
+      const height = glance ? Math.min(column.clientHeight, above)
         : ids ? Math.min(column.clientHeight, above + MORE_SPACE) : column.clientHeight
       if (ids && column.dataset.space !== String(Math.floor(height))) column.dataset.space = String(Math.floor(height))
-      const space = height - gap * Math.max(0, cards.length - 1)
-      const heights = packBoardColumn(choices, space, packed.map(p => p.stretch))
+      const gaps = gap * Math.max(0, cards.length - 1), space = height - gaps
+      const heights = glance && !ids ? packAboveFab(choices, column.clientHeight - gaps, space, fab.beside ? MORE_SPACE : 0, packed.map(p => p.stretch))
+        : packBoardColumn(choices, space, packed.map(p => p.stretch))
       const least = choices.reduce((sum, c) => sum + c[0].height, 0)
       column.dataset.over = String(Math.max(0, Math.ceil(least - space)))
       column.dataset.room = String(space > 0 ? Math.round((space - least) / space * 1000) / 1000 : 0)

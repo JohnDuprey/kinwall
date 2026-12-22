@@ -160,6 +160,16 @@ function columnFit(all: CardHeightChoice[][], space: number, stretch: boolean[] 
   return result ? { ...result, used } : null
 }
 
+/** packBoardColumn for a short board's column under the add button whose last card is the strip's
+ * group cards (GlanceStack): those end above the button (`above`), but when none of them shows, the
+ * card above them may go `beside` further, where its More sits beside the button (FitBody), rather
+ * than leave that room empty. `space` is the column's. */
+export function packAboveFab(all: CardHeightChoice[][], space: number, above: number, beside: number, stretch: boolean[] = []): number[] {
+  const last = all.length - 1
+  const raised = all.map((choices, i) => i === last ? choices.map(c => c.height ? { ...c, height: c.height + beside } : c) : choices)
+  return packBoardColumn(raised, Math.min(space, above + beside), stretch).map((h, i) => i === last && h ? h - beside : h)
+}
+
 export type BalanceCard = { id: string; choices: CardHeightChoice[]; stretch: boolean; movable: boolean }
 /** A short cast screen's layout columns (cards in order, `space`: a column's height, `gap` between
  * cards; or each column's, as one under the add button has less), with cards moved to the foot of another column while that leaves fewer cards at just
