@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+const board = readFileSync(new URL('../src/Board.tsx', import.meta.url), 'utf8')
 const short = css.split('@media (orientation: landscape) and (max-height: 820px) {').slice(1).join('')
 
 test('every sheet on a short cast screen is a full-height panel clear of the nav rail, not just someone\'s day', () => {
@@ -13,6 +14,16 @@ test('every sheet on a short cast screen is a full-height panel clear of the nav
   assert.match(rule, /max-height: none/)
   // A small dialog (Delete "…"?) keeps its size.
   assert.doesNotMatch(short, /:root\[data-cast\] \.sheet \{/)
+})
+
+test('on a short cast family Board, a card with two rows or more keeps titles to one line, faces kept', () => {
+  assert.match(board, /data-one-line=\{fixed && short && cast && !custom \|\| undefined\}/)
+  assert.match(board, /toggleAttribute\('data-board-many', /)
+  const rule = css.split('.board-scroll[data-one-line] .board-card[data-board-many] .board-fit .snap-title {')[1]?.split('}')[0] ?? ''
+  assert.match(rule, /white-space: nowrap/)
+  assert.match(rule, /text-overflow: ellipsis/)
+  // Faces don't shrink, so the title gives way rather than them.
+  assert.match(css, /\.board-avatars \{ display: flex; gap: 2px; flex-shrink: 0;/)
 })
 
 test('a row\'s faces stack with a ring in the row\'s color', () => {

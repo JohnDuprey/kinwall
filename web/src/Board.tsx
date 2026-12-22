@@ -318,6 +318,8 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scr
     const fill = fillers.map(e => e.getBoundingClientRect().bottom - top)
     const choices = JSON.stringify([...keep, ...boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE, fill.map(f => f / zoom))])
     if (card.getAttribute('data-board-choices') !== choices) card.setAttribute('data-board-choices', choices)
+    // Two rows or more: on a short Board their titles keep to one line (styles.css), so more of them show.
+    card.toggleAttribute('data-board-many', els.filter(e => !e.matches('.snap-day-heading')).length > 1)
     if (scroll) return // Trivia keeps every answer in its own scrolling body.
     // A card with bigger or smaller text is zoomed: measure the space as drawn, like the rows.
     const box = w.getBoundingClientRect(), scale = w.clientHeight ? box.height / w.clientHeight : 1
@@ -932,7 +934,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   })], now.getTime(), meMemberId)
   const slotStrip = (fixed || boardW >= 700) && stripItems.length > 0
   return (
-    <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined} data-short={fixed && short || undefined}>
+    <div className="board-scroll" ref={scrollRef} data-fixed={fixed || undefined} data-short={fixed && short || undefined} data-one-line={fixed && short && cast && !custom || undefined}>
       <ToolbarChips host={chips ? chipHost : null} tiles={countTiles} />
       {FIT_DEBUG && fixed && <FitDebug board={scrollRef} />}
       {parentDevice && <ApprovalSheet queue={approvals} open={approvalsOpen} onClose={() => setApprovalsOpen(false)} />}

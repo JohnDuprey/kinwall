@@ -3512,6 +3512,9 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .board-today .board-timeline > li > .snap-row,
 .board-today .board-timeline > .board-goal-line { background: transparent; --face-ring: var(--card); }
 .board-today .board-timeline > li > .board-action-due { background: var(--accent-tint); }
+/* A short family Board on a cast screen (a Nest Hub): in a card with two rows or more, titles keep to one line and end
+   in "…", so more rows show; the faces stay. The whole title is a tap away, in the event or More. */
+.board-scroll[data-one-line] .board-card[data-board-many] .board-fit .snap-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-today .board-action-due .snap-meta { color: var(--text); font-weight: 800; }
 
 .lib-reader-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
