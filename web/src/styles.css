@@ -2978,13 +2978,14 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 :root[data-density="icons"] .snap-emoji, :root[data-density="icons"] .snap-time.snap-emoji { font-size: 1.75rem; }
 :root[data-density="icons"] .snap-avatar { width: 72px; height: 72px; font-size: 2.25rem; }
 @media (min-width: 900px) { .snap-greeting { font-size: 1.875rem; } }
-/* A short cast screen on its side (a Nest Hub): someone's day is a full-height panel clear of the
-   nav rail on either side, its greeting small and Profile, Show only and Day / Week on one row with
+/* A short cast screen on its side (a Nest Hub): a sheet is a full-height panel clear of the nav rail
+   on either side, scrolling inside; in someone's day, its greeting small and Profile, Show only and Day / Week on one row with
    it, so the day itself starts near the top instead of at the bottom edge. */
 @media (orientation: landscape) and (max-height: 820px) {
-  :root[data-cast] .sheet.snap-sheet { max-width: none; width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); height: calc(100% - var(--gap)); max-height: none; }
-  :root[data-cast] .snap-sheet .sheet-grabber { margin: 6px auto 0; }
-  :root[data-cast] .snap-sheet .sheet-header { padding-top: 2px; padding-bottom: 4px; }
+  /* Every sheet there (a card's +3 more, the strip's +N more, someone's day), not a small dialog. */
+  :root[data-cast] .sheet:not(.sheet-dialog) { max-width: none; width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); height: calc(100% - var(--gap)); max-height: none; margin-bottom: calc(var(--gap) / 2); border-radius: 26px; }
+  :root[data-cast] .sheet:not(.sheet-dialog) .sheet-grabber { margin: 6px auto 0; }
+  :root[data-cast] .sheet:not(.sheet-dialog) .sheet-header { padding-top: 2px; padding-bottom: 4px; }
   :root[data-cast] .snap-sheet .snap-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
   :root[data-cast] .snap-sheet .snap-hero { display: contents; }
   :root[data-cast] .snap-sheet .snap-hero > div { flex: 1 1 200px; min-width: 0; }
