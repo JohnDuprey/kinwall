@@ -7,12 +7,14 @@ first. This file adds how work gets done.
 ## How to work here
 
 - `scripts/new-feature.sh <name>` makes a worktree `../kinwall-<name>` on a fresh branch from
-  `main`, with its own `npm ci` (never symlink `node_modules` between worktrees).
+  `main`, with its own `npm ci` (never symlink `node_modules` between worktrees). Several can run
+  at once; a failed one removes what it made, so the same name can be tried again.
 - `scripts/check.sh` runs every check below; run it before pushing. A test run that prints no
   summary line means the tests didn't load, and the script treats that as a failure.
 - Land finished work on `main` (rebase onto `origin/main`, re-run the checks, push), then
-  `scripts/finish-feature.sh <name>` removes the worktree and branch once everything is on `main`
-  (`--all` cleans up every landed one).
+  `scripts/finish-feature.sh <name>` removes the worktree and branch once everything is on `main`,
+  squash merges included (`--all` cleans up every landed one). It skips a worktree that still has
+  uncommitted or untracked files.
 - One feature per branch, in files that don't overlap with other work in progress.
 
 ## Finding your way around
