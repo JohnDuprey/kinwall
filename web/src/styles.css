@@ -3480,6 +3480,13 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .board-timeline > .board-goal-line {
   padding-inline-start: calc(var(--board-row-inline) + 5px + var(--board-row-gap));
 }
+/* A chore with a timer: Start goes under its title rather than squeeze a long one into a sliver
+   (a narrow column, a cast screen's bigger text); the color bar runs down the whole row. */
+.board-timeline.snap-list > li > .board-chore-line[role="group"] {
+  position: relative; flex-wrap: wrap; row-gap: 6px; padding-inline-start: calc(var(--board-row-inline) + 5px + var(--board-row-gap));
+}
+.board-timeline .board-chore-line[role="group"] > .board-bar { position: absolute; inset-inline-start: var(--board-row-inline); top: var(--board-row-block); bottom: var(--board-row-block); }
+.board-timeline .board-chore-line[role="group"] > .snap-main { flex: 1 1 9em; }
 .board-timeline > li > .board-book-link { display: flex; align-items: center; }
 .board-coming .board-timeline > li > .board-book-link { background: var(--bg-alt); border-radius: 14px; }
 .board-timeline.snap-list > li > :is(.board-book-link, .snap-birthday) { gap: 0; }

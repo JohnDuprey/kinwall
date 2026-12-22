@@ -37,7 +37,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, packAboveFab, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, packAboveFab, glanceColumn, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -136,9 +136,11 @@ function FitDebug({ board }: { board: React.RefObject<HTMLElement | null> }) {
 /** Fixed boards share height independently in each column. Unplaced children are sheets,
  * which keep their normal owner. Scrolling boards retain their row-by-row reading order.
  * `balance` (a layout on a short cast screen): cards move between columns when that leaves fewer
- * of them at just "+3 more" (boardFit.ts balanceColumns), from what each column measured. */
-function BoardGrid({ columns, automatic, balance = false, style, children }: {
-  columns?: BoardCardSpec[][]; automatic?: boolean; balance?: boolean; style: React.CSSProperties; children: React.ReactNode
+ * of them at just "+3 more" (boardFit.ts balanceColumns), from what each column measured.
+ * `glance` (the default short board): the strip's group cards, by their slot, move to the column
+ * where they show more (boardFit.ts glanceColumn). */
+function BoardGrid({ columns, automatic, balance = false, glance, style, children }: {
+  columns?: BoardCardSpec[][]; automatic?: boolean; balance?: boolean; glance?: string; style: React.CSSProperties; children: React.ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [moved, setMoved] = useState('') // balanceColumns' columns as JSON, when a card moved
@@ -150,17 +152,26 @@ function BoardGrid({ columns, automatic, balance = false, style, children }: {
   })
   const placed = (columns ?? []).map(col => col.map(c => c.id as string).filter(id => slots.has(id)))
   const layoutKey = JSON.stringify(placed)
+  const arrange = balance || !!glance && placed.some(col => col.includes(glance))
   useLayoutEffect(() => {
     const grid = ref.current
-    if (!balance || !grid) { setMoved(''); return }
+    if (!arrange || !grid) { setMoved(''); return }
     const from: string[][] = JSON.parse(layoutKey)
     // Always from the layout's own columns: a card measures the same in any column, so this settles.
     const run = () => {
       const packs = new Map([...grid.querySelectorAll<HTMLElement>('[data-board-pack]')].map(e => [e.dataset.boardId, JSON.parse(e.dataset.boardPack!)]))
       const columns = [...grid.querySelectorAll<HTMLElement>(':scope > .board-custom-column')]
       if (columns.length !== from.length || columns.some(c => !c.dataset.space) || !from.flat().every(id => packs.has(id))) return
-      const next = balanceColumns(from.map(col => col.map(id => ({ id, ...packs.get(id), movable: id !== 'clock' && id !== 'photo' }))),
-        columns.map(c => Number(c.dataset.space)), parseFloat(getComputedStyle(columns[0]).gap) || 0)
+      const gap = parseFloat(getComputedStyle(columns[0]).gap) || 0
+      let next: string[][]
+      if (balance) next = balanceColumns(from.map(col => col.map(id => ({ id, ...packs.get(id), movable: id !== 'clock' && id !== 'photo' }))),
+        columns.map(c => Number(c.dataset.space)), gap)
+      else {
+        const at = from.findIndex(col => col.includes(glance!))
+        const room = columns.map(c => { const [space, above, beside] = c.dataset.space!.split(',').map(Number); return { space, above, beside } })
+        const to = glanceColumn(from.map(col => col.filter(id => id !== glance).map(id => packs.get(id))), packs.get(glance!).choices, at, room, gap)
+        next = from.map((col, i) => [...col.filter(id => id !== glance), ...i === to ? [glance!] : []])
+      }
       const key = JSON.stringify(next) === layoutKey ? '' : JSON.stringify(next)
       setMoved(m => m === key ? m : key)
     }
@@ -170,21 +181,23 @@ function BoardGrid({ columns, automatic, balance = false, style, children }: {
     const resize = new ResizeObserver(run)
     resize.observe(grid)
     return () => { watch.disconnect(); resize.disconnect() }
-  }, [balance, layoutKey])
+  }, [arrange, balance, glance, layoutKey])
   if (!columns) return <div className="board" style={style}>{children}</div>
   const shownColumns = (moved ? JSON.parse(moved) as string[][] : placed).map(col => col.filter(id => slots.has(id)))
   const tiles = slots.get('tiles')
   return <div ref={ref} className={`board board-custom-columns${automatic ? ' board-auto-columns' : ''}`} style={{ ...style, gridTemplateAreas: 'none', gridTemplateRows: tiles ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
     {tiles}
-    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} ids={balance ? shownColumns[i] : undefined} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col) }}>
-      {(balance ? shownColumns[i] : col.map(c => c.id)).map(id => slots.get(id))}
+    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} balance={balance} ids={arrange ? shownColumns[i] : undefined} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col) }}>
+      {(arrange ? shownColumns[i] : col.map(c => c.id)).map(id => slots.get(id))}
     </BoardColumn>)}
     {sheets}
   </div>
 }
 
-/** `ids`: the cards' ids, in order, when the grid balances its columns: each card then says how it packs. */
-function BoardColumn({ automatic, ids, style, children }: { automatic?: boolean; ids?: string[]; style: React.CSSProperties; children: React.ReactNode }) {
+/** `ids`: the cards' ids, in order, when the grid arranges its columns: each card then says how it
+ * packs, and the column its space (`balance`, a layout's: one number; else its height, the space
+ * above the add button and how far More goes beside it). */
+function BoardColumn({ automatic, balance, ids, style, children }: { automatic?: boolean; balance?: boolean; ids?: string[]; style: React.CSSProperties; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const column = ref.current
@@ -220,10 +233,12 @@ function BoardColumn({ automatic, ids, style, children }: { automatic?: boolean;
       const fab = aboveFab(column, box), above = fab.space / scale
       const glance = cards.some(card => card.matches('.board-glance-rows'))
       const height = glance ? Math.min(column.clientHeight, above)
-        : ids ? Math.min(column.clientHeight, above + MORE_SPACE) : column.clientHeight
-      if (ids && column.dataset.space !== String(Math.floor(height))) column.dataset.space = String(Math.floor(height))
+        : balance ? Math.min(column.clientHeight, above + MORE_SPACE) : column.clientHeight
+      const beside = fab.beside ? MORE_SPACE : 0
+      const published = balance ? String(Math.floor(height)) : [column.clientHeight, Math.min(column.clientHeight, above), beside].map(Math.floor).join(',')
+      if (ids && column.dataset.space !== published) column.dataset.space = published
       const gaps = gap * Math.max(0, cards.length - 1), space = height - gaps
-      const heights = glance && !ids ? packAboveFab(choices, column.clientHeight - gaps, space, fab.beside ? MORE_SPACE : 0, packed.map(p => p.stretch))
+      const heights = glance && !balance ? packAboveFab(choices, column.clientHeight - gaps, space, beside, packed.map(p => p.stretch))
         : packBoardColumn(choices, space, packed.map(p => p.stretch))
       const least = choices.reduce((sum, c) => sum + c[0].height, 0)
       column.dataset.over = String(Math.max(0, Math.ceil(least - space)))
@@ -240,7 +255,7 @@ function BoardColumn({ automatic, ids, style, children }: { automatic?: boolean;
     const content = new MutationObserver(fit)
     content.observe(column, { attributes: true, attributeFilter: ['style', 'data-board-choices'], childList: true, subtree: true })
     return () => { resize.disconnect(); content.disconnect() }
-  }, [automatic, ids, children])
+  }, [automatic, balance, ids, children])
   return <div ref={ref} className="board-custom-column" style={style}>{children}</div>
 }
 
@@ -300,10 +315,10 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scr
     if (card.style.getPropertyValue('--board-min-height') !== min) card.style.setProperty('--board-min-height', min)
     // Trivia's smallest is its question, choices and answer line, as before it's answered; Try again scrolls.
     const keep = scroll && info.length > 3 ? [{ height: Math.ceil(chrome + info[2].bottom / zoom), rows: 0, full: false }] : []
-    const choices = JSON.stringify([...keep, ...boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE)])
+    const fill = fillers.map(e => e.getBoundingClientRect().bottom - top)
+    const choices = JSON.stringify([...keep, ...boardCardChoices(scroll ? [] : info.map(row => ({ ...row, bottom: row.bottom / zoom })), content, chrome, MORE_SPACE, fill.map(f => f / zoom))])
     if (card.getAttribute('data-board-choices') !== choices) card.setAttribute('data-board-choices', choices)
     if (scroll) return // Trivia keeps every answer in its own scrolling body.
-    const fill = fillers.map(e => e.getBoundingClientRect().bottom - top)
     // A card with bigger or smaller text is zoomed: measure the space as drawn, like the rows.
     const box = w.getBoundingClientRect(), scale = w.clientHeight ? box.height / w.clientHeight : 1
     for (const e of extras) e.hidden = false
@@ -928,7 +943,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
       {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
       {readyOpen && <BoardReadyToCook admin={parentDevice} onClose={() => setReadyOpen(false)} />}
       <BoardGrid columns={fixed ? custom?.columns ?? boardColumns(shown, short).map(col => col.map(id => ({ id: id as BoardCardId, size: 'm', density: 'normal' }))) : undefined}
-        automatic={!custom || cast} balance={!!custom && cast && short}
+        automatic={!custom || cast} balance={!!custom && cast && short} glance={short && glance || undefined}
         style={custom ? custom.style : boardAreas(shown, short)}>
         {has('tiles') && (
           <nav data-board-area="tiles" className="board-tiles" aria-label={t('At a glance')} style={{ '--tile-cols': tileColumns(boardW, tiles.length) } as React.CSSProperties}>
