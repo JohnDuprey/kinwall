@@ -27,7 +27,7 @@ import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery, usePhoneHeader } from './us
 import { useNavMode, type NavMode } from './useNavMode.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance, useTheme, type LockedView } from './useTheme.ts'
 import { lockedOut, meSlot, navBadgeCount, restingHash } from './calendarViews.ts'
-import { deviceKindHint, idleWaitsForTyping, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
+import { deviceKindHint, idleWaits, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
 import { pickAfterIdle } from './actingAs.ts'
 import { PIN_RE, pinWaitMs, pressPinKey } from './quietPin.ts'
 import { inkFor } from './color.ts'
@@ -46,6 +46,7 @@ import { TimerButton, TimerHost } from './Timers.tsx'
 import { CLOCK_SPOTS, nextSpot, spotStyle, type Spot } from './nightClock.ts'
 import SnapshotSheet from './Snapshot.tsx'
 import Sheet from './Sheet.tsx'
+import { unsavedSheets } from './sheetHistory.ts'
 import { LeaveByLiveActivity } from './NowNext.tsx'
 import { MedicationLiveActivity } from './TakeNow.tsx'
 import { formatTime, resolveHour12, setHour12 } from './timeFormat.ts'
@@ -1351,9 +1352,10 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   }, [wall])
 
   // idle reset: 2 min of no touch/pointer/keyboard activity -> back to Home's Board (or a locked display's calendar view), close sheets.
-  // Not while someone is in a text field: a slow typist or a screen-reader user reading a form
-  // mustn't lose it; a wall screen waits only 10 minutes for that, then lets go of the field
-  // (wallScreen.ts idleWaitsForTyping). Tabbing, typing and wheel-scrolling all count as activity.
+  // Not while someone is in a text field or a sheet has unsaved changes: a slow typist, a
+  // screen-reader user reading a form or someone who stepped away mid-event mustn't lose it; a wall
+  // screen waits only 10 minutes for that, then lets go of the field (wallScreen.ts idleWaits).
+  // Tabbing, typing and wheel-scrolling all count as activity.
   // It's for the wall: on by default for wall screens and kids' devices, off for a parent's
   // phone or computer (Settings → This device can change either).
   const idleReset = device.idleReset ?? wallDefaultsOn(parentDevice, device)
@@ -1370,10 +1372,9 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       clearTimeout(timer)
       timer = setTimeout(() => {
         const field = document.activeElement
-        if (field instanceof HTMLElement && field.matches('input:not([type="checkbox"]), textarea, select, [contenteditable]')) {
-          if (idleWaitsForTyping(wall, Date.now() - last)) { reset(); return }
-          field.blur() // the on-screen keyboard goes too
-        }
+        const typing = field instanceof HTMLElement && field.matches('input:not([type="checkbox"]), textarea, select, [contenteditable]')
+        if (idleWaits({ wall, idleFor: Date.now() - last, typing, unsaved: unsavedSheets.size > 0 })) { reset(); return }
+        if (typing) field.blur() // the on-screen keyboard goes too
         // Never out of an open activity (Paint, the sticker book, an added game): a kid mid-picture
         // pauses, and taps inside an added activity's frame never reach this window anyway.
         // Nor out of shopping mode (the list is on screen in a store aisle, not on the wall), Get

@@ -90,3 +90,7 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', () => she
 /** Sheet's dirty prop: true, or 'auto' once something was typed or picked in its fields. When it
  * holds, ✕, Escape, a backdrop tap, a swipe down and Back ask "Discard changes?" first. */
 export const unsavedChanges = (dirty: boolean | 'auto', typed: boolean) => dirty === true || (dirty === 'auto' && typed)
+
+/** Open sheets holding unsaved changes (Sheet adds itself while `unsavedChanges` holds). The idle
+ * reset waits while any is open (wallScreen.ts idleWaits), since it closes sheets without asking. */
+export const unsavedSheets = new Set<string>()

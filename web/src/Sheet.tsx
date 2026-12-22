@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { XIcon } from './icons.tsx'
 import { reducedMotion } from './a11y.tsx'
 import { useKeyboard } from './keyboard.ts'
-import { sheetHistory, unsavedChanges } from './sheetHistory.ts'
+import { sheetHistory, unsavedChanges, unsavedSheets } from './sheetHistory.ts'
 import { useDialogMaybe } from './dialog.tsx'
 import { useBackClose } from './backStack.ts'
 import { t } from './i18n.ts'
@@ -71,6 +71,12 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
     sheetHistory.opened(token, () => onBackRef.current())
     return () => sheetHistory.closed(token, () => onGoneRef.current?.())
   }, [token])
+  // The idle reset (App.tsx) closes sheets without asking: it waits while this one has unsaved changes.
+  useEffect(() => {
+    if (!changed) return
+    unsavedSheets.add(token)
+    return () => { unsavedSheets.delete(token) }
+  }, [changed, token])
 
   // Dialog basics: focus moves in on open and back on close, Escape closes, Tab wraps inside.
   useEffect(() => {

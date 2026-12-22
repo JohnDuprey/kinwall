@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Which devices act as a wall screen, and when the night screen shows.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceKindHint, deviceKindOf, deviceKindSaid, deviceKindValue, IDLE_CEILING_MS, idleWaitsForTyping, isNight, isWallScreen, remindersHeld, widgetParent, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, WAKE_MS } from '../src/wallScreen.ts'
+import { deviceKindHint, deviceKindOf, deviceKindSaid, deviceKindValue, IDLE_CEILING_MS, idleWaits, idleWaitsForTyping, isNight, isWallScreen, remindersHeld, widgetParent, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, WAKE_MS } from '../src/wallScreen.ts'
 
 test('isWallScreen: paired displays always are; other devices only with the switch on', () => {
   assert.equal(isWallScreen('display', {}), true)
@@ -111,6 +111,16 @@ test('idleWaitsForTyping: a wall waits for a focused text field up to 10 minutes
   assert.equal(idleWaitsForTyping(true, 2 * 60 * 1000), true)
   assert.equal(idleWaitsForTyping(true, IDLE_CEILING_MS), false, 'an abandoned form on the wall goes back Home')
   assert.equal(idleWaitsForTyping(false, 60 * 60 * 1000), true, 'a parent typing slowly never loses it')
+})
+
+test('idleWaits: unsaved changes in an open sheet hold the idle reset like typing does', () => {
+  const two = 2 * 60 * 1000
+  assert.equal(idleWaits({ wall: true, idleFor: two, typing: false, unsaved: false }), false, 'nothing open: back to Home')
+  assert.equal(idleWaits({ wall: true, idleFor: two, typing: false, unsaved: true }), true, 'a half-made event stays put')
+  assert.equal(idleWaits({ wall: false, idleFor: two, typing: false, unsaved: true }), true, "a kid's device keeps it too")
+  assert.equal(idleWaits({ wall: true, idleFor: two, typing: true, unsaved: false }), true)
+  assert.equal(idleWaits({ wall: true, idleFor: IDLE_CEILING_MS, typing: false, unsaved: true }), false, 'a wall lets go after 10 minutes')
+  assert.equal(idleWaits({ wall: false, idleFor: 60 * 60 * 1000, typing: false, unsaved: true }), true, 'a personal device never loses it')
 })
 
 test("deviceKindSaid: a role change says what the device is now", () => {
