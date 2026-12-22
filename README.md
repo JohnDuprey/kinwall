@@ -8,7 +8,7 @@ Kinwall keeps the household's moving parts in one calm place: calendars, chores,
 
 [![Download on the App Store](docs/assets/download-on-the-app-store.svg)](https://apps.apple.com/us/app/kinwall/id6825375031)
 
-Kinwall for iPhone and iPad (with the Apple Watch app); Google Play coming soon. The apps connect to your own Kinwall server: see [The Kinwall apps](docs/getting-started/apps.md).
+Kinwall for iPhone and iPad (with the Apple Watch app). [Android: join the closed test](docs/getting-started/apps.md#android-closed-test). The apps connect to your own Kinwall server: see [The Kinwall apps](docs/getting-started/apps.md).
 
 ![Board view on a wall-mounted iPad: big clock, weather, today, coming up, chores and a family photo](docs/screenshots/ipad-board.png)
 
