@@ -3282,6 +3282,11 @@ a.btn { text-decoration: none; } /* a link that looks like a button (the Board's
 
 .board-avatars { display: flex; gap: 2px; flex-shrink: 0; align-self: center; }
 .board-avatar { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.9375rem; flex-shrink: 0; }
+/* A row's faces stack, each a little over the one before with a ring in the row's color, so the title
+   gets the width. --face-ring: the row's background. */
+.board-avatars { gap: 0; }
+.board-avatars > .board-avatar { box-shadow: 0 0 0 2px var(--face-ring, var(--bg-alt)); }
+.board-avatars > .board-avatar + .board-avatar { margin-inline-start: -8px; }
 .board-bar { width: 5px; align-self: stretch; border-radius: 3px; flex-shrink: 0; }
 .board-event { align-items: flex-start; }
 .board-when { font-size: 0.8125rem; font-weight: 800; color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -3505,7 +3510,7 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
   inset: -2px var(--board-row-inline) auto; border-top: 1px solid var(--border);
 }
 .board-today .board-timeline > li > .snap-row,
-.board-today .board-timeline > .board-goal-line { background: transparent; }
+.board-today .board-timeline > .board-goal-line { background: transparent; --face-ring: var(--card); }
 .board-today .board-timeline > li > .board-action-due { background: var(--accent-tint); }
 .board-today .board-action-due .snap-meta { color: var(--text); font-weight: 800; }
 
