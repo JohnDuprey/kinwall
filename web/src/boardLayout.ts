@@ -71,10 +71,9 @@ export function layoutFor(choice: string | undefined, custom: unknown, presets: 
 const WEIGHT: Record<CardSize, number> = { s: 1, m: 2, l: 3 }
 const ROWS = 12
 
-/** Independent Cast columns: short text cards take their content height so trivia gets the rest.
- * Other cards keep their chosen proportions after their minimum content has been accommodated. */
-export const columnRows = (cards: BoardCardSpec[], compact: ReadonlySet<string>) => cards.map(c =>
-  compact.has(c.id) ? 'auto' : 'minmax(auto,' + WEIGHT[c.size] + 'fr)').join(' ')
+/** A wall's layout columns: each card keeps its chosen share after its minimum content. A cast
+ * screen packs its columns by rows instead (Board.tsx BoardColumn), which these shares would squeeze. */
+export const columnRows = (cards: BoardCardSpec[]) => cards.map(c => 'minmax(auto,' + WEIGHT[c.size] + 'fr)').join(' ')
 
 /** How many of ROWS each card spans: its share of the column's weight, at least 1, adding up to ROWS. */
 export function rowSpans(sizes: CardSize[]): number[] {

@@ -96,10 +96,9 @@ test('cardOn: Meals, Due soon, Chores and Checklist go with their features; the 
   assert.equal(cardOn('meals', { ...off, meals: true }), true)
 })
 
-test('cast columns: a short tip takes its content height and leaves trivia the remaining room', () => {
+test('layout columns: each card keeps its share of a wall\'s column, and each column renders on its own', () => {
   const col = normalizeLayout({ columns: [[{ id: 'tidbit', size: 'l' }, { id: 'tidbit2', size: 'm' }]] }).columns[0]
-  assert.equal(columnRows(col, new Set(['tidbit'])), 'auto minmax(auto,2fr)')
-  assert.equal(columnRows(col, new Set()), 'minmax(auto,3fr) minmax(auto,2fr)')
+  assert.equal(columnRows(col), 'minmax(auto,3fr) minmax(auto,2fr)')
   const l = L(false, ['clock', 'today'], ['tidbit', 'tidbit2'])
   assert.deepEqual(layoutAreas(l, () => true).columns, l.columns, 'render each column independently')
 })

@@ -37,7 +37,7 @@ import { usePollSlot } from './Polls.tsx'
 import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
-import { boardCardChoices, packBoardColumn, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceCardsThatFit, type StripGroup } from './boardFit.ts'
+import { boardCardChoices, packBoardColumn, columnCard, glanceChoices, fabSpace, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -65,18 +65,41 @@ function Avatar({ m }: { m: Pick<Member, 'name' | 'color' | 'avatar' | 'picture'
 /** A card's text size in a layout (boardLayout.ts), as a class. */
 const densityClass = (d: CardDensity | undefined) => d && d !== 'normal' ? ` board-density-${d}` : ''
 
+/** What turns the rect of something outside the Board (the add button) into the units of `el`'s, inside
+ * `board`: 1, or 1 / the zoom between them (the cast fit times a card's text size) on a browser whose
+ * zoomed elements report their own units, Chrome before 128 like a Nest Hub's. Zoom above the Board
+ * applies to both alike. */
+function screenToDrawn(el: HTMLElement, board: HTMLElement): number {
+  let zoom = 1
+  for (let e: HTMLElement | null = el; e; e = e === board ? null : e.parentElement) zoom *= parseFloat(getComputedStyle(e).zoom) || 1
+  const drawn = el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1
+  return drawn / zoom
+}
+
+/** On the fixed board, the space in `el` (its rect `box`) above the add button (Calendar.tsx), which
+ * covers what's under it (boardFit.ts fabSpace). Not once the board overflows (a Get started card
+ * above the cards): it scrolls, so the button covers nothing for good. */
+function aboveFab(el: HTMLElement, box: DOMRect, scale = 1) {
+  const board = el.closest<HTMLElement>('[data-fixed]')
+  const fab = board && board.scrollHeight <= board.clientHeight + 1 && document.querySelector('.fab')?.getBoundingClientRect() || null
+  return fabSpace(box, fab, board && fab ? screenToDrawn(el, board) : 1, scale)
+}
+
 function fitCastBoard(el: HTMLElement) {
   const current = Number(el.style.getPropertyValue('--board-fit')) || 1
   // A column whose cards' smallest overflow cuts the picture to fit (packBoardColumn), so it says by how much.
-  const over = Math.max(0, ...[...el.querySelectorAll<HTMLElement>('.board-custom-column')].map(c => Number(c.dataset.over) || 0))
-  const z = castFit(el.clientHeight, el.scrollHeight + over, current)
+  const columns = [...el.querySelectorAll<HTMLElement>('.board-custom-column')]
+  const over = Math.max(0, ...columns.map(c => Number(c.dataset.over) || 0))
+  // Every column's spare share at its cards' smallest, when they all say: lets a shrink from loading grow back.
+  const rooms = columns.map(c => c.dataset.room).filter(r => r !== undefined).map(Number)
+  const z = castFit(el.clientHeight, el.scrollHeight + over, current, columns.length && rooms.length === columns.length ? Math.min(...rooms) : undefined)
   if (z !== current) el.style.setProperty('--board-fit', String(z))
 }
 
 /** Fixed boards share height independently in each column. Unplaced children are sheets,
  * which keep their normal owner. Scrolling boards retain their row-by-row reading order. */
-function BoardGrid({ columns, automatic, compact, style, children }: {
-  columns?: BoardCardSpec[][]; automatic?: boolean; compact: ReadonlySet<string>; style: React.CSSProperties; children: React.ReactNode
+function BoardGrid({ columns, automatic, style, children }: {
+  columns?: BoardCardSpec[][]; automatic?: boolean; style: React.CSSProperties; children: React.ReactNode
 }) {
   if (!columns) return <div className="board" style={style}>{children}</div>
   const slots = new Map<string, React.ReactNode>(), sheets: React.ReactNode[] = []
@@ -88,7 +111,7 @@ function BoardGrid({ columns, automatic, compact, style, children }: {
   const tiles = slots.get('tiles')
   return <div className={`board board-custom-columns${automatic ? ' board-auto-columns' : ''}`} style={{ ...style, gridTemplateAreas: 'none', gridTemplateRows: tiles ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
     {tiles}
-    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col, compact) }}>
+    {columns.map((col, i) => <BoardColumn key={i} automatic={automatic} style={{ gridColumn: i + 1, gridRow: tiles ? 2 : 1, gridTemplateRows: automatic ? undefined : columnRows(col) }}>
       {col.map(c => slots.get(c.id))}
     </BoardColumn>)}
     {sheets}
@@ -102,7 +125,9 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
     if (!automatic || !column) return
     const fit = () => {
       const cards = [...column.children] as HTMLElement[]
-      const choices = cards.map(card => {
+      // A card with bigger or smaller text is zoomed: its sizes are its own, the column's are these.
+      const zooms = cards.map(card => parseFloat(getComputedStyle(card).zoom) || 1)
+      const packed = cards.map(card => {
         const measured = card.getAttribute('data-board-choices')
         if (measured) return JSON.parse(measured) as CardHeightChoice[]
         if (card.matches('.board-photo')) {
@@ -112,13 +137,21 @@ function BoardColumn({ automatic, style, children }: { automatic?: boolean; styl
         }
         const height = Math.ceil(parseFloat(card.style.minHeight) || card.scrollHeight)
         return [{ height, rows: 0, full: true }]
-      })
+      }).map((choices, i) => columnCard(cards[i].matches('.board-photo, .board-glance-stack:not(.board-glance-rows)') ? 'stretch'
+        : !cards[i].matches('.board-tidbit') ? 'card' : cards[i].querySelector('.board-trivia-body') ? 'stretch' : 'text',
+      choices.map(c => ({ ...c, height: Math.ceil(c.height * zooms[i]) }))))
+      const choices = packed.map(p => p.choices)
       const gap = parseFloat(getComputedStyle(column).gap) || 0
-      const space = column.clientHeight - gap * Math.max(0, cards.length - 1)
-      const heights = packBoardColumn(choices, space, cards.map(card => card.matches('.board-photo, .board-tidbit, .board-glance-stack')))
-      column.dataset.over = String(Math.max(0, Math.ceil(choices.reduce((sum, c) => sum + c[0].height, 0) - space)))
+      // A short board's "More today" cards go last and can't go beside the add button, so their column ends above it.
+      const box = column.getBoundingClientRect(), scale = column.clientHeight ? box.height / column.clientHeight : 1
+      const height = cards.some(card => card.matches('.board-glance-rows')) ? Math.min(column.clientHeight, aboveFab(column, box).space / scale) : column.clientHeight
+      const space = height - gap * Math.max(0, cards.length - 1)
+      const heights = packBoardColumn(choices, space, packed.map(p => p.stretch))
+      const least = choices.reduce((sum, c) => sum + c[0].height, 0)
+      column.dataset.over = String(Math.max(0, Math.ceil(least - space)))
+      column.dataset.room = String(space > 0 ? Math.round((space - least) / space * 1000) / 1000 : 0)
       cards.forEach((card, i) => {
-        const height = `${heights[i]}px`
+        const height = `${Math.floor(heights[i] / zooms[i] * 100) / 100}px`
         if (card.style.getPropertyValue('--board-height') !== height) card.style.setProperty('--board-height', height)
       })
     }
@@ -196,14 +229,8 @@ function FitBody({ title, rows = ROWS, bodyClass = 'board-body', head, what, scr
     // A card with bigger or smaller text is zoomed: measure the space as drawn, like the rows.
     const box = w.getBoundingClientRect(), scale = w.clientHeight ? box.height / w.clientHeight : 1
     for (const e of extras) e.hidden = false
-    // On the fixed board, rows that would sit under the add button (Calendar.tsx) go to More instead.
-    // Not once it overflows (a Get started card above the cards): it scrolls, so the button covers no row for good.
-    const board = w.closest<HTMLElement>('[data-fixed]')
-    const fab = board && board.scrollHeight <= board.clientHeight + 1 && document.querySelector('.fab')?.getBoundingClientRect()
-    const under = fab && fab.left < box.right && fab.right > box.left && fab.top < box.bottom
-    const space = under ? Math.max(0, fab.top - 8 - box.top) : box.height
-    // The More button sits at the left, so beside the add button when there's room for it there.
-    const beside = under && fab.left - box.left >= 160 * scale ? box.height - space : 0
+    // Rows under the add button go to More; More sits beside it when there's room there.
+    const { space, beside } = aboveFab(w, box, scale)
     const shown = rowsThatFit(info, space, Math.max(0, MORE_SPACE * scale - beside))
     els.forEach((e, i) => { e.hidden = i >= shown })
     fillers.forEach((e, i) => { e.hidden = shown < els.length || fill[i] > space })
@@ -309,29 +336,33 @@ function GlanceGroupCard({ group, items }: { group: StripGroup; items: SlotItem[
 
 /** The fixed Board's group cards, stacked in a quote slot nobody uses (boardFit.ts glanceArea): the
  *  strip's chips that didn't fit, a card per area, as many whole cards as the slot has room for
- *  (glanceCardsThatFit). `onShown` says which chips they hold; the rest stay behind +N more. The slot
- *  asks its column for no height of its own, only what's left over, up to all of its cards. */
-function GlanceStack({ area, items, onShown }: { area: string; items: SlotItem[]; onShown: (keys: string) => void }) {
+ *  (glanceFit). `onShown` says which chips they hold; the rest stay behind +N more. On a wall the
+ *  slot asks its column for no height of its own, only what's left over, up to all of its cards; on a
+ *  short board (`rows`) its column counts each card like a row (boardFit.ts glanceChoices), so at
+ *  least one shows when it fits. */
+function GlanceStack({ area, items, rows, onShown }: { area: string; items: SlotItem[]; rows: boolean; onShown: (keys: string) => void }) {
   const ref = useRef<HTMLElement>(null)
-  const [count, setCount] = useState(0)
+  const [fit, setFit] = useState('') // '1' per group card shown
   const groups = stripGroups(items)
   const measure = useCallback(() => {
     const el = ref.current, unseen = el?.querySelector<HTMLElement>(':scope > .board-glance-measure')
     if (!el || !unseen) return
-    const heights = [...unseen.children].map(c => c.getBoundingClientRect().height)
+    // In the column's units, like its other cards' (a cast screen's board is zoomed).
+    const box = el.getBoundingClientRect(), scale = el.offsetWidth ? box.width / el.offsetWidth : 1
+    const heights = [...unseen.children].map(c => c.getBoundingClientRect().height / scale)
     const gap = parseFloat(getComputedStyle(el).rowGap) || 0
     const full = Math.ceil(heights.reduce((sum, h) => sum + h, 0) + gap * Math.max(0, heights.length - 1))
-    const choices = JSON.stringify([{ height: 0, rows: 0, full: false }, { height: full, rows: 0, full: true }])
+    const choices = JSON.stringify(rows ? glanceChoices(heights, gap) : [{ height: 0, rows: 0, full: false }, { height: full, rows: 0, full: true }])
     if (el.getAttribute('data-board-choices') !== choices) el.setAttribute('data-board-choices', choices)
-    setCount(glanceCardsThatFit(heights, el.clientHeight, gap))
-  }, [])
+    setFit(glanceFit(heights, el.clientHeight, gap).map(b => b ? '1' : '0').join(''))
+  }, [rows])
   useBoardMeasure(ref, measure, items)
-  const shown = groups.slice(0, count)
+  const shown = groups.filter((_, i) => fit[i] === '1')
   const keys = shown.flatMap(g => g.items.map(it => it.key)).join(',')
   useEffect(() => { onShown(keys) }, [keys, onShown])
   useEffect(() => () => onShown(''), [onShown])
   return (
-    <div ref={ref as React.RefObject<HTMLDivElement>} className="board-card board-glance-stack" style={{ gridArea: area }}>
+    <div ref={ref as React.RefObject<HTMLDivElement>} className={`board-card board-glance-stack${rows ? ' board-glance-rows' : ''}`} style={{ gridArea: area }}>
       {shown.map(g => <GlanceGroupCard key={g.group} group={g.group} items={g.items} />)}
       <div className="board-glance-measure" aria-hidden="true" inert>
         {groups.map(g => <GlanceGroupCard key={g.group} group={g.group} items={g.items} />)}
@@ -555,11 +586,11 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   // with no params, as before, and each own card with its sources and categories (one at a time,
   // so a free API isn't asked twice at once). Keyed by query; '' is the family's.
   const own = !!device.tidbitCards?.length
-  // A layout (Settings -> This display -> Board layout) places its cards itself; the default arrangement
-  // takes as many quote cards as the screen has room for.
+  // A layout (Settings -> This display -> Board layout) places its cards itself, but leaves its quote
+  // cards out on a short screen; the default arrangement takes as many as the screen has room for.
   const layout = layoutFor(device.boardLayout, device.boardCustom, settings.boardPresets ?? [])
   const placed = new Set(layout?.columns.flat().map(c => c.id))
-  const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, layout ? 3 : roomFor)
+  const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, tidbitCardsShown({ layout: !!layout, roomFor, fixed, short }))
   const queries = [...new Set(cards.map(c => tidbitQuery(c) === null ? null : own ? tidbitQuery(c)! : ''))].filter((q): q is string => q !== null)
   const dayKey = `${p.year}-${p.month}-${p.day}`
   const [online, setOnline] = useState<Record<string, OnlineTidbits>>({})
@@ -583,7 +614,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   })
   const tidbitAreas = ['tidbit', 'tidbit2', 'tidbit3']
   // The strip's hidden chips take the first quote slot left empty, when the default arrangement has one.
-  const glance = layout ? null : glanceArea({ fixed, hidden: stripHidden ? stripHidden.split(',').length : 0, tidbits: tidbits.length, roomFor })
+  const glance = layout ? null : glanceArea({ fixed, hidden: stripHidden ? stripHidden.split(',').length : 0, tidbits: tidbits.length, roomFor, short })
 
   if (!data) return error ? <LoadError what="the board" onRetry={() => setTick(n => n + 1)} /> : null
   const byId = new Map(members.map(m => [m.id, m]))
@@ -818,8 +849,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
       {medsSlot.sheets}{pollSlot.sheets}{lunchSlot.sheets}{lateSlot.sheets}
       {readyOpen && <BoardReadyToCook admin={parentDevice} onClose={() => setReadyOpen(false)} />}
       <BoardGrid columns={fixed ? custom?.columns ?? boardColumns(shown, short).map(col => col.map(id => ({ id: id as BoardCardId, size: 'm', density: 'normal' }))) : undefined}
-        automatic={!custom}
-        compact={new Set(cast && short ? tidbitAreas.filter((_, i) => tidbits[i] && tidbits[i]?.kind !== 'trivia') : [])}
+        automatic={!custom || cast}
         style={custom ? custom.style : boardAreas(shown, short)}>
         {has('tiles') && (
           <nav data-board-area="tiles" className="board-tiles" aria-label={t('At a glance')} style={{ '--tile-cols': tileColumns(boardW, tiles.length) } as React.CSSProperties}>
@@ -1027,7 +1057,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
 
         {has('photo') && <PhotoCard area="photo" density={dense('photo')} />}
 
-        {glance && has(glance) && slotStrip && <GlanceStack area={glance} items={stripItems.filter(it => stripHidden.split(',').includes(it.key))} onShown={setGlanceShown} />}
+        {glance && has(glance) && slotStrip && <GlanceStack area={glance} rows={short} items={stripItems.filter(it => stripHidden.split(',').includes(it.key))} onShown={setGlanceShown} />}
         {tidbits.map((t, i) => t && has(tidbitAreas[i]) && (
           <TidbitCard density={dense(tidbitAreas[i])} key={`${i}:${t.kind === 'trivia' ? t.question : t.text}`} tidbit={t} area={tidbitAreas[i]} title={own ? tidbitCardTitle(cards[i]) : undefined} heading={cards[i].sources.length > 1} />
         ))}
