@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import type { AppNotification } from './types.ts'
-import { BellIcon } from './icons.tsx'
+import { BellIcon, CheckIcon, TrashIcon } from './icons.tsx'
 import Sheet from './Sheet.tsx'
 import { SendMessageForm } from './settingsControls.tsx'
 import { announce } from './a11y.tsx'
@@ -112,8 +112,8 @@ export default function NotificationBell({ isAdmin }: { isAdmin: boolean }) {
           {(canMessage || sheetUnread || (isAdmin && items.some(n => canRemove(n, isAdmin)))) && (
             <div className="notif-toolbar">
               {canMessage && !composing && <button className="btn btn-secondary notif-compose-btn" onClick={() => setComposing(true)}>💬 {t('Send a message')}</button>}
-              {sheetUnread && <button className="btn btn-secondary" onClick={markAllRead}>{t('Mark all read')}</button>}
-              {isAdmin && items.some(n => canRemove(n, isAdmin)) && <button className="btn btn-secondary" onClick={clearAll}>{t('Clear all')}</button>}
+              {sheetUnread && <button className="btn btn-secondary notif-tool" onClick={markAllRead} aria-label={t('Mark all read')} title={t('Mark all read')}><CheckIcon width={20} height={20} aria-hidden="true" /><span>{t('Mark all read')}</span></button>}
+              {isAdmin && items.some(n => canRemove(n, isAdmin)) && <button className="btn btn-secondary notif-tool" onClick={clearAll} aria-label={t('Clear all')} title={t('Clear all')}><TrashIcon width={20} height={20} aria-hidden="true" /><span>{t('Clear all')}</span></button>}
             </div>
           )}
           {canMessage && composing && <SendMessageForm onSent={() => { setComposing(false); load() }} />}

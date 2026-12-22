@@ -2698,6 +2698,14 @@ a.activity-card:active { transform: scale(0.98); }
 .notif-row .notif-item { flex: 1; min-width: 0; }
 .notif-remove { flex: none; min-width: 44px; min-height: 44px; font-size: 1.25rem; color: var(--text-dim); }
 .notif-toolbar .btn { flex: none; min-height: 44px; padding: 8px 16px; }
+.notif-tool svg { display: none; }
+/* A phone fits all three on one row: read and clear go icon-only, labeled for screen readers. */
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) {
+  .notif-toolbar { flex-wrap: nowrap; }
+  .notif-toolbar .notif-tool { min-width: 44px; padding: 8px 12px; }
+  .notif-tool svg { display: block; }
+  .notif-tool span { display: none; }
+}
 .notif-empty { color: var(--text-dim); font-weight: 600; text-align: center; padding: 24px 8px; }
 .notif-day { font-size: 0.8125rem; font-weight: 800; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.02em; margin: 14px 4px 6px; }
 .notif-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
