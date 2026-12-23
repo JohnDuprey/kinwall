@@ -2360,7 +2360,9 @@ button.month-daynum:not(.today) { background: none; }
 .chip.active::before { content: '✓' / ''; font-weight: 900; } /* empty alt: aria-pressed already says it */
 .emoji-swatch.active, .day-toggles button.active, .setup-choice.active, .authorize-scope.active { box-shadow: 0 0 0 2px var(--accent-text); }
 .week-header-cell.today .wd, .month-daynum.today { font-weight: 900; }
-.timed-event { min-height: 24px; } /* WCAG 2.5.8 minimum target; Calendar.tsx lays out with the same floor */
+:root { --ev-min: 24px; } /* a timed event's least height: 24px (WCAG 2.5.8), 44px for a finger; Calendar.tsx lays out with the same floor */
+@media (pointer: coarse) { :root { --ev-min: 44px; } }
+.timed-event { min-height: var(--ev-min); }
 @media (max-width: 600px) {
   /* 44px targets on phones */
   .segmented button, .today-btn { min-height: 44px; }
@@ -4312,10 +4314,14 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 /* Also a phone on its side's view tabs and Today, the chores day strip, a list's Done
    toggle and a kid's family button. (Not the week's day headers: their margin would take taps from the
    all-day events under them.) */
-:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn) { position: relative; }
-:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn)::after {
+:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn, .month-daynum, .schedule-title, .location-link) { position: relative; }
+:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn, .month-daynum, .schedule-title, .location-link)::after {
   content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
+/* A schedule row's address sits under its title: its own tap wins where the two areas meet. */
+.location-link { z-index: 1; }
+/* A switch row is a 44px target too (its label turns the switch). */
+.toggle-row { min-height: 44px; }
 
 /* ---------- Compact density (data-density="compact", useTheme.ts) ----------
    Compact reads like a phone app rather than a wall screen scaled down: less padding, lighter card

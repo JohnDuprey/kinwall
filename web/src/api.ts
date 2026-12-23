@@ -1151,7 +1151,7 @@ export const api = {
   getPasskeys: (): Promise<Passkey[]> => MOCK ? Promise.resolve([]) : get<Passkey[]>('api/passkeys', true),
   renamePasskey: (id: string, name: string) => patch<Passkey>(`api/passkeys/${id}`, { name }, true),
   deletePasskey: (id: string) => del(`api/passkeys/${id}`, true),
-  generateRecoveryCodes: (): Promise<{ codes: string[] }> => MOCK ? Promise.resolve({ codes: Array.from({ length: 10 }, (_, i) => `DEMO-CODE-${String(i + 1).padStart(4, '0')}`) }) : post<{ codes: string[] }>('api/recovery-codes', undefined, true),
+  generateRecoveryCodes: (): Promise<{ codes: string[] }> => MOCK ? Promise.resolve({ codes: Array.from({ length: 10 }, (_, i) => String(1000 + i).repeat(3)) }) : post<{ codes: string[] }>('api/recovery-codes', undefined, true),
   getRecoveryCodes: () => MOCK ? Promise.resolve({ total: 0, remaining: 0, createdAt: null }) : get<{ total: number; remaining: number; createdAt: string | null }>('api/recovery-codes', true),
   recoveryLogin: (code: string) => post<{ key: string; expiresAt: string; remaining: number }>('api/recovery/login', { code }),
   sessionLogout: () => post<{ ok: boolean }>('api/sessions/logout'),

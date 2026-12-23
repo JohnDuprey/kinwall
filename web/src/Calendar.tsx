@@ -829,7 +829,10 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
   }, [lanes, firstDayKey])
   // Day headers are the keyboard way into the grid: arrows move between days, Enter opens that day.
   const roving = useRovingGrid(days.length, dayKeys.indexOf(todayStr))
-  const minMinutes = (24 / HOUR_PX) * 60 // same 24px floor as .timed-event's min-height
+  // A short event is drawn at least 24px tall (WCAG 2.5.8), 44px on a touch screen so a finger can
+  // hit it (--ev-min in styles.css); layoutDay sets overlapping ones side by side with the same floor.
+  const evMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ev-min')) || 24
+  const minMinutes = (evMin / HOUR_PX) * 60
 
   return (
     <div className="grid-scroll" ref={scrollRef} style={{ '--hour-h': `${HOUR_PX}px` } as React.CSSProperties}>
