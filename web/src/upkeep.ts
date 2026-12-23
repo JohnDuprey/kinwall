@@ -90,3 +90,30 @@ export function historyYears(entries: UpkeepEntry[]): { year: string; entries: U
 
 /** Lines of a textarea as a list (steps, supplies): trimmed, empty ones dropped. */
 export const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean)
+
+/** A receipt the phone's share sheet read (kinwall-mobile docs/share-ai-contract.md):
+ * #/upkeep?receipt=1&cost=<cents>&date=<YYYY-MM-DD>&store=<name>&for=<what>. Each value only when
+ * it's sound (a whole number of cents up to $1,000,000, a real day no later than today, up to 100
+ * characters); null when the link isn't a receipt. */
+export type ReceiptLink = { costCents: number | null; doneOn: string | null; store: string | null; what: string | null }
+export function receiptLink(q: URLSearchParams, today: string): ReceiptLink | null {
+  if (q.get('receipt') !== '1') return null
+  const text = (k: string) => { const v = q.get(k)?.trim(); return v && v.length <= 100 ? v : null }
+  const cost = q.get('cost') ?? ''
+  const cents = /^\d{1,9}$/.test(cost) && Number(cost) > 0 && Number(cost) <= 100_000_000 ? Number(cost) : null
+  const date = q.get('date') ?? ''
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) === date && date <= today
+  return { costCents: cents, doneOn: real ? date : null, store: text('store'), what: text('for') }
+}
+
+/** The jobs to pick from for a receipt, the likely ones first (a word of its "for" in the job's title
+ * or its thing's name), and `match` when exactly one is likely. */
+export function receiptJobs(jobs: UpkeepJob[], things: Pick<UpkeepThing, 'id' | 'name'>[], what: string | null): { match: UpkeepJob | null; jobs: UpkeepJob[] } {
+  const words = (what ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3 && w !== 'and' && w !== 'the' && w !== 'for')
+  const likely = (j: UpkeepJob) => {
+    const said = `${j.title} ${things.find(x => x.id === j.thingId)?.name ?? ''}`.toLowerCase()
+    return words.some(w => said.includes(w))
+  }
+  const yes = jobs.filter(likely)
+  return { match: yes.length === 1 ? yes[0] : null, jobs: [...yes, ...jobs.filter(j => !yes.includes(j))] }
+}

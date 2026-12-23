@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dueFact, dueLabel, dueSections, historyYears, lines, money, parseCents, repeatLabel, thingSections, warrantyLabel } from '../src/upkeep.ts'
+import { dueFact, dueLabel, dueSections, historyYears, lines, money, parseCents, receiptJobs, receiptLink, repeatLabel, thingSections, warrantyLabel } from '../src/upkeep.ts'
 import type { UpkeepEntry, UpkeepJob, UpkeepThing } from '../src/types.ts'
 
 const TODAY = '2026-10-21'
@@ -69,4 +69,29 @@ test('historyYears: newest year first, with what it cost', () => {
 test('dueFact: a relative label gets the date, a date label is not repeated', () => {
   assert.match(dueFact({ nextDue: '2026-10-24', status: 'soon' }, TODAY), /^Due in 3 days · Sat, Oct 24$/)
   assert.match(dueFact({ nextDue: '2026-12-05', status: 'ok' }, TODAY), /^Due Sat, Dec 5$/)
+})
+
+test('receiptLink: what a shared receipt says, each value only when it is sound', () => {
+  const q = (s: string) => new URLSearchParams(s)
+  assert.equal(receiptLink(q('job=j1'), TODAY), null, 'not a receipt')
+  assert.deepEqual(receiptLink(q('receipt=1&cost=4217&date=2026-10-20&store=Hardware%20Barn&for=Furnace%20filter'), TODAY),
+    { costCents: 4217, doneOn: '2026-10-20', store: 'Hardware Barn', what: 'Furnace filter' })
+  assert.deepEqual(receiptLink(q('receipt=1&cost=-5&date=2026-02-30&store=&for=' + 'x'.repeat(101)), TODAY),
+    { costCents: null, doneOn: null, store: null, what: null }, 'bad values are left out')
+  assert.equal(receiptLink(q('receipt=1&cost=12.5'), TODAY)!.costCents, null, 'cents are a whole number')
+  assert.equal(receiptLink(q('receipt=1&cost=100000001'), TODAY)!.costCents, null)
+  assert.equal(receiptLink(q('receipt=1&date=2026-10-22'), TODAY)!.doneOn, null, 'not a day after today')
+})
+
+test('receiptJobs: the job a receipt is for, when its words say so', () => {
+  const filter = job({ id: 'f', title: 'Change the furnace filter' }), oil = job({ id: 'o', title: 'Oil change', thingId: 'car' }), gutters = job({ id: 'g', title: 'Clean gutters' })
+  const things = [{ id: 'car', name: 'Honda Civic' }]
+  assert.deepEqual(receiptJobs([gutters, filter, oil], things, 'Furnace filter').match?.id, 'f')
+  assert.deepEqual(receiptJobs([gutters, filter, oil], things, 'Civic service').match?.id, 'o', "the thing's name counts")
+  const none = receiptJobs([gutters, filter, oil], things, null)
+  assert.equal(none.match, null)
+  assert.deepEqual(none.jobs.map(j => j.id), ['g', 'f', 'o'])
+  const two = receiptJobs([gutters, filter, oil], things, 'filter and oil')
+  assert.equal(two.match, null, 'two jobs: the person picks')
+  assert.deepEqual(two.jobs.map(j => j.id), ['f', 'o', 'g'], 'the likely ones first')
 })

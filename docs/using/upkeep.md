@@ -43,6 +43,8 @@ On a parent's device, **Add a job** (**Add a thing** on the Things tab) is at th
 
 A link to `#/upkeep?job=<job id>` opens that job, and `#/upkeep?thing=<thing id>` that thing (the bell and the Board use them).
 
+A link to `#/upkeep?receipt=1&cost=4217&date=2026-12-20&store=Hardware%20store&for=furnace%20filter` logs a receipt: the phone's share sheet sends one when you share a receipt. When `for` matches exactly one job (words in the job's or its thing's name), its **Done** opens with the cost, the day and "furnace filter from Hardware store" in the notes; otherwise Kinwall asks **Which job is this receipt for?** Nothing is saved until you tap **Done**. A cost is in cents; a cost that isn't a whole number, a day in the future or not a real day, and words longer than 100 characters are left out.
+
 ## Marking a job done
 
 **Done** asks only what it needs: **When** (today; up to 7 days back from a wall or a kid's device, any day from a parent's) and **Who did it**. A parent's device also takes the **Cost** (the job's usual cost is filled in), a **Reading** in miles, kilometers or hours, **Notes** and a **Receipt or photo**. Under it, **Next due** shows where the schedule moves. The toast says "Done: Change the furnace filter" with **Undo**.

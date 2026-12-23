@@ -23,7 +23,7 @@ import { DAY, formatDate, t, tn } from './i18n.ts'
 import { hashQuery, withHashParam } from './hashQuery.ts'
 import { tellAppHere } from './native.ts'
 import { addDays, nextDue } from './upkeep-rules.ts'
-import { ALL_MONTHS, dueFact, dueLabel, dueSections, historyYears, lines, money, monthName, parseCents, repeatLabel, thingSections, warrantyLabel } from './upkeep.ts'
+import { ALL_MONTHS, type ReceiptLink, dueFact, dueLabel, dueSections, historyYears, lines, money, monthName, parseCents, receiptJobs, receiptLink, repeatLabel, thingSections, warrantyLabel } from './upkeep.ts'
 import type { Contact } from './contact-types.ts'
 import type { CalendarEntry, List, Member, UpkeepArea, UpkeepEntry, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import './meals.css'
@@ -89,20 +89,21 @@ function useWho() {
   return { parent: parentDevice, kidId, history: parentDevice || !!kidId, today }
 }
 
-/** A link into Upkeep (#/upkeep?job=<id>, ?thing=<id>): what it opens. */
-function readLink(): { job: string | null; thing: string | null } {
-  if (!location.hash.startsWith('#/upkeep')) return { job: null, thing: null }
+/** A link into Upkeep (#/upkeep?job=<id>, ?thing=<id>, or a receipt the phone's share sheet read,
+ * ?receipt=1&cost=…, upkeep.ts receiptLink): what it opens. */
+function readLink(today: string): { job: string | null; thing: string | null; receipt: ReceiptLink | null } {
+  if (!location.hash.startsWith('#/upkeep')) return { job: null, thing: null, receipt: null }
   const q = hashQuery(location.hash)
-  return { job: q.get('job'), thing: q.get('thing') }
+  return { job: q.get('job'), thing: q.get('thing'), receipt: receiptLink(q, today) }
 }
+const LINK_PARAMS = ['job', 'thing', 'receipt', 'cost', 'date', 'store', 'for']
 /** Takes the link out of the address once it's read. Left in, closing the sheet steps back
  * (sheetHistory.ts) onto the entry that still has it, and the job opens again: you could never leave
  * it. Called before the sheet's own history entry is made (a layout effect, or the hashchange). A
  * tap opens a sheet without touching the address. */
 function dropLink() {
-  const l = readLink()
-  if (!l.job && !l.thing) return
-  history.replaceState(history.state, '', withHashParam(withHashParam(location.hash, 'job', null), 'thing', null))
+  if (!location.hash.startsWith('#/upkeep') || !LINK_PARAMS.some(k => hashQuery(location.hash).has(k))) return
+  history.replaceState(history.state, '', LINK_PARAMS.reduce((h, k) => withHashParam(h, k, null), location.hash))
   tellAppHere()
 }
 
@@ -115,20 +116,27 @@ export default function Upkeep() {
   const { members } = useApp()
   const { jobs, putAway, things, gone, areas, loaded, error, retry } = useUpkeep()
   const [view, setView] = useState<'due' | 'things' | 'history'>('due')
-  const [link] = useState(readLink)
+  const [link] = useState(() => readLink(who.today))
   const [openJob, setOpenJob] = useState<string | null>(link.job)
   const [openThing, setOpenThing] = useState<string | null>(link.thing)
+  // A receipt: its job's Done, filled in from it (the cost is a parent's to log); which job, when
+  // its words don't say.
+  const [receipt, setReceipt] = useState<ReceiptLink | null>(who.parent ? link.receipt : null)
   useLayoutEffect(dropLink, []) // before the opened sheet's history entry (Sheet's useEffect)
   const [doing, setDoing] = useState<UpkeepJob | null>(null)
+  const [prefill, setPrefill] = useState<ReceiptLink | null>(null)
+  const logReceipt = (j: UpkeepJob) => { setPrefill(receipt); setReceipt(null); setDoing(j) }
   const [editJob, setEditJob] = useState<UpkeepJob | 'new' | null>(null)
   const [editThing, setEditThing] = useState<UpkeepThing | 'new' | null>(null)
   const [starters, setStarters] = useState(false)
   // A link while Upkeep is open (the bell, the Board) opens that job or thing too.
   useEffect(() => {
-    const read = () => { const l = readLink(); dropLink(); if (l.job) setOpenJob(l.job); if (l.thing) setOpenThing(l.thing) }
+    const read = () => { const l = readLink(who.today); dropLink(); if (l.job) setOpenJob(l.job); if (l.thing) setOpenThing(l.thing); if (l.receipt && who.parent) setReceipt(l.receipt) }
     window.addEventListener('hashchange', read)
     return () => window.removeEventListener('hashchange', read)
-  }, [])
+  }, [who.today, who.parent])
+  const forReceipt = receipt && loaded ? receiptJobs(jobs, things, receipt.what) : null
+  useEffect(() => { if (forReceipt?.match) logReceipt(forReceipt.match) }, [forReceipt?.match]) // eslint-disable-line react-hooks/exhaustive-deps
   const sections = dueSections(jobs)
   const thingName = (id: string | null) => [...things, ...gone].find(x => x.id === id)?.name ?? null
   const tabs = [{ key: 'due' as const, label: t('Due') }, { key: 'things' as const, label: t('Things') }, ...(who.history ? [{ key: 'history' as const, label: t('History') }] : [])]
@@ -180,7 +188,8 @@ export default function Upkeep() {
     </section> : <section role="tabpanel" aria-labelledby="upkeep-tab-history"><History /></section>}
     {openJob && <JobSheet id={openJob} things={[...things, ...gone]} onClose={() => setOpenJob(null)} onDone={setDoing} onEdit={j => setEditJob(j)} />}
     {openThing && <ThingSheet id={openThing} jobs={[...jobs, ...putAway]} onClose={() => setOpenThing(null)} onOpenJob={id => { setOpenThing(null); setOpenJob(id) }} onEdit={x => setEditThing(x)} />}
-    {doing && <DoneSheet job={doing} onClose={() => setDoing(null)} />}
+    {doing && <DoneSheet job={doing} prefill={prefill} onClose={() => { setDoing(null); setPrefill(null) }} />}
+    {forReceipt && !forReceipt.match && receipt && <ReceiptSheet receipt={receipt} jobs={forReceipt.jobs} thingName={thingName} onPick={logReceipt} onClose={() => setReceipt(null)} />}
     {editJob && <JobEditSheet job={editJob === 'new' ? null : editJob} things={things} areas={areas} onClose={() => setEditJob(null)} onSaved={j => { setEditJob(null); setOpenJob(j.id) }} />}
     {editThing && <ThingEditSheet thing={editThing === 'new' ? null : editThing} areas={areas} onClose={() => setEditThing(null)} onSaved={x => { setEditThing(null); setView('things'); setOpenThing(x.id) }} />}
     {starters && <StartersSheet onClose={() => setStarters(false)} />}
@@ -206,17 +215,34 @@ function JobRow({ j, thing, today, members, onOpen, onDone }: { j: UpkeepJob; th
   </div>
 }
 
-/** Done: when and who; on a parent's device the cost, a reading, notes and a receipt. */
-function DoneSheet({ job, onClose }: { job: UpkeepJob; onClose: () => void }) {
+/** A shared receipt whose words don't say which job it's for: pick one, then its Done opens with
+ * the receipt's cost, day and store filled in. */
+function ReceiptSheet({ receipt, jobs, thingName, onPick, onClose }: { receipt: ReceiptLink; jobs: UpkeepJob[]; thingName: (id: string | null) => string | null; onPick: (j: UpkeepJob) => void; onClose: () => void }) {
+  const what = [receipt.costCents != null && money(receipt.costCents), receipt.store, receipt.doneOn && longDay(receipt.doneOn)].filter(Boolean).join(' · ')
+  return <Sheet title={t('Which job is this receipt for?')} onClose={onClose} actions={<button className="btn btn-secondary" onClick={onClose}>{t('Cancel')}</button>}>
+    {what && <p className="field-hint">{what}</p>}
+    {jobs.length === 0 ? <p className="field-hint">{t('Add the job first, then share the receipt again.')}</p>
+      : <div className="outing-list">{jobs.map(j => <button key={j.id} type="button" className="outing-row" onClick={() => onPick(j)}>
+        <span className="outing-emoji" aria-hidden="true">{jobEmoji(j)}</span>
+        <span className="outing-row-main"><strong>{j.title}</strong>{thingName(j.thingId) && <span className="outing-row-meta">{thingName(j.thingId)}</span>}</span>
+        <ChevronRight />
+      </button>)}</div>}
+  </Sheet>
+}
+
+/** Done: when and who; on a parent's device the cost, a reading, notes and a receipt. `prefill`: a
+ * shared receipt's cost, day and store, to check before saving. */
+function DoneSheet({ job, prefill, onClose }: { job: UpkeepJob; prefill?: ReceiptLink | null; onClose: () => void }) {
   const { members, meMemberId, actingMemberId, toast } = useApp()
   const who = useWho()
   const id = useId()
-  const [doneOn, setDoneOn] = useState(who.today)
+  const [doneOn, setDoneOn] = useState(prefill?.doneOn ?? who.today)
   const [memberId, setMemberId] = useState<string>(() => who.kidId ?? (who.parent ? meMemberId : actingMember(actingMemberId, members)?.id) ?? '')
-  const [cost, setCost] = useState(job.usualCostCents != null ? (job.usualCostCents / 100).toFixed(job.usualCostCents % 100 ? 2 : 0) : '')
+  const startCents = prefill?.costCents ?? job.usualCostCents
+  const [cost, setCost] = useState(startCents != null ? (startCents / 100).toFixed(startCents % 100 ? 2 : 0) : '')
   const [reading, setReading] = useState('')
   const [unit, setUnit] = useState<'mi' | 'km' | 'h'>('mi')
-  const [notes, setNotes] = useState('')
+  const [notes, setNotes] = useState(() => !prefill ? '' : prefill.store && prefill.what ? t('{what} from {store}', { what: prefill.what, store: prefill.store }) : prefill.store ?? prefill.what ?? '')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
