@@ -11,7 +11,7 @@ import { useBoardMeasure } from './useBoardMeasure.ts'
 import { createPortal } from 'react-dom'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
-import type { Board as BoardData, Milestone, EventInstance, List, Member, OnlineTidbits, Redemption, SnapshotEvent, TimedChore } from './types.ts'
+import type { Board as BoardData, Milestone, EventInstance, List, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore } from './types.ts'
 import { rewardsOn } from './types.ts'
 import { zonedDayKey, zonedParts } from './date.ts'
 import { LoadError } from './a11y.tsx'
@@ -23,7 +23,7 @@ import { intlLocale, msg, t, tm, tn } from './i18n.ts'
 import { useDeviceAppearance } from './useTheme.ts'
 import { fitPicture, useSlideshowPictures } from './Screensaver.tsx'
 import { boardSources, nightFieldsFor } from './saverSources.ts'
-import { tidbitCardTitle, tidbitCards, tidbitFor, tidbitQuery, tidbitSlot, yearsAgoToday, type Tidbit } from './tidbits.ts'
+import { tidbitCardTitle, tidbitCards, tidbitFor, tidbitQuery, tidbitSlot, withOurs, yearsAgoToday, OURS_QUERY, type Tidbit } from './tidbits.ts'
 import { BirthdayRow, ItemRow, dayName } from './Snapshot.tsx'
 import PrepToday from './PrepToday.tsx'
 import { BoardReadyToCook } from './ReadyToCook.tsx'
@@ -702,10 +702,22 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     })()
     return () => { canceled = true }
   }, [dayKey, queries.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The family's own memories, read again on every change (a grown-up hid one on another screen);
+  // the online sources above stay once a day. Not on the first draw: the read above has them.
+  const showsOurs = cards.some(c => c.sources.includes('ours'))
+  const [ours, setOurs] = useState<OnThisDayItem[]>()
+  const firstTick = useRef(refreshTick)
+  useEffect(() => { setOurs(undefined) }, [dayKey])
+  useEffect(() => {
+    if (!showsOurs || refreshTick === firstTick.current) return
+    let canceled = false
+    api.getTidbits(OURS_QUERY).then(t => { if (!canceled) setOurs(t.ours ?? []) }, () => { /* offline: keep what's shown */ })
+    return () => { canceled = true }
+  }, [refreshTick, showsOurs])
   const slot = tidbitSlot(p.hour, p.minute, !!device.lowStim)
   const tidbits = cards.map((c, i) => {
     const q = tidbitQuery(c)
-    return tidbitFor(new Date(p.year, p.month - 1, p.day), slot, c, q === null ? null : online[own ? q : ''] ?? null, i)
+    return tidbitFor(new Date(p.year, p.month - 1, p.day), slot, c, q === null ? null : withOurs(online[own ? q : ''] ?? null, ours), i)
   })
   const tidbitAreas = ['tidbit', 'tidbit2', 'tidbit3']
   // The strip's hidden chips take the first quote slot left empty, when the default arrangement has one.
