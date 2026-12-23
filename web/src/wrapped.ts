@@ -11,10 +11,8 @@ export function wrappedYear(today: string): number {
   return today.slice(5) >= '12-20' ? y : y - 1
 }
 
-/** The Board's banner: Dec 20 to Jan 15. */
+/** The Board's banner and the Newscast item: Dec 20 to Jan 15. */
 export const bannerSeason = (today: string) => today.slice(5) >= '12-20' || today.slice(5) <= '01-15'
-/** The Newscast item: Jan 1 to Jan 15. */
-export const newscastSeason = (today: string) => today.slice(5) >= '01-01' && today.slice(5) <= '01-15'
 export const bannerKey = (year: number) => 'kinwall.wrappedBanner.' + year
 
 export type WrappedMember = { id: string; name: string; color: string; avatar: string; kind?: 'person' | 'pet' }
@@ -42,6 +40,27 @@ export type Slide = {
   confetti?: boolean
 }
 
+/** "Cooked the most": only a dinner made at least 3 times (the server leaves out the rest too). */
+const topDinner = (w: Wrapped) => (w.dinners?.top[0]?.count ?? 0) >= 3 ? w.dinners!.top[0] : undefined
+
+/** A share image's text in at most `maxLines` lines no wider than `max`, shrinking from `size` (to
+ * no less than a third of it) until it fits; a word too long for a line still gets the smallest
+ * size. `measure(text, size)` is the canvas's width for that text at that size. */
+export function shareLines(measure: (text: string, size: number) => number, text: string, size: number, max: number, maxLines = 2) {
+  const floor = Math.max(12, Math.round(size / 3))
+  let lines: string[] = [text]
+  for (let s = size; s >= floor; s -= 2) {
+    lines = []
+    for (const word of text.split(' ')) {
+      const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word
+      if (lines.length && measure(joined, s) <= max) lines[lines.length - 1] = joined
+      else lines.push(word)
+    }
+    if (lines.length <= maxLines && lines.every(l => measure(l, s) <= max)) return { lines, size: s }
+  }
+  return { lines: lines.length > maxLines ? [...lines.slice(0, maxLines - 1), lines.slice(maxLines - 1).join(' ')] : lines, size: floor }
+}
+
 const num = (n: number) => n.toLocaleString(intlLocale())
 const day = (d: string) => formatDate(new Date(`${d}T12:00:00`), { month: 'long', day: 'numeric' })
 
@@ -52,7 +71,9 @@ export function summaryStats(w: Wrapped): Stat[] {
   if (w.chores) out.push({ value: num(w.chores.done), label: tn(w.chores.done, 'chore done', 'chores done') })
   if (w.streak) out.push({ value: tn(w.streak.days, '{n} day', '{n} days'), label: t('best streak') })
   if (w.books) out.push({ value: num(w.books.finished), label: tn(w.books.finished, 'book finished', 'books finished') })
-  if (w.dinners?.top[0]) out.push({ value: w.dinners.top[0].title, label: tn(w.dinners.top[0].count, 'cooked {n} time', 'cooked {n} times') })
+  const top = topDinner(w)
+  if (w.dinners?.newRecipes) out.push({ value: num(w.dinners.newRecipes), label: tn(w.dinners.newRecipes, 'new dinner tried', 'new dinners tried') })
+  else if (top) out.push({ value: top.title, label: tn(top.count, 'cooked {n} time', 'cooked {n} times') })
   else if (w.favoriteDinner) out.push({ value: w.favoriteDinner.title, label: t('favorite dinner') })
   if (w.rewards) out.push({ value: num(w.rewards.picked), label: tn(w.rewards.picked, 'reward picked', 'rewards picked') })
   if (w.trips?.trips) out.push({ value: num(w.trips.trips), label: tn(w.trips.trips, 'trip', 'trips') })
@@ -90,15 +111,27 @@ export function buildSlides(w: Wrapped, members: WrappedMember[]): Slide[] {
       extra: { kind: 'days', lit: Math.min(w.streak.days, 42) },
     })
   }
-  if (w.dinners?.top.length) {
-    const [first] = w.dinners.top
-    out.push({
-      key: 'dinners', lead: { emoji: '🍽️' }, kicker: t('Cooked the most'), big: first.title, word: true,
-      unit: tn(first.count, '{n} time', '{n} times'),
-      line: w.dinners.newRecipes ? tn(w.dinners.newRecipes, 'Plus {n} recipe tried for the first time.', 'Plus {n} recipes tried for the first time.') : undefined,
-      extra: { kind: 'stack', items: w.dinners.top.map(d => ({ label: d.title, count: d.count })) },
-    })
+  // Dinners: what was new first (most families cook lots of one-off meal kits), then the flavor
+  // that kept coming back, the best-rated new dish, and "cooked the most" only for a real repeat.
+  const d = w.dinners
+  if (d && (d.newRecipes || d.cooked)) {
+    const line = [
+      d.newRecipes && d.cooked ? tn(d.cooked, '{n} dinner made at home this year.', '{n} dinners made at home this year.') : '',
+      d.kits ? tn(d.kits, '{n} came from a meal kit.', '{n} came from meal kits.') : '',
+      d.takeout ? tn(d.takeout, 'Plus {n} night of takeout or eating out.', 'Plus {n} nights of takeout or eating out.') : '',
+    ].filter(Boolean).join(' ')
+    out.push(d.newRecipes
+      ? { key: 'dinners', lead: { emoji: '🍽️' }, kicker: t('New dinners tried'), big: num(d.newRecipes), count: d.newRecipes, unit: tn(d.newRecipes, 'new recipe on the table', 'new recipes on the table'), line: line || undefined }
+      : { key: 'dinners', lead: { emoji: '🍽️' }, kicker: t('Dinners at home'), big: num(d.cooked), count: d.cooked, unit: tn(d.cooked, 'dinner made at home', 'dinners made at home'), line: line || undefined })
   }
+  if (d?.flavor) out.push({ key: 'flavor', lead: { emoji: '🌶️' }, kicker: t('Favorite flavor'), big: d.flavor.name, word: true, unit: tn(d.flavor.dinners, '{name} night won: {n} dinner', '{name} night won: {n} dinners', { name: d.flavor.name }) })
+  if (d?.bestNew) out.push({ key: 'bestNew', lead: { emoji: '⭐' }, kicker: t('Best-rated new dish'), big: d.bestNew.title, word: true, unit: t('{stars} out of 5 stars', { stars: d.bestNew.stars.toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) }) })
+  const first = topDinner(w)
+  if (d && first) out.push({
+    key: 'cookedMost', lead: { emoji: '🔁' }, kicker: t('Cooked the most'), big: first.title, word: true,
+    unit: tn(first.count, '{n} time', '{n} times'),
+    extra: { kind: 'stack', items: d.top.map(x => ({ label: x.title, count: x.count })) },
+  })
   if (w.favoriteDinner) out.push({ key: 'favorite', lead: { emoji: '⭐' }, kicker: t('Your five-star dinner'), big: w.favoriteDinner.title, word: true, unit: tn(w.favoriteDinner.count, 'Cooked {n} time this year', 'Cooked {n} times this year') })
   if (w.books) {
     const colors = me ? Array.from({ length: Math.min(w.books.finished, 90) }, () => me.color)
@@ -157,7 +190,7 @@ export function buildSlides(w: Wrapped, members: WrappedMember[]): Slide[] {
 
   out.push({
     key: 'outro', lead: { mark: true }, kicker: t('That was {year}', { year: w.year }), word: true,
-    big: me ? t('Nice one, {name}', { name: me.name }) : t('Thanks, team'), unit: t('See you in {year}.', { year: w.year + 1 }),
+    big: me ? t('Nice one, {name}', { name: me.name }) : t('Thanks, everyone'), unit: t('See you in {year}.', { year: w.year + 1 }),
     extra: { kind: 'summary', stats: summaryStats(w) }, confetti: true,
   })
   return out

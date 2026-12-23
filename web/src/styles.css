@@ -5241,6 +5241,9 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 .wrapped-kicker { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
 .wrapped-big { margin: 0; font-size: clamp(3.5rem, 18vw, 6.5rem); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 .wrapped-big.word { font-size: clamp(2.25rem, 10vw, 3.75rem); overflow-wrap: anywhere; }
+/* Names (a dinner, a chore) stop at two lines; a long one is smaller ("Cheesy Tex-Mex Ramen Skillet…"). */
+.wrapped-big.word, .wrapped-summary b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.wrapped-big.word.long { font-size: clamp(1.75rem, 7vw, 2.75rem); line-height: 1.1; }
 .wrapped-unit { margin: 0; font-size: 1.375rem; font-weight: 800; }
 .wrapped-line { margin: 8px 0 0; font-size: 1.0625rem; font-weight: 600; opacity: 0.9; max-width: 32ch; }
 .wrapped-calm .wrapped-big { font-size: clamp(4rem, 12vw, 8rem); color: var(--accent-text); }
@@ -5271,7 +5274,8 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 .wrapped-calm .wrapped-stack li, .wrapped-tile .wrapped-stack li { background: var(--bg-alt); }
 .wrapped-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 16px; }
 .wrapped-summary div { display: flex; flex-direction: column; padding: 14px 10px; border-radius: 16px; background: rgb(255 255 255 / 0.18); }
-.wrapped-summary b { font-size: 2rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wrapped-summary b { font-size: 2rem; font-weight: 900; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wrapped-summary b.long { font-size: 1.25rem; line-height: 1.2; }
 .wrapped-summary span { font-size: 0.9375rem; font-weight: 700; }
 .wrapped-calm .wrapped-summary div { background: var(--card); box-shadow: var(--shadow); }
 .wrapped-actions { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
@@ -5318,6 +5322,7 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 .wrapped-tile .wrapped-kicker { font-size: 0.8125rem; color: var(--text-dim); }
 .wrapped-tile .wrapped-big { font-size: 2.75rem; color: var(--accent-text); }
 .wrapped-tile .wrapped-big.word { font-size: 1.5rem; }
+.wrapped-tile .wrapped-big.word.long { font-size: 1.125rem; line-height: 1.2; }
 .wrapped-tile .wrapped-unit { font-size: 1rem; }
 .wrapped-tile .wrapped-line { font-size: 0.875rem; color: var(--text-dim); opacity: 1; }
 .wrapped-tile .wrapped-months { height: 70px; }
@@ -5326,7 +5331,7 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
   .wrapped-qr { display: none; }
 }
 
-/* The Board banner (Dec 20 to Jan 15), the Newscast item (Jan 1) and the profile link. */
+/* The Board banner and the Newscast item (Dec 20 to Jan 15), and the profile links. */
 .wrapped-banner { display: flex; align-items: center; gap: 12px; margin: 0 var(--pad) var(--gap); padding: 10px 10px 10px 16px; border-radius: var(--radius); color: #fff; background: linear-gradient(120deg, #5B2EFF, #B620E0 55%, #FF4D8D); box-shadow: var(--shadow); }
 .wrapped-banner .wrapped-mark { --logo-heads: #fff; width: 48px; flex: none; }
 .wrapped-banner .brand-ink { fill: #fff; }
@@ -5339,6 +5344,8 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 .news-wrapped > span, .profile-wrapped > span { display: flex; flex-direction: column; min-width: 0; }
 .news-wrapped > span > span, .profile-wrapped > span > span { font-size: 0.875rem; color: var(--text-dim); font-weight: 600; }
 .news-wrapped-mark, .profile-wrapped-mark { width: 52px; flex: none; }
+.profile-wrapped-links { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
+.profile-wrapped-links .profile-wrapped { flex: 1 1 240px; margin: 0; }
 .profile-wrapped { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-block: 12px; }
 
 /* The share sheet's preview: the full-size canvas, shown small. */

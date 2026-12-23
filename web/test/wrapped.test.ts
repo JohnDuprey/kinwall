@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Kinwall Wrapped: its seasons and the slides a year becomes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bannerSeason, buildSlides, newscastSeason, summaryStats, wrappedYear } from '../src/wrapped.ts'
+import { bannerSeason, buildSlides, shareLines, summaryStats, wrappedYear } from '../src/wrapped.ts'
 import { mockWrapped } from '../src/mock-wrapped.ts'
 
 const family = [
@@ -20,9 +20,8 @@ test('wrappedYear: this year from Dec 20, else last year', () => {
   assert.equal(wrappedYear('2027-01-15'), 2026)
 })
 
-test('the banner runs Dec 20 to Jan 15, the Newscast item Jan 1 to Jan 15', () => {
+test('the banner and the Newscast item run Dec 20 to Jan 15', () => {
   assert.deepEqual(['12-19', '12-20', '01-01', '01-15', '01-16'].map(d => bannerSeason(`2026-${d}`)), [false, true, true, true, false])
-  assert.deepEqual(['12-31', '01-01', '01-15', '01-16'].map(d => newscastSeason(`2026-${d}`)), [false, true, true, false])
 })
 
 test('summaryStats: never money, check-ins or places, at most four', async () => {
@@ -53,4 +52,34 @@ test('buildSlides: a person’s own year leads with them and keeps check-ins to 
   assert.deepEqual(slides[0].lead, { member: family[0] })
   assert.equal(slides.find(s => s.key === 'checkIns')?.tag, 'self')
   assert.ok(!slides.some(s => s.key === 'pets' && s.bars?.some(b => !b.key.startsWith('pet'))))
+})
+
+test('dinners: new dinners first, then flavor and best-rated; cooked the most only for a real repeat', async () => {
+  const long = 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon'
+  const base = await mockWrapped(2026, null)
+  const keys = (w: typeof base) => buildSlides(w, family).map(s => s.key).filter(k => ['dinners', 'flavor', 'bestNew', 'cookedMost'].includes(k))
+  assert.deepEqual(keys(base), ['dinners', 'flavor', 'bestNew', 'cookedMost'])
+  const slides = buildSlides(base, family)
+  assert.equal(slides.find(s => s.key === 'dinners')?.kicker, 'New dinners tried')
+  assert.equal(slides.find(s => s.key === 'flavor')?.unit, 'Tex-Mex night won: 31 dinners')
+  // The summary (and so the share image) leads with the count, never a long name.
+  assert.ok(summaryStats(base).some(s => s.label === 'new dinners tried' && s.value === '112'))
+  assert.ok(!summaryStats(base).some(s => s.value === long))
+  // One-offs only: no "cooked the most", even if the server sent one.
+  const once = { ...base, dinners: { ...base.dinners!, top: [{ title: long, recipeId: 'x', count: 1 }] } }
+  assert.deepEqual(keys(once), ['dinners', 'flavor', 'bestNew'])
+  // Nothing new this year: the count of dinners at home leads instead.
+  const old = { ...base, dinners: { ...base.dinners!, newRecipes: 0, top: [] } }
+  assert.equal(buildSlides(old, family).find(s => s.key === 'dinners')?.kicker, 'Dinners at home')
+  assert.equal(buildSlides(base, family).at(-1)?.big, 'Thanks, everyone')
+})
+
+test('shareLines: a long value wraps to at most two lines and shrinks to fit', () => {
+  const measure = (text: string, size: number) => text.length * size * 0.5 // a fake font: half the size per character
+  const fit = shareLines(measure, 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon', 96, 400)
+  assert.ok(fit.lines.length <= 2)
+  assert.ok(fit.size < 96)
+  assert.ok(fit.lines.every(l => measure(l, fit.size) <= 400), JSON.stringify(fit))
+  assert.equal(fit.lines.join(' '), 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon')
+  assert.deepEqual(shareLines(measure, '1,284', 96, 400), { lines: ['1,284'], size: 96 })
 })

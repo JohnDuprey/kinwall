@@ -102,13 +102,22 @@ function PersonProfile({ memberId }: { memberId?: string }) {
         </div>
         {f.chores && <Segmented className="profile-period" label={t('Period')} value={period} onChange={setPeriod} options={PERIODS.map(p => ({ ...p, label: tm(p.label) }))} />}
       </section>
-      {settings.wrappedEnabled !== false && member.kind !== 'pet' && (parentDevice || !meMemberId || own) && (() => {
+      {settings.wrappedEnabled !== false && member.kind !== 'pet' && (() => {
+        // Their own year (on their device or a grown-up's), and the family's, which everyone shares:
+        // the way back to it once the Board's banner is gone.
         const year = wrappedYear(todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone))
-        return <a className="profile-wrapped" href={`#/wrapped/${member.id}?year=${year}`}>
-          <BrandMark className="wrapped-mark profile-wrapped-mark" />
-          <span>{own ? t('Your {year} Wrapped', { year }) : t('{name}’s {year} Wrapped', { name: member.name, year })}</span>
-          <span aria-hidden="true">→</span>
-        </a>
+        return <div className="profile-wrapped-links">
+          {(parentDevice || !meMemberId || own) && <a className="profile-wrapped" href={`#/wrapped/${member.id}?year=${year}`}>
+            <BrandMark className="wrapped-mark profile-wrapped-mark" />
+            <span>{own ? t('Your {year} Wrapped', { year }) : t('{name}’s {year} Wrapped', { name: member.name, year })}</span>
+            <span aria-hidden="true">→</span>
+          </a>}
+          <a className="profile-wrapped" href={`#/wrapped?year=${year}`}>
+            <BrandMark className="wrapped-mark profile-wrapped-mark" />
+            <span>{t('Our family’s year')}</span>
+            <span aria-hidden="true">→</span>
+          </a>
+        </div>
       })()}
       {error && <p className="snap-empty" role="alert">{error}</p>}
       {!shown && !error && <p className="snap-empty">{t('Loading…')}</p>}

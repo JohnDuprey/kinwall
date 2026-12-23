@@ -66,7 +66,7 @@ test('wrapped: pure helpers', () => {
 });
 
 test('wrapped: viewer and feature filters leave out what they should', () => {
-  const w = { year: 2026, memberId: 'm', computedAt: '', chores: { done: 1, points: 2, members: [] }, topChore: null, streak: null, dinners: { cooked: 1, newRecipes: 0, top: [] }, favoriteDinner: null, books: null, rewards: { picked: 1, top: null }, freeTimeMinutes: 5, trips: { trips: 1, nights: 2, outings: 3 }, calendar: null, pets: null, home: { jobs: 1, spentCents: 500 }, checkIns: { days: 4 } } satisfies Wrapped;
+  const w = { year: 2026, memberId: 'm', computedAt: '', chores: { done: 1, points: 2, members: [] }, topChore: null, streak: null, dinners: { cooked: 1, newRecipes: 0, top: [], flavor: null, bestNew: null, kits: 0, takeout: 0 }, favoriteDinner: null, books: null, rewards: { picked: 1, top: null }, freeTimeMinutes: 5, trips: { trips: 1, nights: 2, outings: 3 }, calendar: null, pets: null, home: { jobs: 1, spentCents: 500 }, checkIns: { days: 4 } } satisfies Wrapped;
   assert.equal(forViewer(w, { grownUp: false, self: true }).home, null);
   assert.equal(forViewer(w, { grownUp: true, self: false }).checkIns, null);
   assert.deepEqual(forViewer(w, { grownUp: true, self: true }).home, { jobs: 1, spentCents: 500 });
@@ -112,7 +112,8 @@ test('wrapped: the family year counts chores, streaks, dinners, books, rewards, 
   assert.deepEqual(w.chores, { done: 7, points: 14, members: [{ memberId: alex.id, count: 2 }, { memberId: maya.id, count: 5 }] });
   // The family's streak: days in a row anyone did a chore, never whose run it was.
   assert.deepEqual(w.streak, { days: 5, from: '2026-03-01', to: '2026-03-05' });
-  assert.deepEqual(w.dinners, { cooked: 3, newRecipes: 1, top: [{ title: 'Taco night', recipeId: 'r1', count: 2 }, { title: 'Soup', recipeId: 'r2', count: 1 }] });
+  // Tacos twice, soup once, pasta planned but never marked cooked: no dinner made 3 times yet.
+  assert.deepEqual(w.dinners, { cooked: 4, newRecipes: 1, top: [], flavor: null, bestNew: null, kits: 0, takeout: 1 });
   assert.deepEqual(w.books, { finished: 2, pages: 200, members: [{ memberId: maya.id, count: 2 }] });
   assert.deepEqual(w.rewards, { picked: 2, top: { title: 'Pick the movie', emoji: '🎬', count: 2 } });
   assert.deepEqual(w.trips, { trips: 1, nights: 5, outings: 0 }); // the grown-ups-only trip never counts
@@ -123,6 +124,43 @@ test('wrapped: the family year counts chores, streaks, dinners, books, rewards, 
   assert.deepEqual(w.home, { jobs: 2, spentCents: 14000 }); // a grown-up's device
   assert.equal(w.checkIns, null); // the family's year never has anyone's check-ins
   assert.ok(!JSON.stringify(w).includes('Lake cabin'), 'no places');
+});
+
+test('wrapped: dinners count what was on the plan for days gone by, marked cooked or not', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, sql, alex, maya } = await setup();
+  const long = 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon';
+  // The long one came in a meal kit this year; tacos and soup are old favorites.
+  await sql("INSERT INTO recipes (id, name, default_servings, created_at, updated_at) VALUES ('r1', 'Taco night', 4, '2024-05-01', ''), ('r2', 'Soup', 4, '2024-05-01', ''), ('r3', ?, 4, '2026-03-30T10:00:00Z', '')", long);
+  await sql("INSERT INTO recipe_tags (id, name, name_key) VALUES ('tm', 'Tex-Mex', 'tex-mex'), ('cf', 'Comfort food', 'comfort food')");
+  await sql("INSERT INTO recipe_tag_links (recipe_id, tag_id) VALUES ('r1', 'tm'), ('r3', 'tm'), ('r2', 'cf')");
+  await sql("INSERT INTO meal_kits (id, recipe_id, provider, received_on, created_at, updated_at) VALUES ('k1', 'r3', 'HelloFresh', '2026-03-28', '', '')");
+  await sql("INSERT INTO recipe_ratings (recipe_id, member_id, stars) VALUES ('r3', ?, 5), ('r3', ?, 4), ('r1', ?, 5)", alex.id, maya.id, alex.id);
+  await sql("INSERT INTO restaurants (id, name, cuisine, created_at, updated_at) VALUES ('casa', 'Casa Verde', ' tex-mex ', '', '')");
+  const meal = (id: string, date: string, recipe: string | null, title: string, extra: { slot?: string; kind?: string; status?: string } = {}) =>
+    sql("INSERT INTO meals (id, date, slot, title, meal_kind, recipe_id, status, servings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 4, '', '')",
+      id, date, extra.slot ?? 'dinner', title, extra.kind ?? (recipe ? 'recipe' : 'freeform'), recipe, extra.status ?? 'planned');
+  // Soup three times in January, tacos three times in March (later, so tacos win the tie), the long
+  // one once and marked cooked. A soup still ahead, a soup lunch and takeout don't count.
+  for (const [i, d] of ['2026-01-05', '2026-01-12', '2026-01-19'].entries()) await meal(`s${i}`, d, 'r2', 'Soup');
+  for (const [i, d] of ['2026-03-02', '2026-03-09', '2026-03-16'].entries()) await meal(`t${i}`, d, 'r1', 'Taco night');
+  await meal('c0', '2026-04-01', 'r3', long, { status: 'prepared' });
+  await meal('f0', '2026-12-30', 'r2', 'Soup');
+  await meal('l0', '2026-05-01', 'r2', 'Soup', { slot: 'lunch' });
+  for (const [i, d] of ['2026-06-01', '2026-06-08'].entries()) await meal(`o${i}`, d, null, 'Pizza place', { kind: 'dining_out' });
+  for (const [i, d] of ['2026-07-01', '2026-07-08'].entries()) {
+    await meal(`v${i}`, d, null, 'Casa Verde', { kind: 'dining_out' });
+    await sql("UPDATE meals SET restaurant_id = 'casa' WHERE id = ?", `v${i}`);
+  }
+  const w = (await req('/api/wrapped/2026')).json;
+  assert.deepEqual(w.dinners, { cooked: 7, newRecipes: 3, top: [
+    { title: 'Taco night', recipeId: 'r1', count: 3 }, { title: 'Soup', recipeId: 'r2', count: 3 }, { title: long, recipeId: 'r3', count: 1 },
+  ],
+  // Tex-Mex: 3 taco nights, the skillet and 2 Casa Verde takeouts (its cuisine, any case).
+  flavor: { name: 'Tex-Mex', dinners: 6 },
+  bestNew: { title: long, recipeId: 'r3', stars: 4.5 }, // tacos have 5 stars but aren't new
+  kits: 1,
+  takeout: 4 });
 });
 
 test('wrapped: money only to grown-ups, check-ins only to the person, a kid device only its own year', async (t) => {

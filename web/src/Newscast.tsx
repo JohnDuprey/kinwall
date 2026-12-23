@@ -3,7 +3,7 @@
 // a quiet "New: N · Show"; it's asked for only while this tab is showing and /api/rev moved
 // (refreshTick). Reactions show faces, never counts. Low-stimulation mode drops the pictures.
 import { BrandMark } from './Brand.tsx'
-import { newscastSeason, wrappedYear } from './wrapped.ts'
+import { bannerSeason, wrappedYear } from './wrapped.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Choose } from './PickField.tsx'
 import { usePeople as useApp } from './AppContext.tsx'
@@ -142,7 +142,7 @@ export default function NewscastView() {
             <Face m={byId.get(meMemberId ?? '')} /><span>{t('Share something…')}</span><span className="news-share-go" aria-hidden="true">📣</span>
           </button>
         )}
-        {settings.wrappedEnabled !== false && newscastSeason(feed.today) && (
+        {settings.wrappedEnabled !== false && bannerSeason(feed.today) && (
           <a className="news-card news-wrapped" href={`#/wrapped?year=${wrappedYear(feed.today)}`}>
             <BrandMark className="wrapped-mark news-wrapped-mark" />
             <span><b>{t('Kinwall Wrapped {year}', { year: wrappedYear(feed.today) })}</b><span>{t('Our family’s year in review. Tap to watch it together.')}</span></span>

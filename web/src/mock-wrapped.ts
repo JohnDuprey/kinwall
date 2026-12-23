@@ -7,7 +7,7 @@ const PEOPLE: Record<string, { chores: number; points: number; top: [string, str
   m1: { chores: 258, points: 0, top: ['Take out the trash', '🗑️', 98], streak: 19, books: 8, rewards: 0, reward: null, free: null, dinner: ['demo-tacos', 'Tuesday Tacos'], upkeep: 13 },
   m2: { chores: 296, points: 0, top: ['Unload the dishwasher', '🍽️', 122], streak: 30, books: 14, rewards: 0, reward: null, free: null, dinner: ['demo-tacos', 'Tuesday Tacos'], upkeep: 18 },
   m3: { chores: 412, points: 3050, top: ['Feed Mochi', '🐕', 190], streak: 41, books: 22, rewards: 14, reward: ['Pick the movie', '🎬', 6], free: 720, dinner: ['demo-tacos', 'Tuesday Tacos'], upkeep: 0 },
-  m4: { chores: 318, points: 2210, top: ['Walk Mochi', '🦮', 201], streak: 23, books: 19, rewards: 12, reward: ['Ice cream trip', '🍦', 5], free: 900, dinner: ['demo-tacos', 'Tuesday Tacos'], upkeep: 0 },
+  m4: { chores: 318, points: 2210, top: ['Walk Mochi', '🦮', 201], streak: 23, books: 19, rewards: 12, reward: ['Ice cream trip', '🍦', 5], free: 900, dinner: ['demo-ramen', 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon'], upkeep: 0 },
 }
 
 const empty = (year: number, memberId: string | null): Wrapped => ({
@@ -35,7 +35,8 @@ export async function mockWrapped(year: number, memberId: string | null): Promis
     ...empty(year, null),
     chores: { done: 1284, points: 9870, members: ['m1', 'm2', 'm3', 'm4'].map(id => ({ memberId: id, count: PEOPLE[id].chores })) },
     streak: { days: 64, from: `${year}-03-02`, to: `${year}-05-04` },
-    dinners: { cooked: 286, newRecipes: 27, top: [{ title: 'Tuesday Tacos', recipeId: 'demo-tacos', count: 38 }, { title: 'Mac and cheese', recipeId: null, count: 24 }, { title: 'Pancakes', recipeId: null, count: 17 }, { title: 'Sheet-pan chicken', recipeId: null, count: 15 }] },
+    // A meal-kit family: mostly one-off recipes, a few real repeats, Tex-Mex the flavor that kept coming back.
+    dinners: { cooked: 286, newRecipes: 112, top: [{ title: 'Tuesday Tacos', recipeId: 'demo-tacos', count: 12 }, { title: 'Mac and cheese', recipeId: null, count: 7 }, { title: 'Sheet-pan chicken', recipeId: null, count: 4 }], flavor: { name: 'Tex-Mex', dinners: 31 }, bestNew: { title: 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon', recipeId: 'demo-ramen', stars: 4.8 }, kits: 118, takeout: 41 },
     books: { finished: 63, pages: 14280, members: ['m1', 'm2', 'm3', 'm4'].map(id => ({ memberId: id, count: PEOPLE[id].books })) },
     rewards: { picked: 46, top: { title: 'Pick the movie', emoji: '🎬', count: 11 } },
     freeTimeMinutes: 2280,
