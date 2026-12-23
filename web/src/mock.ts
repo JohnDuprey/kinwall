@@ -1005,11 +1005,13 @@ const trackerData = (kind: TrackerKind, data: Record<string, unknown>) => {
 
 // Newscast: a lively week for Our Family, laid out like the server's (routes/newscast.ts), plus
 // whatever is posted or reacted in the demo. Times are hours before now, so today always has some.
-type DemoPost = { id: string; memberId: string; text: string; emoji: string | null; photo: { id: string; url: string } | null; audience: 'everyone' | 'grownups'; removed: boolean; at: string }
+type DemoPost = { id: string; memberId: string; text: string; emoji: string | null; photo: { id: string; url: string } | null; audience: 'everyone' | 'grownups'; removed: boolean; at: string; kudos?: { to: string; kudo: string; points: number | null } }
 const pic = (n: number) => ({ id: `news${n}`, url: `https://picsum.photos/id/${n}/640/480` })
 const NIGHT_GARDEN = drawingPhoto('drawing-garden'), ROCKET = drawingPhoto('drawing-rocket')
 const newsPosts: DemoPost[] = [
   { id: 'np1', memberId: 'm2', text: 'Pizza night is moving to Friday so we can all be home. Pick your toppings on the Groceries list!', emoji: '🍕', photo: null, audience: 'everyone', removed: false, at: hoursAgo(0.6) },
+  { id: 'npk1', memberId: 'm4', text: '🤝 Maya: Thanks for helping!', emoji: '🤝', photo: null, audience: 'everyone', removed: false, at: hoursAgo(1.5), kudos: { to: 'm3', kudo: 'help', points: null } },
+  { id: 'npk2', memberId: 'm1', text: '🙌 Leo: Great teamwork!', emoji: '🙌', photo: null, audience: 'everyone', removed: false, at: hoursAgo(25), kudos: { to: 'm4', kudo: 'teamwork', points: 10 } },
   { id: 'np2', memberId: 'm4', text: 'I lost my first tooth!!!', emoji: '🦷', photo: null, audience: 'everyone', removed: false, at: hoursAgo(22) },
   { id: 'np3', memberId: 'm1', text: "Leo's birthday is coming up. Gift ideas are on the Gifts list, shh!", emoji: '🎁', photo: null, audience: 'grownups', removed: false, at: hoursAgo(26) },
   { id: 'np4', memberId: 'm1', text: 'Grandma lands at 3 on Saturday. Who wants to come to the airport?', emoji: '✈️', photo: null, audience: 'everyone', removed: false, at: hoursAgo(4 * 24 + 3) },
@@ -1079,8 +1081,8 @@ function mockNewscast(q: { days?: number; before?: string }): Newscast {
       return { detail: null, count: 1, photos: [], ...d, title: NEWS_TITLES[d.key]?.[lang()] ?? d.title, date: dateKey(new Date(at)), at, post: null, reactions: [] }
     }),
     ...newsPosts.map((p): NewscastItem => ({
-      key: `post:${p.id}`, kind: 'post', date: dateKey(new Date(p.at)), at: p.at, memberId: p.memberId, emoji: '📣', title: p.removed ? 'Removed by a parent' : p.text, detail: null, count: 1,
-      photos: p.photo && !p.removed ? [p.photo] : [], post: { id: p.id, text: p.removed ? null : p.text, emoji: p.removed ? null : p.emoji, audience: p.audience, removed: p.removed }, reactions: [],
+      key: `post:${p.id}`, kind: 'post', date: dateKey(new Date(p.at)), at: p.at, memberId: p.memberId, emoji: p.kudos ? p.emoji ?? '🙌' : '📣', title: p.removed ? 'Removed by a parent' : p.text, detail: null, count: 1,
+      photos: p.photo && !p.removed ? [p.photo] : [], post: { id: p.id, text: p.removed ? null : p.text, emoji: p.removed ? null : p.emoji, audience: p.audience, removed: p.removed, kudos: p.removed ? null : p.kudos ?? null }, reactions: [],
     })),
   ].filter(i => i.date >= from && i.date <= to)
   for (const i of items) i.reactions = newsReactionsOf(i.key)
@@ -1180,6 +1182,14 @@ export const mock = {
     if (settings.newscastPostingPaused?.includes(memberId)) throw new Error(`${members.find(m => m.id === memberId)?.name} is taking a break from posting for now. A parent can turn it back on in Settings.`)
     const photo = b.photoId ? photos.find(p => p.id === b.photoId) : undefined
     newsPosts.push({ id: uid(), memberId, text: b.text.trim(), emoji: b.emoji ?? null, photo: photo ? { id: photo.id, url: photo.url } : null, audience: b.audience ?? 'everyone', removed: false, at: new Date().toISOString() })
+    bump()
+    return mockNewscast({ days: 1 }).items.find(i => i.key === `post:${newsPosts[newsPosts.length - 1].id}`)!
+  },
+  giveKudos: async (b: { to: string; kudo: string; points?: number; memberId?: string }): Promise<NewscastItem> => {
+    const memberId = b.memberId ?? demoOwner ?? 'm1'
+    if (settings.newscastPostingPaused?.includes(memberId)) throw new Error(`${members.find(m => m.id === memberId)?.name} is taking a break from posting for now. A parent can turn it back on in Settings.`)
+    const k = { help: '🤝', kindness: '💛', teamwork: '🙌', laugh: '😂', share: '🎁', tried: '💪', brave: '🦁', proud: '🌟' }[b.kudo] ?? '🙌'
+    newsPosts.push({ id: uid(), memberId, text: `${k} ${members.find(m => m.id === b.to)?.name}`, emoji: k, photo: null, audience: 'everyone', removed: false, at: new Date().toISOString(), kudos: { to: b.to, kudo: b.kudo, points: b.points ?? null } })
     bump()
     return mockNewscast({ days: 1 }).items.find(i => i.key === `post:${newsPosts[newsPosts.length - 1].id}`)!
   },

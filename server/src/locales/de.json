@@ -1149,5 +1149,17 @@
   "error|Pets cannot act as people in an import.": "Haustiere können in einem Import nicht als Personen handeln.",
   "error|Pets do not use people’s settings.": "Haustiere verwenden keine Personeneinstellungen.",
   "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Die Check-in-Fragen sind für dieses Mitglied aus (Einstellungen → Familie → Check-ins)",
-  "error|Only a grown-up's device can hide a memory.": "Nur das Gerät eines Erwachsenen kann eine Erinnerung ausblenden."
+  "error|Only a grown-up's device can hide a memory.": "Nur das Gerät eines Erwachsenen kann eine Erinnerung ausblenden.",
+  "{from} to {to}: {phrase}": "{from} an {to}: {phrase}",
+  "error|Kudos go to someone else.": "Ein Lob geht an jemand anderen.",
+  "error|Only a grown-up's device can add bonus points.": "Nur das Gerät eines Erwachsenen kann Bonuspunkte hinzufügen.",
+  "error|to: member not found": "to: Mitglied nicht gefunden",
+  "Thanks for helping!": "Danke fürs Helfen!",
+  "That was so kind.": "Das war so lieb.",
+  "Great teamwork!": "Tolle Teamarbeit!",
+  "You made me laugh.": "Du hast mich zum Lachen gebracht.",
+  "Thanks for sharing.": "Danke fürs Teilen.",
+  "You kept trying.": "Du hast nicht aufgegeben.",
+  "That was brave.": "Das war mutig.",
+  "So proud of you!": "So stolz auf dich!"
 }

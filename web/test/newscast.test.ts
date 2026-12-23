@@ -45,3 +45,11 @@ test('pictureAlt: names the picture for its full-size view, a drawing by its tit
   assert.equal(pictureAlt(item('p', today, 'photos', { detail: '“Beach day”' })), 'Beach day')
   assert.equal(pictureAlt(item('x', today, 'post')), 'Family photo')
 })
+
+test('kudos: the same preset phrases as the server, and never to a pet or yourself', async () => {
+  const { KUDOS, kudosRecipients } = await import('../src/newscast.ts')
+  const server = await import('../../server/src/routes/newscast.ts').catch(() => null)
+  if (server) assert.deepEqual(KUDOS.map(k => [k.id, k.emoji, k.phrase]), Object.entries(server.KUDOS).map(([id, k]) => [id, k.emoji, k.phrase]))
+  const people = [{ id: 'm1' }, { id: 'm3' }, { id: 'p1', kind: 'pet' as const }, { id: 'm4', kind: 'person' as const }]
+  assert.deepEqual(kudosRecipients(people, 'm3').map(m => m.id), ['m1', 'm4'])
+})

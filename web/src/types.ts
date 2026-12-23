@@ -717,7 +717,7 @@ export interface NewscastItem {
   detail: string | null
   count: number // chores, photos or drawings it groups; 1 otherwise
   photos: { id: string; url: string }[]
-  post: { id: string; text: string | null; emoji: string | null; audience: 'everyone' | 'grownups'; removed: boolean } | null
+  post: { id: string; text: string | null; emoji: string | null; audience: 'everyone' | 'grownups'; removed: boolean; kudos?: { to: string; kudo: string; points: number | null } | null } | null
   reactions: { emoji: NewscastReaction; memberIds: string[] }[]
 }
 export interface Newscast { today: string; from: string; to: string; earlier: boolean; items: NewscastItem[] }

@@ -210,6 +210,7 @@ test('mcp: tools/list returns the tools', async () => {
     'list_meals',
     'list_newscast',
     'get_on_this_day',
+    'give_kudos',
     'list_notes',
     'list_notifications',
     'list_outing_categories',
