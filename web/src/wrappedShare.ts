@@ -2,7 +2,7 @@
 // (1080×1920) or square (1080×1080) card in the Bold look, with the Kinwall mark. Only what
 // summaryStats gives (no money, check-ins or places); a kid's name only when a grown-up turns it on.
 import { BRACES, HEADS } from './Brand.tsx'
-import type { Stat } from './wrapped.ts'
+import { shareLines, type Stat } from './wrapped.ts'
 
 export type ShareFormat = 'story' | 'square'
 export const SHARE_SIZE: Record<ShareFormat, [number, number]> = { story: [1080, 1920], square: [1080, 1080] }
@@ -92,8 +92,12 @@ export function drawShareCard(canvas: HTMLCanvasElement, format: ShareFormat, ca
     roundRect(ctx, x, yy, cw, ch, story ? 40 : 30)
     ctx.fill()
     ctx.fillStyle = '#fff'
-    fit(ctx, s.value, story ? 96 : 68, cw - 64)
-    ctx.fillText(s.value, x + 32, yy + (story ? 44 : 28))
+    // A number on one big line; a long name (a dinner) on up to two smaller ones.
+    const measure = (text: string, px: number) => { ctx.font = font(900, px); return ctx.measureText(text).width }
+    let v = shareLines(measure, s.value, story ? 96 : 68, cw - 64, 1)
+    if (measure(v.lines[0], v.size) > cw - 64 || v.size < (story ? 72 : 52)) v = shareLines(measure, s.value, story ? 52 : 36, cw - 64)
+    ctx.font = font(900, v.size)
+    v.lines.forEach((line, k) => ctx.fillText(line, x + 32, yy + (story ? 44 : 28) + k * v.size * 1.1))
     fit(ctx, s.label, story ? 40 : 30, cw - 64, 700)
     ctx.fillText(s.label, x + 32, yy + ch - (story ? 84 : 58))
   })

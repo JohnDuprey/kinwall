@@ -223,7 +223,7 @@ Each part is `null` when there's nothing to show, its feature is off, or this ke
 | `chores` | `{ done, points, members: [{ memberId, count }] }`: approved chores (`members` only for the family). |
 | `topChore` | `{ title, emoji, count }`: the person's chore done most. |
 | `streak` | `{ days, from, to }`: the longest run of days in a row with a chore done, by anyone in the family or by the person. Never whose run it was. |
-| `dinners`, `favoriteDinner` | `{ cooked, newRecipes, top: [{ title, recipeId, count }] }` from meals marked cooked (not eating out); the person's five-star recipe `{ title, recipeId }`. |
+| `dinners`, `favoriteDinner` | `{ cooked, newRecipes, top: [{ title, recipeId, count }], flavor: { name, dinners }, bestNew: { title, recipeId, stars }, kits, takeout }` from the dinners planned for days up to today, marked cooked or not. `cooked` and `top` are made at home (not takeout or eating out); `top` is empty unless a dinner was made 3 times or more, and a tie goes to the latest. `flavor` is the recipe tag, or a takeout restaurant's cuisine, on the most dinners (3 or more). `bestNew` is the main dish added this year with the highest average stars (4 or more). The person's five-star recipe is `{ title, recipeId, count }`. |
 | `books` | `{ finished, pages, members }` from the Reading tracker. |
 | `rewards`, `freeTimeMinutes` | `{ picked, top: { title, emoji, count } }`; Free time minutes granted. |
 | `trips` | `{ trips, nights, outings }`: trips for everyone (grown-ups-only trips never count) and outings visited. No places. |

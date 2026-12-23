@@ -1389,7 +1389,11 @@ export interface Wrapped {
   chores: { done: number; points: number; members: { memberId: string; count: number }[] } | null
   topChore: { title: string; emoji: string | null; count: number } | null
   streak: { days: number; from: string; to: string } | null
-  dinners: { cooked: number; newRecipes: number; top: { title: string; recipeId: string | null; count: number }[] } | null
+  dinners: {
+    cooked: number; newRecipes: number; top: { title: string; recipeId: string | null; count: number }[]
+    flavor: { name: string; dinners: number } | null; bestNew: { title: string; recipeId: string; stars: number } | null
+    kits: number; takeout: number
+  } | null
   favoriteDinner: { title: string; recipeId: string; count: number } | null
   books: { finished: number; pages: number; members: { memberId: string; count: number }[] } | null
   rewards: { picked: number; top: { title: string; emoji: string | null; count: number } | null } | null

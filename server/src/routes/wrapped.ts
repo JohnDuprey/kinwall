@@ -19,26 +19,35 @@ import { cacheFresh, forSettings, forViewer, longestRun, nightsIn, type Wrapped 
 
 export const wrappedRoutes = createRouter();
 
+/** A dinner made fewer times than this isn't "cooked the most". */
+export const TOP_DINNER_MIN = 3;
+
 type MemberRow = { id: string; kind: string; grown_up: number; helper: number };
 
-/** Everything for `year`, before it's narrowed to who's looking. `memberId`: one person's year. */
-export async function computeWrapped(db: KinwallDb, year: number, memberId: string | null, now: Date): Promise<Wrapped> {
+/** Everything for `year`, before it's narrowed to who's looking. `memberId`: one person's year.
+ * `today` (the household's day) ends dinners: a dinner on the plan for a day gone by was eaten,
+ * whether or not anyone tapped Mark cooked, and one still ahead wasn't. */
+export async function computeWrapped(db: KinwallDb, year: number, memberId: string | null, now: Date, today: string): Promise<Wrapped> {
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
+  const eaten = today < to ? today : to;
+  const homeDinner = "m.slot = 'dinner' AND m.meal_kind != 'dining_out'";
   const who = memberId ? ' AND member_id = ?' : '';
   const b = (...args: unknown[]) => (memberId ? [...args, memberId] : args);
-  const [membersRes, choresRes, daysRes, topChoreRes, mealsRes, newRes, favRes, booksRes, rewardsRes, freeRes, tripsRes, outingsRes, eventsRes, petChoresRes, petUpkeepRes, homeRes, checkInsRes] = await db.batch<unknown>([
+  const [membersRes, choresRes, daysRes, topChoreRes, mealsRes, homeDinnersRes, newRes, favRes, booksRes, rewardsRes, freeRes, tripsRes, outingsRes, eventsRes, petChoresRes, petUpkeepRes, homeRes, checkInsRes, flavorRes, bestNewRes, kitsRes, takeoutRes] = await db.batch<unknown>([
     db.prepare("SELECT id FROM members WHERE kind = 'person' ORDER BY sort, created_at"),
     db.prepare(`SELECT member_id, COUNT(*) AS n, SUM(COALESCE(points_awarded, 0)) AS p FROM chore_completions WHERE status = 'approved' AND date BETWEEN ? AND ?${who} GROUP BY member_id`).bind(...b(from, to)),
     db.prepare(`SELECT DISTINCT member_id, date FROM chore_completions WHERE status = 'approved' AND date BETWEEN ? AND ?${who}`).bind(...b(from, to)),
     db.prepare(`SELECT c.title, c.emoji, COUNT(*) AS n FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.status = 'approved' AND cc.date BETWEEN ? AND ?${memberId ? ' AND cc.member_id = ?' : ''} GROUP BY cc.chore_id ORDER BY n DESC, c.title LIMIT 1`).bind(...b(from, to)),
-    // Dinners cooked at home (not ordered in), by recipe, or by name when there's none.
-    db.prepare(`SELECT m.recipe_id, COALESCE(r.name, m.title) AS title, COUNT(*) AS n FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id
-      WHERE m.status = 'prepared' AND m.meal_kind != 'dining_out' AND m.date BETWEEN ? AND ? GROUP BY COALESCE(m.recipe_id, lower(m.title)) ORDER BY n DESC, title LIMIT 4`).bind(from, to),
-    db.prepare(`SELECT COUNT(*) AS n FROM (SELECT recipe_id, MIN(date) AS first FROM meals WHERE status = 'prepared' AND recipe_id IS NOT NULL GROUP BY recipe_id) WHERE first BETWEEN ? AND ?`).bind(from, to),
+    // Dinners made at home (takeout and eating out aren't cooking), by recipe or by name when
+    // there's none; a tie goes to the one made most recently.
+    db.prepare(`SELECT m.recipe_id, COALESCE(r.name, m.title) AS title, COUNT(*) AS n, MAX(m.date) AS last FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id
+      WHERE ${homeDinner} AND m.date BETWEEN ? AND ? GROUP BY COALESCE(m.recipe_id, lower(m.title)) ORDER BY n DESC, last DESC, title LIMIT 4`).bind(from, eaten),
+    db.prepare(`SELECT COUNT(*) AS n FROM meals m WHERE ${homeDinner} AND m.date BETWEEN ? AND ?`).bind(from, eaten),
+    db.prepare(`SELECT COUNT(*) AS n FROM (SELECT recipe_id, MIN(date) AS first FROM meals m WHERE ${homeDinner} AND recipe_id IS NOT NULL AND date <= ? GROUP BY recipe_id) WHERE first >= ?`).bind(eaten, from),
     db.prepare(`SELECT r.id, r.name, COUNT(m.id) AS n FROM recipe_ratings rr JOIN recipes r ON r.id = rr.recipe_id
-      LEFT JOIN meals m ON m.recipe_id = r.id AND m.status = 'prepared' AND m.date BETWEEN ? AND ?
-      WHERE rr.member_id = ? AND rr.stars = 5 GROUP BY r.id ORDER BY n DESC, r.name LIMIT 1`).bind(from, to, memberId ?? ''),
+      LEFT JOIN meals m ON m.recipe_id = r.id AND ${homeDinner} AND m.date BETWEEN ? AND ?
+      WHERE rr.member_id = ? AND rr.stars = 5 GROUP BY r.id ORDER BY n DESC, r.name LIMIT 1`).bind(from, eaten, memberId ?? ''),
     db.prepare(`SELECT member_id, data FROM tracker_entries WHERE kind = 'reading'${who}`).bind(...b()),
     db.prepare(`SELECT title, emoji, COUNT(*) AS n FROM reward_redemptions WHERE status IN ('approved', 'given') AND date BETWEEN ? AND ?${who} GROUP BY title, emoji ORDER BY n DESC, title`).bind(...b(from, to)),
     db.prepare(`SELECT COALESCE(SUM(minutes), 0) AS n FROM routine_bonus_grants WHERE revoked_at IS NULL AND date BETWEEN ? AND ?${who}`).bind(...b(from, to)),
@@ -49,6 +58,19 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
     db.prepare("SELECT pet_ids, COUNT(*) AS n FROM upkeep_log WHERE done_on BETWEEN ? AND ? AND pet_ids != '[]' GROUP BY pet_ids").bind(from, to),
     db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(cost_cents), 0) AS cents FROM upkeep_log WHERE done_on BETWEEN ? AND ?${who}`).bind(...b(from, to)),
     db.prepare(`SELECT COUNT(DISTINCT date) AS n FROM check_ins WHERE date BETWEEN ? AND ?${who}`).bind(...b(from, to)),
+    // The favorite flavor: the recipe tag (or, for takeout, the restaurant's cuisine) on the most dinners.
+    db.prepare(`SELECT MIN(name) AS name, SUM(n) AS n, MAX(last) AS last FROM (
+        SELECT t.name AS name, COUNT(*) AS n, MAX(m.date) AS last FROM meals m JOIN recipe_tag_links l ON l.recipe_id = m.recipe_id JOIN recipe_tags t ON t.id = l.tag_id
+          WHERE ${homeDinner} AND m.date BETWEEN ? AND ? GROUP BY t.id
+        UNION ALL
+        SELECT trim(r.cuisine), COUNT(*), MAX(m.date) FROM meals m JOIN restaurants r ON r.id = m.restaurant_id
+          WHERE m.slot = 'dinner' AND m.meal_kind = 'dining_out' AND trim(COALESCE(r.cuisine, '')) != '' AND m.date BETWEEN ? AND ? GROUP BY lower(trim(r.cuisine))
+      ) GROUP BY lower(name) ORDER BY n DESC, last DESC LIMIT 1`).bind(from, eaten, from, eaten),
+    // The best-rated main dish added this year: the family's average stars.
+    db.prepare(`SELECT r.id, r.name, AVG(rr.stars) AS stars FROM recipes r JOIN recipe_ratings rr ON rr.recipe_id = r.id
+      WHERE r.created_at >= ? AND r.created_at < ? AND r.course IS NULL GROUP BY r.id ORDER BY stars DESC, COUNT(*) DESC, r.created_at DESC LIMIT 1`).bind(from, `${year + 1}-01-01`),
+    db.prepare(`SELECT COUNT(*) AS n FROM meals m WHERE ${homeDinner} AND m.date BETWEEN ? AND ? AND m.recipe_id IN (SELECT recipe_id FROM meal_kits)`).bind(from, eaten),
+    db.prepare("SELECT COUNT(*) AS n FROM meals m WHERE m.slot = 'dinner' AND m.meal_kind = 'dining_out' AND m.date BETWEEN ? AND ?").bind(from, eaten),
   ]);
   const rows = <T>(r: { results: unknown[] }) => r.results as T[];
   const n = (r: { results: unknown[] }) => Number((r.results[0] as { n: number } | undefined)?.n ?? 0);
@@ -67,9 +89,20 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
   const top = rows<{ title: string; emoji: string | null; n: number }>(topChoreRes)[0];
   const topChore = memberId && top ? { title: top.title, emoji: top.emoji, count: Number(top.n) } : null;
 
+  // "Cooked the most" needs a dinner made at least 3 times; below that the year was one of variety.
   const cooked = rows<{ recipe_id: string | null; title: string; n: number }>(mealsRes);
-  const dinners = !memberId && cooked.length
-    ? { cooked: Number((await db.prepare("SELECT COUNT(*) AS n FROM meals WHERE status = 'prepared' AND meal_kind != 'dining_out' AND date BETWEEN ? AND ?").bind(from, to).first<{ n: number }>())?.n ?? 0), newRecipes: n(newRes), top: cooked.map((r) => ({ title: r.title, recipeId: r.recipe_id, count: Number(r.n) })) }
+  const flavor = rows<{ name: string; n: number }>(flavorRes)[0];
+  const best = rows<{ id: string; name: string; stars: number }>(bestNewRes)[0];
+  const dinners = !memberId && (n(homeDinnersRes) || n(takeoutRes))
+    ? {
+        cooked: n(homeDinnersRes),
+        newRecipes: n(newRes),
+        top: Number(cooked[0]?.n ?? 0) >= TOP_DINNER_MIN ? cooked.map((r) => ({ title: r.title, recipeId: r.recipe_id, count: Number(r.n) })) : [],
+        flavor: flavor && Number(flavor.n) >= TOP_DINNER_MIN ? { name: flavor.name, dinners: Number(flavor.n) } : null,
+        bestNew: best && Number(best.stars) >= 4 ? { title: best.name, recipeId: best.id, stars: Math.round(Number(best.stars) * 10) / 10 } : null,
+        kits: n(kitsRes),
+        takeout: n(takeoutRes),
+      }
     : null;
   const fav = rows<{ id: string; name: string; n: number }>(favRes)[0];
   const favoriteDinner = memberId && fav ? { title: fav.name, recipeId: fav.id, count: Number(fav.n) } : null;
@@ -166,7 +199,8 @@ wrappedRoutes.openapi(
     if (!settings.wrappedEnabled) return c.json({ error: NOT_FOUND }, 404);
     const { tz } = await household(db);
     const now = new Date();
-    const thisYear = Number(todayInTz(tz, now).slice(0, 4));
+    const today = todayInTz(tz, now);
+    const thisYear = Number(today.slice(0, 4));
     if (year > thisYear) return c.json({ error: stored('error', 'That year hasn’t happened yet.') }, 400);
 
     const members = new Map((await db.prepare('SELECT id, kind, grown_up, helper FROM members').all<MemberRow>()).results.map((m) => [m.id, m]));
@@ -184,7 +218,7 @@ wrappedRoutes.openapi(
       try { w = JSON.parse(cached.data) as Wrapped; } catch { w = null; }
     }
     if (!w) {
-      w = await computeWrapped(db, year, memberId, now);
+      w = await computeWrapped(db, year, memberId, now, today);
       await db.prepare('INSERT INTO wrapped_cache (year, scope, data, computed_at) VALUES (?, ?, ?, ?) ON CONFLICT(year, scope) DO UPDATE SET data = excluded.data, computed_at = excluded.computed_at')
         .bind(year, scope, JSON.stringify(w), w.computedAt).run();
     }

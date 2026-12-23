@@ -23,6 +23,8 @@ import { buildSlides, summaryStats, wrappedYear, type Slide } from './wrapped.ts
 import { canvasBlob, drawShareCard, type ShareFormat } from './wrappedShare.ts'
 
 export const motionStill = () => reducedMotion() || document.documentElement.hasAttribute('data-lowstim')
+/** A name (a dinner, a chore) longer than this gets the smaller, two-line style. */
+const LONG = 18
 const EASE = 'cubic-bezier(.2,.8,.2,1)'
 const BOUNCE = 'cubic-bezier(.34,1.56,.64,1)'
 const GRADIENTS = [['#5B2EFF', '#B620E0', '#FF4D8D'], ['#0A7C66', '#12A27F', '#7FD35A'], ['#FF5E3A', '#FF2A68', '#FFB23E'], ['#1D3BFF', '#3A86FF', '#3FC8E0'], ['#2A0B5E', '#7A1FA2', '#E0559F'], ['#00494D', '#007F7A', '#C9A92E']]
@@ -81,7 +83,7 @@ function SlideBody({ slide, children }: { slide: Slide; children?: ReactNode }) 
   return <>
     <Lead slide={slide} size="big" />
     <p className="wrapped-kicker">{slide.kicker}</p>
-    <p className={`wrapped-big ${slide.word ? 'word' : ''}`} data-count={slide.count}>{slide.big}</p>
+    <p className={`wrapped-big ${slide.word ? 'word' : ''} ${slide.word && slide.big.length > LONG ? 'long' : ''}`} data-count={slide.count} title={slide.word ? slide.big : undefined}>{slide.big}</p>
     <p className="wrapped-unit">{slide.unit}</p>
     {slide.line && <p className="wrapped-line">{slide.line}</p>}
     {slide.bars && <ul className="wrapped-bars">{slide.bars.map(b => <li key={b.key}>
@@ -92,7 +94,7 @@ function SlideBody({ slide, children }: { slide: Slide; children?: ReactNode }) 
     {x?.kind === 'shelf' && <div className="wrapped-shelf" aria-hidden="true">{x.colors.map((c, i) => <i key={i} style={{ background: c, height: 26 + ((i * 37) % 17) }} />)}</div>}
     {x?.kind === 'months' && <div className="wrapped-months" aria-hidden="true">{x.values.map((v, i) => <i key={i} className={i === x.top ? 'top' : ''} data-m={x.labels[i]} style={{ height: `${(v / Math.max(1, x.values[x.top])) * 100}%` }} />)}</div>}
     {x?.kind === 'stack' && <ol className="wrapped-stack">{x.items.map(d => <li key={d.label}><span>{d.label}</span><span>{d.count}</span></li>)}</ol>}
-    {x?.kind === 'summary' && <div className="wrapped-summary">{x.stats.map(s => <div key={s.label}><b>{s.value}</b><span>{s.label}</span></div>)}</div>}
+    {x?.kind === 'summary' && <div className="wrapped-summary">{x.stats.map(s => <div key={s.label}><b className={s.value.length > 12 ? 'long' : undefined} title={s.value}>{s.value}</b><span>{s.label}</span></div>)}</div>}
     {slide.tag === 'self' && <p className="wrapped-tag">🔒 {t('Only you see this')}</p>}
     {slide.tag === 'grownups' && <p className="wrapped-tag">👤 {t('Grown-ups only')}</p>}
     {children}
