@@ -105,3 +105,13 @@ test('header groceries follow ready food and import actions, with breathing room
   assert.ok(header.indexOf('meals-desktop-actions') < header.indexOf('meals-phone-groceries'))
   assert.match(css, /\.meals-planner-controls \.meal-actions\s*\{[^}]*gap: 8px/)
 })
+
+test('a recipe (and a planned meal\'s recipe) opens wide on big screens, clear of the nav rail like a Nest Hub\'s panel', () => {
+  const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  assert.match(recipeSheet, /<Sheet title=\{recipe\.name\} className="recipe-sheet"/)
+  // In styles.css, not meals.css: the Board opens a meal's recipe before the Meals page has loaded.
+  const rule = styles.split('@media (min-width: 1000px) {\n  .sheet.recipe-sheet {')[1]?.split('}')[0] ?? ''
+  assert.match(rule, /width: calc\(100% - 2 \* \(var\(--rail-w\) \+ var\(--scroll-clearance, 0px\) \+ var\(--gap\)\)\)/)
+  assert.match(rule, /max-width: calc\(824px \* var\(--screen-k\)\)/)
+  assert.match(styles, /\.recipe-sheet \.meal-ingredients \{ columns: 2;/)
+})

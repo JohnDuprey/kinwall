@@ -820,6 +820,14 @@ button.month-cell .month-daynum { flex: none; }
   padding-bottom: calc(var(--safe-b) + 10px);
   overflow: hidden;
 }
+/* A recipe (Meals, the Recipe library, a planned meal from the Board) on a big screen: as wide as a
+   Nest Hub's panels (the cast block below), clear of the nav rail and centered, not a narrow column.
+   Its ingredients fill the width in two columns. */
+@media (min-width: 1000px) {
+  .sheet.recipe-sheet { width: calc(100% - 2 * (var(--rail-w) + var(--scroll-clearance, 0px) + var(--gap))); max-width: calc(824px * var(--screen-k)); }
+  .recipe-sheet .meal-ingredients { columns: 2; column-gap: 32px; }
+  .recipe-sheet .meal-ingredients li { break-inside: avoid; margin: 0; padding: 5px 0; } /* padding: a margin is cut at the top of the second column */
+}
 .sheet:focus { outline: none; } /* focused programmatically on open (Sheet.tsx) */
 .sheet-drag { touch-action: none; cursor: grab; flex-shrink: 0; }
 .sheet-drag.no-drag { cursor: default; }

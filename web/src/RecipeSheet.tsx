@@ -186,7 +186,7 @@ export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagCha
   const time = recipeTime(recipe)
   const step = (by: number) => setServings(n => Math.max(1, Math.round(n) + by))
   const cookSteps = cookingSteps(recipe), resumeAt = savedStep(recipe.id)
-  return <><Sheet title={recipe.name} onClose={onClose} actions={admin || onEditMeal || (onPlan && !recipe.archived) ? <>
+  return <><Sheet title={recipe.name} className="recipe-sheet" onClose={onClose} actions={admin || onEditMeal || (onPlan && !recipe.archived) ? <>
     {onEditMeal && <button className="btn btn-secondary" onClick={onEditMeal.open}>{onEditMeal.back ? <ChevronLeft width={20} height={20} /> : <EditIcon width={20} height={20} />} {onEditMeal.label}</button>}
     {admin && !recipe.archived && <button className="btn btn-secondary" onClick={() => setPrepped(true)}>{t('Prepped this')}</button>}
     {admin && <button className="btn btn-secondary" onClick={() => setEditing(true)}><EditIcon width={20} height={20} /> {t('Edit')}</button>}
