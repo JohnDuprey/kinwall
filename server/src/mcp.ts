@@ -31,6 +31,7 @@ import { KUDOS, NewscastItemSchema, NewscastSchema } from './routes/newscast.ts'
 import { OnThisDaySchema } from './routes/on-this-day.ts';
 import { TogetherSchema } from './routes/together.ts';
 import { OurWeekSchema } from './routes/our-week.ts';
+import { QuestionsTodaySchema } from './routes/questions.ts';
 import { PollSchema } from './routes/polls.ts';
 import { CountdownSchema } from './routes/countdown.ts';
 import { BonusSchema } from './routes/routine-mode.ts';
@@ -386,6 +387,7 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   give_kudos: { item: NewscastItemSchema },
   get_together_goal: TogetherSchema.shape,
   get_our_week: OurWeekSchema.shape,
+  get_question_of_the_day: QuestionsTodaySchema.shape,
   list_outings: { outings: z.array(OutingSchema) }, get_outing: { outing: OutingSchema }, create_outing: { outing: OutingSchema }, update_outing: { outing: OutingSchema }, delete_outing: { ok: z.boolean(), outing: OutingSchema.optional() },
   mark_outing_interest: { outing: OutingSchema }, add_outing_to_calendar: { outing: OutingSchema }, list_outing_categories: { categories: z.array(OutingCategorySchema) }, suggest_outings: OutingIdeasSchema.shape, import_outing: ShareResultSchema.shape,
   list_upkeep_jobs: { jobs: z.array(UpkeepJobSchema) }, get_upkeep_job: { job: UpkeepJobSchema }, create_upkeep_job: { job: UpkeepJobSchema }, update_upkeep_job: { job: UpkeepJobSchema }, delete_upkeep_job: { ok: z.boolean(), job: UpkeepJobSchema.optional() },
@@ -426,7 +428,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   suggest_recipe_tags: READ, list_recipe_tags: READ, list_recipe_types: READ, create_recipe_type: WRITE, list_recipes: READ, get_recipe: READ, create_recipe: WRITE, update_recipe: SET, rate_recipe: SET, favorite_recipe: SET, import_recipe: SET, import_recipe_from_url: { ...SET, openWorldHint: true }, list_restaurants: READ, get_restaurant: READ, create_restaurant: WRITE, update_restaurant: SET, import_restaurant: { ...SET, openWorldHint: true }, set_meal_order: SET, ask_for_orders: { ...WRITE, openWorldHint: true }, list_meals: READ, create_meal: WRITE, update_meal: SET, get_meal_projection: READ, apply_meal_projection: SET,
   get_chore_counts: READ,
   get_weekly_plan: READ, save_weekly_plan_draft: SET, apply_weekly_plan: SET,
-  get_household: READ, list_events: READ, get_event: READ, get_event_follow: READ, set_event_follow: SET, list_chores: READ, get_leaderboard: READ, get_together_goal: READ, get_points: READ, award_points: WRITE, delete_point_award: DELETE, get_member_profile: READ, list_lists: READ, get_list: READ, search_books: { ...READ, openWorldHint: true }, list_library: READ, add_to_library: { ...WRITE, openWorldHint: true }, update_library_book: SET, refresh_library_book_details: { ...SET, openWorldHint: true }, list_categories: READ, get_event_items: READ, list_notifications: READ, list_newscast: READ, get_on_this_day: READ, get_our_week: READ, give_kudos: WRITE, list_outings: READ, get_outing: READ, create_outing: WRITE, update_outing: SET, delete_outing: DELETE, mark_outing_interest: SET, add_outing_to_calendar: { ...WRITE, openWorldHint: true }, list_outing_categories: READ, suggest_outings: READ, import_outing: { ...SET, openWorldHint: true }, list_upkeep_jobs: READ, get_upkeep_job: READ, create_upkeep_job: WRITE, update_upkeep_job: SET, delete_upkeep_job: DELETE, log_upkeep_done: WRITE, list_upkeep_history: READ, list_upkeep_things: READ, create_upkeep_thing: WRITE, update_upkeep_thing: SET, log_school: WRITE, get_school_summary: READ, get_school_lunch: READ, get_school_day: READ, set_school_lunch: SET, get_school_grades: READ, list_polls: READ, create_poll: { ...WRITE, openWorldHint: true }, vote_poll: SET, close_poll: SET, list_notes: READ, get_snapshot: READ, get_board: READ, list_tracker_entries: READ, get_medication_refill: READ, request_medication_refill: SET, set_medication_pharmacy: SET, set_medication_refill_contact: SET, add_tracker_entry: WRITE, update_tracker_entry: SET, list_color_schemes: READ, set_color_scheme: SET, save_color_scheme: WRITE,
+  get_household: READ, list_events: READ, get_event: READ, get_event_follow: READ, set_event_follow: SET, list_chores: READ, get_leaderboard: READ, get_together_goal: READ, get_points: READ, award_points: WRITE, delete_point_award: DELETE, get_member_profile: READ, list_lists: READ, get_list: READ, search_books: { ...READ, openWorldHint: true }, list_library: READ, add_to_library: { ...WRITE, openWorldHint: true }, update_library_book: SET, refresh_library_book_details: { ...SET, openWorldHint: true }, list_categories: READ, get_event_items: READ, list_notifications: READ, list_newscast: READ, get_on_this_day: READ, get_question_of_the_day: READ, get_our_week: READ, give_kudos: WRITE, list_outings: READ, get_outing: READ, create_outing: WRITE, update_outing: SET, delete_outing: DELETE, mark_outing_interest: SET, add_outing_to_calendar: { ...WRITE, openWorldHint: true }, list_outing_categories: READ, suggest_outings: READ, import_outing: { ...SET, openWorldHint: true }, list_upkeep_jobs: READ, get_upkeep_job: READ, create_upkeep_job: WRITE, update_upkeep_job: SET, delete_upkeep_job: DELETE, log_upkeep_done: WRITE, list_upkeep_history: READ, list_upkeep_things: READ, create_upkeep_thing: WRITE, update_upkeep_thing: SET, log_school: WRITE, get_school_summary: READ, get_school_lunch: READ, get_school_day: READ, set_school_lunch: SET, get_school_grades: READ, list_polls: READ, create_poll: { ...WRITE, openWorldHint: true }, vote_poll: SET, close_poll: SET, list_notes: READ, get_snapshot: READ, get_board: READ, list_tracker_entries: READ, get_medication_refill: READ, request_medication_refill: SET, set_medication_pharmacy: SET, set_medication_refill_contact: SET, add_tracker_entry: WRITE, update_tracker_entry: SET, list_color_schemes: READ, set_color_scheme: SET, save_color_scheme: WRITE,
   list_contacts: READ, get_contact: READ, list_contact_categories: READ, preview_contact_import: READ,
   delete_color_scheme: { ...WRITE, destructiveHint: true, idempotentHint: true },
   create_event: { ...WRITE, openWorldHint: true }, update_event: { ...SET, openWorldHint: true }, set_event_category: SET,
@@ -2623,6 +2625,21 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
       const w = res.json as { from: string; to: string; chores: { done: number } | null; dinners: number | null; books: { finished: number } | null; pictures: number | null; outings: number | null };
       const parts = [w.chores && `${w.chores.done} chores done`, w.dinners && `${w.dinners} dinners cooked at home`, w.books && `${w.books.finished} books finished`, w.pictures && `${w.pictures} photos and drawings`, w.outings && `${w.outings} outings`].filter(Boolean);
       return okResult(`${w.from} to ${w.to}: ${parts.join(', ') || 'a quiet week'}.`, res.json as Record<string, unknown>);
+    },
+  );
+
+  tool(
+    'get_question_of_the_day',
+    {
+      title: 'Get the question of the day',
+      description: "Today's family question of the day (the same on every screen), everyone's answers so far, and a family trivia question built from what Newscast shows (a book someone finished, a dinner cooked). No scores. Good for \"what's today's question?\" at the dinner table.",
+      inputSchema: {},
+    },
+    async () => {
+      const res = await call(app, env, auth, 'GET', '/api/questions/today');
+      if (res.status >= 400) return errorResult(res.json, 'failed to read the question of the day');
+      const q = res.json as { question: { text: string } | null; answers: unknown[] };
+      return okResult(q.question ? `${q.question.text} (${q.answers.length} answered)` : 'Question of the day is off.', res.json as Record<string, unknown>);
     },
   );
 

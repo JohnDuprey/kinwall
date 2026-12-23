@@ -96,6 +96,8 @@ export async function readSettings(db: KinwallDb) {
     stickersEnabled: (map.get('stickersEnabled') ?? DEFAULTS.stickersEnabled) === 'true',
     rewardsEnabled: (map.get('rewardsEnabled') ?? DEFAULTS.rewardsEnabled) === 'true',
     wrappedEnabled: map.get('wrappedEnabled') !== 'false', // on unless a grown-up turns it off
+    questionOfTheDay: map.get('questionOfTheDay') !== 'false', // routes/questions.ts; on unless a grown-up turns it off
+    familyTrivia: map.get('familyTrivia') !== 'false',
     kidChoreSuggestions: (map.get('kidChoreSuggestions') ?? DEFAULTS.kidChoreSuggestions) === 'true',
     stickerPriceScale: Number(map.get('stickerPriceScale') ?? DEFAULTS.stickerPriceScale),
     location,

@@ -12,6 +12,7 @@ import { api, ApiError } from './api.ts'
 import type { Member, Newscast, NewscastItem, NewscastReaction, OnThisDayItem, OurWeek } from './types.ts'
 import { yearsAgoToday } from './tidbits.ts'
 import { useTogether } from './TogetherCard.tsx'
+import { QuestionCard } from './QuestionCard.tsx'
 import { rewardsOn } from './types.ts'
 import { daySections, KUDOS, kudosRecipients, newCount, ourWeekShown, pictureAlt, weekDigest } from './newscast.ts'
 import { formatTime } from './timeFormat.ts'
@@ -119,6 +120,7 @@ export default function NewscastView() {
   const pending = fresh ? newCount(feed.items, fresh.items) : 0
   const digest = weekDigest(feed.items, feed.today)
   const ourWeek = <OurWeekCard byId={byId} today={feed.today} refreshTick={refreshTick} />
+  const question = <QuestionCard refreshTick={refreshTick} />
   const memories = <OnThisDayCard byId={byId} parent={parentDevice} calm={calm} refreshTick={refreshTick} />
   const composer = (inSheet: boolean) => <Composer inSheet={inSheet} onPosted={() => { setComposing(false); load(true) }} />
   const week = (
@@ -151,6 +153,7 @@ export default function NewscastView() {
         )}
         {!wide && <button type="button" className="news-share news-thank" onClick={() => setThanking(true)}><span className="news-face news-face-md" aria-hidden="true">🙌</span><span>{t('Give kudos…')}</span></button>}
         {!wide && ourWeek}
+        {!wide && question}
         {!wide && memories}
         {pending > 0 && <div className="news-new"><button type="button" className="btn btn-secondary" onClick={() => { setFeed(fresh); setFresh(null); announce(t('{n} new', { n: pending })) }}>{t('New: {n}', { n: pending })} · {t('Show')}</button></div>}
         {sections.length === 0 && <div className="empty-card"><span className="emoji">📣</span>{t('Nothing yet this week. Chores done, new photos, books finished and announcements show up here.')}</div>}
@@ -171,6 +174,7 @@ export default function NewscastView() {
       </div>
       {wide && <aside className="news-side">
         {ourWeek}
+        {question}
         <button type="button" className="news-share news-thank" onClick={() => setThanking(true)}><span className="news-face news-face-md" aria-hidden="true">🙌</span><span>{t('Give kudos…')}</span></button>
         {composer(false)}{memories}{week}
       </aside>}

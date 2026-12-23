@@ -68,6 +68,8 @@ export interface Settings {
   stickersEnabled: boolean // false: hide the sticker book (and the shop refuses purchases)
   kidChoreSuggestions: boolean // kids suggest chores for a parent to approve (ChoreSuggest.tsx); needs features.chores
   rewardsEnabled: boolean // false: hide Rewards and reward goals (requests answer 403); needs features.chores (rewardsOn)
+  questionOfTheDay?: boolean // Newscast's question of the day (on unless a grown-up turns it off)
+  familyTrivia?: boolean // a family trivia question under it (on unless turned off)
   wrappedEnabled?: boolean // Kinwall Wrapped, the year in review; on unless a grown-up turns it off (older servers omit it)
   stickerPriceScale: number // percent applied to sticker pack prices; 0 = all free
   location: WeatherLocation | null // for the snapshot's weather; null = no weather
@@ -281,6 +283,15 @@ export interface OurWeek {
   rewards: number | null
   pets: { memberId: string; care: number }[] | null
   nextWeek: { events: number | null; dinners: number | null }
+}
+
+/** GET /api/questions/today (server routes/questions.ts). */
+export interface QuestionsToday {
+  date: string
+  question: { key: string; text: string; choices: string[]; suggestedBy: string | null } | null
+  answers: { memberId: string; text: string | null; choice: number | null }[]
+  trivia: { kind: 'book' | 'dinner'; question: string; choices: { label: string; memberId: string | null }[]; answer: number } | null
+  pending: { id: string; text: string; choices: string[]; memberId: string | null }[]
 }
 
 export interface WeatherLocation { name: string; lat: number; lon: number; countryCode?: string }

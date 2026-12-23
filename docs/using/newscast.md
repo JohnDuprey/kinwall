@@ -57,6 +57,18 @@ For the first four days of a new week, **🗓️ Our week** sits at the top (bes
 Under chores and books, each person's count is shown in the family's order, never sorted, so nobody comes first or last. People a parent [left out](#keeping-it-kind) count toward the family's total but aren't named. A part with nothing in it, or whose feature is off, is left out; an empty week shows no card. **Got it** puts it away on that screen until next week.
 
 A grown-up's phone can get it once a week too, on the first morning of the week (9 AM): turn on **Our week** in [Notifications](notifications.md). Kids' devices and wall screens never get it.
+## Question of the day
+
+**💬 Question of the day** (at the top on phones, first beside the feed on wide screens) asks the whole family one question each day, such as "What made you laugh today?" or "Would you rather be a dolphin or an eagle?". Everyone sees the same question all day on every screen; it changes at midnight.
+
+* **Answer** writes a short answer (up to 100 characters, no links) or picks one of the choices. A person's own device answers as them; a wall screen asks **Who's answering?** first. Answers show with each person's avatar, in family order.
+* An answer can be taken back from its person's own device, or removed from a parent's device. A wall screen can't remove answers.
+* **Suggest a question** adds one to the family's questions. From a parent's device it's added right away; from a kid's device or a wall screen it waits for a grown-up's OK, under **Suggested questions** on a parent's device, with **Add it** and **No thanks**. A suggestion approved today comes up on the next day without one, so today's question never changes mid-day. Up to 10 can wait at once.
+* **🧩 Family trivia** asks about the family's own week: who finished a book this month (with Reading on) or what was for dinner on a day this week (with Meals on). Tap a guess to see the answer. No score is kept.
+
+It earns no points, sends no notifications, and only people answer (not pets or helpers). Trivia leaves out anyone a parent [left out](#keeping-it-kind) of Newscast. Answers last 30 days.
+
+Turn either off under **Newscast** in [Features](../settings/general.md#features): **Question of the day** and **Family trivia** are both on by default.
 
 ## What never shows up
 
@@ -132,6 +144,8 @@ The person who posted can delete their own post from their own device (**⋯ →
 * Webhook: `newscast.posted` for everyone posts. See [Webhooks](../integrations/webhooks.md).
 * `GET /api/on-this-day` (display keys too): `{ today, items }`, each item `{ key, kind, date, yearsAgo, memberId, emoji, title, detail, count, photos }` with `kind` `memory`, `photos`, `drawings` or `book`, newest year first. `POST /api/on-this-day/hide` `{ key }` (a parent's device; else 403) hides one for good.
 * `GET /api/our-week` (display keys too): last full week, `{ from, to, chores, dinners, books, pictures, outings, rewards, pets, nextWeek }`. `chores` and `books` carry `members: [{ memberId, count }]` in the family's member order; `pets` is `[{ memberId, care }]`; `nextWeek` is `{ events, dinners }`. A part is `null` when empty or its feature is off; `404` while Newscast is off.
-* MCP: `list_newscast`, `get_on_this_day`, `get_our_week`, `give_kudos`. See [MCP](../integrations/mcp.md).
+* `GET /api/questions/today` (display keys too): `{ date, question, answers, trivia, pending }`. `question` is `{ key, text, choices, suggestedBy }` (`choices` `[]` for a typed answer) or `null` when it's off; `answers` is `[{ memberId, text, choice }]` (`choice` is the index of a choice); `trivia` is `{ kind, question, choices, answer }` (`kind` `book` or `dinner`, each choice `{ label, memberId }`, `answer` the right choice's index) or `null`; `pending` is `[{ id, text, choices, memberId }]`, filled only for admin keys. `PUT /api/questions/today/answer` `{ memberId, text?, choice? }` answers (a person's own device only as them, else `403`). `DELETE /api/questions/today/answer/{memberId}` takes one back (the person's own device or an admin key). `POST /api/questions` `{ text, choices?, memberId? }` (3 to 120 characters, two to four choices or none) adds a question and answers `{ id, status }`: `approved` from an admin key, else `pending` (a wall screen sends `memberId` for who suggested it). `POST /api/questions/{id}/approve` and `DELETE /api/questions/{id}` (admin keys). `404` while both switches or Newscast are off.
+* `questionOfTheDay` and `familyTrivia` (booleans, on by default) on `GET`/`PATCH /api/settings`.
+* MCP: `list_newscast`, `get_on_this_day`, `get_our_week`, `get_question_of_the_day`, `give_kudos`. See [MCP](../integrations/mcp.md).
 
 Posts and reactions aren't in the [export](../your-data/export-import.md): they last 30 days. The two per-person switches are settings, so they are.

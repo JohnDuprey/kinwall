@@ -31,7 +31,7 @@ import type { ActivityChoreProgress, OnlineTidbits, Plugin, PluginActionItem, Pl
   Milestone, MilestoneInput, StickerPack, StickerPatch, StickerPlacement, Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, Reward, Redemption, RewardShare, PointAward, PointEntry, MemberStats, StatsPeriod,
   Account, ApiKey, AppNotification, Appearance, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, PendingApproval, EventInstance, LeaderboardEntry, LeaderboardPeriod, List,
   BarcodeLookup, BookResult, GeocodeResult, LibraryBook, LibraryBookInput, HiddenEvent, HostEvent, ImportResult, SecurityEvent, ListDetail, ListGroup, ListItem, ListItemInput, ListItemPatch, Member, Me, Note, NoteTarget, Passkey, TrackerEntry, TrackerInput, TrackerKind, Providers, PushSubscription, PushSubscriptionPrefs, RemoteCalendar, Settings, Snapshot, Board, Webhook, WebhookWithSecret,
-  Newscast, NewscastItem, NewscastPostInput, NewscastReaction, OnThisDay, OurWeek, Together,
+  Newscast, NewscastItem, NewscastPostInput, NewscastReaction, OnThisDay, OurWeek, QuestionsToday, Together,
   TempCheck, TempCheckInput, Journal, JournalEntry, JournalPrivacy, Insights, InsightRange, Battery, Medication, MedicationInput, RefillCard, RefillRequest, MedicationsDue, MedicationDose, MedicationHistory, RememberedItem, RememberedItemInput, ListCatalog,
 } from './types.ts'
 
@@ -1019,6 +1019,12 @@ export const api = {
   getOnThisDay: () => MOCK ? mock.getOnThisDay() : get<OnThisDay>('api/on-this-day'),
   getTogether: () => MOCK ? mock.getTogether() : get<Together>('api/together'),
   getOurWeek: () => MOCK ? mock.getOurWeek() : get<OurWeek>('api/our-week'),
+  getQuestionsToday: () => MOCK ? mock.getQuestionsToday() : get<QuestionsToday>('api/questions/today', true),
+  answerQuestion: (memberId: string, answer: { text: string } | { choice: number }) => MOCK ? mock.answerQuestion(memberId, answer) : put<QuestionsToday>('api/questions/today/answer', { memberId, ...answer }),
+  removeQuestionAnswer: (memberId: string) => MOCK ? mock.removeQuestionAnswer(memberId) : del<QuestionsToday>('api/questions/today/answer/' + encodeURIComponent(memberId), true),
+  addQuestion: (text: string, memberId?: string) => MOCK ? mock.addQuestion(text, memberId) : post<{ id: string; status: 'approved' | 'pending' }>('api/questions', { text, ...(memberId ? { memberId } : {}) }, true),
+  approveQuestion: (id: string) => MOCK ? mock.approveQuestion(id) : post<{ ok: boolean }>('api/questions/' + encodeURIComponent(id) + '/approve', {}, true),
+  deleteQuestion: (id: string) => MOCK ? mock.deleteQuestion(id) : del<{ ok: boolean }>('api/questions/' + encodeURIComponent(id), true),
   hideOnThisDay: (key: string) => MOCK ? mock.hideOnThisDay(key) : post<{ ok: true }>('api/on-this-day/hide', { key }, true),
   getNewscast: (q: { days?: number; before?: string } = {}) => MOCK ? mock.getNewscast(q)
     : req<Newscast>(`api/newscast?${new URLSearchParams({ ...(q.days ? { days: String(q.days) } : {}), ...(q.before ? { before: q.before } : {}) })}`),

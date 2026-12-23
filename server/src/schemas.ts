@@ -407,6 +407,8 @@ export const SettingsSchema = z
     leaderboardEnabled: z.boolean(), // false: clients hide the leaderboard and rank badges (the API still answers). Off for new families (migration 0184 keeps it on for families from before)
     togetherGoal: TogetherGoalSchema,
     personalBest: z.boolean().openapi({ description: 'Each person sees their chores this week beside their own best week (the last 12), never anyone else’s. On for new families; families from before keep it off until a grown-up turns it on.' }),
+    questionOfTheDay: z.boolean().openapi({ description: 'Question of the day at the top of Newscast (on unless a grown-up turns it off). Off: GET /api/questions/today has no question and answering answers 404.' }),
+    familyTrivia: z.boolean().openapi({ description: 'A family trivia question under the question of the day, built from what Newscast shows (finished books, dinners cooked). On unless a grown-up turns it off. No scores.' }),
     stickersEnabled: z.boolean(), // false: clients hide the sticker book and the shop refuses purchases
     wrappedEnabled: z.boolean().openapi({ description: 'Kinwall Wrapped, the year in review (on unless a grown-up turns it off). Off: clients hide its banner, Newscast item and profile link, and GET /api/wrapped/{year} answers 404.' }),
     rewardsEnabled: z.boolean().openapi({ description: 'Kids spend points on rewards (on unless turned off; needs features.chores). Off: clients hide Rewards and reward goals, Newscast leaves rewards out, and a reward request answers 403. Rewards and past requests are kept.' }),
@@ -476,6 +478,8 @@ export const SettingsPatchSchema = z
     leaderboardEnabled: z.boolean().optional(),
     togetherGoal: TogetherGoalSchema.optional(),
     personalBest: z.boolean().optional(),
+    questionOfTheDay: z.boolean().optional(),
+    familyTrivia: z.boolean().optional(),
     stickersEnabled: z.boolean().optional(),
     rewardsEnabled: z.boolean().optional(),
     wrappedEnabled: z.boolean().optional(),

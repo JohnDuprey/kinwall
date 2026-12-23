@@ -394,6 +394,10 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'GET', pattern: /^\/api\/on-this-day$/ }, // routes/on-this-day.ts
   { method: 'GET', pattern: /^\/api\/together$/ }, // routes/together.ts
   { method: 'GET', pattern: /^\/api\/our-week$/ }, // routes/our-week.ts
+  { method: 'GET', pattern: /^\/api\/questions\/today$/ }, // routes/questions.ts: read, answer, take back your own, suggest
+  { method: 'PUT', pattern: /^\/api\/questions\/today\/answer$/ },
+  { method: 'DELETE', pattern: /^\/api\/questions\/today\/answer\/[^/]+$/ },
+  { method: 'POST', pattern: /^\/api\/questions$/ },
   { method: 'GET', pattern: /^\/api\/weather$/ },
   { method: 'GET', pattern: /^\/api\/tidbits$/ },
   { method: 'GET', pattern: /^\/api\/plugins$/ },

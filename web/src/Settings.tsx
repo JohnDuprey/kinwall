@@ -475,6 +475,12 @@ function FeaturesSection({ settings, onSaved, toast }: { settings: Settings; onS
         {f.group && FEATURE_ROWS[i - 1]?.group !== f.group && <h4 className="features-group">{tm(f.group)}</h4>}
         <div className={f.group ? 'features-grouped' : undefined}><Switch checked={settings.features[f.key]} onChange={() => set(f.key)} label={<>{f.group && <span className="sr-only">{tm(f.group)}: </span>}{tm(f.label)}</>} id={`feature-${f.key}-label`} hint={tm(f.sub)} /></div>
         {f.key === 'trackersHealth' && settings.features.trackersHealth && <MedicationsToggle />}
+        {f.key === 'newscast' && settings.features.newscast && <div className="features-grouped">
+          <Switch checked={settings.questionOfTheDay !== false} id="question-label" label={t('Question of the day')} hint={t('One question for the whole family each day, at the top of Newscast. Kids’ suggestions wait for your OK.')}
+            onChange={async () => { try { await api.updateSettings({ questionOfTheDay: settings.questionOfTheDay === false }); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) } }} />
+          <Switch checked={settings.familyTrivia !== false} id="trivia-label" label={t('Family trivia')} hint={t('A question about the family’s own week: a book someone finished, a dinner you cooked. No scores.')}
+            onChange={async () => { try { await api.updateSettings({ familyTrivia: settings.familyTrivia === false }); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) } }} />
+        </div>}
       </Fragment>))}
       <h3 className="features-section">{t('Once a year')}</h3>
       <Switch checked={settings.wrappedEnabled !== false} id="wrapped-label" label={t('Kinwall Wrapped')}
