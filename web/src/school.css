@@ -141,3 +141,6 @@ button.school-plan-day { background: none; border: none; font: inherit; font-wei
 .school-subject-dot { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
 .school-subject-color { width: 56px; height: 44px; padding: 2px; border: 1px solid var(--control-edge); border-radius: 10px; background: var(--card); }
 .school-subject-hours { width: 100%; max-width: 12em; }
+/* School › Today: Call, Email and Open as 44px buttons, wrapping under the line they belong to. */
+.school-reach { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; text-indent: 0; }
+.school-reach .btn { flex: none; min-height: 44px; padding: 6px 14px; text-decoration: none; }

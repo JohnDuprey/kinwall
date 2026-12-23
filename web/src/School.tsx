@@ -227,9 +227,11 @@ export default function School() {
                 <Segmented aria-labelledby={`school-lunch-${m.id}`} label={t('Lunch tomorrow')} value={ask.choice} onChange={choice => void pickLunch(m.id, choice)} options={[{ key: 'school', label: t('School lunch') }, { key: 'packed', label: t('Packed') }]} /></>
               : ask.choice === 'packed' ? t('Packed lunch tomorrow') : t('School lunch tomorrow')}</li>}
             {(school || k.teacherName) && <li><span aria-hidden="true">{k.teacherName ? '🧑‍🏫' : '🏫'}</span> {k.teacherName && school ? t('{teacher}, {school}', { teacher: k.teacherName, school: school.name }) : k.teacherName ? t('Teacher: {name}', { name: k.teacherName }) : school!.name}{school && <Phone c={school} />}</li>}
-            {k.teacherName && (k.teacherEmail || k.teacherLink) && <li><span aria-hidden="true">💬</span> {t('Reach {name}:', { name: k.teacherName })}{' '}
-              {k.teacherEmail && <a href={`mailto:${k.teacherEmail}`}>{k.teacherEmail}</a>}{k.teacherEmail && k.teacherLink && ' · '}
-              {k.teacherLink && <a href={k.teacherLink} target="_blank" rel="noreferrer">{linkName(k.teacherLink)}</a>}</li>}
+            {k.teacherName && (k.teacherEmail || k.teacherLink) && <li><span aria-hidden="true">💬</span> {t('Reach {name}:', { name: k.teacherName })}
+              <span className="school-reach">
+                {k.teacherEmail && <a className="btn btn-secondary" href={`mailto:${k.teacherEmail}`} aria-label={t('Email {name}, {address}', { name: k.teacherName, address: k.teacherEmail })}>✉️ {t('Email')}</a>}
+                {k.teacherLink && <a className="btn btn-secondary" href={k.teacherLink} target="_blank" rel="noreferrer">🔗 {t('Open {site}', { site: linkName(k.teacherLink) })}</a>}
+              </span></li>}
             {people.map(c => <li key={c.id}><span aria-hidden="true">📇</span> {c.name}<Phone c={c} /></li>)}
           </ul>}
           {mine.length ? <div className="school-today">{mine.map(c => <WorkRow key={c.id} c={c} subject={subject(c.schoolSubjectId ?? null)} onToggle={() => void toggle(c, who.today)} onEdit={who.parent ? () => setWork(c) : undefined} />)}</div>
@@ -514,12 +516,12 @@ function DayRules() {
 /** A link's site, for its label: https://www.classdojo.com/… → classdojo.com. */
 const linkName = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 
-/** A contact's first phone number, as a link to call it when it looks like one. */
+/** A contact's first phone number, and a 44px Call button when it looks like one. */
 function Phone({ c }: { c: Contact }) {
   const phone = c.phones[0]?.value
   if (!phone) return null
   const tel = phone.trim().replace(/[\s().-]/g, '')
-  return <> · {/^\+?[0-9]{7,15}$/.test(tel) ? <a href={`tel:${tel}`}>{phone}</a> : phone}</>
+  return <> · {phone}{/^\+?[0-9]{7,15}$/.test(tel) && <span className="school-reach"><a className="btn btn-secondary" href={`tel:${tel}`} aria-label={t('Call {name}, {phone}', { name: c.name, phone })}>📞 {t('Call')}</a></span>}</>
 }
 
 const modeLine = (k: SchoolKid) => {
