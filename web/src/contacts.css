@@ -19,7 +19,14 @@
 .contact-card-sub, .contact-card-phone { color: var(--text-dim); font-size: .84rem; overflow-wrap: anywhere; }
 .contact-card-kind { color: var(--accent-text); font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
 .contact-card-categories { color: var(--text-dim); font-size: .78rem; overflow-wrap: anywhere; }
-.contact-card-flags { align-self: flex-start; display: flex; gap: 4px; color: var(--accent-text); font-size: 1rem; }
+.contact-card-flags { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--accent-text); font-size: 1rem; }
+.contact-card-flags > span { display: inline-flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+.contact-flag-word { font-size: 0.75rem; font-weight: 700; }
+/* Phones: the glyph alone, its word still read aloud. */
+@media (max-width: 600px) {
+  .contact-card-flags { flex-direction: row; gap: 4px; }
+  .contact-flag-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .contact-detail-head { display: flex; align-items: center; gap: 15px; padding: 8px 0 18px; }
 .contact-avatar-large { width: 64px; height: 64px; font-size: 1.45rem; }
 .contact-detail-head h3 { margin: 0 0 5px; font-size: 1.25rem; }

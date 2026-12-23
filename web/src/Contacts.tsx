@@ -69,10 +69,10 @@ function ContactCard({ contact, categoryNames, onOpen }: { contact: Contact; cat
       {contact.categoryIds?.length ? <span className="contact-card-sub">{contact.categoryIds.map(id => categoryNames.get(id)).filter(Boolean).slice(0, 2).join(' · ')}</span> : null}
       {contact.phones[0] && <span className="contact-card-phone">{contact.phones[0].value}</span>}
     </span>
-    <span className="contact-card-flags" aria-label={[contact.favorite && t('Favorite'), contact.emergency && t('Emergency'), contact.wallVisible && t('On wall')].filter(Boolean).join(', ') || undefined}>
-      {contact.favorite && <span title={t('Favorite')}>★</span>}
-      {contact.emergency && <span title={t('Emergency')}>✚</span>}
-      {contact.wallVisible && <span title={t('On wall')}>▣</span>}
+    <span className="contact-card-flags">
+      {contact.favorite && <span title={t('Favorite')}><span aria-hidden="true">★</span><span className="contact-flag-word">{t('Favorite')}</span></span>}
+      {contact.emergency && <span title={t('Emergency')}><span aria-hidden="true">✚</span><span className="contact-flag-word">{t('Emergency')}</span></span>}
+      {contact.wallVisible && <span title={t('On wall')}><span aria-hidden="true">▣</span><span className="contact-flag-word">{t('On wall')}</span></span>}
     </span>
   </button>
 }
@@ -157,14 +157,14 @@ export function ContactForm({ initial, draft: start, categories, members, onClos
     finally { setSaving(false) }
   }
   return <Sheet title={initial ? t('Edit contact') : t('New contact')} onClose={onClose} dismissable={!saving} dirty="auto"
-    actions={<><button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? t('Saving…') : initial ? t('Save') : t('Add contact')}</button></>}>
+    actions={<><button className="btn btn-primary" onClick={save} disabled={saving || !form.name.trim()}>{saving ? t('Saving…') : initial ? t('Save') : t('Add contact')}</button></>}>
     {!initial && <div className="field"><label htmlFor={`${id}-template`}>{t('Start from a template (optional)')}</label>
       <Choose hideLabel label={t('Start from a template (optional)')} id={`${id}-template`} value={template} onChange={next => { const to = next; setForm(f => applyContactTemplate(f, template, to, categories)); setTemplate(to) }} sheet
         options={[
           { value: '', label: t('Blank contact') },
           ...CONTACT_TEMPLATES.map(x => ({ value: x.label, label: tm(x.label) })),
         ]} /></div>}
-    <div className="field"><label htmlFor={`${id}-name`}>{t('Name *')}</label><input id={`${id}-name`} type="text" value={form.name} onChange={e => change('name', e.target.value)} maxLength={160} autoComplete="name" /></div>
+    <div className="field"><label htmlFor={`${id}-name`}>{t('Name')}</label><input id={`${id}-name`} type="text" value={form.name} onChange={e => change('name', e.target.value)} maxLength={160} autoComplete="name" /></div>
     <div className="field"><label htmlFor={`${id}-kind`}>{t('Contact kind')}</label><Choose hideLabel label={t('Contact kind')} id={`${id}-kind`} value={form.kind ?? 'person'} onChange={next => change('kind', next as ContactInput['kind'])}
       options={[
         { value: 'person', label: t('Person') },
@@ -172,7 +172,7 @@ export function ContactForm({ initial, draft: start, categories, members, onClos
         { value: 'organization', label: t('Organization') },
         { value: 'place', label: t('Place') },
       ]} /></div>
-    <div className="row-2"><div className="field"><label htmlFor={`${id}-relationship`}>{t('Relationship')}</label><input id={`${id}-relationship`} type="text" value={form.relationship ?? ''} onChange={e => change('relationship', e.target.value)} placeholder={t('School, doctor, neighbor…')} maxLength={100} /></div>
+    <div className="row-2"><div className="field"><label htmlFor={`${id}-relationship`}>{t('Relationship')}</label><input id={`${id}-relationship`} type="text" value={form.relationship ?? ''} onChange={e => change('relationship', e.target.value)} placeholder={t('Doctor, coach…')} maxLength={100} /></div>
       <div className="field"><label htmlFor={`${id}-org`}>{t('Organization')}</label><input id={`${id}-org`} type="text" value={form.organization ?? ''} onChange={e => change('organization', e.target.value)} maxLength={160} autoComplete="organization" /></div></div>
     <Methods kind="phone" methods={form.phones} onChange={v => change('phones', v)} />
     <Methods kind="email" methods={form.emails} onChange={v => change('emails', v)} />
