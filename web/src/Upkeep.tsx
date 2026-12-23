@@ -347,7 +347,7 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
 }
 
 /** One Done in a history list: the day, who, the cost and notes, and its files. */
-function EntryRow({ e, members, withTitle = false }: { e: UpkeepEntry; members: Member[]; withTitle?: boolean }) {
+function EntryRow({ e, members, withTitle = false, onEdit }: { e: UpkeepEntry; members: Member[]; withTitle?: boolean; onEdit?: (e: UpkeepEntry) => void }) {
   const name = personName(members, e.memberId)
   const reading = e.reading != null ? `${e.reading.toLocaleString()} ${e.readingUnit === 'km' ? t('km') : e.readingUnit === 'h' ? t('hours') : t('mi')}` : null
   return <li className="upkeep-entry">
@@ -358,6 +358,7 @@ function EntryRow({ e, members, withTitle = false }: { e: UpkeepEntry; members: 
       {e.notes && <span className="field-hint">{e.notes}</span>}
       {e.files.length > 0 && <span className="upkeep-files">{e.files.map(f => <a key={f.id} href={api.upkeepFileUrl(f.id) || undefined} target="_blank" rel="noopener noreferrer">📎 {f.name}</a>)}</span>}
     </span>
+    {onEdit && <button type="button" className="btn btn-secondary upkeep-entry-edit" onClick={() => onEdit(e)} aria-label={t('Edit: {title}, {date}', { title: e.title, date: longDay(e.doneOn) })}>{t('Edit')}</button>}
   </li>
 }
 
@@ -369,6 +370,7 @@ function History() {
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [tick, retry] = useChanged()
+  const [editing, setEditing] = useState<UpkeepEntry | null>(null)
   useEffect(() => {
     let canceled = false
     const timer = setTimeout(() => { api.getUpkeepLog(q.trim() ? { q: q.trim() } : {}).then(x => { if (!canceled) { setEntries(x); setError('') } }).catch(e => { if (!canceled) setError(err(e, t('Could not load home upkeep.'))) }) }, q ? 250 : 0)
@@ -381,9 +383,65 @@ function History() {
     {!entries ? <p role="status">{t('Loading…')}</p> : !entries.length ? <p className="state-card">{q ? t('Nothing matches that.') : t('Nothing done yet. Each time a job is marked done, it shows here.')}</p>
       : historyYears(entries).map(y => <section key={y.year} className="outing-section" aria-labelledby={`upkeep-year-${y.year}`}>
         <h2 id={`upkeep-year-${y.year}`}>{y.year} <small>{who.parent && y.priced ? t('{cost} on {n} jobs', { cost: money(y.costCents), n: y.entries.length }) : tn(y.entries.length, '{n} job', '{n} jobs')}</small></h2>
-        <ul className="upkeep-log">{y.entries.map(e => <EntryRow key={e.id} e={e} members={members} withTitle />)}</ul>
+        <ul className="upkeep-log">{y.entries.map(e => <EntryRow key={e.id} e={e} members={members} withTitle onEdit={who.parent ? setEditing : undefined} />)}</ul>
       </section>)}
+    {editing && <EntrySheet entry={editing} onClose={() => setEditing(null)} />}
   </>
+}
+
+/** Fix a Done after the fact on a parent's device: the day, who, the cost, a reading and notes, or delete it. */
+function EntrySheet({ entry, onClose }: { entry: UpkeepEntry; onClose: () => void }) {
+  const { members, toast } = useApp()
+  const who = useWho()
+  const dialog = useDialog()
+  const id = useId()
+  const [doneOn, setDoneOn] = useState(entry.doneOn)
+  const [memberId, setMemberId] = useState(entry.memberId ?? '')
+  const [cost, setCost] = useState(entry.costCents != null ? (entry.costCents / 100).toFixed(entry.costCents % 100 ? 2 : 0) : '')
+  const [reading, setReading] = useState(entry.reading != null ? String(entry.reading) : '')
+  const [unit, setUnit] = useState<'mi' | 'km' | 'h'>(entry.readingUnit ?? 'mi')
+  const [notes, setNotes] = useState(entry.notes ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    const cents = parseCents(cost)
+    if (cents === undefined) { setError(t('Check the cost: a number like 15 or 12.50.')); return }
+    if (reading && !/^\d+$/.test(reading.replace(/,/g, ''))) { setError(t('The reading is a whole number, like 48210.')); return }
+    setBusy(true); setError('')
+    try {
+      await api.updateUpkeepEntry(entry.id, { doneOn, memberId: memberId || null, costCents: cents, reading: reading ? Number(reading.replace(/,/g, '')) : null, readingUnit: reading ? unit : null, notes: notes.trim() || null })
+      changed(); onClose(); toast(t('Saved: {title}', { title: entry.title }))
+    } catch (e) { setError(err(e, t('Could not save.'))) } finally { setBusy(false) }
+  }
+  const remove = async () => {
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: `${entry.title}, ${longDay(entry.doneOn)}` }), body: t('It comes off the history.'), confirmLabel: t('Delete'), danger: true })) return
+    setBusy(true)
+    try { await api.deleteUpkeepEntry(entry.id); changed(); onClose(); toast(t('Deleted: {title}', { title: entry.title })) }
+    catch (e) { setError(err(e, t('Could not delete.'))); setBusy(false) }
+  }
+  return <Sheet title={entry.title} onClose={() => { if (!busy) onClose() }} dismissable={!busy} actions={<>
+    <button className="btn btn-secondary" disabled={busy} onClick={onClose}>{t('Cancel')}</button>
+    <button className="btn btn-primary" type="submit" form={id} disabled={busy}>{busy ? t('Saving…') : t('Save')}</button>
+  </>}>
+    <form id={id} onSubmit={e => { e.preventDefault(); void save() }}>
+      <fieldset className="meal-fieldset" disabled={busy}>
+        <div className="meal-form-row">
+          <div className="field"><label htmlFor={`${id}-day`}>{t('When')}</label><input id={`${id}-day`} type="date" required max={who.today} value={doneOn} onChange={e => setDoneOn(e.target.value || entry.doneOn)} /></div>
+          <div className="field"><label htmlFor={`${id}-who`}>{t('Who did it')}</label><Choose hideLabel label={t('Who did it')} id={`${id}-who`} value={memberId} onChange={setMemberId} sheet
+            options={[{ value: '', label: t('Someone else') }, ...members.map(m => ({ value: m.id, label: m.name }))]} /></div>
+        </div>
+        <div className="meal-form-row">
+          <div className="field"><label htmlFor={`${id}-cost`}>{t('Cost')}</label><input id={`${id}-cost`} type="text" inputMode="decimal" maxLength={12} placeholder="54.99" value={cost} onChange={e => setCost(e.target.value)} /></div>
+          <div className="field"><label htmlFor={`${id}-reading`}>{t('Reading (optional)')}</label><input id={`${id}-reading`} type="text" inputMode="numeric" maxLength={12} placeholder={t('Odometer or hours')} value={reading} onChange={e => setReading(e.target.value)} /></div>
+          {reading && <div className="field"><label htmlFor={`${id}-unit`}>{t('In')}</label><Choose hideLabel label={t('In')} id={`${id}-unit`} value={unit} onChange={next => setUnit(next as 'mi' | 'km' | 'h')}
+            options={[{ value: 'mi', label: t('Miles') }, { value: 'km', label: t('Kilometers') }, { value: 'h', label: t('Hours') }]} /></div>}
+        </div>
+        <div className="field"><label htmlFor={`${id}-notes`}>{t('Notes')}</label><textarea id={`${id}-notes`} maxLength={10000} placeholder={t('What was used, what to do next time…')} value={notes} onChange={e => setNotes(e.target.value)} /></div>
+      </fieldset>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </form>
+    <div className="sheet-danger-zone choice-actions"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete entry…')}</button></div>
+  </Sheet>
 }
 
 /** One thing: its details, warranty and files (a parent's device), its jobs and history. */

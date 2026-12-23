@@ -35,7 +35,7 @@ At the bottom of a job's sheet:
 
 * **Due**: **Late**, **Due soon** and **Later**, each job with when it's due, its thing, when it was last done and who usually does it, and a **Done** button right on the row (a ✓ on a phone).
 * **Things**: by area (a thing that's sold or gone is **Put away** and waits under **N things put away**, its jobs put away with it), with each one's warranty ("Warranty until Mar 2028", "Warranty ends in 12 days") and its next job.
-* **History**: every Done, newest first, by year. On a parent's device each year shows what upkeep cost ("$1,240 on 18 jobs"), and **Search the history** looks through titles and notes. This is the one place Kinwall adds prices up.
+* **History**: every Done, newest first, by year. On a parent's device each year shows what upkeep cost ("$1,240 on 18 jobs"), and **Search the history** looks through titles and notes. This is the one place Kinwall adds prices up. On a parent's device each entry has **Edit**, to fix the day, who did it, the cost, a reading or the notes; **Delete entry…** at the bottom of that sheet takes it off the history.
 
 On a parent's device, **Add a job** (**Add a thing** on the Things tab) is at the top of the page; on a phone it's the **+** button at the bottom right.
 
