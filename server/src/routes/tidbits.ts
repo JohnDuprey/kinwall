@@ -9,6 +9,9 @@ import { createRouter } from '../router.ts';
 import { hostTimezone } from '../env.ts';
 import { ErrorSchema, TidbitSettingsSchema, TidbitsSchema } from '../schemas.ts';
 import { readSettings } from './settings.ts';
+import { onThisDay } from './on-this-day.ts';
+import { ownDevice } from '../auth.ts';
+import { requestLang, type Lang } from '../i18n.ts';
 
 export const tidbitRoutes = createRouter();
 type Tidbits = z.infer<typeof TidbitsSchema>;
@@ -110,7 +113,7 @@ export function shapeTrivia(res: TriviaResponse | null): Tidbits['trivia'] {
 // MARK: Route
 
 /** `choice`: a display's own sources and categories (validated), else the household's. */
-export async function getTidbits(db: KinwallDb, now = new Date(), choice?: TidbitSettings): Promise<Tidbits> {
+export async function getTidbits(db: KinwallDb, now = new Date(), choice?: TidbitSettings, who: { lang: Lang; me: string | null } = { lang: 'en', me: null }): Promise<Tidbits> {
   const settings = await readSettings(db);
   const tz = settings.timezone ?? hostTimezone();
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
@@ -145,6 +148,7 @@ export async function getTidbits(db: KinwallDb, now = new Date(), choice?: Tidbi
     });
     out.trivia = shapeTrivia(res);
   }
+  if (t.sources.includes('ours')) out.ours = (await onThisDay(db, who.lang, who.me, now)).items; // the family's own, read live (never cached)
   return out;
 }
 
@@ -153,7 +157,7 @@ export async function getTidbits(db: KinwallDb, now = new Date(), choice?: Tidbi
 // categories and levels get through, and the cache keys stay the same small set as before.
 const list = (d: string) => z.string().optional().openapi({ description: d });
 const TidbitsQuery = z.object({
-  sources: list('Comma-separated: quotes, facts, tips, onthisday, trivia. Empty for none.'),
+  sources: list('Comma-separated: quotes, facts, tips, onthisday, trivia, ours. Empty for none.'),
   onThisDay: list('Comma-separated: holidays, births, events.'),
   birthsAfter: list('A year, or "any".'),
   triviaCategories: list('Comma-separated Open Trivia DB category ids (9-32).'),
@@ -184,7 +188,7 @@ tidbitRoutes.openapi(
     method: 'get',
     path: '/api/tidbits',
     tags: ['Snapshot'],
-    summary: "Today's online tidbits for the Board's quote / fact cards (Wikipedia On this day, Open Trivia DB), per the household's Quotes & facts settings, or a display's own choice given as query params. Each source is fetched at most once a day; turned-off sources come back empty.",
+    summary: "Today's tidbits for the Board's quote / fact cards (Wikipedia On this day, Open Trivia DB, the family's own On this day), per the household's Quotes & facts settings, or a display's own choice given as query params. Each source is fetched at most once a day; turned-off sources come back empty.",
     security: [{ Bearer: [] }],
     request: { query: TidbitsQuery },
     responses: {
@@ -195,6 +199,6 @@ tidbitRoutes.openapi(
   async (c) => {
     const r = displayChoice((await readSettings(c.env.DB)).tidbits, c.req.valid('query'));
     if (!r.ok) return c.json({ error: r.error }, 400);
-    return c.json(await getTidbits(c.env.DB, new Date(), r.choice), 200);
+    return c.json(await getTidbits(c.env.DB, new Date(), r.choice, { lang: await requestLang(c), me: await ownDevice(c) }), 200);
   },
 );

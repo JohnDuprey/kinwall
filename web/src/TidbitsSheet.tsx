@@ -30,6 +30,7 @@ const SOURCES: { key: TidbitSource; sub: string }[] = [
   { key: 'tips', sub: msg('Built in: small, practical ideas for routines, focus and feelings that help neurodivergent kids and grown-ups, and everyone else too.') },
   { key: 'onthisday', sub: msg('From Wikipedia: today’s holidays, birthdays and history.') },
   { key: 'trivia', sub: msg('From Open Trivia DB, multiple choice. Tap an answer to see if it’s right; Try again resets it.') },
+  { key: 'ours', sub: msg('Your family’s memories, photos, drawings and finished books from this day in earlier years. Only what Newscast shows: memory headlines, never what they say.') },
 ]
 
 const FAMILY_INTRO = msg('The Board’s quote card takes turns through what’s on here, changing every half hour. Every screen on the family’s choice shows the same one. Turn everything off to hide the card.')

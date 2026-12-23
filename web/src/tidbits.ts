@@ -1,8 +1,8 @@
-import { lang, msg, t, tm } from './i18n.ts'
+import { lang, msg, t, tm, tn } from './i18n.ts'
 // The Board's rotating quote / fact card: the built-in quotes and facts (no network), plus the
 // online sources the family turned on in Settings -> Quotes & facts. Picked from the date and a
 // 30-minute slot, so every display in the house shows the same one at the same time.
-import type { FactCategory, OnlineTidbits, OnThisDayKind, TidbitSettings, TidbitSource, TipCategory } from './types.ts'
+import type { FactCategory, OnlineTidbits, OnThisDayItem, OnThisDayKind, TidbitSettings, TidbitSource, TipCategory } from './types.ts'
 
 export const QUOTES: { text: string; by: string }[] = [
   { text: 'Not all those who wander are lost.', by: 'J.R.R. Tolkien' },
@@ -223,7 +223,7 @@ export const TIP_CATEGORY_LABELS: Record<TipCategory, string> = {
   routines: msg('🗓️ Routines'), focus: msg('🎯 Focus'), organizing: msg('🗂️ Getting organized'), feelings: msg('💛 Feelings'), sensory: msg('🎧 Sensory'), communication: msg('💬 Communication'),
 }
 
-export const SOURCE_TITLES: Record<TidbitSource, string> = { quotes: msg('Quotes'), facts: msg('Fun facts'), tips: msg('Neurodivergent-friendly tips'), onthisday: msg('On this day'), trivia: msg('Trivia question') }
+export const SOURCE_TITLES: Record<TidbitSource, string> = { quotes: msg('Quotes'), facts: msg('Fun facts'), tips: msg('Neurodivergent-friendly tips'), onthisday: msg('On this day'), trivia: msg('Trivia question'), ours: msg('Our memories') }
 
 /** Settings row summary: which sources are on. */
 export function tidbitSummary(card: TidbitSettings): string {
@@ -243,6 +243,7 @@ export type Tidbit =
   | { kind: 'tip'; text: string }
   | { kind: 'onthisday'; type: OnThisDayKind; text: string; year: number | null }
   | { kind: 'trivia'; question: string; answer: string; choices: string[]; category: string }
+  | { kind: 'ours'; item: OnThisDayItem; text: string }
 
 /** The tidbit for a day (its local calendar date) and a 30-minute `slot` of that day (0-47), or
  *  null when no source is on. Takes turns through the sources that have anything, stepping
@@ -252,13 +253,14 @@ export function tidbitFor(date: Date, slot: number, settings: TidbitSettings, on
   const facts = FACTS.filter(f => settings.factCategories.length === 0 || settings.factCategories.includes(f.category))
   const pools: Tidbit[][] = []
   const tips = TIPS.filter(t => !settings.tipCategories?.length || settings.tipCategories.includes(t.category))
-  for (const source of ['quotes', 'facts', 'tips', 'onthisday', 'trivia'] as const) {
+  for (const source of ['quotes', 'facts', 'tips', 'onthisday', 'trivia', 'ours'] as const) {
     if (!settings.sources.includes(source)) continue
     const pool: Tidbit[] =
       source === 'quotes' ? QUOTES.map(q => ({ kind: 'quote', ...q }))
       : source === 'facts' ? facts.map(f => ({ kind: 'fact', text: f.text }))
       : source === 'tips' ? tips.map(t => ({ kind: 'tip', text: t.text }))
       : source === 'onthisday' ? (online?.onThisDay ?? []).map(o => ({ kind: 'onthisday', type: o.kind, text: o.text, year: o.year }))
+      : source === 'ours' ? (online?.ours ?? []).map(item => ({ kind: 'ours', item, text: item.key }))
       : (online?.trivia ?? []).map(t => ({ kind: 'trivia', ...t }))
     if (pool.length) pools.push(pool)
   }
@@ -269,6 +271,11 @@ export function tidbitFor(date: Date, slot: number, settings: TidbitSettings, on
   const n = day * 48 + slot + card * 5 // a second or third card starts elsewhere, so alike cards don't match
   const pool = pools[n % pools.length]
   return pool[(Math.floor(n / pools.length) * 37) % pool.length]
+}
+
+/** "1 year ago today", "3 years ago today": the line over one of the family's own On this day items. */
+export function yearsAgoToday(n: number): string {
+  return tn(n, '{n} year ago today', '{n} years ago today')
 }
 
 /** The 30-minute slot of the day (0-47) a card shows; low-stimulation mode changes once an hour. */
@@ -290,7 +297,7 @@ export function tidbitCards(family: TidbitSettings, own: TidbitSettings[] | unde
 
 /** Query params for GET /api/tidbits asking for this card's online sources, or null when it has none. */
 export function tidbitQuery(card: TidbitSettings): string | null {
-  const online = card.sources.filter(s => s === 'onthisday' || s === 'trivia')
+  const online = card.sources.filter(s => s === 'onthisday' || s === 'trivia' || s === 'ours')
   if (!online.length) return null
   return new URLSearchParams({
     sources: online.join(','), onThisDay: card.onThisDay.join(','), birthsAfter: card.birthsAfter === null ? 'any' : String(card.birthsAfter),
@@ -298,7 +305,7 @@ export function tidbitQuery(card: TidbitSettings): string | null {
   }).toString()
 }
 
-const SHORT_TITLES: Record<TidbitSource, string> = { quotes: msg('Quotes'), facts: msg('Fun facts'), tips: msg('Tips'), onthisday: msg('On this day'), trivia: msg('Trivia') }
+const SHORT_TITLES: Record<TidbitSource, string> = { quotes: msg('Quotes'), facts: msg('Fun facts'), tips: msg('Tips'), onthisday: msg('On this day'), trivia: msg('Trivia'), ours: msg('Our memories') }
 /** A card's heading from what it shows: "Trivia", "Quotes & fun facts", "Quotes, fun facts & more". */
 export function tidbitCardTitle(card: TidbitSettings): string {
   const names = (Object.keys(SHORT_TITLES) as TidbitSource[]).filter(s => card.sources.includes(s)).map((s, i) => i && lang() === 'en' ? tm(SHORT_TITLES[s]).toLowerCase() : tm(SHORT_TITLES[s]))

@@ -72,3 +72,17 @@ test('boardAreas: extra tidbit cards take grid slots on the wall and a row on tw
   const one = boardAreas(['clock', 'today', 'meals', 'photo', 'coming', 'tidbit']) as Record<string, string>
   assert.equal(one['--board-areas-3'], '"clock today coming" "photo today coming" "photo today coming" "tidbit meals coming"')
 })
+
+test('Our memories: asked for from the server, shown from its items, and its line says how long ago', async () => {
+  const { yearsAgoToday } = await import('../src/tidbits.ts')
+  const ours: TidbitSettings = { ...family, sources: ['ours'] }
+  assert.match(tidbitQuery(ours) ?? '', /sources=ours/)
+  const item = { key: 'memory:1', kind: 'memory' as const, date: '2025-06-15', yearsAgo: 1, memberId: null, emoji: '📝', title: 'The family added a memory', detail: '“Beach day”', count: 1, photos: [] }
+  const tid = tidbitFor(new Date(2026, 5, 15), 3, ours, { date: '2026-06-15', onThisDay: [], trivia: [], ours: [item] })
+  assert.equal(tid?.kind, 'ours')
+  assert.equal(tid?.kind === 'ours' && tid.item.key, 'memory:1')
+  // Nothing from earlier years: the built-in quotes and facts fill in, as for the other online sources.
+  assert.notEqual(tidbitFor(new Date(2026, 5, 15), 3, ours, { date: '2026-06-15', onThisDay: [], trivia: [], ours: [] })?.kind, 'ours')
+  assert.equal(yearsAgoToday(1), '1 year ago today')
+  assert.equal(yearsAgoToday(3), '3 years ago today')
+})

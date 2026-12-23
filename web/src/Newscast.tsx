@@ -7,7 +7,8 @@ import { Choose } from './PickField.tsx'
 import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { api, ApiError } from './api.ts'
-import type { Member, Newscast, NewscastItem, NewscastReaction } from './types.ts'
+import type { Member, Newscast, NewscastItem, NewscastReaction, OnThisDayItem } from './types.ts'
+import { yearsAgoToday } from './tidbits.ts'
 import { rewardsOn } from './types.ts'
 import { daySections, newCount, pictureAlt, weekDigest } from './newscast.ts'
 import { formatTime } from './timeFormat.ts'
@@ -111,6 +112,7 @@ export default function NewscastView() {
   const sections = daySections(all, feed.today, showAll)
   const pending = fresh ? newCount(feed.items, fresh.items) : 0
   const digest = weekDigest(feed.items, feed.today)
+  const memories = <OnThisDayCard byId={byId} parent={parentDevice} calm={calm} refreshTick={refreshTick} />
   const composer = (inSheet: boolean) => <Composer inSheet={inSheet} onPosted={() => { setComposing(false); load(true) }} />
   const week = (
     <section className="news-card news-week" aria-labelledby="news-week-title">
@@ -133,6 +135,7 @@ export default function NewscastView() {
             <Face m={byId.get(meMemberId ?? '')} /><span>{t('Share something…')}</span><span className="news-share-go" aria-hidden="true">📣</span>
           </button>
         )}
+        {!wide && memories}
         {pending > 0 && <div className="news-new"><button type="button" className="btn btn-secondary" onClick={() => { setFeed(fresh); setFresh(null); announce(t('{n} new', { n: pending })) }}>{t('New: {n}', { n: pending })} · {t('Show')}</button></div>}
         {sections.length === 0 && <div className="empty-card"><span className="emoji">📣</span>{t('Nothing yet this week. Chores done, new photos, books finished and announcements show up here.')}</div>}
         {sections.map(day => (
@@ -150,7 +153,7 @@ export default function NewscastView() {
         )}
         {!wide && sections.length > 0 && week}
       </div>
-      {wide && <aside className="news-side">{composer(false)}{week}</aside>}
+      {wide && <aside className="news-side">{composer(false)}{memories}{week}</aside>}
       {composing && !wide && <Sheet title={t('📣 Share something')} onClose={() => setComposing(false)}>{composer(true)}</Sheet>}
       {reacting && (
         <Sheet title={t("Who's reacting?")} variant="dialog" onClose={() => setReacting(null)}>
@@ -169,6 +172,49 @@ export default function NewscastView() {
         </Sheet>
       )}
     </div>
+  )
+}
+
+/** On this day (routes/on-this-day.ts): the family's own memories, photos, drawings and finished
+ *  books from today's date in earlier years. Nothing to show, no card. A grown-up's device can hide
+ *  one for good ("Don't show this again"), for a memory that's hard to see come round every year. */
+function OnThisDayCard({ byId, parent, calm, refreshTick }: { byId: Map<string, Member>; parent: boolean; calm: boolean; refreshTick: number }) {
+  const { toast } = useApp()
+  const dialog = useDialog()
+  const [items, setItems] = useState<OnThisDayItem[]>([])
+  useEffect(() => { api.getOnThisDay().then(r => setItems(r.items), () => {}) }, [refreshTick])
+  if (!items.length) return null
+  const hide = async (item: OnThisDayItem) => {
+    if (!await dialog.confirm({ title: t('Don’t show this again?'), body: t('It won’t come back on this day in later years. Nothing is deleted.'), confirmLabel: t('Don’t show again') })) return
+    try { await api.hideOnThisDay(item.key); setItems(list => list.filter(i => i.key !== item.key)); announce(t('Hidden from On this day')) }
+    catch (e) { toast(e instanceof ApiError ? e.message : t('Could not change that'), true) }
+  }
+  return (
+    <section className="news-card news-otd" aria-labelledby="news-otd-title">
+      <h3 id="news-otd-title">🕰️ {t('On this day')}</h3>
+      <ul>
+        {items.map(item => {
+          const m = byId.get(item.memberId ?? '')
+          return (
+            <li key={item.key}>
+              <div className="news-head">
+                <Face m={m} size="sm" />
+                <div className="news-body">
+                  <div className="news-kind">{yearsAgoToday(item.yearsAgo)}</div>
+                  <div className="news-title"><span aria-hidden="true">{item.emoji} </span>{item.title}</div>
+                  {item.detail && <div className="news-detail">{item.detail}</div>}
+                  {calm && item.photos.length > 0 && <div className="news-detail">📸 {tn(item.photos.length, 'A picture in family photos', '{n} pictures in family photos')}</div>}
+                </div>
+              </div>
+              {!calm && item.photos.length > 0 && (
+                <div className="news-otd-photos">{item.photos.slice(0, 2).map(p => <img key={p.id} src={api.photoImageUrlById(p.id)} alt="" loading="lazy" />)}</div>
+              )}
+              {parent && <button type="button" className="link-btn news-otd-hide" onClick={() => hide(item)}>{t('Don’t show this again')}</button>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
