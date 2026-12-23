@@ -3562,7 +3562,7 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .lib-head .lib-view { flex: none; margin-left: auto; padding: 2px; }
 .lib-view button { min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 1rem; }
 .lib-view-word { font-size: 0.875rem; }
-@media (max-width: 699px) { .lib-view-word { display: none; } }
+@media (max-width: 599px) { .lib-view-word { display: none; } }
 /* A cover-view section's heading (📚 Books, 🎧 Audiobooks) with its small 🎲 Pick one pill. */
 .lib-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .lib-sec-title { margin: 0; font-size: 1rem; font-weight: 800; }
