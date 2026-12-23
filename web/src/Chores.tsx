@@ -842,7 +842,7 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
         <label htmlFor="chore-category">{t('Category (optional)')}</label>
         {categories.length > 0 && <PickField label={t('Chore category')} value={category ? [category] : []} onChange={values => setCategory(values[0] ?? '')}
           options={[{ value: '', label: t('None') }, ...[...new Set([...categories, ...(category ? [category] : [])])].map(value => ({ value, label: value }))]} />}
-        <input id="chore-category" value={category} maxLength={80} onChange={e => setCategory(e.target.value)} placeholder={t('For example, Kitchen or Garden')} />
+        <input id="chore-category" value={category} maxLength={80} onChange={e => setCategory(e.target.value)} placeholder={t('Kitchen, garden…')} />
         <p className="field-hint">{t('Use the same name to keep shared chores together.')}</p>
       </div>
       <div className="field">
