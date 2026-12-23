@@ -191,6 +191,7 @@ const settings: Settings = {
   leaderboardEnabled: true,
   stickersEnabled: true,
   rewardsEnabled: true,
+  wrappedEnabled: true,
   kidChoreSuggestions: true,
   stickerPriceScale: 100,
   aiHealthAccess: false,

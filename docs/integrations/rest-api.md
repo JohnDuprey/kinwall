@@ -210,6 +210,29 @@ curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json'
 * `GET /api/google-photos/next?w=1920&h=1080` returns the next picture's bytes (a shuffled pass over the picked photos), fitted within `w`×`h` (64 to 4096; default 1920×1080), with `Cache-Control: no-store`. 404: no photos in the picked albums. 409: not `ready` (including `reconnect`). 502: Google failed; try again at the next picture.
 * `DELETE /api/google-photos` disconnects: deletes the Photos device at Google, revokes the sign-in and forgets the photo list.
 
+## Kinwall Wrapped
+
+`GET /api/wrapped/{year}` returns the family's [year in review](../using/wrapped.md); `?member=<id>` returns one person's. A year still ahead is `400`, a pet or an unknown member `404`, and with **Kinwall Wrapped** turned off it's `404`. Display keys can read it. A kid's paired device can only read its own person's year (another person's is `403`); a grown-up's device and a wall screen can read anyone's.
+
+Each part is `null` when there's nothing to show, its feature is off, or this key may not see it. Counts per person come back in the family's order, never ranked.
+
+| Field | What it is |
+|---|---|
+| `year`, `memberId`, `computedAt` | The year, the person (`null` for the family) and when the numbers were worked out. |
+| `chores` | `{ done, points, members: [{ memberId, count }] }`: approved chores (`members` only for the family). |
+| `topChore` | `{ title, emoji, count }`: the person's chore done most. |
+| `streak` | `{ days, from, to }`: the longest run of days in a row with a chore done, by anyone in the family or by the person. Never whose run it was. |
+| `dinners`, `favoriteDinner` | `{ cooked, newRecipes, top: [{ title, recipeId, count }] }` from meals marked cooked (not eating out); the person's five-star recipe `{ title, recipeId }`. |
+| `books` | `{ finished, pages, members }` from the Reading tracker. |
+| `rewards`, `freeTimeMinutes` | `{ picked, top: { title, emoji, count } }`; Free time minutes granted. |
+| `trips` | `{ trips, nights, outings }`: trips for everyone (grown-ups-only trips never count) and outings visited. No places. |
+| `calendar` | `{ events, months[12], busiestDay: { date, events } }`. |
+| `pets` | `[{ memberId, tasks }]`: pet chores and upkeep, in the family's order. |
+| `home` | `{ jobs, spentCents }`: upkeep done. Admin keys and grown-ups' devices only. |
+| `checkIns` | `{ days }`: only to the person's own device. |
+
+Health, medicines, check-in answers, journals and grades are never included. The numbers are kept for 6 hours, and for good once worked out after February 1 of the next year.
+
 ## Member stats
 
 `GET /api/members/{id}/stats?period=week` returns what a member's profile shows, built from data Kinwall already keeps. Periods are household days (the family's timezone and week start): `today`, `week` (default), `month`, `year`, or `all` (from the day they were added, or their first chore if earlier).

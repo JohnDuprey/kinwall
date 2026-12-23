@@ -398,6 +398,7 @@ export const SettingsSchema = z
     checkInPoints: z.number(), // points for the daily check-in (reading your day to the end); 0 = off
     leaderboardEnabled: z.boolean(), // false: clients hide the leaderboard and rank badges (the API still answers)
     stickersEnabled: z.boolean(), // false: clients hide the sticker book and the shop refuses purchases
+    wrappedEnabled: z.boolean().openapi({ description: 'Kinwall Wrapped, the year in review (on unless a grown-up turns it off). Off: clients hide its banner, Newscast item and profile link, and GET /api/wrapped/{year} answers 404.' }),
     rewardsEnabled: z.boolean().openapi({ description: 'Kids spend points on rewards (on unless turned off; needs features.chores). Off: clients hide Rewards and reward goals, Newscast leaves rewards out, and a reward request answers 403. Rewards and past requests are kept.' }),
     kidChoreSuggestions: z.boolean().openapi({ description: 'Kids suggest their own chores for a parent to approve (on unless turned off; needs features.chores). Off: clients hide "Suggest a chore" and a new suggestion answers 403; ones already waiting can still be answered.' }),
     stickerPriceScale: z.number(), // percent applied to every sticker pack's price; 0 = all free
@@ -465,6 +466,7 @@ export const SettingsPatchSchema = z
     leaderboardEnabled: z.boolean().optional(),
     stickersEnabled: z.boolean().optional(),
     rewardsEnabled: z.boolean().optional(),
+    wrappedEnabled: z.boolean().optional(),
     kidChoreSuggestions: z.boolean().optional(),
     stickerPriceScale: z.number().int().min(0).max(200).optional(),
     location: LocationSchema.nullable().optional(),
@@ -1777,3 +1779,28 @@ export const MilestoneInputSchema = z.object({
   metric: z.enum(['points', 'chores']), target: z.number().int().min(1).max(1000000), memberIds: z.array(z.string()).min(1).max(100),
 }).strict();
 export const MilestoneSchema = MilestoneInputSchema.omit({ memberIds: true }).extend({ id: z.string(), emoji: z.string().nullable(), active: z.boolean(), createdAt: z.string(), members: z.array(MilestoneMemberSchema) });
+
+// Kinwall Wrapped (routes/wrapped.ts): a year in review. Each part is null when its feature is off,
+// there's nothing to show, or the one asking may not see it (grown-up-only and own-device-only
+// parts are left out on the server). Counts only, in the family's member order: never a ranking.
+const MemberCountSchema = z.object({ memberId: z.string(), count: z.number().int() });
+export const WrappedSchema = z
+  .object({
+    year: z.number().int(),
+    memberId: z.string().nullable().openapi({ description: "Whose year this is; null for the family's." }),
+    computedAt: z.string(),
+    chores: z.object({ done: z.number().int(), points: z.number().int(), members: z.array(MemberCountSchema) }).nullable(),
+    topChore: z.object({ title: z.string(), emoji: z.string().nullable(), count: z.number().int() }).nullable().openapi({ description: "A person's year: the chore they did most." }),
+    streak: z.object({ days: z.number().int(), from: z.string(), to: z.string() }).nullable().openapi({ description: 'The longest run of days in a row with a chore done: by anyone in the family, or by the person. Never whose run it was.' }),
+    dinners: z.object({ cooked: z.number().int(), newRecipes: z.number().int(), top: z.array(z.object({ title: z.string(), recipeId: z.string().nullable(), count: z.number().int() })) }).nullable(),
+    favoriteDinner: z.object({ title: z.string(), recipeId: z.string(), count: z.number().int() }).nullable().openapi({ description: "A person's year: their five-star recipe cooked most." }),
+    books: z.object({ finished: z.number().int(), pages: z.number().int(), members: z.array(MemberCountSchema) }).nullable(),
+    rewards: z.object({ picked: z.number().int(), top: z.object({ title: z.string(), emoji: z.string().nullable(), count: z.number().int() }).nullable() }).nullable(),
+    freeTimeMinutes: z.number().int().nullable(),
+    trips: z.object({ trips: z.number().int(), nights: z.number().int(), outings: z.number().int() }).nullable().openapi({ description: 'Trips the whole family can see (counts only, no places) and outings visited.' }),
+    calendar: z.object({ events: z.number().int(), months: z.array(z.number().int()).length(12), busiestDay: z.object({ date: z.string(), events: z.number().int() }).nullable() }).nullable().openapi({ description: "The family's year: one-off events by month (repeating ones are not counted)." }),
+    pets: z.array(z.object({ memberId: z.string(), tasks: z.number().int() })).nullable().openapi({ description: "The family's year: care tasks done for each pet. Pets are thanked, never ranked, and never get their own year." }),
+    home: z.object({ jobs: z.number().int(), spentCents: z.number().int() }).nullable().openapi({ description: 'Home upkeep jobs and what they cost. Grown-ups only: never on a wall screen or a kid\'s device.' }),
+    checkIns: z.object({ days: z.number().int() }).nullable().openapi({ description: "A person's year: days they checked in (a count, never what they said). Only on their own device." }),
+  })
+  .openapi('Wrapped');

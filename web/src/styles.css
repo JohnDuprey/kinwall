@@ -4808,7 +4808,7 @@ html:root[data-cast] {
     .setup-choice, .setup-provider-card, .get-started-item
   ):not(:disabled, :focus-visible, .active, .selected, .done, [aria-pressed="true"], [aria-current]):hover { border-color: var(--accent); }
   /* Everything else: a faint wash of the text color over its own background (darker in light, lighter in dark). */
-  :where(.back-btn, .leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
+  :where(.wrapped-icon, .wrapped-btn, .wrapped-banner-close, .wrapped-banner-watch, .news-wrapped, .profile-wrapped, .back-btn, .leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
     .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
@@ -4821,7 +4821,7 @@ html:root[data-cast] {
   .switch:not(.on, :disabled):hover, .toggle-row:has(label:hover) .switch:not(.on, :disabled) { box-shadow: inset 0 0 0 2px var(--control-edge), 0 0 0 3px var(--accent-soft); }
   /* Events carry an inline background, so the wash is an inset shadow over it instead. */
   :where(.timed-event, .event-chip, .allday-chip, .month-chip):hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--text) 12%, transparent); }
-  :where(.link-btn, .text-link, .setup-customize, .shop-store-btn, .reward-goal-btn, .filter-summary, .list-done-toggle, .chore-col-spend, summary):hover { text-decoration: underline; text-underline-offset: 3px; }
+  :where(.wrapped-banner-text, .link-btn, .text-link, .setup-customize, .shop-store-btn, .reward-goal-btn, .filter-summary, .list-done-toggle, .chore-col-spend, summary):hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 /* An iPhone on its side reports the island's inset (about 60px) on both sides; the side without it
@@ -5196,3 +5196,128 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 /* Lists' title row, above the lists and the open list (Lists.tsx). */
 .lists-heading { flex: none; padding: 8px var(--pad) 0; }
 .lists-heading .page-heading { margin-bottom: 8px; }
+
+/* ---------- Kinwall Wrapped (Wrapped.tsx, WrappedBanner.tsx) ----------
+   The flipbook is full screen over everything. Bold (phones, share images): a bright gradient per
+   slide in --wg1..3 with white type. Calm (the wall's loop): the theme's own colors, bigger, slower.
+   The nav halves sit under the slide so the outro's buttons stay tappable; motion is Web Animations
+   (Wrapped.tsx), so reduced motion and low-stimulation are handled there. */
+/* Over the whole app (45) but under sheets (50) and toasts (100), so Share image opens on top. */
+.wrapped { position: fixed; inset: 0; z-index: 46; overflow: hidden; background: #2A0B5E; color: #fff; }
+.wrapped-calm { background: var(--bg); color: var(--text); }
+.wrapped-layers { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.wrapped-layer { position: absolute; inset: 0; overflow: hidden; display: flex; }
+.wrapped-bold .wrapped-layer { background: linear-gradient(160deg, var(--wg1), var(--wg2) 55%, var(--wg3)); }
+.wrapped-calm .wrapped-layer { background: linear-gradient(180deg, var(--bg), var(--bg-alt)); }
+.wrapped-blob { position: absolute; width: 70vmin; aspect-ratio: 1; border-radius: 50%; background: #fff; opacity: 0.12; top: -18vmin; right: -22vmin; }
+.wrapped-blob.b { width: 48vmin; top: auto; right: auto; bottom: -14vmin; left: -16vmin; opacity: 0.09; }
+.wrapped-slide { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; padding: calc(84px + var(--safe-t, 0px)) 24px calc(32px + var(--safe-b, 0px)); overflow-y: auto; }
+.wrapped-panel { width: min(520px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+.wrapped-calm .wrapped-panel { width: min(820px, 100%); }
+.wrapped-emoji { font-size: 4.5rem; line-height: 1; margin-bottom: 8px; }
+.wrapped-kicker { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
+.wrapped-big { margin: 0; font-size: clamp(3.5rem, 18vw, 6.5rem); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.wrapped-big.word { font-size: clamp(2.25rem, 10vw, 3.75rem); overflow-wrap: anywhere; }
+.wrapped-unit { margin: 0; font-size: 1.375rem; font-weight: 800; }
+.wrapped-line { margin: 8px 0 0; font-size: 1.0625rem; font-weight: 600; opacity: 0.9; max-width: 32ch; }
+.wrapped-calm .wrapped-big { font-size: clamp(4rem, 12vw, 8rem); color: var(--accent-text); }
+.wrapped-calm .wrapped-unit { font-size: 1.75rem; }
+.wrapped-calm .wrapped-line { font-size: 1.375rem; }
+.wrapped-tag { margin: 10px 0 0; padding: 4px 12px; border-radius: 999px; background: rgb(255 255 255 / 0.18); font-size: 0.875rem; font-weight: 700; }
+.wrapped-calm .wrapped-tag, .wrapped-tile .wrapped-tag { background: var(--bg-alt); }
+.wrapped-bars { list-style: none; margin: 16px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.wrapped-bars li { display: grid; grid-template-columns: 2em 1fr auto; grid-template-areas: "a n c" "b b b"; align-items: center; gap: 4px 8px; text-align: start; font-weight: 700; }
+.wrapped-bars li > span:first-child { grid-area: a; font-size: 1.5rem; }
+.wrapped-bars li > span:nth-child(2) { grid-area: n; }
+.wrapped-bars li > span:nth-child(3) { grid-area: c; font-variant-numeric: tabular-nums; }
+.wrapped-bar { grid-area: b; display: block; height: 10px; min-width: 10px; border-radius: 999px; background: currentColor; opacity: 0.85; transform-origin: left; }
+.wrapped-bar:dir(rtl) { transform-origin: right; }
+.wrapped-calm .wrapped-bar, .wrapped-tile .wrapped-bar { background: var(--accent); opacity: 1; }
+.wrapped-days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 5px; width: min(340px, 100%); margin-top: 14px; }
+.wrapped-days i { aspect-ratio: 1; border-radius: 4px; background: currentColor; }
+.wrapped-days i.off { opacity: 0.22; }
+.wrapped-shelf { display: flex; align-items: flex-end; gap: 3px; flex-wrap: wrap; justify-content: center; width: min(360px, 100%); margin-top: 14px; }
+.wrapped-shelf i { width: 9px; border-radius: 2px; transform-origin: bottom; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); }
+.wrapped-months { display: flex; align-items: flex-end; gap: 6px; height: 120px; width: min(380px, 100%); margin: 14px 0 22px; }
+.wrapped-months i { position: relative; flex: 1; min-height: 4px; border-radius: 6px 6px 2px 2px; background: currentColor; opacity: 0.55; transform-origin: bottom; }
+.wrapped-months i.top { opacity: 1; }
+.wrapped-months i::after { content: attr(data-m); position: absolute; top: calc(100% + 4px); left: 50%; translate: -50%; font-size: 0.6875rem; font-weight: 700; opacity: 0.85; }
+.wrapped-calm .wrapped-months i, .wrapped-tile .wrapped-months i { background: var(--accent); }
+.wrapped-stack { list-style: none; margin: 14px 0 0; padding: 0; width: min(360px, 100%); display: flex; flex-direction: column; gap: 6px; }
+.wrapped-stack li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; background: rgb(255 255 255 / 0.2); font-weight: 700; }
+.wrapped-calm .wrapped-stack li, .wrapped-tile .wrapped-stack li { background: var(--bg-alt); }
+.wrapped-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 16px; }
+.wrapped-summary div { display: flex; flex-direction: column; padding: 14px 10px; border-radius: 16px; background: rgb(255 255 255 / 0.18); }
+.wrapped-summary b { font-size: 2rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.wrapped-summary span { font-size: 0.9375rem; font-weight: 700; }
+.wrapped-calm .wrapped-summary div { background: var(--card); box-shadow: var(--shadow); }
+.wrapped-actions { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.wrapped-btn { flex: none; min-height: 48px; padding: 0 22px; border: 2px solid #fff; border-radius: 999px; background: transparent; color: #fff; font: inherit; font-weight: 800; }
+.wrapped-btn.primary { background: #fff; color: #3B1A9E; }
+/* Still (reduced motion, low-stimulation): only the colors cross-fade, never two slides' words. */
+.wrapped-still .wrapped-layer[aria-hidden="true"] .wrapped-panel { visibility: hidden; }
+.wrapped-confetti { position: absolute; inset: 0; pointer-events: none; }
+.wrapped-chrome { position: absolute; inset: 0 0 auto; z-index: 4; padding: calc(10px + var(--safe-t, 0px)) 12px 0; pointer-events: none; }
+.wrapped-progress { display: flex; gap: 4px; }
+.wrapped-progress i { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 30%, transparent); overflow: hidden; }
+.wrapped-progress b { display: block; height: 100%; background: currentColor; transform: scaleX(0); transform-origin: left; }
+.wrapped-progress b:dir(rtl) { transform-origin: right; }
+.wrapped-progress i.done b { transform: none; }
+.wrapped-top { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.wrapped-who { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrapped-icon { pointer-events: auto; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.18); color: inherit; font-size: 1rem; font-weight: 800; }
+.wrapped-calm .wrapped-icon { background: var(--bg-alt); }
+.wrapped-nav { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: 1fr 2fr; }
+.wrapped-nav button { border: 0; background: transparent; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.wrapped-paused { position: absolute; z-index: 4; left: 50%; bottom: calc(24px + var(--safe-b, 0px)); translate: -50%; margin: 0; padding: 8px 16px; border-radius: 999px; background: rgb(0 0 0 / 0.45); color: #fff; font-weight: 800; pointer-events: none; }
+.wrapped-mark { display: block; height: auto; aspect-ratio: 840 / 494; }
+.wrapped-mark-big { width: 120px; margin-bottom: 8px; }
+.wrapped-mark-small { width: 40px; flex: none; }
+/* The mark in white on Bold's gradient. */
+.wrapped-bold .wrapped-mark { --logo-heads: #fff; }
+.wrapped-bold .wrapped-mark .brand-ink { fill: #fff; }
+.wrapped-empty { margin: 48px auto; max-width: 480px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px; }
+.wrapped-empty .btn { flex: none; }
+
+/* The wall: the year as a grid of calm cards, Play and a QR code to take it to a phone. */
+.wrapped-wall { padding: var(--pad); display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; height: 100%; }
+.wrapped-wall > * { flex: none; }
+.wrapped-wall-head.board-card { display: flex; flex-direction: row; align-items: center; gap: 28px; padding: 20px 28px; text-align: start; }
+.wrapped-wall-head > div { flex: 1; min-width: 0; }
+.wrapped-wall-head .wrapped-big { color: var(--accent-text); font-size: 4rem; }
+.wrapped-wall-head .wrapped-kicker { color: var(--text-dim); }
+.wrapped-play { flex: none; margin-top: 12px; min-height: 52px; padding-inline: 24px; }
+.wrapped-qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 170px; text-align: center; font-size: 0.8125rem; font-weight: 600; color: var(--text-dim); }
+.wrapped-qr svg { background: #fff; padding: 8px; border-radius: 12px; }
+.wrapped-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--gap); }
+.wrapped-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 18px; }
+.wrapped-tile .wrapped-emoji { font-size: 2.25rem; margin: 0; }
+.wrapped-tile .wrapped-kicker { font-size: 0.8125rem; color: var(--text-dim); }
+.wrapped-tile .wrapped-big { font-size: 2.75rem; color: var(--accent-text); }
+.wrapped-tile .wrapped-big.word { font-size: 1.5rem; }
+.wrapped-tile .wrapped-unit { font-size: 1rem; }
+.wrapped-tile .wrapped-line { font-size: 0.875rem; color: var(--text-dim); opacity: 1; }
+.wrapped-tile .wrapped-months { height: 70px; }
+@media (max-width: 700px) {
+  .wrapped-wall-head.board-card { flex-wrap: wrap; gap: 16px; padding: 16px; }
+  .wrapped-qr { display: none; }
+}
+
+/* The Board banner (Dec 26 to Jan 15), the Newscast item (Jan 1) and the profile link. */
+.wrapped-banner { display: flex; align-items: center; gap: 12px; margin: 0 var(--pad) var(--gap); padding: 10px 10px 10px 16px; border-radius: var(--radius); color: #fff; background: linear-gradient(120deg, #5B2EFF, #B620E0 55%, #FF4D8D); box-shadow: var(--shadow); }
+.wrapped-banner .wrapped-mark { --logo-heads: #fff; width: 48px; flex: none; }
+.wrapped-banner .brand-ink { fill: #fff; }
+.wrapped-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; min-height: 44px; justify-content: center; }
+.wrapped-banner-text span { font-size: 0.875rem; font-weight: 600; opacity: 0.92; }
+.wrapped-banner-watch { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: #fff; color: #3B1A9E; font-weight: 800; text-decoration: none; }
+.wrapped-banner-close { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.18); color: #fff; font-weight: 800; }
+@media (max-width: 600px) { .wrapped-banner-watch { display: none; } }
+.news-wrapped, .profile-wrapped { display: flex; align-items: center; gap: 14px; min-height: 44px; color: var(--text); text-decoration: none; }
+.news-wrapped > span, .profile-wrapped > span { display: flex; flex-direction: column; min-width: 0; }
+.news-wrapped > span > span, .profile-wrapped > span > span { font-size: 0.875rem; color: var(--text-dim); font-weight: 600; }
+.news-wrapped-mark, .profile-wrapped-mark { width: 52px; flex: none; }
+.profile-wrapped { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-block: 12px; }
+
+/* The share sheet's preview: the full-size canvas, shown small. */
+.wrapped-share-preview { display: block; margin: 12px auto; width: auto; max-width: 100%; height: min(46vh, 420px); border-radius: 16px; box-shadow: var(--shadow); }
+.wrapped-share-preview.square { height: auto; width: min(100%, 320px); }

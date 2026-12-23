@@ -1,3 +1,5 @@
+import { BrandMark } from './Brand.tsx'
+import { wrappedYear } from './wrapped.ts'
 import PetCare from './PetCare.tsx'
 import { openJournal, openRoutine } from './pageNavigation.ts'
 import FreeTimeStatus from './FreeTimeStatus.tsx'
@@ -100,6 +102,14 @@ function PersonProfile({ memberId }: { memberId?: string }) {
         </div>
         {f.chores && <Segmented className="profile-period" label={t('Period')} value={period} onChange={setPeriod} options={PERIODS.map(p => ({ ...p, label: tm(p.label) }))} />}
       </section>
+      {settings.wrappedEnabled !== false && member.kind !== 'pet' && (parentDevice || !meMemberId || own) && (() => {
+        const year = wrappedYear(todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone))
+        return <a className="profile-wrapped" href={`#/wrapped/${member.id}?year=${year}`}>
+          <BrandMark className="wrapped-mark profile-wrapped-mark" />
+          <span>{own ? t('Your {year} Wrapped', { year }) : t('{name}’s {year} Wrapped', { name: member.name, year })}</span>
+          <span aria-hidden="true">→</span>
+        </a>
+      })()}
       {error && <p className="snap-empty" role="alert">{error}</p>}
       {!shown && !error && <p className="snap-empty">{t('Loading…')}</p>}
       {shown && <ProfileBody member={member} s={shown} />}

@@ -20,6 +20,7 @@
   * [Plan the week](using/weekly-planning.md)
 * [Someone's day & week](using/snapshot.md)
 * [Newscast](using/newscast.md)
+* [Kinwall Wrapped](using/wrapped.md)
 * [Family announcements](using/announcements.md)
 * [Family polls](using/polls.md)
 * [Inbox](using/inbox.md)

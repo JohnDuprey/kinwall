@@ -66,6 +66,7 @@ export interface Settings {
   stickersEnabled: boolean // false: hide the sticker book (and the shop refuses purchases)
   kidChoreSuggestions: boolean // kids suggest chores for a parent to approve (ChoreSuggest.tsx); needs features.chores
   rewardsEnabled: boolean // false: hide Rewards and reward goals (requests answer 403); needs features.chores (rewardsOn)
+  wrappedEnabled?: boolean // Kinwall Wrapped, the year in review; on unless a grown-up turns it off (older servers omit it)
   stickerPriceScale: number // percent applied to sticker pack prices; 0 = all free
   location: WeatherLocation | null // for the snapshot's weather; null = no weather
   temperatureUnit: 'celsius' | 'fahrenheit'
@@ -1340,3 +1341,24 @@ export interface PetCare {
   history: Pick<UpkeepEntry, 'id' | 'title' | 'petIds' | 'doneOn' | 'memberId'>[]
 }
 export interface PetStarter { key: string; title: string; emoji: string; rrule: string; dueTime: string | null }
+
+/** Kinwall Wrapped (GET /api/wrapped/{year}): a year in review. A part is null when there's nothing
+ * to show, its feature is off, or this device may not see it (the server leaves those out). */
+export interface Wrapped {
+  year: number
+  memberId: string | null
+  computedAt: string
+  chores: { done: number; points: number; members: { memberId: string; count: number }[] } | null
+  topChore: { title: string; emoji: string | null; count: number } | null
+  streak: { days: number; from: string; to: string } | null
+  dinners: { cooked: number; newRecipes: number; top: { title: string; recipeId: string | null; count: number }[] } | null
+  favoriteDinner: { title: string; recipeId: string; count: number } | null
+  books: { finished: number; pages: number; members: { memberId: string; count: number }[] } | null
+  rewards: { picked: number; top: { title: string; emoji: string | null; count: number } | null } | null
+  freeTimeMinutes: number | null
+  trips: { trips: number; nights: number; outings: number } | null
+  calendar: { events: number; months: number[]; busiestDay: { date: string; events: number } | null } | null
+  pets: { memberId: string; tasks: number }[] | null
+  home: { jobs: number; spentCents: number } | null
+  checkIns: { days: number } | null
+}

@@ -476,6 +476,10 @@ function FeaturesSection({ settings, onSaved, toast }: { settings: Settings; onS
         <div className={f.group ? 'features-grouped' : undefined}><Switch checked={settings.features[f.key]} onChange={() => set(f.key)} label={<>{f.group && <span className="sr-only">{tm(f.group)}: </span>}{tm(f.label)}</>} id={`feature-${f.key}-label`} hint={tm(f.sub)} /></div>
         {f.key === 'trackersHealth' && settings.features.trackersHealth && <MedicationsToggle />}
       </Fragment>))}
+      <h3 className="features-section">{t('Once a year')}</h3>
+      <Switch checked={settings.wrappedEnabled !== false} id="wrapped-label" label={t('Kinwall Wrapped')}
+        onChange={async () => { try { await api.updateSettings({ wrappedEnabled: settings.wrappedEnabled === false }); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) } }}
+        hint={t('A look back at the family’s year, from December 26: a banner on the Board, a Newscast item and a link on each profile.')} />
     </SummarySection>
   )
 }
