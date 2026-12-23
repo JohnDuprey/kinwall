@@ -185,7 +185,7 @@ test('import: export -> fresh instance -> import -> export round-trips; a second
   assert.deepEqual(file.itemTags, [{ catalog: 'groceries', nameKey: 'milk', tag: 'Breakfast' }, { catalog: 'groceries', nameKey: 'milk', tag: 'Staples' }]);
   assert.deepEqual(file.taskLinks.map((l: any) => [l.app, l.remoteId, l.remoteName, l.items.length, 'accountId' in l]), [['todoist', 'p1', 'Weekend', 2, false]]);
   assert.equal(JSON.stringify(file).includes('sealed-todoist-token'), false);
-  file.settings = { ...file.settings, lateCompletionCredit: 25, streakGraceDays: 3, leaderboardEnabled: false }; // non-defaults must survive too
+  file.settings = { ...file.settings, lateCompletionCredit: 25, streakGraceDays: 3, leaderboardEnabled: true, personalBest: false, togetherGoal: { on: false, chores: 12, reward: 'Park day' } }; // non-defaults must survive too
 
   const target = makeApp();
   const res = await importFile(target, file);

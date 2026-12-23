@@ -344,6 +344,14 @@ export const FeaturesSchema = z
 // The family's Night screen (Settings -> For the whole family -> Night screen): what wall screens
 // show during night hours unless a screen picks its own (a device setting in the app).
 export const NIGHT_SOURCES = ['drawings', 'photos', 'folder', 'google', 'art', 'nature'] as const;
+export const TogetherGoalSchema = z
+  .object({
+    on: z.boolean(),
+    chores: z.number().int().min(1).max(500).openapi({ description: 'Chores the whole family does together in a week.' }),
+    reward: z.string().trim().max(80).nullable().openapi({ description: 'What the family does when it gets there ("Pizza and a movie"), or none. Kinwall never gives points for it.' }),
+  })
+  .openapi('TogetherGoal', { description: 'One weekly goal for the whole family (routes/together.ts). Counts approved chores by people, never pets.' });
+
 export const NightLookSchema = z
   .object({
     sources: z.array(z.enum(NIGHT_SOURCES)).max(NIGHT_SOURCES.length).refine((l) => new Set(l).size === l.length, 'a source can be picked once')
@@ -396,7 +404,9 @@ export const SettingsSchema = z
     pantryAtCheckoutStores: z.record(z.string(), z.boolean()).openapi({ description: "Grocery stores with their own pantry offer choice: store name to true (offer after a trip there) or false (don't). A store not listed follows pantryAtCheckout. Follows a store's rename and drops it on remove (POST /api/lists/values)." }),
     clearCheckedAfterDays: z.number().openapi({ description: 'Days a ticked item stays on a grocery or shopping list before Kinwall clears it (1-30, 7 unless changed). Other list types keep ticked items.' }),
     checkInPoints: z.number(), // points for the daily check-in (reading your day to the end); 0 = off
-    leaderboardEnabled: z.boolean(), // false: clients hide the leaderboard and rank badges (the API still answers)
+    leaderboardEnabled: z.boolean(), // false: clients hide the leaderboard and rank badges (the API still answers). Off for new families (migration 0184 keeps it on for families from before)
+    togetherGoal: TogetherGoalSchema,
+    personalBest: z.boolean().openapi({ description: 'Each person sees their chores this week beside their own best week (the last 12), never anyone else’s. On for new families; families from before keep it off until a grown-up turns it on.' }),
     stickersEnabled: z.boolean(), // false: clients hide the sticker book and the shop refuses purchases
     wrappedEnabled: z.boolean().openapi({ description: 'Kinwall Wrapped, the year in review (on unless a grown-up turns it off). Off: clients hide its banner, Newscast item and profile link, and GET /api/wrapped/{year} answers 404.' }),
     rewardsEnabled: z.boolean().openapi({ description: 'Kids spend points on rewards (on unless turned off; needs features.chores). Off: clients hide Rewards and reward goals, Newscast leaves rewards out, and a reward request answers 403. Rewards and past requests are kept.' }),
@@ -464,6 +474,8 @@ export const SettingsPatchSchema = z
     pantryAtCheckoutStores: z.record(z.string().trim().min(1).max(60), z.boolean()).refine((r) => Object.keys(r).length <= 200, 'at most 200 stores').optional(), // the whole set
     checkInPoints: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(5), z.literal(10)]).optional(),
     leaderboardEnabled: z.boolean().optional(),
+    togetherGoal: TogetherGoalSchema.optional(),
+    personalBest: z.boolean().optional(),
     stickersEnabled: z.boolean().optional(),
     rewardsEnabled: z.boolean().optional(),
     wrappedEnabled: z.boolean().optional(),

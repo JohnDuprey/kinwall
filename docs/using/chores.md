@@ -263,7 +263,23 @@ Above the columns, a leaderboard ranks members by points, each shown with "pts".
 
 * Ranking is by points, then completions, then name. Members with equal points and completions share a rank. Someone with no points yet shows no rank, so a fresh day doesn't put everyone at #1.
 * The leader gets 👑 (bouncing when the lead changes). Members with no activity still appear.
-* `leaderboardEnabled` (default on): turn it off for families that prefer no competition. Apps then hide the leaderboard and rank badges. The API still answers.
+* `leaderboardEnabled`: off for a new family, which starts with the [together goal](#together-goal) and [personal best](#personal-best) instead. Families from before keep theirs as it was (on unless they turned it off). Off, apps hide the leaderboard and rank badges. The API still answers.
+
+## Together goal
+
+One goal a week for the whole family: "30 chores this week", and what you'll do when you get there ("Pizza and a movie"). Every person's approved chores count toward it; pets don't do chores, so they never count. It's at the top of Chores and in Newscast's **This week, together** panel.
+
+* The card shows only the family's total, a bar and how many are left ("7 more chores to go"), never who did what or who did least.
+* When the bar fills: "We did it!" and a burst of confetti, once a week on each screen. **🤝 3 weeks in a row** counts the weeks the family met it (looking back 12 weeks).
+* It gives no points. The reward is whatever the family agreed on; a grown-up can still give [bonus points](#bonus-points).
+* The week follows the household week start. Chores waiting for a grown-up's OK count once approved.
+* **Settings → Family → Chores → Together goal**: on or off, **Chores a week** (10 to 100) and **When we get there**. On for a new family (30 a week); families from before start with it off.
+
+## Personal best
+
+Under the together goal, each person sees their chores this week beside their own best week of the last 12: "7 this week · Best week: 9", or "New best!" once they beat it. Nobody is compared with anyone else, and it never says someone did worse. A kid's own device shows only their own line.
+
+* **Settings → Family → Chores → Personal best**. On for a new family; families from before start with it off.
 
 ## Points to spend
 
@@ -289,7 +305,7 @@ Sometimes a kid earns points for something that isn't a chore: carrying the groc
 
 ## Setting these options
 
-`lateCompletionCredit`, `streakGraceDays`, `leaderboardEnabled`, `rewardsEnabled`, `kidChoreSuggestions`, `stickersEnabled` and `stickerPriceScale` are household settings. Change them with `PATCH /api/settings`:
+`lateCompletionCredit`, `streakGraceDays`, `leaderboardEnabled`, `togetherGoal` (`{ on, chores, reward }`), `personalBest`, `rewardsEnabled`, `kidChoreSuggestions`, `stickersEnabled` and `stickerPriceScale` are household settings. Change them with `PATCH /api/settings`:
 
 ```bash
 curl -X PATCH https://kinwall.example/api/settings -H "Authorization: Bearer $KEY" \

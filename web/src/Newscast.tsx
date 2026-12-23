@@ -11,6 +11,7 @@ import { actingMember } from './actingAs.ts'
 import { api, ApiError } from './api.ts'
 import type { Member, Newscast, NewscastItem, NewscastReaction, OnThisDayItem } from './types.ts'
 import { yearsAgoToday } from './tidbits.ts'
+import { useTogether } from './TogetherCard.tsx'
 import { rewardsOn } from './types.ts'
 import { daySections, KUDOS, kudosRecipients, newCount, pictureAlt, weekDigest } from './newscast.ts'
 import { formatTime } from './timeFormat.ts'
@@ -40,6 +41,7 @@ export default function NewscastView() {
   const wide = useMediaQuery('(min-width: 900px)')
   const tz = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const byId = useMemo(() => new Map(members.map(m => [m.id, m])), [members])
+  const together = useTogether(refreshTick)
   const [feed, setFeed] = useState<Newscast | null>(null)
   const [fresh, setFresh] = useState<Newscast | null>(null) // a newer load with new items, waiting behind "New: N · Show"
   const [older, setOlder] = useState<NewscastItem[] | null>(null) // Earlier this month, once asked for
@@ -108,6 +110,7 @@ export default function NewscastView() {
     }
   }
 
+  const goal = together?.goal
   if (error) return <LoadError what="Newscast" onRetry={() => load(true)} />
   if (!feed) return <div className="news-loading" aria-busy="true" />
 
@@ -121,6 +124,7 @@ export default function NewscastView() {
     <section className="news-card news-week" aria-labelledby="news-week-title">
       <h3 id="news-week-title">{t('This week, together')}</h3>
       <ul>
+        {goal && <li><span>🤝 {t('Together goal')}</span><b>{t('{done} of {goal}', { done: goal.done, goal: goal.chores })}</b></li>}
         {settings.features.chores && <li><span>{t('✅ Chores done')}</span><b>{digest.chores}</b></li>}
         {settings.features.trackersReading && <li><span>{t('📚 Books finished')}</span><b>{digest.books}</b></li>}
         {settings.features.photos && <li><span>{t('📸 Photos and drawings')}</span><b>{digest.pictures}</b></li>}

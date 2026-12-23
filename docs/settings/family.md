@@ -114,7 +114,9 @@ Also on this tab, for parents only:
 |---|---|---|
 | **Late completion credit** | 0%, 25%, 50%, 75%, 100% | 50% |
 | **Streak grace** | 0–3 missed days per rolling week | 1 |
-| **Leaderboard** | on/off — hides the chore leaderboard and rank badges | On |
+| **Together goal** | on/off, **Chores a week** (10–100) and **When we get there**: one weekly goal for the whole family, no ranking and no points ([Together goal](../using/chores.md#together-goal), `togetherGoal`) | On, 30 a week (off for families from before) |
+| **Personal best** | on/off: each person beside their own best week, never anyone else ([Personal best](../using/chores.md#personal-best), `personalBest`) | On (off for families from before) |
+| **Leaderboard** | on/off — hides the chore leaderboard and rank badges | Off (families from before keep theirs) |
 | **Kids can suggest chores** | on/off: kids send their own chore ideas with the points they think they're worth, for you to approve ([Kids suggest chores](../using/chores.md#kids-suggest-chores), `kidChoreSuggestions`) | On |
 | **Rewards** | on/off — kids spend points on rewards you set, with your OK; off hides [Rewards](../using/rewards.md) and refuses requests (`rewardsEnabled`) | On |
 | **Sticker shop** | on/off — hides the sticker book in Activities and refuses purchases when off | On |

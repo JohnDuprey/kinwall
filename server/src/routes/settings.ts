@@ -7,7 +7,7 @@ import { isConnectedApp } from './mcp-oauth.ts';
 import { schemeContrastFailures } from '../colors.ts';
 import { GOOGLE_PHOTOS_STATE_SQL, type GooglePhotosState } from './google-photos.ts';
 import { isSingleEmoji } from '../emoji.ts';
-import { BoardPresetSchema, LANGUAGES, TIME_FORMATS, TYPEFACES, COLOR_SCHEMES, CUSTOM_SCHEME_ID_RE, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, ErrorSchema, FeaturesSchema, LocationSchema, MealTimesSchema, NightLookSchema, SettingsPatchSchema, SettingsSchema, TidbitSettingsSchema } from '../schemas.ts';
+import { BoardPresetSchema, LANGUAGES, TIME_FORMATS, TYPEFACES, COLOR_SCHEMES, CUSTOM_SCHEME_ID_RE, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, ErrorSchema, FeaturesSchema, LocationSchema, MealTimesSchema, NightLookSchema, SettingsPatchSchema, SettingsSchema, TidbitSettingsSchema, TogetherGoalSchema } from '../schemas.ts';
 import { parseSchoolSettings } from '../school-days.ts';
 import { checkedDays } from '../checked-cleanup.ts';
 
@@ -31,7 +31,8 @@ const DEFAULTS: Record<string, string> = {
   streakGraceDays: '1',
   clearCheckedAfterDays: '7',
   checkInPoints: '0',
-  leaderboardEnabled: 'true',
+  leaderboardEnabled: 'false', // cooperative by default: migration 0184 keeps it on for families from before
+  personalBest: 'true',
   stickersEnabled: 'true',
   rewardsEnabled: 'true',
   kidChoreSuggestions: 'true',
@@ -90,6 +91,8 @@ export async function readSettings(db: KinwallDb) {
     pantryAtCheckoutStores: parseStoreSwitches(map.get('pantryAtCheckoutStores')),
     checkInPoints: Number(map.get('checkInPoints') ?? DEFAULTS.checkInPoints),
     leaderboardEnabled: (map.get('leaderboardEnabled') ?? DEFAULTS.leaderboardEnabled) === 'true',
+    togetherGoal: parseTogetherGoal(map.get('togetherGoal')),
+    personalBest: (map.get('personalBest') ?? DEFAULTS.personalBest) === 'true',
     stickersEnabled: (map.get('stickersEnabled') ?? DEFAULTS.stickersEnabled) === 'true',
     rewardsEnabled: (map.get('rewardsEnabled') ?? DEFAULTS.rewardsEnabled) === 'true',
     wrappedEnabled: map.get('wrappedEnabled') !== 'false', // on unless a grown-up turns it off
@@ -122,6 +125,13 @@ export async function readWeatherSettings(db: KinwallDb) {
   const location = parseLocation(map.get('location'));
   return { location, timezone: map.get('timezone') ?? null,
     temperatureUnit: (map.get('temperatureUnit') || defaultUnit(location, map.get('timezone'))) as 'celsius' | 'fahrenheit' };
+}
+
+/** The together goal (routes/together.ts): on with 30 chores a week for a new family; migration
+ *  0184 stores it off for families from before. */
+export function parseTogetherGoal(raw: string | undefined): z.infer<typeof TogetherGoalSchema> {
+  const fallback = { on: true, chores: 30, reward: null };
+  try { const v = TogetherGoalSchema.safeParse(JSON.parse(raw ?? 'null')); return v.success ? v.data : fallback; } catch { return fallback; }
 }
 
 /** A stored JSON list of member ids (Newscast's per-person switches), or none. */

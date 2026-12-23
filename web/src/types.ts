@@ -62,7 +62,9 @@ export interface Settings {
   pantryAtCheckoutStores?: Record<string, boolean> // grocery stores with their own choice; others (and no store) follow pantryAtCheckout
   clearCheckedAfterDays: number // 1-30: ticked items leave grocery and shopping lists after this many days
   checkInPoints: number // daily check-in points (0 = off; 1, 2, 3, 5 or 10)
-  leaderboardEnabled: boolean // false: hide the leaderboard, crowns and rank badges
+  leaderboardEnabled: boolean // false: hide the leaderboard, crowns and rank badges (off for new families)
+  togetherGoal: TogetherGoal // one weekly goal for the whole family (routes/together.ts)
+  personalBest: boolean // each person beside their own best week, never anyone else's
   stickersEnabled: boolean // false: hide the sticker book (and the shop refuses purchases)
   kidChoreSuggestions: boolean // kids suggest chores for a parent to approve (ChoreSuggest.tsx); needs features.chores
   rewardsEnabled: boolean // false: hide Rewards and reward goals (requests answer 403); needs features.chores (rewardsOn)
@@ -256,6 +258,15 @@ export interface OnThisDayItem {
   photos: { id: string; url: string }[]
 }
 export interface OnThisDay { today: string; items: OnThisDayItem[] }
+
+export interface TogetherGoal { on: boolean; chores: number; reward: string | null }
+/** GET /api/together: this week's together goal (null while off) and personal bests (null while off). */
+export interface Together {
+  from: string
+  to: string
+  goal: { chores: number; reward: string | null; done: number; met: boolean; streak: number } | null
+  best: { memberId: string; thisWeek: number; best: number }[] | null
+}
 
 export interface WeatherLocation { name: string; lat: number; lon: number; countryCode?: string }
 export interface GeocodeResult extends WeatherLocation { label: string }

@@ -36,6 +36,7 @@ import { rruleToForm, scheduleBody, scheduleDates, scheduleText, validSchedule }
 import type { ScheduleForm } from './choreSchedule.ts'
 import { ChoreScheduleFields } from './ChoreScheduleFields.tsx'
 import { Face, type FaceMember, ChipFace } from './Face'
+import { TogetherCard } from './TogetherCard.tsx'
 import { ChoreTimerText, startChoreTimer } from './ChoreTimer.tsx'
 import { formatTime } from './timeFormat.ts'
 import { durationLabel } from './timers.ts'
@@ -586,6 +587,7 @@ export default function Chores() {
 
       {!parentDevice && <SuggestionCards key={sentTick} memberId={suggester} />}
 
+      <TogetherCard refreshTick={refreshTick} />
       {leaderboard}
 
       {editing && (
