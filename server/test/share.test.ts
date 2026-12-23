@@ -64,6 +64,26 @@ test('share: detected type previews and saves; explicit override wins and existi
   assert.equal((await share({ url, preview: true })).json.preview.recipe.kind, 'basic');
 });
 
+test('share: a family type saves with customTypeId, previews it, and a built-in kind clears it', async () => {
+  const { share, call } = fixture();
+  const url = 'https://food.example/cake';
+  const type = (await call('POST', '/api/recipe-types', { name: 'Breakfast' })).json;
+  const preview = (await share({ url, preview: true })).json.preview;
+  assert.equal(preview.recipe.customTypeId, null);
+  assert.equal((await share({ url, token: preview.token, customTypeId: type.id })).status, 200);
+  let recipe = (await call('GET', '/api/recipes')).json[0];
+  assert.deepEqual(recipe.customType, type);
+  // Sharing it again previews the family's type.
+  assert.equal((await share({ url, preview: true })).json.preview.recipe.customTypeId, type.id);
+  await share({ url });
+  assert.deepEqual((await call('GET', `/api/recipes/${recipe.id}`)).json.customType, type, 'no choice keeps it');
+  await share({ url, recipeKind: 'dessert' });
+  recipe = (await call('GET', `/api/recipes/${recipe.id}`)).json;
+  assert.equal(recipe.customType, null);
+  assert.equal(recipe.kind, 'dessert');
+  assert.equal((await share({ url, customTypeId: crypto.randomUUID() })).status, 400);
+});
+
 test('recipe import: name detection applies unless kind is explicit', async () => {
   const { call } = fixture();
   const body = { source: 'test', externalId: 'cake', name: 'Cheesecake', ingredients: [] };
@@ -313,7 +333,7 @@ test('share preview: a recipe link shows what would be saved; the save with its 
     preview: {
       title: 'Fish tacos', imageUrl: 'https://food.example/tacos.jpg', exists: false, already: null,
       lines: ['Serves 4', '3 ingredients, 2 steps', 'Ready in 1 hr 15 min', 'From food.example'],
-      recipe: { kind: 'meal', servings: 4, ingredients: 3, steps: 2, totalMinutes: 75, site: 'food.example' },
+      recipe: { kind: 'meal', servings: 4, ingredients: 3, steps: 2, totalMinutes: 75, site: 'food.example', customTypeId: null },
     },
   });
   assert.equal(await count(db, 'recipes'), 0, 'nothing saved');
