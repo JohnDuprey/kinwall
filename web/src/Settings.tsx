@@ -62,7 +62,7 @@ import { EVENT_LENGTHS } from './eventEnd.ts'
 import { CommunityCalendars } from './Outings.tsx'
 import { TaskAppsRows } from './TaskApps.tsx'
 import { appName } from './taskSync.ts'
-import { intlLocale, lang, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
+import { intlLocale, lang, shortDate, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
 
 // Mirrors BusEventType in server/src/bus.ts.
 const BUS_EVENTS = ['announcement.changed', 'member.changed', 'calendar.changed', 'calendar.synced', 'events.changed', 'chore.changed', 'chore.completed', 'chore.uncompleted', 'chore.pending', 'chore.rejected', 'chore.suggestion.changed', 'checkin.completed', 'tempcheck.changed', 'list.changed', 'list.item.changed', 'category.changed', 'settings.changed', 'sticker.changed', 'reward.changed', 'reward.redeemed', 'reward.approved', 'reward.declined', 'reward.given', 'points.awarded', 'points.removed', 'recipe.changed', 'recipe.tag.changed', 'meal.changed', 'restaurant.changed', 'photo.changed', 'tracker.changed', 'newscast.posted', 'newscast.changed', 'poll.changed', 'outing.changed', 'upkeep.changed', 'upkeep.done', 'upkeep.due', 'contact.changed', 'contact.category.changed', 'plugin.action', 'display.paired', 'display.night_screen']
@@ -1100,7 +1100,7 @@ function NotificationDevicesSection({ toast }: { toast: (m: string, persist?: bo
           <div>
             <div className="settings-row-label">{s.deviceName}</div>
             <div className="settings-row-sub">
-              {t('added {date}', { date: new Date(s.createdAt).toLocaleDateString(intlLocale()) })}{s.lastSuccessAt ? ` · ${t('delivered {date}', { date: new Date(s.lastSuccessAt).toLocaleDateString(intlLocale()) })}` : ` · ${t('never delivered')}`}
+              {t('added {date}', { date: shortDate(new Date(s.createdAt)) })}{s.lastSuccessAt ? ` · ${t('delivered {date}', { date: shortDate(new Date(s.lastSuccessAt)) })}` : ` · ${t('never delivered')}`}
             </div>
           </div>
           <button className="icon-btn" onClick={() => remove(s)} aria-label={t('Remove {name}', { name: s.deviceName })}><TrashIcon width={16} height={16} /></button>
@@ -3019,8 +3019,8 @@ function PasskeysSection({ me, toast, onChanged }: { me: Me; toast: (m: string, 
             <button type="button" className="plain-btn" style={{ flex: 1 }} onClick={() => { setRenaming(p); setRenameValue(p.name) }} aria-label={t('Rename passkey {name}', { name: p.name })}>
               <div className="settings-row-label">{p.name}</div>
               <div className="settings-row-sub">
-                {t('created {date}', { date: new Date(p.createdAt).toLocaleDateString(intlLocale()) })}
-                {p.lastUsedAt ? ` · ${t('used {date}', { date: new Date(p.lastUsedAt).toLocaleDateString(intlLocale()) })}` : ` · ${t('never used')}`}
+                {t('created {date}', { date: shortDate(new Date(p.createdAt)) })}
+                {p.lastUsedAt ? ` · ${t('used {date}', { date: shortDate(new Date(p.lastUsedAt)) })}` : ` · ${t('never used')}`}
                 {passkeyKind(p.transports) && ` · ${passkeyKind(p.transports)}`}
               </div>
             </button>
@@ -3141,7 +3141,7 @@ function RecoveryCodesSection({ toast, onChanged }: { toast: (m: string, persist
           <div className="settings-row">
             <div>
               <div className="settings-row-label">{status.total ? t('{n} of {total} left', { n: status.remaining, total: status.total }) : t('No recovery codes yet')}</div>
-              {status.createdAt && <div className="settings-row-sub">{t('created {date}', { date: new Date(status.createdAt).toLocaleDateString(intlLocale()) })}</div>}
+              {status.createdAt && <div className="settings-row-sub">{t('created {date}', { date: shortDate(new Date(status.createdAt)) })}</div>}
             </div>
           </div>
         )}
@@ -3177,7 +3177,7 @@ function WidgetKeys({ keys, onChanged, toast }: { keys: ApiKey[]; onChanged: () 
         <div key={k.id} className="widget-key">
           <div className="key-item-info">
             <div className="settings-row-label">{/watch/i.test(k.name) ? '⌚' : '🧩'} {k.name}</div>
-            <div className="settings-row-sub">{k.lastUsedAt ? t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) }) : t('never used')}</div>
+            <div className="settings-row-sub">{k.lastUsedAt ? t('used {date}', { date: shortDate(new Date(k.lastUsedAt)) }) : t('never used')}</div>
           </div>
           <button className="icon-btn" onClick={() => remove(k)} aria-label={t('Remove {name}', { name: k.name })}><TrashIcon width={16} height={16} /></button>
         </div>
@@ -3217,8 +3217,8 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
               <div className="settings-row-sub">
                 {a.scope === 'admin' ? t('Full access') : t('Everyday access')}
                 {a.current && ` · ${ownerName(a.owner)}`}
-                {' · '}{t('connected {date}', { date: new Date(a.createdAt).toLocaleDateString(intlLocale()) })}
-                {a.lastUsedAt ? ` · ${t('used {date}', { date: new Date(a.lastUsedAt).toLocaleDateString(intlLocale()) })}` : ''}
+                {' · '}{t('connected {date}', { date: shortDate(new Date(a.createdAt)) })}
+                {a.lastUsedAt ? ` · ${t('used {date}', { date: shortDate(new Date(a.lastUsedAt)) })}` : ''}
               </div>
             </div>
             {/* Everyday access is a kid's or shared, never a grown-up's (it would open their journal). */}
@@ -3320,7 +3320,7 @@ function KeysSection({ toast }: { toast: (m: string, persist?: boolean) => void 
             <div className="key-item key-item-owned">
               <button type="button" className="plain-btn key-item-info" onClick={() => { setRenamingKey(k); setRenameKeyValue(k.name) }} aria-label={t('Rename key {name}', { name: k.name })}>
                 <div className="settings-row-label">{k.name} <span className="cal-kind-badge">{k.scope}</span></div>
-                <div className="settings-row-sub">{[k.prefix && `${k.prefix}…`, k.lastUsedAt ? t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) }) : t('never used')].filter(Boolean).join(' · ')}</div>
+                <div className="settings-row-sub">{[k.prefix && `${k.prefix}…`, k.lastUsedAt ? t('used {date}', { date: shortDate(new Date(k.lastUsedAt)) }) : t('never used')].filter(Boolean).join(' · ')}</div>
               </button>
               {/* A full-access key can belong to a grown-up: then it reads their private journal. */}
               <OwnerSelect value={k.owner ?? 'shared'} members={members.filter(m => m.grownUp && !m.helper)} onChange={v => api.setKeyOwner(k.id, v).then(() => { load(); reloadCore() }, e => toast(e instanceof ApiError ? e.message : t('Could not change who it belongs to'), true))} label={t('Who {name} belongs to', { name: k.name })} />
@@ -3445,8 +3445,8 @@ function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => v
                   <button type="button" className="plain-btn key-item-info" onClick={() => { setRenaming(k); setRenameValue(k.name) }} aria-label={t('Rename device {name}', { name: k.name })}>
                     <div className="settings-row-label">{k.name}</div>
                     <div className="settings-row-sub">
-                      {t('created {date}', { date: new Date(k.createdAt).toLocaleDateString(intlLocale()) })}
-                      {k.lastUsedAt ? ` · ${t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) })}` : ` · ${t('never used')}`}
+                      {t('created {date}', { date: shortDate(new Date(k.createdAt)) })}
+                      {k.lastUsedAt ? ` · ${t('used {date}', { date: shortDate(new Date(k.lastUsedAt)) })}` : ` · ${t('never used')}`}
                     </div>
                   </button>
                   <DeviceKindSelect value={deviceKindValue(k, members)} onChange={v => changeKind(k, v)} label={t('What {name} is', { name: k.name })} legacy={!deviceKindValue(k, members)} />

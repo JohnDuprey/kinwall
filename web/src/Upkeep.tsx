@@ -23,7 +23,7 @@ import { DAY, formatDate, t, tn } from './i18n.ts'
 import { hashQuery, withHashParam } from './hashQuery.ts'
 import { tellAppHere } from './native.ts'
 import { addDays, nextDue } from './upkeep-rules.ts'
-import { ALL_MONTHS, dueLabel, dueSections, historyYears, lines, money, monthName, parseCents, repeatLabel, thingSections, warrantyLabel } from './upkeep.ts'
+import { ALL_MONTHS, dueFact, dueLabel, dueSections, historyYears, lines, money, monthName, parseCents, repeatLabel, thingSections, warrantyLabel } from './upkeep.ts'
 import type { Contact } from './contact-types.ts'
 import type { CalendarEntry, List, Member, UpkeepArea, UpkeepEntry, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import './meals.css'
@@ -319,7 +319,7 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
   ].filter(Boolean) : []
   const pro = j.contactId ? t('Done by a pro') : null
   const facts: [string, ReactNode][] = [
-    ['📅', j.nextDue ? <span key="due" className={j.status === 'overdue' ? 'snap-overdue' : ''}>{`${dueLabel(j, who.today)} · ${longDay(j.nextDue)}`}</span> : t('Done')],
+    ['📅', j.nextDue ? <span key="due" className={j.status === 'overdue' ? 'snap-overdue' : ''}>{dueFact(j, who.today)}</span> : t('Done')],
     ['🔁', repeatLabel(j)],
     ...(thing ? [['🏠', [thing.name, thing.room].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),
     ...(j.memberId || pro ? [['👤', [personName(members, j.memberId) && t('{name} usually does it', { name: personName(members, j.memberId)! }), pro].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),

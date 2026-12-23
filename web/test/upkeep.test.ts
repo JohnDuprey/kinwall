@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dueLabel, dueSections, historyYears, lines, money, parseCents, repeatLabel, thingSections, warrantyLabel } from '../src/upkeep.ts'
+import { dueFact, dueLabel, dueSections, historyYears, lines, money, parseCents, repeatLabel, thingSections, warrantyLabel } from '../src/upkeep.ts'
 import type { UpkeepEntry, UpkeepJob, UpkeepThing } from '../src/types.ts'
 
 const TODAY = '2026-10-21'
@@ -64,4 +64,9 @@ test('historyYears: newest year first, with what it cost', () => {
   const y = historyYears([entry('2026-10-01', 5400), entry('2026-03-02', null), entry('2025-11-11', 12000)])
   assert.deepEqual(y.map(x => [x.year, x.entries.length, x.costCents, x.priced]), [['2026', 2, 5400, 1], ['2025', 1, 12000, 1]])
   assert.deepEqual(lines(' a \n\n b\n'), ['a', 'b'])
+})
+
+test('dueFact: a relative label gets the date, a date label is not repeated', () => {
+  assert.match(dueFact({ nextDue: '2026-10-24', status: 'soon' }, TODAY), /^Due in 3 days · Sat, Oct 24$/)
+  assert.match(dueFact({ nextDue: '2026-12-05', status: 'ok' }, TODAY), /^Due Sat, Dec 5$/)
 })

@@ -406,7 +406,7 @@ export function OutingSheet({ id, onClose, onEdit }: { id: string; onClose: () =
   </>
   const facts: [string, ReactNode][] = [
     // One day: its date once ("Sat, Oct 17, 10 AM – 4 PM"); Today and Tomorrow keep the word and add the date.
-    ['📅', o.kind === 'upcoming' && o.startsOn && !o.endsOn ? ([who.today, addDays(who.today, 1)].includes(o.startsOn) ? `${whenLabel(o, who.today)} · ${longDay(o.startsOn)}` : [longDay(o.startsOn), timeLabel(o)].filter(Boolean).join(', ')) : whenLabel(o, who.today)],
+    ['📅', o.kind === 'upcoming' && o.startsOn && !o.endsOn ? ([who.today, addDays(who.today, 1)].includes(o.startsOn) ? whenLabel(o, who.today) : [longDay(o.startsOn), timeLabel(o)].filter(Boolean).join(', ')) : whenLabel(o, who.today)],
     ...(o.placeName || o.address ? [['📍', <>{[o.placeName, o.address].filter(Boolean).join(', ')}{(o.address || o.placeName) && <> <a className="btn btn-secondary outing-map-btn" href={mapHref([o.placeName, o.address].filter(Boolean).join(', '))} target="_blank" rel="noopener noreferrer" aria-label={t('Map: {place}', { place: o.placeName || o.address || '' })}>{t('Map')}</a></>}</>] as [string, ReactNode]] : []),
     ...(price || o.priceNote ? [['💵', [o.priceCents === 0 ? price : price && t('From {price}', { price }), o.priceNote].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),
     ...(o.kind === 'upcoming' && (o.ticketsOnSaleAt || o.buyBy || o.ticketsUrl || o.gotTickets) ? [['🎟', <>{[

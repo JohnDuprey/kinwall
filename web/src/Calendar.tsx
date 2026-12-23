@@ -42,7 +42,7 @@ import { allDayBarTimes, allDayEventRange, dedupeEvents, eventTimeOnDate, eventP
 import NewscastView from './Newscast.tsx'
 import { CALENDAR_VIEWS, HOME_VIEWS, dayOrigin, isCalendarView, isHomeView, lastCalendarView, linkedCalendarView, monthDayLabel, rememberCalendarView, viewHint, viewLabel, type CalendarView, type ViewMode } from './calendarViews.ts'
 import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
-import { DAY, LONG_DAY, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
+import { DAY, LONG_DAY, dateRange, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
 import { InlineFaces, ChipFace } from './Face'
 import { showsFor } from './family.ts'
 import MiniMonth from './MiniMonth.tsx'
@@ -352,7 +352,7 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
   const periodLabel = useMemo(() => {
     if (viewMode === 'week') {
       const from = weekDays[0], to = weekDays[weekDays.length - 1]
-      if (isPhone) return new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).formatRange(from, to)
+      if (isPhone) return dateRange(from, to)
       const weekEnd = endOfWeek(anchor, { weekStartsOn: settings.weekStart })
       return isSameMonth(from, weekEnd) ? formatDate(from, { month: 'long', year: 'numeric' }) : new Intl.DateTimeFormat(intlLocale(), { month: 'short', year: 'numeric' }).formatRange(from, weekEnd)
     }

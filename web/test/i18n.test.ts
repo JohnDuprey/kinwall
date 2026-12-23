@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import type { Lang } from '../src/i18n.ts'
-import { DAY, formatDate, intlLocale, lang, LANGUAGES, msg, pickLang, playerLang, setLang, t, tc, tn } from '../src/i18n.ts'
+import { dateRange, DAY, formatDate, intlLocale, lang, LANGUAGES, msg, pickLang, playerLang, setLang, shortDate, t, tc, tn } from '../src/i18n.ts'
 
 const de = {
   'Notifications': 'Benachrichtigungen', 'Remove: {title}': 'Entfernen: {title}', 'now-next|Next': 'Danach', 'Next': 'Weiter',
@@ -135,4 +135,16 @@ test('every offered language other than English has a built-in loader', () => {
     assert.match(src, new RegExp(`\\['${key}',\\s*\\(\\)\\s*=>\\s*import\\('\\./locales/${key}\\.json'`))
     assert.equal(readFileSync(new URL(`../src/locales/${key}.json`, import.meta.url), 'utf8').includes('"Settings":'), true)
   }
+})
+
+test('shortDate and dateRange: the year only when it isn\'t this year', async () => {
+  await setLang('en')
+  const today = new Date(2026, 11, 22)
+  const range = (a: Date, b: Date) => dateRange(a, b, today).replace(/\s/g, ' ') // Intl puts thin spaces round the dash
+  assert.equal(shortDate(new Date(2026, 11, 12), today), 'Dec 12')
+  assert.equal(shortDate(new Date(2025, 11, 12), today), 'Dec 12, 2025')
+  assert.equal(shortDate(new Date(2026, 11, 21), today, DAY), 'Mon, Dec 21')
+  assert.equal(range(new Date(2026, 11, 22), new Date(2026, 11, 24)), 'Dec 22 – 24')
+  assert.equal(range(new Date(2026, 11, 20), new Date(2026, 11, 26)), 'Dec 20 – 26')
+  assert.equal(range(new Date(2026, 11, 28), new Date(2027, 0, 3)), 'Dec 28, 2026 – Jan 3, 2027')
 })

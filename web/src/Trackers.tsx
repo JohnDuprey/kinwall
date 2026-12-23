@@ -4,7 +4,7 @@
 import { AddButton, EmptyState, useFabAdd } from './PageHeading.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { format } from 'date-fns'
-import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
+import { DAY, intlLocale, msg, shortDate, t, tc, tm, tn } from './i18n.ts'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
@@ -57,7 +57,8 @@ type Who = { id: string | null; name: string; color: string; avatar: string; for
 const formerWho = (name: string): Who => ({ id: null, name: t('{name} (removed)', { name }), color: '#B8B2AB', avatar: name[0] ?? '?', former: name })
 const isFamily = (e: TrackerEntry) => e.memberId === null && !e.formerMember
 
-const niceDate = (d: string, withYear = false) => formatDate(new Date(`${d}T12:00:00`), withYear ? { ...DAY, year: 'numeric' } : DAY)
+// The year only when it isn't this year (i18n.ts shortDate), the same on every tracker.
+const niceDate = (d: string) => shortDate(new Date(`${d}T12:00:00`), new Date(), DAY)
 const errMsg = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
 /** Phones: the views don't fit as tabs, so one button shows the view and opens a sheet of them (the
@@ -397,7 +398,7 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
   const who = useWho()
   const onThisDay = entries.filter(e => e.date.slice(5) === today.slice(5) && e.date < today.slice(0, 4))
   const hasToday = entries.some(e => e.date === today)
-  const card = (e: TrackerEntry, withYear = false) => {
+  const card = (e: TrackerEntry) => {
     const d = e.data as MemoryData
     const m = who(e)
     return (
@@ -405,7 +406,7 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
         <button className="trk-memory" onClick={() => onEdit(e)}>
           {e.photoId && <img className="trk-memory-photo" src={api.photoImageUrlById(e.photoId)} alt="" loading="lazy" decoding="async" />}
           <span className="trk-memory-body">
-            <span className="trk-memory-date">{d.mood && <span className="trk-mood" aria-hidden="true">{d.mood}</span>}{niceDate(e.date, withYear)}</span>
+            <span className="trk-memory-date">{d.mood && <span className="trk-mood" aria-hidden="true">{d.mood}</span>}{niceDate(e.date)}</span>
             {e.title && <span className="trk-book-title">{e.title}</span>}
             {d.text && <span className="trk-memory-text">{d.text}</span>}
           </span>
@@ -421,12 +422,12 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
       {onThisDay.length > 0 && (
         <section className="trk-card trk-onthisday" aria-label={t('On this day')}>
           <h3>🕰️ {t('On this day')}</h3>
-          <ul className="trk-memories">{onThisDay.map(e => card(e, true))}</ul>
+          <ul className="trk-memories">{onThisDay.map(card)}</ul>
         </section>
       )}
       {entries.length === 0
-        ? <div className="empty-card"><span className="emoji">📝</span>{t('No memories yet. Write down one good thing from today.')}</div>
-        : <ul className="trk-memories">{entries.map(e => card(e, e.date.slice(0, 4) !== today.slice(0, 4)))}</ul>}
+        ? <EmptyState emoji="📝">{t('No memories yet. Write down one good thing from today.')}</EmptyState>
+        : <ul className="trk-memories">{entries.map(card)}</ul>}
     </div>
   )
 }
@@ -457,9 +458,9 @@ function Health({ entries, today, onEdit, onSave, onFromCalendar, meds, memberId
           <span className="trk-visit-emoji" aria-hidden="true">{ty.emoji}</span>
           <span className="trk-memory-body">
             <span className="trk-book-title">{e.title || tm(ty.label)}</span>
-            <span className="trk-sub">{niceDate(e.date, true)}{d.time ? ` · ${formatTime(d.time)}` : ''}{d.provider ? ` · ${d.provider}` : ''}</span>
+            <span className="trk-sub">{niceDate(e.date)}{d.time ? ` · ${formatTime(d.time)}` : ''}{d.provider ? ` · ${d.provider}` : ''}</span>
             {measures && <span className="trk-tag">{measures}</span>}
-            {d.followUp && <span className="trk-sub">{t('Follow-up {day}', { day: niceDate(d.followUp, true) })}</span>}
+            {d.followUp && <span className="trk-sub">{t('Follow-up {day}', { day: niceDate(d.followUp) })}</span>}
           </span>
           <Avatar m={m} />
           <span className="sr-only">{t('{name}, {type}. Edit', { name: m.name, type: tm(ty.label) })}</span>

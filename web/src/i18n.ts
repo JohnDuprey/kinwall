@@ -123,3 +123,17 @@ export const MONTH_DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'num
  * timeZone; a moment (a timestamp) takes the household's, so every screen shows the family's day. */
 export const formatDate = (d: Date, opts: Intl.DateTimeFormatOptions, timeZone?: string) =>
   new Intl.DateTimeFormat(intlLocale(), timeZone ? { ...opts, timeZone } : opts).format(d)
+
+// One rule for dates people read, on every screen: the year only when it isn't this year, and a
+// relative word ("Today") or a date, never both.
+const withYear = (opts: Intl.DateTimeFormatOptions, d: Date, today: Date) =>
+  d.getFullYear() === today.getFullYear() ? opts : { ...opts, year: 'numeric' as const }
+/** "Dec 12", or "Dec 12, 2025" in another year (`opts` adds a weekday: DAY). */
+export const shortDate = (d: Date, today = new Date(), opts: Intl.DateTimeFormatOptions = MONTH_DAY) =>
+  formatDate(d, withYear(opts, d, today))
+/** "Dec 22 – 24", "Dec 28 – Jan 3", "Dec 28, 2026 – Jan 3, 2027": the language's own range, with
+ * the year only when either end isn't this year. */
+export function dateRange(from: Date, to: Date, today = new Date(), opts: Intl.DateTimeFormatOptions = MONTH_DAY) {
+  const year = from.getFullYear() !== today.getFullYear() || to.getFullYear() !== today.getFullYear()
+  return new Intl.DateTimeFormat(intlLocale(), year ? { ...opts, year: 'numeric' } : opts).formatRange(from, to)
+}
