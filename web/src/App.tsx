@@ -194,6 +194,10 @@ function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: str
   const shown = overflow ? items.slice(0, max - 1) : items
   const rest = overflow ? items.slice(max - 1) : []
   const inRest = rest.some(i => i.key === tab)
+  // The page you're on, when it's under More, takes More's place so "you are here" shows (it still opens More).
+  const here = rest.find(i => i.key === tab)
+  const MoreSlotIcon = here?.Icon ?? MoreIcon
+  const moreWord = here ? tm(here.label) : t('More')
   const btn = bottom ? 'tab-btn' : 'nav-rail-btn'
   return (
     <nav ref={rail} className={bottom ? 'tab-bar' : `nav-rail nav-rail-${mode}`} aria-label={t('Main')}>
@@ -207,7 +211,7 @@ function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: str
       {overflow && (
         <button className={`${btn} ${inRest ? 'active' : ''}`} aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}
           aria-label={inRest ? t('More, showing {tab}', { tab: tm(rest.find(i => i.key === tab)!.label) }) : t('More')}>
-          <MoreIcon />{bottom ? ` ${t('More')}` : <span>{t('More')}</span>}{badgeFor(Math.max(0, ...rest.map(i => count(i.key))))}
+          <MoreSlotIcon />{bottom ? ` ${moreWord}` : <span>{moreWord}</span>}{badgeFor(Math.max(0, ...rest.map(i => count(i.key))))}
         </button>
       )}
       {more && (
