@@ -572,7 +572,6 @@
   "{name}: {done} of {total} done": "{name}: {done} of {total} done",
   "{name}: {dose}": "{name}: {dose}",
   "{name}: {milestone} · {progress}": "{name}: {milestone} · {progress}",
-  "{name}: {n}": "{name}: {n}",
   "{name}: {n} chores left before free time": "{name}: {n} chores left before free time",
   "{name}: {n} people": "{name}: {n} people",
   "{name}: {n} people, showing only {who}": "{name}: {n} people, showing only {who}",
