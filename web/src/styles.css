@@ -4932,15 +4932,16 @@ html:root[data-cast] {
 .weekly-invite-icon { font-size: 28px; }
 .weekly-invite p { margin: 4px 0 0; color: var(--text-dim); font-size: .9rem; }
 .weekly-invite .btn { margin-left: auto; flex: none; }
-/* Wall and tablet on its side: the Board shares out what's left of the screen's height, so the chrome above it takes one slim line each. */
-@media (min-width: 880px) and (min-height: 640px), (max-height: 500px) and (orientation: landscape) {
+/* Wall, tablet on its side and short screens (a Nest Hub, a small phone): the Board shares out what's left of the
+   screen's height, so the chrome above it takes one slim line each. */
+@media (min-width: 880px) and (min-height: 640px), (max-height: 500px) and (orientation: landscape), (max-height: 700px) {
   .weekly-invite { padding: 6px 16px; gap: 12px; }
   .weekly-invite .btn { min-height: 44px; padding-block: 4px; }
   .weekly-invite-icon { font-size: 20px; }
   .weekly-invite > div { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
   .weekly-invite p { margin: 0; }
 }
-@media (min-width: 880px) and (min-height: 640px) { .now-next { padding: 6px 14px; flex-direction: row; flex-wrap: wrap; gap: 2px 20px; } }
+@media (min-width: 880px) { .now-next { padding: 6px 14px; flex-direction: row; flex-wrap: wrap; gap: 2px 20px; } }
 :root .sheet:has(.weekly-plan) { width: min(100%, 1000px); max-width: 1000px; max-height: 94%; }
 .weekly-plan { max-width: 940px; margin: auto; }
 .weekly-note { color: var(--text-dim); font-size: .85rem; line-height: 1.5; }
@@ -4980,6 +4981,13 @@ html:root[data-cast] {
   .weekly-days, .weekly-decisions, .weekly-review { grid-template-columns: 1fr; }
   .weekly-day { padding: 16px; }
   .weekly-family { gap: 18px; }
+}
+/* A short phone: the planner prompt folds into one line (its title, the button, ✕) so the Board starts sooner. */
+@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+  .weekly-invite { flex-wrap: nowrap; padding: 4px 4px 4px 14px; gap: 8px; }
+  .weekly-invite-copy { flex-basis: auto; }
+  .weekly-invite p { display: none; }
+  .weekly-invite .weekly-invite-dismiss { order: 1; align-self: center; }
 }
 @media (min-width: 701px) and (max-width: 850px) { .weekly-days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
