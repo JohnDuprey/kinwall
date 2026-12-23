@@ -9,6 +9,7 @@ import { ApprovalQueue } from './Approvals.tsx'
 import CountdownEditSheet from './CountdownEdit.tsx'
 import { Face } from './Face'
 import { Meter } from './Rewards.tsx'
+import { EmptyState } from './PageHeading.tsx'
 import type { Countdown, CountdownDay } from './countdown.ts'
 import type { Member } from './types.ts'
 import { formatDate, t, tn } from './i18n.ts'
@@ -18,20 +19,25 @@ const rewardLabel = (r: { emoji: string | null; title: string }) => (r.emoji ? `
 const asDate = (key: string) => new Date(`${key}T12:00:00`)
 const dayValue = (d: CountdownDay) => (d.kind === 'points' ? tn(d.points, '⭐ {n} point', '⭐ {n} points') : d.points ? t('🎁 {gift} + {n} points', { gift: d.title ?? '', n: d.points }) : `🎁 ${d.title ?? ''}`)
 
-export default function RewardsOverview() {
+export default function RewardsOverview({ onManage }: { onManage: () => void }) {
   const { members, refreshTick, toast } = useApp()
   const kids = members.filter(m => !m.grownUp)
   const people = kids.length ? kids : members
   const [cd, setCd] = useState<Countdown | null>(null)
   const [editing, setEditing] = useState(false)
+  const [none, setNone] = useState(false)
   const load = () => { api.getCountdown().then(setCd).catch(() => { /* the card offers the setup anyway */ }) }
   useEffect(load, [refreshTick]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { api.getRewards({ archived: true }).then(r => setNone(r.length === 0)).catch(() => {}) }, [refreshTick])
 
   return (
     <div className="stickers-shop rewards rewards-overview">
       <CountdownCard cd={cd} people={kids} onManage={() => setEditing(true)}
         onApprove={m => api.approveCountdown(m.id).then(() => { toast(t('{name} can open their present', { name: m.name })); load() }).catch(() => toast(t("Couldn't say OK. Try again."), true))} />
       <ApprovalQueue only="rewards" />
+      {none && <EmptyState emoji="🎁" actions={<button type="button" className="btn btn-primary" onClick={onManage}>{t('Add a reward')}</button>}>
+        {t('No rewards yet. Add a few treats the family’s points can buy.')}
+      </EmptyState>}
       <section className="rewards-group" aria-labelledby="rw-people">
         <h3 id="rw-people" className="snap-heading">{t("Everyone's points")}</h3>
         <ul className="rw-people">

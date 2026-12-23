@@ -87,7 +87,7 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
         </div>
       )}
       {managing && <RewardsManageSheet onClose={() => { setManaging(false); setManaged(n => n + 1); reloadCore() }} />}
-      {everyone ? <RewardsOverview key={managed} /> : member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
+      {everyone ? <RewardsOverview key={managed} onManage={() => setManaging(true)} /> : member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
     </div>
     {parentDevice && <button className="fab" onClick={() => setManaging(true)} aria-haspopup="dialog" aria-label={t('Manage rewards')}><EditIcon /></button>}
     </div>
