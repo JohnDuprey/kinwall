@@ -4170,7 +4170,11 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 /* With the add button over it, a scrolling Board can scroll its last card clear (the fixed one's
    cards move their rows out from under it: Board.tsx FitBody). */
 .content:has(> .fab) .board-scroll:not([data-fixed]) { padding-bottom: calc(60px + 22px + var(--safe-b) + 16px); }
-:root :is(.meals-view, .contacts-page).scroll-y:has(.fab) { padding-bottom: calc(60px * var(--screen-k) + 22px + var(--pad)); } /* Outings, Upkeep, Trips and Contacts: the last card scrolls clear of the + button (beats compact density's padding) */
+/* One rule for the + button: whatever scrolls or fills the page beside it leaves room for it, so the
+   last row, card or month week clears it (beats compact density's padding). */
+:root { --fab-clear: calc(60px * var(--screen-k) + 22px + var(--pad)); }
+:root :is(.meals-view, .contacts-page).scroll-y:has(.fab),
+:root .content:has(> .fab) :is(.meals-view.scroll-y, .chores-scroll, .grid-scroll, .month-grid) { padding-bottom: var(--fab-clear); }
 /* A phone's add button sits over the Board's right edge: poll and medicine rows keep their controls and
    counts left of it. The Board's bottom clearance lets timer rows scroll above the add button. */
 @media (max-width: 600px) {
