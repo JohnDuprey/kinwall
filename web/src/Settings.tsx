@@ -2181,7 +2181,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
     try { await api.deleteMember(member.id); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete member'), true) }
   }
   return (
-    <Sheet title={member ? t('Edit member') : t('Add member')} onClose={onClose}
+    <Sheet title={member ? t('Edit {name}', { name: member.name }) : t('Add member')} onClose={onClose}
       actions={<><button className="btn btn-primary" onClick={save} disabled={!name.trim() || !isValidAvatar(avatar) || kind === 'pet' && !caregiverIds.length}>{t('Save')}</button></>}>
       <div className="field"><label>{t('Name')}</label><input type="text" value={name} onChange={e => setName(e.target.value)} autoFocus={!member} /></div>
       <div className="field">
@@ -2342,7 +2342,7 @@ function TempCheckField({ member, name, value, onChange, toast }: { member: Memb
   return (
     <div className="field">
       <Switch checked={value.on} onChange={() => set({ on: !value.on })} label={t('Temp check')} id="member-tc-label" />
-      <div className="settings-row-sub">{t("A few quick questions at the end of {name}'s day. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
+      <div className="settings-row-sub">{t("One of the check-ins: a few quick questions at the end of {name}'s day. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
       {value.on && <>
         {row('sleep', t('How did you sleep?'))}
         {row('feelings', t('How are you feeling?'))}
