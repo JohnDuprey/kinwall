@@ -386,7 +386,7 @@ function PointsHistorySheet({ member, onClose }: { member: Member; onClose: () =
     const reward = r ? rewardLabel(r) : `🎁 ${t('A reward')}`
     switch (e.reason) {
       case 'bonus': return `⭐ ${e.note ? t('Bonus points: {note}', { note: e.note }) : t('Bonus points')}`
-      case 'check_in': return `☀️ ${t('Daily check-in')}`
+      case 'check_in': return `☀️ ${t('Check-in')}`
       case 'reward': return r?.shares ? t('{reward} (split)', { reward }) : reward
       case 'reward_refund': return `↩️ ${t('Points back: {title}', { title: r?.title ?? t('a reward') })}`
       case 'sticker_pack': return `🛍️ ${e.ref ? t('Sticker pack: {name}', { name: STICKER_NAME(e.ref) }) : t('Sticker pack')}`

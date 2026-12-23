@@ -45,7 +45,7 @@ Feature switches apply: with **Chores & points** off there are no chores or rewa
 Newscast doesn't read these at all, so they can't appear in it on any device:
 
 * The Health tracker, medications and their reminders
-* Journals (private or not), Temp check answers and goals, evening goal checks, the energy battery, check-ins and Insights
+* Journals (private or not), check-in answers and goals, evening goal checks, the energy battery, check-ins and Insights
 * Security activity and notifications
 * Chores waiting for an OK, chores sent back with "Not yet", reward requests and declined rewards
 * Points, balances and the leaderboard

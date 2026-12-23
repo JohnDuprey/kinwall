@@ -433,7 +433,6 @@
   "error|Someone else just marked it. Try again.": "Jemand anderes hat das gerade abgehakt. Versuch es noch einmal.",
   "error|Something went wrong. Please try again.": "Da ist etwas schiefgegangen. Bitte versuch es noch einmal.",
   "error|Suggesting chores is turned off.": "Aufgaben vorschlagen ist ausgeschaltet.",
-  "error|Temp check is off for them (Settings → Family)": "Der Stimmungscheck ist für dieses Mitglied aus (Einstellungen → Familie)",
   "error|That couldn't be saved to the calendar. Ask a parent to check it under Settings → Calendars.": "Das konnte nicht im Kalender gespeichert werden. Bitte ein Elternteil, unter Einstellungen → Kalender nachzusehen.",
   "error|That day isn't one the outing is on.": "An dem Tag findet der Ausflug nicht statt.",
   "error|That file isn't a zip Kinwall can read.": "Diese Datei ist keine ZIP-Datei, die Kinwall lesen kann.",
@@ -1148,5 +1147,6 @@
   "error|Pet details belong to a pet.": "Haustierangaben gehören zu einem Haustier.",
   "error|Pet not found.": "Haustier nicht gefunden.",
   "error|Pets cannot act as people in an import.": "Haustiere können in einem Import nicht als Personen handeln.",
-  "error|Pets do not use people’s settings.": "Haustiere verwenden keine Personeneinstellungen."
+  "error|Pets do not use people’s settings.": "Haustiere verwenden keine Personeneinstellungen.",
+  "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Die Check-in-Fragen sind für dieses Mitglied aus (Einstellungen → Familie → Check-ins)"
 }

@@ -148,7 +148,7 @@ export function MedicationSheet({ med, member, siblings, onClose, onSaved }: { m
             {times.length > 1 && <button type="button" className="btn btn-secondary" onClick={() => setTimes(ts => ts.filter((_, j) => j !== i))} aria-label={t('Remove time {n}', { n: i + 1 })}>{t('Remove')}</button>}
           </div>
         ))}
-        {hasWake && <p className="field-hint">{t('Due when {name} first opens Kinwall on their own device, answers their Temp check or checks in that day, or at the “By” time if that comes first.', { name: member.name })}</p>}
+        {hasWake && <p className="field-hint">{t('Due when {name} first opens Kinwall on their own device, answers their check-in questions or checks in that day, or at the “By” time if that comes first.', { name: member.name })}</p>}
         {times.length < 8 && <button type="button" className="btn btn-secondary" onClick={() => setTimes(ts => [...ts, '20:00'])}>{t('+ Add a time')}</button>}
       </fieldset>
       <div className="field">

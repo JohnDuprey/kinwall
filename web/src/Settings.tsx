@@ -821,14 +821,6 @@ function ChoreSettingsSection({ settings, onSaved, toast }: { settings: Settings
         <Choose hideLabel label={t('Streak grace days')} value={settings.streakGraceDays} onChange={next => save({ streakGraceDays: next })}
           options={[0, 1, 2, 3].map(n => ({ value: n, label: n === 0 ? t('None') : tn(n, '{n} day', '{n} days') }))} />
       </div>
-      {settings.features.checkIns && <div className="settings-row">
-        <div>
-          <div className="settings-row-label">{t('Daily check-in points')}</div>
-          <div className="settings-row-sub">{t('Reading your day to the end and tapping "I\'m all caught up" earns these, once a day.')}</div>
-        </div>
-        <Choose hideLabel label={t('Daily check-in points')} value={settings.checkInPoints} onChange={next => save({ checkInPoints: next })}
-          options={[0, 1, 2, 3, 5, 10].map(n => ({ value: n, label: n === 0 ? t('Off') : tn(n, '{n} point', '{n} points') }))} />
-      </div>}
       <Switch checked={settings.leaderboardEnabled} onChange={() => save({ leaderboardEnabled: !settings.leaderboardEnabled })} label={t('Show leaderboard')} id="leaderboard-label" />
       <Switch checked={settings.kidChoreSuggestions} onChange={() => save({ kidChoreSuggestions: !settings.kidChoreSuggestions })} label={t('Kids can suggest chores')} id="kid-suggest-label" hint={t("Kids add their own chore ideas and say what they think they're worth. Nothing counts until you say yes.")} />
       <Switch checked={settings.rewardsEnabled} onChange={() => save({ rewardsEnabled: !settings.rewardsEnabled })} label={t('Rewards')} id="rewards-label" hint={t('Kids spend points on rewards you set, with your OK.')} />
@@ -2109,7 +2101,9 @@ function TroubleshootSection({ keyName }: { keyName?: string }) {
 
 function MembersSection({ members, onChanged, toast, canManage = true }: { members: Member[]; onChanged: () => void; toast: (m: string, persist?: boolean) => void; canManage?: boolean }) {
   const [edit, setEdit] = useState<Member | 'new' | null>(null)
+  const [atCheckIn, setAtCheckIn] = useState(false)
   return (
+    <>
     <Section id="members" title={t('Members')}>
       <div className="member-row-list">
         {helpersLast(members).map(m => (
@@ -2122,9 +2116,52 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
       </div>
       <ColorClashNote members={members} canManage={canManage} onChanged={onChanged} toast={toast} />
       {edit && (
-        <MemberEditSheet member={edit === 'new' ? null : edit} canDelete={canManage} onClose={() => setEdit(null)}
-          onSaved={() => { setEdit(null); onChanged() }} toast={toast} />
+        <MemberEditSheet member={edit === 'new' ? null : edit} canDelete={canManage} onClose={() => { setEdit(null); setAtCheckIn(false) }}
+          onSaved={() => { setEdit(null); setAtCheckIn(false); onChanged() }} toast={toast} startAtCheckIn={atCheckIn} />
       )}
+    </Section>
+    {canManage && <CheckInsSection members={members} onChanged={onChanged} toast={toast} onEdit={m => { setAtCheckIn(true); setEdit(m) }} />}
+    </>
+  )
+}
+
+/** Check-ins, in one place: the day's check-in points (family) and each person's check-in questions
+ * (set on their own sheet, which Change opens at that part). Hidden while Check-ins are off. */
+function CheckInsSection({ members, onChanged, toast, onEdit }: { members: Member[]; onChanged: () => void; toast: (m: string, persist?: boolean) => void; onEdit: (m: Member) => void }) {
+  const { settings } = useApp()
+  if (!settings.features.checkIns) return null
+  const save = async (patch: Partial<Settings>) => {
+    try { await api.updateSettings(patch); onChanged() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
+  }
+  const people = members.filter(m => m.kind !== 'pet' && !m.helper)
+  const asked = (m: Member) => {
+    const tc = m.tempCheck
+    if (!tc?.on) return [t('Questions off')]
+    return [tc.sleep && t('Sleep'), tc.feelings && t('Feelings'), tc.goal && t('Goal'), tc.goal && tc.evening && t('Evening goal check'), tc.battery && t('Energy battery')].filter(Boolean) as string[]
+  }
+  return (
+    <Section id="check-ins" title={t('Check-ins')} keywords={[t('Check-in points'), t('Check-in questions')]}>
+      <p className="settings-row-sub">{t('A check-in closes each person’s day: a few quick questions, if they’re on, then “I’m all caught up” for the day’s points.')}</p>
+      {settings.features.chores && <div className="settings-row">
+        <div>
+          <div className="settings-row-label">{t('Check-in points')}</div>
+          <div className="settings-row-sub">{t('Reading your day to the end and tapping "I\'m all caught up" earns these, once a day.')}</div>
+        </div>
+        <Choose hideLabel label={t('Check-in points')} value={settings.checkInPoints} onChange={next => save({ checkInPoints: next })}
+          options={[0, 1, 2, 3, 5, 10].map(n => ({ value: n, label: n === 0 ? t('Off') : tn(n, '{n} point', '{n} points') }))} />
+      </div>}
+      <div className="settings-row-label checkin-people-title">{t('Check-in questions')}</div>
+      {people.map(m => (
+        <div key={m.id} className="checkin-person">
+          <div className="checkin-person-main">
+            <div className="settings-row-label"><Face m={m} aria-hidden="true" /> {m.name}</div>
+            <ul className="chip-row checkin-chips" aria-label={t("{name}'s check-in questions", { name: m.name })}>
+              {asked(m).map(x => <li key={x} className="chip chip-static">{x}</li>)}
+            </ul>
+          </div>
+          <button type="button" className="btn btn-secondary checkin-change" onClick={() => onEdit(m)} aria-label={t("Change {name}'s check-in questions", { name: m.name })}>{t('Change')}</button>
+        </div>
+      ))}
     </Section>
   )
 }
@@ -2132,9 +2169,9 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
 type MemberKind = 'kid' | 'grownup' | 'helper' | 'pet'
 const kindOf = (m: Member | null): MemberKind => m?.kind === 'pet' ? 'pet' : m?.helper ? 'helper' : m?.grownUp ? 'grownup' : 'kid'
 
-function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { member: Member | null; canDelete: boolean; onClose: () => void; onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
+function MemberEditSheet({ member, canDelete, onClose, onSaved, toast, startAtCheckIn = false }: { member: Member | null; canDelete: boolean; onClose: () => void; onSaved: () => void; toast: (m: string, persist?: boolean) => void; startAtCheckIn?: boolean }) {
   const dialog = useDialog()
-  const { settings, settings: { features: { checkIns } }, members } = useApp() // checkIns off: Temp check and the journal are hidden (their settings are kept)
+  const { settings, settings: { features: { checkIns } }, members } = useApp() // checkIns off: check-in questions and the journal are hidden (their settings are kept)
   const live = member && (members.find(m => m.id === member.id) ?? member) // its picture changes on its own sheet, saved at once
   const [picking, setPicking] = useState(false)
   const [transitions, setTransitions] = useState<TransitionReminders>(member?.transitionReminders ?? { on: false, minutes: [], repeat: null, leaveBy: true })
@@ -2273,7 +2310,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       <p className="field-hint">{kind === 'helper' && !seesFamily ? t('Off: their phone shows only their own events, chores and lists, and those of the kids they look after.') : t("Their paired phone or tablet shows everyone's events, chores and lists, not just theirs. It still does things only as them, and it can't change settings.")}</p>
       </>}
       {canDelete && kind !== 'pet' && <TransitionRemindersField name={name.trim() || t('this person')} value={transitions} onChange={setTransitions} />}
-      {canDelete && kind !== 'pet' && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
+      {canDelete && kind !== 'pet' && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} scrollTo={startAtCheckIn} />}
       {canDelete && kind !== 'pet' && checkIns && member && !member.grownUp && <PrivateJournalField member={member} toast={toast} />}
       {canDelete && kind !== 'pet' && member && <NewscastMemberField member={member} toast={toast} />}
       {member && canDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={del}>{t('Delete “{name}”…', { name: member.name })}</button></div>}
@@ -2323,11 +2360,15 @@ function PrivateJournalField({ member, toast }: { member: Member; toast: (m: str
   )
 }
 
-/** A member's Temp check: daily questions at the end of their day, and their own feelings (to remove one). */
-function TempCheckField({ member, name, value, onChange, toast }: { member: Member | null; name: string; value: TempCheckSettings; onChange: (t: TempCheckSettings) => void; toast: (m: string, persist?: boolean) => void }) {
+/** A member's check-in: their questions at the end of the day, their own feelings (to remove one), and the
+ * family's check-in points shown for reference (set in Family → Check-ins). */
+function TempCheckField({ member, name, value, onChange, toast, scrollTo = false }: { member: Member | null; name: string; value: TempCheckSettings; onChange: (t: TempCheckSettings) => void; toast: (m: string, persist?: boolean) => void; scrollTo?: boolean }) {
+  const { settings } = useApp()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (scrollTo) box.current?.scrollIntoView({ block: 'start' }) }, [scrollTo])
   const set = (patch: Partial<TempCheckSettings>) => onChange({ ...value, ...patch })
   const [custom, setCustom] = useState<string[]>([])
-  const savedOn = !!member?.tempCheck?.on // their list can change once Temp check is saved on
+  const savedOn = !!member?.tempCheck?.on // their list can change once the questions are saved on
   useEffect(() => {
     if (member && savedOn) api.getTempCheck(member.id).then(tc => setCustom(tc.custom ?? [])).catch(() => {})
   }, [member, savedOn])
@@ -2340,9 +2381,13 @@ function TempCheckField({ member, name, value, onChange, toast }: { member: Memb
     <Switch checked={!!value[key]} onChange={() => set({ [key]: !value[key] })} label={label} id={`member-tc-${key}`} key={key} />
   )
   return (
-    <div className="field">
-      <Switch checked={value.on} onChange={() => set({ on: !value.on })} label={t('Temp check')} id="member-tc-label" />
-      <div className="settings-row-sub">{t("One of the check-ins: a few quick questions at the end of {name}'s day. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
+    <div className="field member-checkin" ref={box}>
+      <div className="settings-row-label member-checkin-title">{t('Check-in')}</div>
+      {settings.features.chores && <ul className="chip-row checkin-chips" aria-label={t('Check-in points')}>
+        <li className="chip chip-static chip-family">🏠 {settings.checkInPoints ? tn(settings.checkInPoints, 'Check-in: +{n} point a day', 'Check-in: +{n} points a day') : t('Check-in points off')}</li>
+      </ul>}
+      <Switch checked={value.on} onChange={() => set({ on: !value.on })} label={t('Check-in questions')} id="member-tc-label" />
+      <div className="settings-row-sub">{t("A few quick questions at the end of {name}'s day, just before “I’m all caught up”. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
       {value.on && <>
         {row('sleep', t('How did you sleep?'))}
         {row('feelings', t('How are you feeling?'))}

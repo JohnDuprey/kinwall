@@ -664,7 +664,6 @@
   "error|subject not found": "Matière introuvable",
   "error|Suggesting chores is turned off.": "Les suggestions de tâches sont désactivées.",
   "error|Supplies go on a shopping list.": "Les fournitures sont ajoutées à une liste de courses.",
-  "error|Temp check is off for them (Settings → Family)": "Son Point bien-être est désactivé (Paramètres → Famille)",
   "error|Temporary handoffs overlap.": "Des relais temporaires se chevauchent.",
   "error|tenant should be 'common', 'organizations', 'consumers', a GUID, or a domain": "tenant doit être 'common', 'organizations', 'consumers', un GUID ou un domaine",
   "error|term out of range": "Période hors limites",
@@ -1177,5 +1176,6 @@
   "error|Pet details belong to a pet.": "Les détails d’un animal concernent un animal.",
   "error|Pet not found.": "Animal introuvable.",
   "error|Pets cannot act as people in an import.": "Les animaux ne peuvent pas agir comme des personnes dans une importation.",
-  "error|Pets do not use people’s settings.": "Les animaux n’utilisent pas les réglages des personnes."
+  "error|Pets do not use people’s settings.": "Les animaux n’utilisent pas les réglages des personnes.",
+  "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Ses questions du bilan sont désactivées (Paramètres → Famille → Bilans)"
 }

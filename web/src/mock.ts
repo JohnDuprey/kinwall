@@ -1255,7 +1255,7 @@ export const mock = {
   },
   putTempCheck: async (memberId: string, body: TempCheckInput, date = dateKey(new Date())): Promise<TempCheck> => {
     const prev = await mock.getTempCheck(memberId, date)
-    if (!prev.settings.on) throw new Error('Temp check is off for them (Settings → Family)')
+    if (!prev.settings.on) throw new Error('Check-in questions are off for them (Settings → Family → Check-ins)')
     if (body.lastNightSkipped) { lastNightSkips.add(`${memberId}:${date}`); bump(); return mock.getTempCheck(memberId, date) }
     const goal = body.goalSkipped ? null : body.goal !== undefined ? body.goal?.trim() || null : prev.goal
     const feelings = body.feelings !== undefined ? (body.feelings?.length ? body.feelings : null) : prev.feelings

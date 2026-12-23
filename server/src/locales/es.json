@@ -496,7 +496,6 @@
   "error|Something went wrong. Please try again.": "Ha ocurrido un problema. Inténtalo de nuevo.",
   "error|Suggesting chores is turned off.": "Las sugerencias de tareas están desactivadas.",
   "error|Supplies go on a shopping list.": "Los materiales van en una lista de compras.",
-  "error|Temp check is off for them (Settings → Family)": "Cómo te sientes está desactivado para esta persona (Ajustes → Familia)",
   "error|That couldn't be saved to the calendar. Ask a parent to check it under Settings → Calendars.": "No se pudo guardar en el calendario. Pide a un padre o madre que lo revise en Ajustes → Calendarios.",
   "error|That day hasn't come yet.": "Ese día aún no ha llegado.",
   "error|That day isn't one the outing is on.": "La salida no tiene lugar ese día.",
@@ -925,5 +924,6 @@
   "error|Pet details belong to a pet.": "Los datos de mascota corresponden a una mascota.",
   "error|Pet not found.": "No se encontró la mascota.",
   "error|Pets cannot act as people in an import.": "Las mascotas no pueden actuar como personas en una importación.",
-  "error|Pets do not use people’s settings.": "Las mascotas no usan los ajustes de personas."
+  "error|Pets do not use people’s settings.": "Las mascotas no usan los ajustes de personas.",
+  "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Las preguntas del check-in están desactivadas para esta persona (Ajustes → Familia → Check-ins)"
 }

@@ -72,7 +72,7 @@ function Body({ member, d }: { member: Member; d: InsightsData }) {
       {batteryOn(member.tempCheck) && <BatteryCard member={member} full />}
       <Card id="in-summary" title={t('In short')} note={t('{day} to today', { day: shortDate(d.from) })}>
         <ul className="insights-summary">{d.summary.map(s => <li key={s.id}>{s.text}</li>)}</ul>
-        {!member.tempCheck?.on && !any(x => x.checkedIn) && <p className="profile-note">{t('Temp check is off for {name}. A parent can turn it on in Settings → Family.', { name: member.name })}</p>}
+        {!member.tempCheck?.on && !any(x => x.checkedIn) && <p className="profile-note">{t('Check-in questions are off for {name}. A parent can turn them on in Settings → Family → Check-ins.', { name: member.name })}</p>}
       </Card>
       {(member.tempCheck?.on || c.daysWithCheckIns > 0) && <Card id="in-connections" title={t('Connections')} note={c.ready && c.list.length ? tn(c.daysWithCheckIns, '{n} day with check-ins', '{n} days with check-ins') : undefined}>
         {!c.ready && <p className="insights-wait">🌱 {keepCheckingIn(c.daysWithCheckIns)}</p>}

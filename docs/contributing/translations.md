@@ -16,7 +16,7 @@ Use this terminology consistently:
 | Nooks | Espaces | Espacios |
 | Free time | Temps libre | Tiempo libre |
 | Basic / Basics (reusable recipe components) | Préparation de base / Préparations de base | Preparación base / Preparaciones base |
-| Temp check (sleep and feelings) | Point bien-être | Cómo te sientes |
+| Check-in (the questions and the day's points) | Bilan | Check-in |
 | sore (feeling) | Douleurs | Dolor corporal |
 
 Recipe-text import examples retain the parser headings `Ingredients` and `Directions`

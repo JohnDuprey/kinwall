@@ -1,8 +1,8 @@
 # Journal
 
-Each person's own place for their days: their [Temp check](snapshot.md#temp-check) answers, how their goals went, and notes they write themselves. It's the start of bullet journaling in Kinwall.
+Each person's own place for their days: their [check-in questions](snapshot.md#check-in-questions) answers, how their goals went, and notes they write themselves. It's the start of bullet journaling in Kinwall.
 
-A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides Temp check, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
+A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides check-in questions and points, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
 
 Open it with **Journal** in the menu on a person's own device (under **More** on a phone), **Open the journal** on their [profile](profiles.md), or by tapping the evening goal check push.
 
@@ -14,11 +14,11 @@ the on-screen Back button. If an entry is open, Back closes the entry first.
 
 Days, newest first. Each day shows what was recorded:
 
-* **Temp check**: 🙂 how they slept and how they felt.
+* **Check-in questions**: 🙂 how they slept and how they felt.
 * **🎯 The goal** with how it went (🎉 Yes, 🌗 Partly, 🌱 Not today) and their notes: what helped, what got in the way, next time.
 * **Their entries**: anything they wrote, with an optional mood emoji.
 
-On evenings with a goal, today's **Goal check** waits at the top until they answer (see [Evening goal check](snapshot.md#evening-goal-check)), and after midnight it stays there as **🌙 Last night's check-in** until noon, their morning Temp check or **Skip last night** (see [Last night's check-in](snapshot.md#last-nights-check-in)). With the [energy battery](battery.md#how-drained-do-you-feel) on, the same card asks **How drained do you feel?**, and on a day without a goal it's the only question. **Show earlier** loads older days. **📈 Insights** at the top opens their [Insights](insights.md): the same check-ins as charts and patterns over weeks.
+On evenings with a goal, today's **Goal check** waits at the top until they answer (see [Evening goal check](snapshot.md#evening-goal-check)), and after midnight it stays there as **🌙 Last night's check-in** until noon, their morning check-in questions or **Skip last night** (see [Last night's check-in](snapshot.md#last-nights-check-in)). With the [energy battery](battery.md#how-drained-do-you-feel) on, the same card asks **How drained do you feel?**, and on a day without a goal it's the only question. **Show earlier** loads older days. **📈 Insights** at the top opens their [Insights](insights.md): the same check-ins as charts and patterns over weeks.
 
 ## Writing an entry
 

@@ -262,7 +262,7 @@ tempCheckRoutes.openapi(
     const found = await load(c, id, date);
     if (!found) return c.json({ error: 'member not found' }, 404);
     const settings = parseTempCheck(found.member.temp_check);
-    if (!settings.on) return c.json({ error: 'Temp check is off for them (Settings → Family)' }, 400);
+    if (!settings.on) return c.json({ error: 'Check-in questions are off for them (Settings → Family → Check-ins)' }, 400);
     // The evening check is open today, or last night until noon, their morning Temp check or a skip.
     const lastNight = date !== today && (await lastNightOpen(c, id, date, await householdTz(c)));
     const closed = { error: "The evening check can be changed that evening, or the next morning until they've checked in" };

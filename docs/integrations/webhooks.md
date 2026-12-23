@@ -36,10 +36,10 @@ URLs must be public `http(s)` addresses. Private and LAN addresses are refused, 
 | `chore.rejected` | A parent said **Not yet** to a waiting chore: the tick is removed. `data`: `{ id, date, title, memberId, note }` (`note` may be `null`). |
 | `chore.suggestion.changed` | A kid [suggested a chore](../using/chores.md#kids-suggest-chores), a parent answered it, or the kid put the answer away. `data`: `{ id, memberId, status }` (`pending`, `approved` with `choreId`, `declined` or `seen`). |
 | `chore.library.changed` | A [chore library](../using/chores.md#chore-library) item is added, edited or removed. `data`: `{ id }`. Handing one out sends `chore.changed` with `{ id, libraryId }`. |
-| `tempcheck.changed` | Someone answered or changed their [Temp check](../using/snapshot.md#temp-check), including the evening goal check. `data`: `{ memberId, date }`, never the answers. |
+| `tempcheck.changed` | Someone answered or changed their [check-in questions](../using/snapshot.md#check-in-questions), including the evening goal check. `data`: `{ memberId, date }`, never the answers. |
 | (no medication events) | [Medications](../using/medications.md) never send a webhook, not even an ID. |
 | `journal.changed` | A [journal](../using/journal.md) entry was added, changed or deleted. `data`: `{ memberId, date, id }`, never the words. |
-| `checkin.completed` | Someone checked in for the day from their [snapshot](../using/snapshot.md#daily-check-in) (sent once per person per day). `data`: `{ memberId, date, points }`. |
+| `checkin.completed` | Someone checked in for the day from their [snapshot](../using/snapshot.md#check-in-points) (sent once per person per day). `data`: `{ memberId, date, points }`. |
 | `list.changed` | A list is created, edited, archived, deleted, cleared, reset or reordered. |
 | `list.item.changed` | A list item is added, edited, ticked or deleted. |
 | `category.changed` | A category is added, edited, reordered or deleted. |
