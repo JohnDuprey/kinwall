@@ -533,6 +533,9 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
+/* Short screens (a Nest Hub, a small phone): one row of all-day events, the rest a scroll away, so the
+   hours keep most of the height. */
+@media (max-height: 700px) { .allday-scroll { max-height: 56px; } }
 .allday-scroll-hint { padding: 2px 8px 3px 53px; font-size: 0.6875rem; color: var(--text-dim); }
 .allday-row {
   row-gap: 3px;
