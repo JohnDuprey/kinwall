@@ -51,7 +51,7 @@ Wall screens have a moon button in the header, next to the bell and help. Tap it
 
 ## Start it from Home Assistant
 
-Home Assistant (or a parent's device, or a connected app) can start the Night screen on every wall screen, or on chosen paired displays, and end it again. For example: start it when nobody's home, wake the walls when someone gets back. The [Home Assistant integration](../integrations/home-assistant.md) has a `kinwall.night_screen` action, a switch per wall screen and a ready-made blueprint for this.
+Home Assistant (or a parent's device, or a connected app) can start the Night screen on every wall screen, or on chosen paired displays, and end it again. For example: start it when nobody's home, wake the walls when someone gets back. The [Home Assistant integration](../integrations/home-assistant.md) has a `kinwall.night_screen` action, a **Family Night screen** switch for every wall screen plus one per paired display, and a ready-made blueprint for this.
 
 * **On** works like the moon button: each wall uses its Night screen settings (its own, or the family's), and the screen stays awake. Walls pick it up within 30 seconds.
 * **Off** ends it. While it's on, walls check every 10 seconds, so they wake within about 10 seconds of someone getting home. During the night hours a wall follows them as usual.

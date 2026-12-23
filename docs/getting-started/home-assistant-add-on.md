@@ -17,12 +17,11 @@ The add-on lives in a separate repository, [JohnDuprey/kinwall-homeassistant](ht
 | Add-on option | Variable |
 |---|---|
 | `google_client_id`, `google_client_secret` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| `ms_client_id`, `ms_client_secret` | `MS_CLIENT_ID`, `MS_CLIENT_SECRET` |
+| `microsoft_client_id`, `microsoft_client_secret` | `MS_CLIENT_ID`, `MS_CLIENT_SECRET` |
 | `public_url` | `PUBLIC_URL` |
-| `admin_api_key` | `ADMIN_API_KEY` |
-| `encryption_key` | `ENCRYPTION_KEY` |
-| `vapid_subject` | `VAPID_SUBJECT` |
 | `timezone` | Seeds the household timezone the first time. |
+
+The add-on has no option for an admin key, encryption key or push keys: the setup code is in the add-on's log, and the encryption key and push keys are generated and kept in `/data`. The add-on's [Options](https://github.com/JohnDuprey/kinwall-homeassistant/blob/main/kinwall/DOCS.md#options) section explains each one.
 
 * **Passkeys** work through ingress with no `public_url`: Kinwall uses the Home Assistant address your browser is on (your local https name, your own domain, or Home Assistant Cloud's remote address), even when a proxy in front of Home Assistant rewrites the `Host` header. It trusts the browser's address only on requests from the Supervisor's ingress proxy (172.30.32.2), never on the app's own port. Some limits:
   * Home Assistant has to be on https (or `localhost`) and opened by name: at `http://homeassistant.local:8123` or an IP address, browsers offer no passkeys.
