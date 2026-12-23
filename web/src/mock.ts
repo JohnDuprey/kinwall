@@ -5,7 +5,7 @@ import { ApiError } from './apiError.ts'
 // Dev-only in-memory fixture, used when VITE_MOCK=1. Excluded from prod by the env check in api.ts.
 import { scheduleDates } from './choreSchedule.ts'
 import { stepsToDial, stepsToWords, telUri } from './dialSteps.ts'
-import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, Plugin, PluginCatalogEntry,
+import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, Together, Plugin, PluginCatalogEntry,
   Milestone, MilestoneInput, Account, ApiKey, AppNotification, SecurityEvent, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, EventInstance, HiddenEvent, LeaderboardEntry, LeaderboardPeriod, List, ListGroup,
   Newscast, NewscastItem, NewscastPostInput, NewscastReaction,
   Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, TrackerEntry, TrackerInput, TrackerKind, GeocodeResult, BookResult, BarcodeLookup, ReadingDay, LibraryBook, LibraryBookInput, ReadingData, ListItem, ListItemInput, ListItemPatch, ListItemStep, ListCatalog, Member, RememberedItem, RememberedItemInput, Note, NoteTarget, Providers, RemoteCalendar, Settings, Snapshot, SnapshotBirthday, Board, StickerPack, StickerPatch, StickerPlacement, Webhook, Reward, Redemption, RewardShare, PointAward, PointEntry, TempCheck, TempCheckInput, Journal, JournalEntry, Insights, InsightDay, InsightRange, Battery, Medication, MedicationInput, MedicationRefill, RefillCard, MedicationsDue, MedicationDose, MedicationHistory, DoseStatus, MedTime,
@@ -188,7 +188,9 @@ const settings: Settings = {
   pantryAtCheckout: true,
   pantryAtCheckoutStores: {},
   checkInPoints: 3, // on in the demo so the daily check-in can be tried
-  leaderboardEnabled: true,
+  leaderboardEnabled: true, // the demo shows everything; a real new family starts with it off
+  togetherGoal: { on: true, chores: 30, reward: 'Pizza and a movie' },
+  personalBest: true,
   stickersEnabled: true,
   rewardsEnabled: true,
   wrappedEnabled: true,
@@ -1065,6 +1067,19 @@ const DEMO_ON_THIS_DAY: OnThisDayItem[] = [
   { key: 'book:otd1', kind: 'book', date: yearsBack(3), yearsAgo: 3, memberId: 'm3', emoji: '📚', title: 'Maya finished Frog and Toad Are Friends', detail: '⭐⭐⭐⭐', count: 1, photos: [] },
 ]
 const hiddenOnThisDay = new Set<string>()
+/** The together goal in the demo: this week so far, and each person's own best week. */
+function mockTogether(): Together | null {
+  const goal = settings.togetherGoal
+  if (!settings.features.chores || (!goal.on && !settings.personalBest)) return null
+  const start = new Date(); start.setDate(start.getDate() - ((start.getDay() - settings.weekStart + 7) % 7))
+  const end = new Date(start); end.setDate(end.getDate() + 6)
+  const done = 23
+  return {
+    from: dateKey(start), to: dateKey(end),
+    goal: goal.on ? { chores: goal.chores, reward: goal.reward, done, met: done >= goal.chores, streak: done >= goal.chores ? 3 : 2 } : null,
+    best: settings.personalBest ? [{ memberId: 'm1', thisWeek: 5, best: 9 }, { memberId: 'm2', thisWeek: 6, best: 11 }, { memberId: 'm3', thisWeek: 7, best: 6 }, { memberId: 'm4', thisWeek: 5, best: 9 }] : null,
+  }
+}
 const mockOnThisDay = (): OnThisDay => ({ today: dateKey(new Date()), items: DEMO_ON_THIS_DAY.filter(i => !hiddenOnThisDay.has(i.key)) })
 
 function mockNewscast(q: { days?: number; before?: string }): Newscast {
@@ -1176,6 +1191,7 @@ export const mock = {
   getRev: async () => ({ rev }),
   getNewscast: async (q: { days?: number; before?: string }) => mockNewscast(q),
   getOnThisDay: async () => mockOnThisDay(),
+  getTogether: async () => { const r = mockTogether(); if (!r) throw new ApiError(404, 'The together goal is turned off.'); return r },
   hideOnThisDay: async (key: string) => { hiddenOnThisDay.add(key); return { ok: true as const } },
   postNewscast: async (b: NewscastPostInput): Promise<NewscastItem> => {
     const memberId = b.memberId ?? demoOwner ?? 'm1'

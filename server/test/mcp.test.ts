@@ -211,6 +211,7 @@ test('mcp: tools/list returns the tools', async () => {
     'list_newscast',
     'get_on_this_day',
     'give_kudos',
+    'get_together_goal',
     'list_notes',
     'list_notifications',
     'list_outing_categories',
@@ -751,6 +752,7 @@ test('mcp: every tool declares an output schema, and real results pass it', asyn
   await call('list_notifications');
   assert.ok(Array.isArray((await call('list_newscast', { days: 3 })).items));
   assert.ok(Array.isArray((await call('get_on_this_day', {})).items));
+  assert.ok('goal' in (await call('get_together_goal', {})));
   const poll = (await call('create_poll', { question: 'Which movie tonight?', ideas: ['Moana', 'Cars'] })).poll;
   assert.equal((await call('vote_poll', { member: 'ava', option: 'cars' })).poll.options[1].votes.length, 1);
   assert.equal((await call('list_polls', { status: 'open' })).polls[0].id, poll.id);

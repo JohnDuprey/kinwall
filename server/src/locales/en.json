@@ -750,6 +750,7 @@
   "error|The shares add up to {sum} points, not {cost}": "The shares add up to {sum} points, not {cost}",
   "error|The shares add up to 1 point, not {cost}": "The shares add up to 1 point, not {cost}",
   "error|The sticker shop is turned off": "The sticker shop is turned off",
+  "error|The together goal is turned off.": "The together goal is turned off.",
   "error|The week changed. Reload it before reviewing your plan.": "The week changed. Reload it before reviewing your plan.",
   "error|The week or saved plan changed. Reload and review it before trying again.": "The week or saved plan changed. Reload and review it before trying again.",
   "error|The zip can be at most {n} MB": "The zip can be at most {n} MB",

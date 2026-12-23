@@ -31,7 +31,7 @@ import type { ActivityChoreProgress, OnlineTidbits, Plugin, PluginActionItem, Pl
   Milestone, MilestoneInput, StickerPack, StickerPatch, StickerPlacement, Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, Reward, Redemption, RewardShare, PointAward, PointEntry, MemberStats, StatsPeriod,
   Account, ApiKey, AppNotification, Appearance, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, PendingApproval, EventInstance, LeaderboardEntry, LeaderboardPeriod, List,
   BarcodeLookup, BookResult, GeocodeResult, LibraryBook, LibraryBookInput, HiddenEvent, HostEvent, ImportResult, SecurityEvent, ListDetail, ListGroup, ListItem, ListItemInput, ListItemPatch, Member, Me, Note, NoteTarget, Passkey, TrackerEntry, TrackerInput, TrackerKind, Providers, PushSubscription, PushSubscriptionPrefs, RemoteCalendar, Settings, Snapshot, Board, Webhook, WebhookWithSecret,
-  Newscast, NewscastItem, NewscastPostInput, NewscastReaction, OnThisDay,
+  Newscast, NewscastItem, NewscastPostInput, NewscastReaction, OnThisDay, Together,
   TempCheck, TempCheckInput, Journal, JournalEntry, JournalPrivacy, Insights, InsightRange, Battery, Medication, MedicationInput, RefillCard, RefillRequest, MedicationsDue, MedicationDose, MedicationHistory, RememberedItem, RememberedItemInput, ListCatalog,
 } from './types.ts'
 
@@ -1017,6 +1017,7 @@ export const api = {
     : mediaUrl(`api/trackers/${encodeURIComponent(e.id)}/cover`, `&v=${encodeURIComponent(e.updatedAt)}`) || null,
   // Newscast (server: routes/newscast.ts). Not cached offline: it's for now, not for later.
   getOnThisDay: () => MOCK ? mock.getOnThisDay() : get<OnThisDay>('api/on-this-day'),
+  getTogether: () => MOCK ? mock.getTogether() : get<Together>('api/together'),
   hideOnThisDay: (key: string) => MOCK ? mock.hideOnThisDay(key) : post<{ ok: true }>('api/on-this-day/hide', { key }, true),
   getNewscast: (q: { days?: number; before?: string } = {}) => MOCK ? mock.getNewscast(q)
     : req<Newscast>(`api/newscast?${new URLSearchParams({ ...(q.days ? { days: String(q.days) } : {}), ...(q.before ? { before: q.before } : {}) })}`),

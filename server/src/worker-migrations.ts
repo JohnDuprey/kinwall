@@ -4,6 +4,7 @@ import m0181 from '../migrations/0181_read_source_refinements.sql';
 import m0182 from '../migrations/0182_recipe_custom_types.sql';
 import m0183 from '../migrations/0183_wrapped_cache.sql';
 import m0184 from '../migrations/0184_kudos.sql';
+import m0186 from '../migrations/0186_together_goal.sql';
 import m0178 from '../migrations/0178_query_read_sources.sql';
 import m0174 from '../migrations/0174_member_helper.sql';
 import m0175 from '../migrations/0175_oauth_refresh_live_index.sql';
@@ -372,4 +373,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0182_recipe_custom_types.sql', sql: m0182 },
   { name: '0183_wrapped_cache.sql', sql: m0183 },
   { name: '0184_kudos.sql', sql: m0184 },
+  { name: '0186_together_goal.sql', sql: m0186 },
 ];

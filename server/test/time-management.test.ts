@@ -202,7 +202,7 @@ test('streak grace: a streak survives up to N missed days in any rolling 7 days'
 test('settings: new chore keys have defaults, validate ranges, and the leaderboard still answers when disabled', async () => {
   const request = makeApp();
   const defaults = await request.json('/api/settings');
-  assert.deepEqual([defaults.lateCompletionCredit, defaults.streakGraceDays, defaults.leaderboardEnabled], [50, 1, true]);
+  assert.deepEqual([defaults.lateCompletionCredit, defaults.streakGraceDays, defaults.leaderboardEnabled], [50, 1, false]); // new families start cooperative (migration 0184)
 
   for (const bad of [{ lateCompletionCredit: 101 }, { lateCompletionCredit: -1 }, { lateCompletionCredit: 12.5 }, { streakGraceDays: 4 }, { streakGraceDays: -1 }, { leaderboardEnabled: 'no' }]) {
     assert.equal((await request('/api/settings', { method: 'PATCH', body: JSON.stringify(bad) })).status, 400, JSON.stringify(bad));

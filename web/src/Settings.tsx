@@ -856,6 +856,20 @@ function ChoreSettingsSection({ settings, onSaved, toast }: { settings: Settings
         <Choose hideLabel label={t('Streak grace days')} value={settings.streakGraceDays} onChange={next => save({ streakGraceDays: next })}
           options={[0, 1, 2, 3].map(n => ({ value: n, label: n === 0 ? t('None') : tn(n, '{n} day', '{n} days') }))} />
       </div>
+      <Switch checked={settings.togetherGoal.on} onChange={() => save({ togetherGoal: { ...settings.togetherGoal, on: !settings.togetherGoal.on } })} label={t('Together goal')} id="together-goal-label" hint={t('One goal a week for the whole family. Everyone’s chores count toward it, and nobody is ranked.')} />
+      {settings.togetherGoal.on && <>
+        <div className="settings-row">
+          <div className="settings-row-label">{t('Chores a week')}</div>
+          <Choose hideLabel label={t('Chores a week')} value={settings.togetherGoal.chores} onChange={next => save({ togetherGoal: { ...settings.togetherGoal, chores: next } })}
+            options={[...new Set([10, 20, 30, 40, 50, 75, 100, settings.togetherGoal.chores])].sort((a, b) => a - b).map(n => ({ value: n, label: String(n) }))} />
+        </div>
+        <div className="field">
+          <label htmlFor="together-reward">{t('When we get there')}</label>
+          <input id="together-reward" type="text" maxLength={80} placeholder={t('Pizza and a movie')} defaultValue={settings.togetherGoal.reward ?? ''}
+            onBlur={e => { const reward = e.target.value.trim() || null; if (reward !== settings.togetherGoal.reward) save({ togetherGoal: { ...settings.togetherGoal, reward } }) }} />
+        </div>
+      </>}
+      <Switch checked={settings.personalBest} onChange={() => save({ personalBest: !settings.personalBest })} label={t('Personal best')} id="personal-best-label" hint={t('Each person sees their chores this week beside their own best week, never anyone else’s.')} />
       <Switch checked={settings.leaderboardEnabled} onChange={() => save({ leaderboardEnabled: !settings.leaderboardEnabled })} label={t('Show leaderboard')} id="leaderboard-label" />
       <Switch checked={settings.kidChoreSuggestions} onChange={() => save({ kidChoreSuggestions: !settings.kidChoreSuggestions })} label={t('Kids can suggest chores')} id="kid-suggest-label" hint={t("Kids add their own chore ideas and say what they think they're worth. Nothing counts until you say yes.")} />
       <Switch checked={settings.rewardsEnabled} onChange={() => save({ rewardsEnabled: !settings.rewardsEnabled })} label={t('Rewards')} id="rewards-label" hint={t('Kids spend points on rewards you set, with your OK.')} />
