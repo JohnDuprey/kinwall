@@ -108,18 +108,22 @@ export default function AuthorizeScreen() {
             <h1>{t('Sign in to continue')}</h1>
             <p>{t('An app wants to connect to Kinwall. Sign in as a parent to review it.')}</p>
             {passkeysSupported() && <button className="btn btn-primary btn-block" onClick={() => signIn('passkey')} disabled={busy}>{busy ? t('Checking…') : t('Sign in with passkey')}</button>}
-            <div className="field" style={{ textAlign: 'left', marginTop: 16 }}>
-              <label htmlFor="authorize-recovery">{t('No passkey here? Use a recovery code')}</label>
-              <input id="authorize-recovery" type="text" value={recoveryValue} onChange={e => setRecoveryValue(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
-            </div>
-            <button className="btn btn-secondary btn-block" onClick={() => signIn('recovery')} disabled={busy || !recoveryValue.trim()}>{t('Continue')}</button>
+            <form onSubmit={e => { e.preventDefault(); signIn('recovery') }}>
+              <div className="field" style={{ textAlign: 'left', marginTop: 16 }}>
+                <label htmlFor="authorize-recovery">{t('No passkey here? Use a recovery code')}</label>
+                <input id="authorize-recovery" type="text" value={recoveryValue} onChange={e => setRecoveryValue(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+              </div>
+              <button type="submit" className="btn btn-secondary btn-block" disabled={busy || !recoveryValue.trim()}>{t('Continue')}</button>
+            </form>
             <details className="authorize-more">
               <summary>{t('Use an admin API key')}</summary>
-              <div className="field" style={{ textAlign: 'left', marginTop: 8 }}>
-                <label htmlFor="authorize-key">{t('Admin API key')}</label>
-                <input id="authorize-key" type="password" value={adminKeyValue} onChange={e => setAdminKeyValue(e.target.value)} autoComplete="off" />
-              </div>
-              <button className="btn btn-secondary btn-block" onClick={() => signIn('key')} disabled={busy || !adminKeyValue.trim()}>{t('Continue')}</button>
+              <form onSubmit={e => { e.preventDefault(); signIn('key') }}>
+                <div className="field" style={{ textAlign: 'left', marginTop: 8 }}>
+                  <label htmlFor="authorize-key">{t('Admin API key')}</label>
+                  <input id="authorize-key" type="password" value={adminKeyValue} onChange={e => setAdminKeyValue(e.target.value)} autoComplete="off" />
+                </div>
+                <button type="submit" className="btn btn-secondary btn-block" disabled={busy || !adminKeyValue.trim()}>{t('Continue')}</button>
+              </form>
             </details>
           </>
         ) : !info ? (

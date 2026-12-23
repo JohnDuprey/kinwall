@@ -17,6 +17,7 @@ Everything in the app can be reached and operated without a mouse or touch scree
 | Lists | **Space** ticks an item; **Enter** on an item opens its editor. To reorder, focus an item's grip and press **Alt+↑** / **Alt+↓** (the new position is announced). The item editor also has **Move up** / **Move down**. |
 | Sheets and dialogs | **Esc** closes. **Tab** stays inside while it's open, and focus goes back to where you were when it closes. |
 | An event's **+ Add to-do** | **Enter** adds the to-do and keeps the field open for another; **Esc** folds it away. |
+| Approving an app (signing in to connect the mobile app or an assistant) | **Enter** in the recovery code or admin API key field continues, like tapping **Continue**. |
 
 Dragging is never the only way to do something: sheets have a Close button, the calendar has Previous/Next next to swiping, and list items can be moved with the keyboard or the Move buttons.
 
