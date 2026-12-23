@@ -3,6 +3,7 @@ import { dateKey } from './date.ts'
 import type { MealKind, MealSlot, MealStatus, RecipeKind } from './meal-types.ts'
 import { asShown, showsFor, type Shown } from './family.ts'
 import { ordersInLabel } from './orders.ts'
+import { typeValue } from './recipe-search.ts'
 import { dateRange, formatDate, intlLocale, MONTH_DAY, msg, t, tm, tn } from './i18n.ts'
 import { germanUnitFor } from '../../server/src/recipe-units.ts'
 
@@ -118,4 +119,10 @@ export function mealForMember(meal: { eaterIds?: string[]; assigneeMemberId: str
 export const mealRecipe = <R extends { id: string }>(meal: { mealKind: string; recipeId: string | null }, recipes: R[]): R | undefined =>
   meal.mealKind === 'recipe' ? recipes.find(r => r.id === meal.recipeId) : undefined
 
-export const recipeTypeLabel = (kind: RecipeKind) => kind === 'side' ? t('Side') : kind === 'dessert' ? t('Dessert') : kind === 'basic' ? t('Basic') : t('Main dish')
+/** The family's own type wins: a "Breakfast" recipe is stored as a side. */
+export const recipeTypeLabel = (kind: RecipeKind, customType?: { name: string } | null) => customType ? customType.name : kind === 'side' ? t('Side') : kind === 'dessert' ? t('Dessert') : kind === 'basic' ? t('Basic') : t('Main dish')
+/** Every type a recipe can have: the built-in kinds, then the family's own ("type:<id>"). */
+export const typeOptions = (types: { id: string; name: string }[]) => [
+  ...(['meal', 'side', 'dessert', 'basic'] as const).map(kind => ({ value: kind as string, label: recipeTypeLabel(kind) })),
+  ...types.map(type => ({ value: typeValue({ kind: 'side', customTypeId: type.id }), label: type.name })),
+]

@@ -68,3 +68,14 @@ export function matchBasic<B extends { id: string; name: string }>(name: string,
 
 /** Suggestions offer main dishes only; older recipes have no explicit kind. */
 export const mainDish = (recipe: { kind?: string }) => (recipe.kind ?? 'meal') === 'meal'
+
+/** A recipe's type as the pickers hold it: a built-in kind, or one of the family's own types. */
+export type TypeChoice = { kind: 'meal' | 'side' | 'dessert' | 'basic'; customTypeId: string | null }
+const TYPE_PREFIX = 'type:'
+/** One string per type for a pick list: the kind, or "type:<id>" for the family's own. */
+export const typeValue = ({ kind, customTypeId }: TypeChoice) => customTypeId ? TYPE_PREFIX + customTypeId : kind
+export const typeChoice = (value: string): TypeChoice => value.startsWith(TYPE_PREFIX)
+  ? { kind: 'side', customTypeId: value.slice(TYPE_PREFIX.length) } : { kind: value as TypeChoice['kind'], customTypeId: null }
+/** Does a recipe have this type? A family type is its own; a kind matches only recipes without one. */
+export const hasType = (recipe: { kind?: TypeChoice['kind']; customType?: { id: string } | null }, value: string) =>
+  value.startsWith(TYPE_PREFIX) ? recipe.customType?.id === value.slice(TYPE_PREFIX.length) : !recipe.customType && (recipe.kind ?? 'meal') === value

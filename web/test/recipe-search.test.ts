@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Finding a recipe: the library search and the meal sheet's picker.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { basicKey, matchBasic, pickerRecipes, recipeMatches } from '../src/recipe-search.ts'
+import { basicKey, hasType, matchBasic, pickerRecipes, recipeMatches, typeChoice, typeValue } from '../src/recipe-search.ts'
 
 const recipe = (id: string, name: string, ingredients: string[] = [], archived = false, description: string | null = null) =>
   ({ id, name, description, archived, ingredients: ingredients.map(name => ({ name })) })
@@ -121,4 +121,15 @@ test('recipeSuggestions: names that start with the text, then a word that does, 
   assert.deepEqual(recipeSuggestions(recipes, 'ach').map(x => x.name), ['Peach cobbler', 'Spinach pasta'])
   assert.deepEqual(recipeSuggestions(recipes, '  '), [])
   assert.equal(recipeSuggestions(recipes, 'c', 2).length, 2)
+})
+
+test('a family type is its own type: kinds match only recipes without one', () => {
+  const breakfast = { kind: 'side' as const, customType: { id: 'b' } }
+  const beans = { kind: 'side' as const }
+  assert.equal(hasType(breakfast, 'side'), false)
+  assert.equal(hasType(beans, 'side'), true)
+  assert.equal(hasType(breakfast, typeValue({ kind: 'side', customTypeId: 'b' })), true)
+  assert.equal(hasType({}, 'meal'), true)
+  assert.deepEqual(typeChoice(typeValue({ kind: 'side', customTypeId: 'b' })), { kind: 'side', customTypeId: 'b' })
+  assert.deepEqual(typeChoice('dessert'), { kind: 'dessert', customTypeId: null })
 })

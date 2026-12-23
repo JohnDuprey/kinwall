@@ -142,6 +142,17 @@ not stored when the recipe is saved.
 
 Recipe `kind` accepts `meal` (main dish, the default), `side`, `dessert` or `basic` in recipe reads, writes, imports and the recipe list filter. Shared recipes keep this type. Older saved recipes without a type remain main dishes. Only main dishes appear in swap and pantry suggestions; sides and desserts can be planned by hand.
 
+**Recipe types of the family's own.** `GET /api/recipe-types` lists them as `{ id, name }`; `POST`,
+`PATCH /api/recipe-types/{id}` and `DELETE /api/recipe-types/{id}` add, rename and remove one (same
+name rules and `409` as tags; full access only, display keys can read). Recipe reads include
+`customType` (`{ id, name }` or `null`). Recipe create, edit and structured import, and
+`POST /api/recipes/import-url`, accept `customTypeId`: a recipe with its own type reads `kind: side`
+and never counts as a main dish. Sending `kind` without `customTypeId` clears the own type; `null`
+clears it too (the recipe becomes a main dish unless `kind` says otherwise). An unknown ID returns
+`400`. `GET /api/recipes?customTypeId=` lists one type; `kind=` leaves out recipes with their own
+type. Deleting a type makes its recipes main dishes. Family exports carry `recipeTypes` and each
+recipe's `customType`; imports merge types by name.
+
 **Recipe tags.** `GET /api/recipe-tags` lists the household's reusable tags as `{ id, name }`
 entries, including tags with no recipes. Use `POST /api/recipe-tags` or
 `PATCH /api/recipe-tags/{id}` with `{ name }` to create or rename a tag. Names are 1–60

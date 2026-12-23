@@ -20,7 +20,7 @@ test('recipe types migration adds an empty column without rebuilding or changing
   assert.deepEqual(sqlStatements(migration.sql), ["ALTER TABLE recipes ADD COLUMN course TEXT CHECK(course IN ('side','dessert'))"]);
   await runMigrations(db, migrations);
   const after = await db.prepare('SELECT * FROM recipes ORDER BY id').all<Record<string, unknown>>();
-  assert.deepEqual(after.results.map(({ course, ...recipe }) => { assert.equal(course, null); return recipe; }), before.results.map(recipe => ({ ...recipe })));
+  assert.deepEqual(after.results.map(({ course, type_id, ...recipe }) => { assert.equal(course, null); assert.equal(type_id, null); return recipe; }), before.results.map(recipe => ({ ...recipe })));
   assert.equal((await db.prepare('SELECT count(*) AS n FROM recipe_ingredients').first<{ n: number }>())!.n, 1);
   assert.throws(() => db.prepare("UPDATE recipes SET course = 'other'").run(), /CHECK constraint/);
 });

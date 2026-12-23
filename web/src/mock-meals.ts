@@ -5,7 +5,7 @@ import { dateKey } from './date.ts'
 import { ingredientAmount, mealWeek, MEAL_SLOTS } from './meal-date.ts'
 import { t } from './i18n.ts'
 import { matchBasic } from './recipe-search.ts'
-import { KIT_QUALIFIER, type ReadyKind, type BasicChoices, type Meal, type MealInput, type MenuItem, type OrderItem, type Recipe, type RecipeInput, type RecipeTag, type Restaurant, type RestaurantInput, type ShoppingProjection } from './meal-types.ts'
+import { KIT_QUALIFIER, type ReadyKind, type BasicChoices, type Meal, type MealInput, type MenuItem, type OrderItem, type Recipe, type RecipeInput, type RecipeTag, type RecipeType, type Restaurant, type RestaurantInput, type ShoppingProjection } from './meal-types.ts'
 
 // Keep the same Sunday–Saturday menu on the current local week, including across DST changes.
 const dates = mealWeek(dateKey(new Date()), 0)
@@ -98,7 +98,9 @@ let recipes: Recipe[] = [
       ['Pita bread', 2, null, 'Bakery'], ['Cherry tomatoes', 1, 'cup', 'Produce', 'Quartered'],
     ]),
 ]
-recipes.find(r => r.id === 'demo-snack')!.kind = 'side'
+const snacksType = { id: '00000000-0000-4000-8000-000000000101', name: 'Snacks' }
+let recipeTypes: RecipeType[] = [snacksType]
+Object.assign(recipes.find(r => r.id === 'demo-snack')!, { kind: 'side', customType: snacksType })
 recipes.push({ ...seedRecipe('apple-crumble', 'Apple crumble', 'Warm apples with a crisp oat topping.',
   'Slice the apples into a baking dish. Rub the butter into the oats, flour and brown sugar. Sprinkle over the apples and bake at 375°F for 35 minutes.',
   'Let it cool for 10 minutes before serving.', [
@@ -407,6 +409,22 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
     if (id) recipes = recipes.map(recipe => ({ ...recipe, tags: recipe.tags?.map(tag => tag.id === id ? saved : tag) }))
     return saved
   }
+  if (resource === 'recipe-types') {
+    if (method === 'GET') return [...recipeTypes].sort((a, b) => a.name.localeCompare(b.name))
+    if (id && !recipeTypes.some(type => type.id === id)) throw new Error(t('Recipe type not found.'))
+    if (method === 'DELETE') {
+      recipeTypes = recipeTypes.filter(type => type.id !== id)
+      recipes = recipes.map(recipe => recipe.customType?.id === id ? { ...recipe, customType: null, kind: 'meal' } : recipe)
+      return { ok: true }
+    }
+    const name = String(body.name ?? '').trim().replace(/\s+/gu, ' ')
+    if (!name || name.length > 60 || /\p{Cc}/u.test(name)) throw new Error(t('Enter a type name of up to 60 characters.'))
+    if (recipeTypes.some(type => type.id !== id && recipeTagKey(type.name) === recipeTagKey(name))) throw new Error(t('A recipe type with that name already exists.'))
+    const saved = { id: id ?? crypto.randomUUID(), name }
+    recipeTypes = [...recipeTypes.filter(type => type.id !== id), saved]
+    if (id) recipes = recipes.map(recipe => recipe.customType?.id === id ? { ...recipe, customType: saved } : recipe)
+    return saved
+  }
   if (resource === 'recipes') {
     if (id === 'import-url' || id === 'parse-text' || id === 'import') throw new Error('The demo can’t read recipe pages. Try it on your own Kinwall.')
     const old = recipes.find(r => r.id === id)
@@ -445,10 +463,15 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       recipes = recipes.map(r => r.id === saved.id ? saved : r); return saved
     }
     if (method === 'DELETE') { recipes = recipes.filter(r => r.id !== id).map(r => ({ ...r, ingredients: r.ingredients.map(i => i.basicId === id ? { ...i, basicId: null, basicName: null } : i) })); meals = meals.map(m => m.recipeId === id ? { ...m, recipeId: null } : m); return { ok: true } }
-    const { tagIds, ...input } = body as Partial<RecipeInput>
+    const { tagIds, customTypeId, ...input } = body as Partial<RecipeInput>
     const selected = tagIds === undefined ? undefined : recipeTags.filter(tag => tagIds.includes(tag.id))
     if (selected && selected.length !== new Set(tagIds).size) throw new Error(t('A selected recipe tag is no longer available.'))
-    const saved: Recipe = { ...blankRecipe, rating: rated({}), ...old, ...input, tags: selected ?? old?.tags ?? [], id: old?.id ?? crypto.randomUUID(), ingredients: input.ingredients?.map((i, sort) => ({ ...i, basicName: recipes.find(r => r.id === i.basicId && r.kind === 'basic')?.name ?? null, id: old?.ingredients.find(previous => normalize(previous.name) === normalize(i.name) && previous.unit === i.unit)?.id ?? crypto.randomUUID(), normalizedName: normalize(i.name), sort, scalable: isScalable(i) })) ?? old?.ingredients ?? [], createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
+    // As on the server: a family type is stored as a side; a kind alone replaces it.
+    const typeId = customTypeId !== undefined ? customTypeId : input.kind !== undefined ? null : old?.customType?.id ?? null
+    const customType = typeId ? recipeTypes.find(type => type.id === typeId) : null
+    if (typeId && !customType) throw new Error(t('That recipe type is no longer available.'))
+    if (customType) input.kind = 'side'; else if (old?.customType && input.kind === undefined) input.kind = 'meal'
+    const saved: Recipe = { ...blankRecipe, rating: rated({}), ...old, ...input, customType, tags: selected ?? old?.tags ?? [], id: old?.id ?? crypto.randomUUID(), ingredients: input.ingredients?.map((i, sort) => ({ ...i, basicName: recipes.find(r => r.id === i.basicId && r.kind === 'basic')?.name ?? null, id: old?.ingredients.find(previous => normalize(previous.name) === normalize(i.name) && previous.unit === i.unit)?.id ?? crypto.randomUUID(), normalizedName: normalize(i.name), sort, scalable: isScalable(i) })) ?? old?.ingredients ?? [], createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
     recipes = [...recipes.filter(r => r.id !== saved.id), saved]; return saved
   }
   if (id === 'projection') {

@@ -234,7 +234,7 @@ function MealPicker({ source, kitChoices, leftovers, swapping, date, onClose, on
             const suggestion = source.suggestions.find(s => s.id === recipe.id)
             const kit = kitChoices.find(k => k.recipe.id === recipe.id)?.kit
             const usable = suggestion?.uses.filter(i => !i.useBy || date <= i.useBy)
-            return <button className="btn btn-secondary weekly-recipe" key={recipe.id} onClick={() => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kit?.id, recipeId: recipe.id })}><strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind)}</span>}</strong>{kit && <span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit, today)}</span>}{recipe.totalMinutes != null && <span>{tn(recipe.totalMinutes, '{n} minute', '{n} minutes')}</span>}{usable?.map(item => <span key={`${item.title}:${item.useBy}`}>{t('Use {food} by {date}', { food: item.title, date: labelDate(item.useBy!) })}</span>)}</button>
+            return <button className="btn btn-secondary weekly-recipe" key={recipe.id} onClick={() => onChoose({ date, kind: 'meal', title: recipe.name, readyId: kit?.id, recipeId: recipe.id })}><strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind, recipe.customType)}</span>}</strong>{kit && <span>{kitIcon(kit)} {kitLabel(kit)} · {kitWhen(kit, today)}</span>}{recipe.totalMinutes != null && <span>{tn(recipe.totalMinutes, '{n} minute', '{n} minutes')}</span>}{usable?.map(item => <span key={`${item.title}:${item.useBy}`}>{t('Use {food} by {date}', { food: item.title, date: labelDate(item.useBy!) })}</span>)}</button>
           }} />
       </section>
     </div>

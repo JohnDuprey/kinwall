@@ -15,7 +15,7 @@ export type RecipePreview = {
   name: string; description: string | null; imageUrl: string | null; sourceUrl: string | null;
   servings: number | null; prepMinutes: number | null; totalMinutes: number | null;
   ingredients: PreviewIngredient[]; steps: Step[];
-  kind?: RecipeKind; makes?: string | null;
+  kind?: RecipeKind; makes?: string | null; customTypeId?: string | null;
 };
 
 const NAMED: Record<string, string> = {

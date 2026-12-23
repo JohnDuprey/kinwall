@@ -233,7 +233,7 @@ function MealChooser({ recipes, slot, date, onRecipe, onOther }: {
     emptyMessage={recipes.some(r => !r.archived) ? t('No recipes match. Tap Something else to plan it by name.') : t('No recipes yet. Tap Something else to plan a meal by name.')}
     renderRecipe={r => <button key={r.id} type="button" className="sheet-link" onClick={() => onRecipe(r)}>
       {r.imageUrl ? <RecipePhoto id={r.id} className="recipe-pick-thumb" /> : <BookIcon />}
-      <span><span>{r.name}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
+      <span><span>{r.name}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind, r.customType)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
     </button>} />
 }
 
@@ -255,7 +255,7 @@ export function RecipePicker({ recipes, currentId, saved, onPick, onClose }: {
       savedRow={saved && <button type="button" className="sheet-link" aria-current={currentId === saved.id || undefined} onClick={() => onPick(null)}><BookIcon /><span>{t('{name} (saved recipe)', { name: saved.name })}<small>{t('Kept with this meal')}</small></span></button>}
       renderRecipe={r => <button key={r.id} type="button" className="sheet-link" aria-current={r.id === currentId || undefined} onClick={() => onPick(r)}>
         {r.imageUrl ? <RecipePhoto id={r.id} className="recipe-pick-thumb" /> : <BookIcon />}
-        <span><span>{r.name}{r.archived ? ` ${t('(archived)')}` : ''}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
+        <span><span>{r.name}{r.archived ? ` ${t('(archived)')}` : ''}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind, r.customType)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
       </button>} />
   </Sheet>
 }

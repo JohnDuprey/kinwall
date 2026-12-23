@@ -20,7 +20,7 @@ import { isSave, saveState, saveStateChangesIn, type SaveState } from './saveSta
 import { applyChoreOps, applyListOps, cacheEntry, cachePut, clearOffline, enqueue, flush, onOutboxChange, outboxReady, pendingOps, type Dropped, type Op } from './outbox.ts'
 import type { CustomScheme } from './skins.ts'
 import type { PasskeyAuthenticator } from './webauthn.ts'
-import type { BasicChoices, ReadyInput, MealKitDetail, Meal, MealInput, OrderItem, ParsedMenuItem, Recipe, RecipeTag, RecipeImport, RecipeInput, RecipePreviewResult, RecipeShare, Restaurant, RestaurantInput, ShoppingProjection } from './meal-types.ts'
+import type { BasicChoices, ReadyInput, MealKitDetail, Meal, MealInput, OrderItem, ParsedMenuItem, Recipe, RecipeTag, RecipeType, RecipeImport, RecipeInput, RecipePreviewResult, RecipeShare, Restaurant, RestaurantInput, ShoppingProjection } from './meal-types.ts'
 import type { SchoolGrade, SchoolRecords, SchoolKid, SchoolKidInput, SchoolDays, SchoolLog, SchoolLunch, SchoolLogInput, SchoolSubject, SchoolSummary } from './types.ts'
 import type { UpkeepArea, UpkeepDoneInput, UpkeepEntry, UpkeepFile, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import type { Outing, OutingCategory, OutingFeed, OutingFeedInput, OutingIdeas, OutingInput, OutingPile, Poll, PollInput, ChoreSuggestion, ChoreSuggestionAnswer, ChoreSuggestionInput, TaskAccount, TaskAppList, TaskLink, PantrySuggestions } from './types.ts'
@@ -330,7 +330,7 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
     const { mockWeeklyPlanningRequest } = await import('./mock-weekly-planning.ts')
     return mockWeeklyPlanningRequest(path, opts) as Promise<T>
   }
-  if (MOCK && /^api\/(meal-kits|meals|recipes|recipe-tags|restaurants)([/?]|$)/.test(path)) {
+  if (MOCK && /^api\/(meal-kits|meals|recipes|recipe-tags|recipe-types|restaurants)([/?]|$)/.test(path)) {
     const { mockMealRequest } = await import('./mock-meals.ts')
     return mockMealRequest(path, opts) as Promise<T>
   }
@@ -416,6 +416,7 @@ type TripPart = 'stops' | 'stay-groups' | 'stays' | 'legs' | 'items' | 'care'
 const routinePath = (id: string) => ['api', 'routine-mode', U(id)].join('/')
 
 const recipeTagsPath = 'api/recipe-tags'
+const recipeTypesPath = 'api/recipe-types'
 
 export const api = {
   getPetCare: (id: string, date: string): Promise<PetCare> => MOCK ? mock.getChoresDay(date).then(chores => ({ date, chores: chores.filter(c => c.petIds?.includes(id)), jobs: [], history: [] })) : get<PetCare>('api/pets/' + U(id) + '/care' + qs({ date })),
@@ -452,6 +453,10 @@ export const api = {
   createRecipeTag: (name: string) => post<RecipeTag>(recipeTagsPath, { name }),
   renameRecipeTag: (id: string, name: string) => patch<RecipeTag>(`${recipeTagsPath}/${encodeURIComponent(id)}`, { name }),
   deleteRecipeTag: (id: string) => del(`${recipeTagsPath}/${encodeURIComponent(id)}`),
+  getRecipeTypes: () => get<RecipeType[]>(recipeTypesPath),
+  createRecipeType: (name: string) => post<RecipeType>(recipeTypesPath, { name }),
+  renameRecipeType: (id: string, name: string) => patch<RecipeType>(`${recipeTypesPath}/${encodeURIComponent(id)}`, { name }),
+  deleteRecipeType: (id: string) => del(`${recipeTypesPath}/${encodeURIComponent(id)}`),
   createRecipe: (body: RecipeInput) => post<Recipe>('api/recipes', body),
   getRecipe: (id: string) => get<Recipe>(`api/recipes/${encodeURIComponent(id)}`),
   // Read a recipe page (or pasted text) into a preview; nothing is saved until importRecipe.

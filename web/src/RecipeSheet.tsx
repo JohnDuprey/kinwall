@@ -9,14 +9,15 @@ import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
 import { BookIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, ExternalIcon, FileIcon, FitIcon, LinkIcon, MinusIcon, PlusIcon, PrinterIcon } from './icons.tsx'
 import { ingredientAmount, isPdfUrl, recipeTime, servingsLabel, urlHost } from './meal-date.ts'
-import { KIT_QUALIFIER, type IngredientInput, type Recipe, type RecipeInput, type RecipeTag, type RecipeKind, type RecipeRating, type RecipeSnapshot, type RecipeStep } from './meal-types.ts'
+import { KIT_QUALIFIER, type IngredientInput, type Recipe, type RecipeInput, type RecipeTag, type RecipeType, type RecipeRating, type RecipeSnapshot, type RecipeStep } from './meal-types.ts'
 import { matchBasic } from './recipe-search.ts'
 import CookingMode from './CookingMode.tsx'
 import { cookingSteps, savedStep } from './cooking.ts'
 import RecipeCardSheet from './RecipeCardSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
 import { RecipeTagField, type RecipeTagChange } from './RecipeTags.tsx'
-import PickField, { Choose, type PickOption } from './PickField.tsx'
+import { RecipeTypeField, type RecipeTypeChange } from './RecipeTypes.tsx'
+import PickField, { type PickOption } from './PickField.tsx'
 import RecipeShare from './RecipeShare.tsx'
 import RecipeReader from './RecipeReader.tsx'
 import { StepText } from './StepText.tsx'
@@ -157,8 +158,8 @@ function Ratings({ recipe, owner, onRated }: { recipe: Recipe; owner?: string | 
 
 /** Tapping a recipe opens this view; admins get Edit, which swaps in the editor (back to the view on close).
  * `library` is every recipe: where linked basics are found. */
-export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagChanged, admin, owner, onClose, onSaved, onPlan, onRated, onEditMeal, meal, onImport }: {
-  recipe: Recipe | null; library?: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; admin: boolean; owner?: string | null; onClose: () => void; onSaved: () => void; onPlan?: (recipe: Recipe) => void; onRated?: () => void
+export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagChanged, typeCatalog, onTypeChanged, admin, owner, onClose, onSaved, onPlan, onRated, onEditMeal, meal, onImport }: {
+  recipe: Recipe | null; library?: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; typeCatalog?: RecipeType[]; onTypeChanged?: RecipeTypeChange; admin: boolean; owner?: string | null; onClose: () => void; onSaved: () => void; onPlan?: (recipe: Recipe) => void; onRated?: () => void
   /** Opened from a planned meal: that meal's when, who and status first (MealQuickSheet's MealStrip). */
   meal?: ReactNode
   onImport?: () => void
@@ -177,8 +178,8 @@ export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagCha
   // A linked basic, opened over this recipe; closing it comes back here.
   const [basic, setBasic] = useState<Recipe | null>(null)
   const [reader, setReader] = useState<'read' | 'print' | null>(null)
-  if (editing || !recipe) return <RecipeEditor onImport={onImport} recipe={recipe} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} onClose={recipe ? () => setEditing(false) : onClose} onSaved={onSaved} />
-  if (basic) return <RecipeSheet key={basic.id} recipe={library.find(item => item.id === basic.id) ?? basic} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} admin={admin} owner={owner} onClose={() => setBasic(null)} onSaved={onSaved} onRated={onRated}
+  if (editing || !recipe) return <RecipeEditor onImport={onImport} recipe={recipe} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} typeCatalog={typeCatalog} onTypeChanged={onTypeChanged} onClose={recipe ? () => setEditing(false) : onClose} onSaved={onSaved} />
+  if (basic) return <RecipeSheet key={basic.id} recipe={library.find(item => item.id === basic.id) ?? basic} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} typeCatalog={typeCatalog} onTypeChanged={onTypeChanged} admin={admin} owner={owner} onClose={() => setBasic(null)} onSaved={onSaved} onRated={onRated}
     onEditMeal={{ label: t('Back to {name}', { name: recipe.name }), open: () => setBasic(null), back: true }} />
   const openBasic = (id: string) => { const found = library.find(r => r.id === id); if (found) setBasic(found) }
   const isBasic = recipe.kind === 'basic'
@@ -228,7 +229,7 @@ export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagCha
   </>
 }
 
-function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, onClose, onSaved, onImport }: { recipe: Recipe | null; library: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; onImport?: () => void; onClose: () => void; onSaved: () => void }) {
+function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, typeCatalog, onTypeChanged, onClose, onSaved, onImport }: { recipe: Recipe | null; library: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; typeCatalog?: RecipeType[]; onTypeChanged?: RecipeTypeChange; onImport?: () => void; onClose: () => void; onSaved: () => void }) {
   const { toast } = useApp()
   const dialog = useDialog()
   const formId = useId()
@@ -236,7 +237,7 @@ function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, onClose, onSa
     name: recipe?.name ?? '', description: recipe?.description ?? null, defaultServings: recipe?.defaultServings ?? 4,
     instructions: recipe?.instructions ?? null, steps: recipe?.steps ?? null, preparationNotes: recipe?.preparationNotes ?? null,
     sourceUrl: recipe?.sourceUrl ?? null, imageUrl: recipe?.imageUrl ?? null, prepMinutes: recipe?.prepMinutes ?? null, totalMinutes: recipe?.totalMinutes ?? null, archived: recipe?.archived ?? false,
-    kind: recipe?.kind ?? 'meal', makes: recipe?.makes ?? null,
+    kind: recipe?.kind ?? 'meal', customTypeId: recipe?.customType?.id ?? null, makes: recipe?.makes ?? null,
     ingredients: recipe?.ingredients.map(({ name, quantity, unit, preparation, qualifier, category, sort, basicId }) => ({ name, quantity, unit, preparation, qualifier, category, sort, basicId: basicId ?? null })) ?? [],
   }))
   const [tagIds, setTagIds] = useState<string[]>()
@@ -291,15 +292,10 @@ function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, onClose, onSa
     <form id={formId} onSubmit={e => { e.preventDefault(); save() }}>
       <fieldset className="meal-fieldset" disabled={busy}>
         <div className="field"><label htmlFor={`${formId}-name`}>{t('Name')}</label><input type="text" id={`${formId}-name`} required maxLength={200} value={draft.name} onChange={e => update('name', e.target.value)} /></div>
-        <div className="field"><label htmlFor={`${formId}-kind`}>{t('Type')}</label><Choose hideLabel label={t('Type')} id={`${formId}-kind`} value={draft.kind} onChange={next => update('kind', next as RecipeKind)}
-          options={[
-            { value: 'meal', label: t('Main dish') },
-            { value: 'side', label: t('Side') },
-            { value: 'dessert', label: t('Dessert') },
-            { value: 'basic', label: t('Basic') },
-          ]} />
-          {draft.kind === 'basic' && <p className="field-hint">{t('Something you make to use in other recipes, like a seasoning blend, sauce or dough. Basics stay out of meal planning unless you ask for them.')}</p>}</div>
-        {onTagChanged && <RecipeTagField recipe={{ ...draft, id: recipe?.id }} library={library} catalog={tagCatalog} initial={recipe?.tags} value={tagIds ?? recipe?.tags?.map(tag => tag.id) ?? []}
+        <RecipeTypeField id={`${formId}-kind`} value={{ kind: draft.kind ?? 'meal', customTypeId: draft.customTypeId ?? null }} onChange={next => setDraft(d => ({ ...d, ...next }))}
+          types={typeCatalog?.length || !recipe?.customType ? typeCatalog ?? [] : [recipe.customType]} onTypesChange={onTypeChanged}>
+          {draft.kind === 'basic' && <p className="field-hint">{t('Something you make to use in other recipes, like a seasoning blend, sauce or dough. Basics stay out of meal planning unless you ask for them.')}</p>}</RecipeTypeField>
+        {onTagChanged && <RecipeTagField recipe={{ ...draft, id: recipe?.id, customType: typeCatalog?.find(type => type.id === draft.customTypeId) }} library={library} catalog={tagCatalog} initial={recipe?.tags} value={tagIds ?? recipe?.tags?.map(tag => tag.id) ?? []}
           onChange={setTagIds} onCatalogChange={onTagChanged} />}
         <div className="field"><label htmlFor={`${formId}-description`}>{t('Description')}</label><textarea id={`${formId}-description`} maxLength={10000} value={draft.description ?? ''} onChange={e => update('description', e.target.value || null)} /></div>
         {recipe?.imageUrl && draft.imageUrl && <div className="field"><span className="recipe-photo-label">{t('Photo')}</span><RecipePhoto id={recipe.id} className="recipe-hero" /><button type="button" className="link-btn" onClick={() => update('imageUrl', null)}>{t('Remove photo')}</button></div>}

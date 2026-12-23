@@ -22,7 +22,7 @@ export type WeeklyPlanning = {
   lists: { id: string; name: string }[]
   pantry: { id: string; title: string; useBy: string }[]
   readyItems?: MealKitDetail[]
-  recipes: { kits?: MealKit[]; id: string; kind?: RecipeKind; name: string; totalMinutes: number | null; createdAt?: string; cookedCount?: number; lastCookedDate?: string | null; favoritedBy?: string[]; rating?: RecipeRating; description?: string | null; ingredients?: { name: string }[] }[]
+  recipes: { kits?: MealKit[]; id: string; kind?: RecipeKind; customType?: { id: string; name: string } | null; name: string; totalMinutes: number | null; createdAt?: string; cookedCount?: number; lastCookedDate?: string | null; favoritedBy?: string[]; rating?: RecipeRating; description?: string | null; ingredients?: { name: string }[] }[]
   suggestions: { kit?: MealKit; id: string; name: string; totalMinutes: number | null; uses: { title: string; useBy: string | null }[] }[]
 }
 export const planningDay = (event: WeeklyPlanning['events'][number], timezone: string) => event.allDay ? event.start.slice(0, 10) : zonedDayKey(event.start, timezone)

@@ -9,19 +9,20 @@ import { todayKeyInTz } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import { ChevronLeft, ChevronRight, FilterIcon, LinkIcon, ListIcon, PlusIcon, XIcon } from './icons.tsx'
 import { t, tm, tn } from './i18n.ts'
-import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, mealWeekRange, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel } from './meal-date.ts'
+import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, mealWeekRange, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel, typeOptions } from './meal-date.ts'
 import MealSheet, { EaterAvatars, type MealDraft } from './MealSheet.tsx'
 import RecipeSheet, { Stars, ratingOwner } from './RecipeSheet.tsx'
 import Sheet from './Sheet.tsx'
 import RecipeImportSheet from './RecipeImportSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
 import { RecipeTagFilter, RecipeTagManager, type RecipeTagChange } from './RecipeTags.tsx'
+import { RecipeTypeManager, type RecipeTypeChange } from './RecipeTypes.tsx'
 import MealProjection from './MealProjection.tsx'
 import { PlannedMealSheet } from './MealQuickSheet.tsx'
 import { useMediaQuery, usePhoneHeader, SHORT_LANDSCAPE } from './useIsPhone.ts'
-import { availableRecipeTagIds, browseRecipes, recipeSuggestions, type RecipeSort, type CookedFilter } from './recipe-search.ts'
+import { availableRecipeTagIds, browseRecipes, hasType, typeValue, recipeSuggestions, type RecipeSort, type CookedFilter } from './recipe-search.ts'
 import RecipeBrowseControls from './RecipeBrowseControls.tsx'
-import type { MealKitDetail, Meal, MealSlot, Recipe, RecipeKind, RecipeTag, Restaurant } from './meal-types.ts'
+import type { MealKitDetail, Meal, MealSlot, Recipe, RecipeTag, RecipeType, Restaurant } from './meal-types.ts'
 import { RestaurantBinder, RestaurantEditSheet, RestaurantSheet } from './Restaurants.tsx'
 import { ORDER_TYPE_LABEL, ordersLabel } from './orders.ts'
 import { PollSheet, usePolls } from './Polls.tsx'
@@ -61,6 +62,8 @@ export default function Meals() {
   const [tagError, setTagError] = useState('')
   const [tagIds, setTagIds] = useState<string[]>([])
   const [managingTags, setManagingTags] = useState(false)
+  const [typeCatalog, setTypeCatalog] = useState<RecipeType[]>([])
+  const [managingTypes, setManagingTypes] = useState(false)
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
   const [restaurantsLoaded, setRestaurantsLoaded] = useState(false)
   const [restaurantError, setRestaurantError] = useState('')
@@ -72,7 +75,7 @@ export default function Meals() {
   const [cooked, setCooked] = useState<CookedFilter>('all')
   // '' everything, 'any' anyone's favorites, else one member's ("Sam's favorites").
   const [loved, setLoved] = useState('')
-  const [kind, setKind] = useState<'' | RecipeKind>('')
+  const [kind, setKind] = useState('') // '' all, a kind, or 'type:<id>' for a family type
   const [showFilters, setShowFilters] = useState(false)
   const [restaurantSearch, setRestaurantSearch] = useState('')
   const [restaurantFilter, setRestaurantFilter] = useState('active')
@@ -139,6 +142,7 @@ export default function Meals() {
       setTagIds(selected => availableRecipeTagIds(selected, tags))
       setTagError('')
     }).catch(e => { if (!canceled) setTagError(e instanceof Error ? e.message : t('Could not load recipe tags.')) })
+    api.getRecipeTypes().then(types => { if (!canceled) setTypeCatalog(types) }).catch(() => {})
     return () => { canceled = true }
   }, [needsTags, tick, refreshTick])
   useEffect(() => {
@@ -192,6 +196,11 @@ export default function Meals() {
     if (!tag) setTagIds(ids => ids.filter(value => value !== id))
     setTick(n => n + 1)
   }
+  const typeChanged: RecipeTypeChange = (id, type) => {
+    setTypeCatalog(current => [...current.filter(item => item.id !== id), ...(type ? [type] : [])].sort((a, b) => a.name.localeCompare(b.name)))
+    if (!type) setKind(value => value === typeValue({ kind: 'side', customTypeId: id }) ? '' : value)
+    setTick(n => n + 1)
+  }
   const activeTags = tagCatalog?.filter(tag => tagIds.includes(tag.id)) ?? []
   const clearTags = (keyboard = false) => {
     if (keyboard) document.getElementById('recipe-search')?.focus()
@@ -204,17 +213,19 @@ export default function Meals() {
   const bySlot = new Map<string, Meal[]>()
   for (const meal of (meals ?? []).filter(meal => mealForMember(meal, shownMemberIds, !helperDevice))) { const key = `${meal.date}:${meal.slot}`; bySlot.set(key, [...(bySlot.get(key) ?? []), meal]) }
   const categories = [...new Set(recipes.flatMap(recipe => recipe.ingredients.map(i => i.category).filter((c): c is string => !!c)))].sort()
-  const shownRecipes = browseRecipes(recipes.filter(recipe => (filter === 'kits' ? !!recipe.kits?.length : filter === 'all' || recipe.archived === (filter === 'archived')) && (!kind || (recipe.kind ?? 'meal') === kind) && (!category || recipe.ingredients.some(i => i.category === category)) && (!loved || (loved === 'any' ? !!recipe.favoritedBy?.length : !!recipe.favoritedBy?.includes(loved)))), { query: search, sort, cooked, tagIds })
+  const shownRecipes = browseRecipes(recipes.filter(recipe => (filter === 'kits' ? !!recipe.kits?.length : filter === 'all' || recipe.archived === (filter === 'archived')) && (!kind || hasType(recipe, kind)) && (!category || recipe.ingredients.some(i => i.category === category)) && (!loved || (loved === 'any' ? !!recipe.favoritedBy?.length : !!recipe.favoritedBy?.includes(loved)))), { query: search, sort, cooked, tagIds })
   const filterCount = [kind, filter !== 'active', category, loved, cooked !== 'all', sort !== 'name', tagIds.length > 0].filter(Boolean).length
   const filters = <>
-    <div className="field"><label htmlFor="recipe-kind">{t('Type')}</label><Choose hideLabel label={t('Type')} id="recipe-kind" value={kind} onChange={next => setKind(next as '' | RecipeKind)}
+    <div className="recipe-filter-tags"><Choose label={t('Type')} id="recipe-kind" className="recipe-tag-filter" value={kind} onChange={setKind}
       options={[
         { value: '', label: t('All') },
         { value: 'meal', label: t('Main dishes') },
         { value: 'side', label: t('Sides') },
         { value: 'dessert', label: t('Desserts') },
         { value: 'basic', label: t('Basics') },
-      ]} /></div>
+        ...typeOptions(typeCatalog).slice(4),
+      ]} />
+      {admin && <button type="button" className="link-btn recipe-tag-action" onClick={() => setManagingTypes(true)}>{t('Manage types')}</button>}</div>
     <div className="field"><label htmlFor="recipe-filter">{t('Show')}</label><Choose hideLabel label={t('Show')} id="recipe-filter" value={filter} onChange={setFilter}
       options={[
         { value: 'active', label: t('Active recipes') },
@@ -369,7 +380,7 @@ export default function Meals() {
         {shownRecipes.length === 0 && !recipeError && <p className="state-card">{search || category || kind || loved || cooked !== 'all' || filter !== 'active' || tagIds.length ? t('No recipes match these filters.') : t('Your recipe library is ready. Add a recipe with ingredients to start planning.')}</p>}
         <div className="recipe-library">{shownRecipes.map(recipe => <button key={recipe.id} className="recipe-card" onClick={() => setRecipeSheet({ recipe })}>
           {recipe.imageUrl && <RecipePhoto id={recipe.id} className="recipe-card-photo" />}
-          <strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind)}</span>}</strong><span>{[recipe.kind === 'basic' ? recipe.makes && t('Makes {amount}', { amount: recipe.makes }) : servingsLabel(recipe.defaultServings), tn(recipe.ingredients.length, '{n} ingredient', '{n} ingredients'), recipe.totalMinutes && minutesLabel(recipe.totalMinutes), recipe.archived && t('Archived')].filter(Boolean).join(' · ')}</span>{!!recipe.rating?.count && <Stars average={recipe.rating.average!} count={recipe.rating.count} />}{!!recipe.favoritedBy?.length && <span className="recipe-loved"><span aria-hidden="true">♥</span><EaterAvatars ids={recipe.favoritedBy} members={members} label={t('Favorite of')} /></span>}{recipe.description && <p>{recipe.description}</p>}
+          <strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind, recipe.customType)}</span>}</strong><span>{[recipe.kind === 'basic' ? recipe.makes && t('Makes {amount}', { amount: recipe.makes }) : servingsLabel(recipe.defaultServings), tn(recipe.ingredients.length, '{n} ingredient', '{n} ingredients'), recipe.totalMinutes && minutesLabel(recipe.totalMinutes), recipe.archived && t('Archived')].filter(Boolean).join(' · ')}</span>{!!recipe.rating?.count && <Stars average={recipe.rating.average!} count={recipe.rating.count} />}{!!recipe.favoritedBy?.length && <span className="recipe-loved"><span aria-hidden="true">♥</span><EaterAvatars ids={recipe.favoritedBy} members={members} label={t('Favorite of')} /></span>}{recipe.description && <p>{recipe.description}</p>}
         </button>)}</div>
       </>}
     </section>}
@@ -379,8 +390,9 @@ export default function Meals() {
     </>}>{restaurantFilters}</Sheet>}
     {shownMeal && <PlannedMealSheet key={shownMeal.id} meal={shownMeal} recipes={recipes} me={me} startOrders={pendingOrders && shownMeal.id === pendingMeal} onRated={() => setTick(n => n + 1)} onClose={() => { setOpenMeal(null); setPendingMeal(null); setPendingOrders(false) }} onSaved={saved} />}
     {editing && <MealSheet meal={editing.meal} initial={editing.initial} recipes={recipes} admin={admin} owner={me?.owner} me={me} onChanged={() => setTick(n => n + 1)} onClose={() => setEditing(null)} onSaved={saved} onRecipe={recipe => setRecipeSheet({ recipe, readOnly: true })} />}
-    {recipeSheet && <RecipeSheet key={recipeSheet.recipe?.id ?? 'new'} recipe={currentRecipe ?? null} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} onImport={() => setImporting({ url: '' })} admin={admin && !recipeSheet.readOnly} owner={ratingOwner(me)} onRated={() => setTick(n => n + 1)} onClose={() => setRecipeSheet(null)} onSaved={saved} onPlan={recipeSheet.readOnly || !admin ? undefined : recipe => { setRecipeSheet(null); setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } }) }} />}
-    {importing && me && <RecipeImportSheet url={importing.url} admin={admin} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} onClose={() => setImporting(null)} onSaved={recipe => { setImporting(null); setTick(n => n + 1); setRecipeSheet({ recipe }) }} />}
+    {recipeSheet && <RecipeSheet key={recipeSheet.recipe?.id ?? 'new'} recipe={currentRecipe ?? null} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} typeCatalog={typeCatalog} onTypeChanged={typeChanged} onImport={() => setImporting({ url: '' })} admin={admin && !recipeSheet.readOnly} owner={ratingOwner(me)} onRated={() => setTick(n => n + 1)} onClose={() => setRecipeSheet(null)} onSaved={saved} onPlan={recipeSheet.readOnly || !admin ? undefined : recipe => { setRecipeSheet(null); setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } }) }} />}
+    {importing && me && <RecipeImportSheet url={importing.url} admin={admin} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} typeCatalog={typeCatalog} onTypeChanged={typeChanged} onClose={() => setImporting(null)} onSaved={recipe => { setImporting(null); setTick(n => n + 1); setRecipeSheet({ recipe }) }} />}
+    {managingTypes && admin && <RecipeTypeManager types={typeCatalog} onChange={typeChanged} onClose={() => setManagingTypes(false)} />}
     {managingTags && admin && <RecipeTagManager tags={tagCatalog ?? []} library={recipes} onRecipesChanged={() => setTick(n => n + 1)} onChange={tagChanged} onClose={() => setManagingTags(false)} />}
     {place && !place.editing && place.restaurant && <RestaurantSheet key={place.restaurant.id} restaurant={place.restaurant} admin={admin} onClose={() => setPlace(null)} onEdit={() => setPlace({ ...place, editing: true })}
       onPlan={async restaurant => {
@@ -438,7 +450,7 @@ function RecipeSearchField({ id, value, onChange, recipes, placeholder }: { id: 
       {matches.map((recipe, i) => <li key={recipe.id} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : undefined}
         onMouseDown={e => e.preventDefault()} onClick={() => pick(recipe.name)}>
         <span className="item-suggest-name">{marked(recipe.name)}</span>
-        {recipe.kind && recipe.kind !== 'meal' && <span className="item-suggest-hint">{recipeTypeLabel(recipe.kind)}</span>}
+        {recipe.kind && recipe.kind !== 'meal' && <span className="item-suggest-hint">{recipeTypeLabel(recipe.kind, recipe.customType)}</span>}
       </li>)}
     </ul>}
   </div>
