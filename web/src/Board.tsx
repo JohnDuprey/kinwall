@@ -23,7 +23,7 @@ import { intlLocale, msg, t, tm, tn } from './i18n.ts'
 import { useDeviceAppearance } from './useTheme.ts'
 import { fitPicture, useSlideshowPictures } from './Screensaver.tsx'
 import { boardSources, nightFieldsFor } from './saverSources.ts'
-import { tidbitCardTitle, tidbitCards, tidbitFor, tidbitQuery, tidbitSlot, type Tidbit } from './tidbits.ts'
+import { tidbitCardTitle, tidbitCards, tidbitFor, tidbitQuery, tidbitSlot, yearsAgoToday, type Tidbit } from './tidbits.ts'
 import { BirthdayRow, ItemRow, dayName } from './Snapshot.tsx'
 import PrepToday from './PrepToday.tsx'
 import { BoardReadyToCook } from './ReadyToCook.tsx'
@@ -1190,7 +1190,8 @@ function TidbitBody({ trivia, fitKey, title, head, children }: { trivia: boolean
 function TidbitCard({ tidbit, area, title, heading, density }: { tidbit: Tidbit; area: string; title?: string; heading: boolean; density?: CardDensity }) {
   const [guess, setGuess] = useState<string | null>(null) // resets with each tidbit: the parent keys the card by it
   const key = tidbit.kind === 'trivia' ? tidbit.question : tidbit.text
-  const label = tidbit.kind === 'quote' ? t('Quote') : tidbit.kind === 'trivia' ? t('Trivia') : tidbit.kind === 'onthisday' ? t('On this day') : tidbit.kind === 'tip' ? t('Try this') : t('Did you know?')
+  const label = tidbit.kind === 'quote' ? t('Quote') : tidbit.kind === 'trivia' ? t('Trivia') : tidbit.kind === 'onthisday' ? t('On this day') : tidbit.kind === 'ours' ? t('Our memories') : tidbit.kind === 'tip' ? t('Try this') : t('Did you know?')
+  const calm = !!useDeviceAppearance().lowStim
   return (
     <section className={`board-card board-tidbit ${area === 'tidbit' ? '' : 'board-tidbit-extra'}${densityClass(density)}`} style={{ gridArea: area }} aria-label={title ?? label}>
       {title && heading && <h3 className="snap-heading">{title}</h3>}{/* one source: its tag already says what it is */}
@@ -1204,6 +1205,10 @@ function TidbitCard({ tidbit, area, title, heading, density }: { tidbit: Tidbit;
         {tidbit.kind === 'onthisday' && <>
           <p><span className="board-tidbit-tag">{tidbit.type === 'holidays' ? `🎉 ${t('Today is')}` : tidbit.type === 'births' ? `🎂 ${tidbit.year ? t('Born on this day in {year}', { year: tidbit.year }) : t('Born on this day')}` : `📜 ${tidbit.year ? t('On this day in {year}', { year: tidbit.year }) : t('On this day')}`}</span> {tidbit.text}</p>
           <p className="board-tidbit-source">{t('From Wikipedia')}</p>
+        </>}
+        {tidbit.kind === 'ours' && <>
+          <p><span className="board-tidbit-tag">🕰️ {yearsAgoToday(tidbit.item.yearsAgo)}</span> {tidbit.item.emoji} {tidbit.item.title}{tidbit.item.detail && <> {tidbit.item.detail}</>}</p>
+          {!calm && tidbit.item.photos[0] && <img className="board-tidbit-photo" src={api.photoImageUrlById(tidbit.item.photos[0].id)} alt="" loading="lazy" />}
         </>}
         {tidbit.kind === 'trivia' && <>
           <p><span className="board-tidbit-tag">🧠 {t('Trivia')} · {tidbit.category}</span> {tidbit.question}</p>

@@ -6794,5 +6794,14 @@
   "Screen scale: auto": "Bildschirmgröße: automatisch",
   "This device’s time zone": "Zeitzone dieses Geräts",
   "Week starts Monday": "Woche beginnt am Montag",
-  "Week starts Sunday": "Woche beginnt am Sonntag"
+  "Week starts Sunday": "Woche beginnt am Sonntag",
+  "{n} year ago today": "Heute vor {n} Jahr",
+  "{n} years ago today": "Heute vor {n} Jahren",
+  "Don’t show again": "Nicht mehr zeigen",
+  "Don’t show this again": "Das nicht mehr zeigen",
+  "Don’t show this again?": "Das nicht mehr zeigen?",
+  "Hidden from On this day": "Aus „An diesem Tag“ ausgeblendet",
+  "It won’t come back on this day in later years. Nothing is deleted.": "Es kommt an diesem Tag in späteren Jahren nicht wieder. Nichts wird gelöscht.",
+  "Our memories": "Unsere Erinnerungen",
+  "Your family’s memories, photos, drawings and finished books from this day in earlier years. Only what Newscast shows: memory headlines, never what they say.": "Erinnerungen, Fotos, Zeichnungen und ausgelesene Bücher eurer Familie von diesem Tag in früheren Jahren. Nur, was der Newscast zeigt: die Überschriften von Erinnerungen, nie ihr Text."
 }

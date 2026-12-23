@@ -40,6 +40,16 @@ Tap a photo or drawing to see it full size; tap it again, tap **X** or press Esc
 
 Feature switches apply: with **Chores & points** off there are no chores or rewards, with **Photos** off no photos or drawings, with **Paint** off no drawings, and with **Reading** or **Memories** off no books or memories.
 
+## On this day
+
+**🕰️ On this day** (beside the feed on wide screens, at the top on phones) shows what the family did on today's date in each of the last ten years: memories, family photos, drawings and finished books, such as "1 year ago today · Leo added a memory “First day of kindergarten”". On February 28, a year without a February 29 also shows that day's from leap years. With nothing from earlier years, there's no card.
+
+It follows the rest of Newscast: a memory's headline, never what it says, and its photo only when it's also in family photos; nobody a parent [left out](#keeping-it-kind); and each kind only while its feature is on. Health, journals and check-ins are never read.
+
+A memory can be hard to see come round every year. On a parent's device, **Don't show this again** under an item hides it for good, in every later year, on every screen. Nothing is deleted. (Hidden items aren't part of [exports](../your-data/export-import.md).)
+
+The Board's quote card can show these too: turn on **Our memories** in [Quotes & facts](../settings/general.md#quotes--facts).
+
 ## What never shows up
 
 Newscast doesn't read these at all, so they can't appear in it on any device:
@@ -100,6 +110,7 @@ The person who posted can delete their own post from their own device (**⋯ →
 * `PUT /api/newscast/reactions` `{ itemKey, emoji, on, memberId? }`: `emoji` is 👏, ❤️ or 🎉; `on: false` takes it back. A person's own device reacts as them; a wall screen sends `memberId`. Answers the item's reactions.
 * `newscastNotFeatured` and `newscastPostingPaused` (member ids) on `GET`/`PATCH /api/settings` (admin keys).
 * Webhook: `newscast.posted` for everyone posts. See [Webhooks](../integrations/webhooks.md).
-* MCP: `list_newscast`. See [MCP](../integrations/mcp.md).
+* `GET /api/on-this-day` (display keys too): `{ today, items }`, each item `{ key, kind, date, yearsAgo, memberId, emoji, title, detail, count, photos }` with `kind` `memory`, `photos`, `drawings` or `book`, newest year first. `POST /api/on-this-day/hide` `{ key }` (a parent's device; else 403) hides one for good.
+* MCP: `list_newscast`, `get_on_this_day`. See [MCP](../integrations/mcp.md).
 
 Posts and reactions aren't in the [export](../your-data/export-import.md): they last 30 days. The two per-person switches are settings, so they are.

@@ -5449,5 +5449,14 @@
   "Screen scale: auto": "Escala de pantalla: automática",
   "This device’s time zone": "Zona horaria de este dispositivo",
   "Week starts Monday": "La semana empieza el lunes",
-  "Week starts Sunday": "La semana empieza el domingo"
+  "Week starts Sunday": "La semana empieza el domingo",
+  "{n} year ago today": "Hace {n} año, tal día como hoy",
+  "{n} years ago today": "Hace {n} años, tal día como hoy",
+  "Don’t show again": "No mostrar más",
+  "Don’t show this again": "No volver a mostrar esto",
+  "Don’t show this again?": "¿No volver a mostrar esto?",
+  "Hidden from On this day": "Oculto de «Un día como hoy»",
+  "It won’t come back on this day in later years. Nothing is deleted.": "No volverá a aparecer este día en los próximos años. No se borra nada.",
+  "Our memories": "Nuestros recuerdos",
+  "Your family’s memories, photos, drawings and finished books from this day in earlier years. Only what Newscast shows: memory headlines, never what they say.": "Recuerdos, fotos, dibujos y libros terminados de tu familia de este día en años anteriores. Solo lo que muestra el Newscast: el título de los recuerdos, nunca lo que dicen."
 }

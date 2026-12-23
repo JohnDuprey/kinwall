@@ -221,7 +221,7 @@ export const rewardsOn = (s: Pick<Settings, 'features' | 'rewardsEnabled'>) => s
 export interface TrackerInput { kind?: TrackerKind; memberId?: string | null; date?: string; title?: string | null; photoId?: string | null; photoFamily?: boolean; data?: Record<string, unknown>
   logDay?: { date: string; amount: number } } // a book's reading on an earlier day (replaces that day; the page moves by the difference)
 
-export type TidbitSource = 'quotes' | 'facts' | 'tips' | 'onthisday' | 'trivia'
+export type TidbitSource = 'quotes' | 'facts' | 'tips' | 'onthisday' | 'trivia' | 'ours'
 export type TipCategory = 'routines' | 'focus' | 'organizing' | 'feelings' | 'sensory' | 'communication'
 export type FactCategory = 'animals' | 'space' | 'science' | 'body' | 'plants' | 'words'
 export type OnThisDayKind = 'holidays' | 'births' | 'events'
@@ -239,7 +239,22 @@ export interface OnlineTidbits {
   date: string
   onThisDay: { kind: OnThisDayKind; text: string; year: number | null }[]
   trivia: { question: string; answer: string; choices: string[]; category: string }[]
+  ours?: OnThisDayItem[] // with the ours source: the family's own On this day
 }
+/** One of the family's own On this day items (GET /api/on-this-day): Newscast's words and keys. */
+export interface OnThisDayItem {
+  key: string
+  kind: 'memory' | 'photos' | 'drawings' | 'book'
+  date: string
+  yearsAgo: number
+  memberId: string | null
+  emoji: string
+  title: string
+  detail: string | null
+  count: number
+  photos: { id: string; url: string }[]
+}
+export interface OnThisDay { today: string; items: OnThisDayItem[] }
 
 export interface WeatherLocation { name: string; lat: number; lon: number; countryCode?: string }
 export interface GeocodeResult extends WeatherLocation { label: string }

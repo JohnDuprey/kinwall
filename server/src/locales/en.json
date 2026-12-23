@@ -550,6 +550,7 @@
   "error|Only a dose that is due can be snoozed": "Only a dose that is due can be snoozed",
   "error|Only a grown-up can mark an order night ordered or reopen it": "Only a grown-up can mark an order night ordered or reopen it",
   "error|Only a grown-up can read scheduled and expired announcements.": "Only a grown-up can read scheduled and expired announcements.",
+  "error|Only a grown-up's device can hide a memory.": "Only a grown-up's device can hide a memory.",
   "error|Only a kid gets upkeep jobs as chores.": "Only a kid gets upkeep jobs as chores.",
   "error|Only a missed chore from the last seven days can be dismissed.": "Only a missed chore from the last seven days can be dismissed.",
   "error|Only a parent can remove the photo from family photos.": "Only a parent can remove the photo from family photos.",

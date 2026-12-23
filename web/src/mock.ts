@@ -5,7 +5,7 @@ import { ApiError } from './apiError.ts'
 // Dev-only in-memory fixture, used when VITE_MOCK=1. Excluded from prod by the env check in api.ts.
 import { scheduleDates } from './choreSchedule.ts'
 import { stepsToDial, stepsToWords, telUri } from './dialSteps.ts'
-import type { ActivityChoreProgress, Actor, OnlineTidbits, Plugin, PluginCatalogEntry,
+import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, Plugin, PluginCatalogEntry,
   Milestone, MilestoneInput, Account, ApiKey, AppNotification, SecurityEvent, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, EventInstance, HiddenEvent, LeaderboardEntry, LeaderboardPeriod, List, ListGroup,
   Newscast, NewscastItem, NewscastPostInput, NewscastReaction,
   Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, TrackerEntry, TrackerInput, TrackerKind, GeocodeResult, BookResult, BarcodeLookup, ReadingDay, LibraryBook, LibraryBookInput, ReadingData, ListItem, ListItemInput, ListItemPatch, ListItemStep, ListCatalog, Member, RememberedItem, RememberedItemInput, Note, NoteTarget, Providers, RemoteCalendar, Settings, Snapshot, SnapshotBirthday, Board, StickerPack, StickerPatch, StickerPlacement, Webhook, Reward, Redemption, RewardShare, PointAward, PointEntry, TempCheck, TempCheckInput, Journal, JournalEntry, Insights, InsightDay, InsightRange, Battery, Medication, MedicationInput, MedicationRefill, RefillCard, MedicationsDue, MedicationDose, MedicationHistory, DoseStatus, MedTime,
@@ -1054,6 +1054,16 @@ const NEWS_FEATURE: Partial<Record<NewscastItem['kind'], () => boolean>> = {
   chores: () => settings.features.chores, reward: () => settings.features.chores && settings.rewardsEnabled, photos: () => settings.features.photos,
   drawings: () => settings.features.photos && settings.features.paint, book: () => settings.features.trackersReading, memory: () => settings.features.trackersMemories,
 }
+// The family's own On this day (routes/on-this-day.ts): a memory, photos and a finished book from earlier years.
+const yearsBack = (n: number) => { const d = new Date(); d.setFullYear(d.getFullYear() - n); return dateKey(d) }
+const DEMO_ON_THIS_DAY: OnThisDayItem[] = [
+  { key: 'memory:otd1', kind: 'memory', date: yearsBack(1), yearsAgo: 1, memberId: 'm4', emoji: '📝', title: 'Leo added a memory', detail: '“First day of kindergarten”', count: 1, photos: [{ id: 'photo1062', url: '' }] },
+  { key: 'photos:m2:otd', kind: 'photos', date: yearsBack(2), yearsAgo: 2, memberId: 'm2', emoji: '📸', title: 'Sam added 2 photos', detail: '“Waterfall hike”', count: 2, photos: [{ id: 'photo1039', url: '' }, { id: 'photo1043', url: '' }] },
+  { key: 'book:otd1', kind: 'book', date: yearsBack(3), yearsAgo: 3, memberId: 'm3', emoji: '📚', title: 'Maya finished Frog and Toad Are Friends', detail: '⭐⭐⭐⭐', count: 1, photos: [] },
+]
+const hiddenOnThisDay = new Set<string>()
+const mockOnThisDay = (): OnThisDay => ({ today: dateKey(new Date()), items: DEMO_ON_THIS_DAY.filter(i => !hiddenOnThisDay.has(i.key)) })
+
 function mockNewscast(q: { days?: number; before?: string }): Newscast {
   const today = dateKey(new Date())
   const shift = (d: string, n: number) => { const [y, m, dd] = d.split('-').map(Number); return dateKey(new Date(y, m - 1, dd + n)) }
@@ -1162,6 +1172,8 @@ export const mock = {
   },
   getRev: async () => ({ rev }),
   getNewscast: async (q: { days?: number; before?: string }) => mockNewscast(q),
+  getOnThisDay: async () => mockOnThisDay(),
+  hideOnThisDay: async (key: string) => { hiddenOnThisDay.add(key); return { ok: true as const } },
   postNewscast: async (b: NewscastPostInput): Promise<NewscastItem> => {
     const memberId = b.memberId ?? demoOwner ?? 'm1'
     if (settings.newscastPostingPaused?.includes(memberId)) throw new Error(`${members.find(m => m.id === memberId)?.name} is taking a break from posting for now. A parent can turn it back on in Settings.`)
@@ -1436,6 +1448,7 @@ export const mock = {
       { question: 'Wombats are native to which country?', answer: 'Australia', choices: ['New Zealand', 'Australia', 'Papua New Guinea', 'Palau'], category: 'Animals' },
       { question: 'What is the closest planet to the Sun?', answer: 'Mercury', choices: ['Venus', 'Mars', 'Mercury', 'Earth'], category: 'Science & Nature' },
     ],
+    ours: mockOnThisDay().items,
   }),
   geocode: async (q: string): Promise<GeocodeResult[]> => DEMO_PLACES.filter(p => p.label.toLowerCase().includes(q.trim().toLowerCase())),
 

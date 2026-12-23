@@ -86,6 +86,7 @@ import { pluginsRoutes, servePluginFile, PLUGIN_LIMITS } from './routes/plugins.
 import { liveActivitiesRoutes } from './routes/live-activities.ts';
 import { securityEventsRoutes } from './routes/security-events.ts';
 import { newscastRoutes } from './routes/newscast.ts';
+import { onThisDayRoutes } from './routes/on-this-day.ts';
 import { pollsRoutes } from './routes/polls.ts';
 import { outingsRoutes } from './routes/outings.ts';
 import { outingFeedsRoutes } from './routes/outing-feeds.ts';
@@ -260,6 +261,7 @@ export function createApp() {
   app.route('/', tidbitRoutes);
   app.route('/', trackersRoutes);
   app.route('/', newscastRoutes);
+  app.route('/', onThisDayRoutes);
   app.route('/', pollsRoutes);
   app.route('/', travelRoutes);
   app.route('/', awayRoutes);

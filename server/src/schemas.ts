@@ -264,7 +264,7 @@ export const LocationSchema = z
   .openapi('Location');
 
 // The Board's quote / fact card (Settings -> For the whole family -> Quotes & facts).
-export const TIDBIT_SOURCES = ['quotes', 'facts', 'tips', 'onthisday', 'trivia'] as const;
+export const TIDBIT_SOURCES = ['quotes', 'facts', 'tips', 'onthisday', 'trivia', 'ours'] as const; // ours: the family's own On this day (routes/on-this-day.ts)
 export const TIP_CATEGORIES = ['routines', 'focus', 'organizing', 'feelings', 'sensory', 'communication'] as const;
 export const FACT_CATEGORIES = ['animals', 'space', 'science', 'body', 'plants', 'words'] as const;
 export const ON_THIS_DAY_KINDS = ['holidays', 'births', 'events'] as const;
@@ -1730,6 +1730,8 @@ export const TidbitsSchema = z
     date: z.string(), // household-local YYYY-MM-DD these are for
     onThisDay: z.array(z.object({ kind: z.enum(ON_THIS_DAY_KINDS), text: z.string(), year: z.number().nullable() })),
     trivia: z.array(z.object({ question: z.string(), answer: z.string(), choices: z.array(z.string()), category: z.string() })),
+    ours: z.array(z.object({ key: z.string(), kind: z.enum(['memory', 'photos', 'drawings', 'book']), date: z.string(), yearsAgo: z.number(), memberId: z.string().nullable(), emoji: z.string(), title: z.string(), detail: z.string().nullable(), count: z.number(), photos: z.array(z.object({ id: z.string(), url: z.string() })) }))
+      .optional().openapi({ description: "With the ours source: the family's own On this day (GET /api/on-this-day's items)." }),
   })
   .openapi('Tidbits');
 

@@ -111,6 +111,66 @@ export const NEWSCAST_SQL = {
 
 type Member = { id: string; name: string; grown_up: number; birthday: string | null };
 
+/** What derived photos, drawings, books and memories say, shared with On this day (routes/on-this-day.ts):
+ * one reading of the same rows, the same sentences, the same keys. */
+export type SharedCtx = {
+  members: Map<string, unknown>; shown: (id: string | null) => boolean; name: (id: string | null) => string | null; you: (id: string | null) => boolean;
+  t: ReturnType<typeof words>['t']; tn: ReturnType<typeof words>['tn']; quote: (text: string | null | undefined) => string | null;
+  dayOf: (iso: string) => string; inWindow: (date: string) => boolean; paint: boolean;
+};
+export type SharedItem = Omit<Item, 'reactions' | 'post' | 'photos' | 'detail' | 'count'> & Partial<Pick<Item, 'photos' | 'detail' | 'count'>>;
+export function deriveShared(rows: Record<string, any[]>, ctx: SharedCtx, add: (i: SharedItem) => void): void {
+  const { members, shown, name, you, t, tn, quote, dayOf, inWindow } = ctx;
+  const pics = new Map<string, { kind: 'photos' | 'drawings'; memberId: string | null; date: string; ids: string[]; captions: (string | null)[]; at: string }>();
+  for (const r of (rows.photos ?? []) as { id: string; caption: string | null; created_at: string; drawing: number; added_by: string | null }[]) {
+    const date = dayOf(r.created_at);
+    const kind = r.drawing ? 'drawings' : 'photos';
+    if (!inWindow(date) || (kind === 'drawings' && !ctx.paint)) continue;
+    const by = r.added_by && members.has(r.added_by) ? r.added_by : null;
+    if (!shown(by)) continue;
+    const k = `${kind}:${by ?? 'family'}:${date}`;
+    const g = pics.get(k) ?? { kind, memberId: by, date, ids: [], captions: [], at: r.created_at };
+    g.ids.push(r.id);
+    // Paint captions a drawing "Rocket by Maya" ("Rakete von Maya" in German); the item already says who.
+    g.captions.push(r.caption && by && kind === 'drawings' ? r.caption.replace(` by ${name(by)}`, '').replace(` von ${name(by)}`, '') : r.caption);
+    g.at = r.created_at;
+    pics.set(k, g);
+  }
+  for (const [k, g] of pics) {
+    const n = g.ids.length;
+    const who = name(g.memberId);
+    const caption = g.captions.find(Boolean) ?? null;
+    const v = { name: who ?? '', caption: caption ?? '' };
+    const mine = you(g.memberId);
+    const title = g.kind === 'drawings'
+      ? n === 1
+        ? caption
+          ? mine ? t('You saved a drawing: “{caption}”', v) : who ? t('{name} saved a drawing: “{caption}”', v) : t('A new drawing: “{caption}”', v)
+          : mine ? t('You saved a drawing') : who ? t('{name} saved a drawing', v) : t('A new drawing')
+        : mine ? tn(n, 'You saved {n} drawing', 'You saved {n} drawings') : who ? tn(n, '{name} saved {n} drawing', '{name} saved {n} drawings', v) : tn(n, '{n} new drawing', '{n} new drawings')
+      : n === 1
+        ? mine ? t('You added a photo') : who ? t('{name} added a photo', v) : t('A new photo')
+        : mine ? tn(n, 'You added {n} photo', 'You added {n} photos') : who ? tn(n, '{name} added {n} photo', '{name} added {n} photos', v) : tn(n, '{n} new photo', '{n} new photos');
+    add({ key: k, kind: g.kind, date: g.date, at: g.at, memberId: g.memberId, emoji: g.kind === 'drawings' ? '🎨' : '📸', title, detail: g.kind === 'photos' || n > 1 ? quote(caption) : null, count: n, photos: g.ids.slice(-4).reverse().map(photoRef) });
+  }
+
+  const bookTitle = (id: string | null, book: string | null) => {
+    const v = { name: name(id) ?? '', book: book ?? '' };
+    if (you(id)) return book ? t('You finished {book}', v) : t('You finished a book');
+    if (v.name) return book ? t('{name} finished {book}', v) : t('{name} finished a book', v);
+    return book ? t('The family finished {book}', v) : t('The family finished a book');
+  };
+  for (const r of (rows.books ?? []) as { id: string; member_id: string | null; title: string | null; finished_on: string; rating: number | null; updated_at: string }[]) {
+    if (!shown(r.member_id)) continue;
+    add({ key: `book:${r.id}`, kind: 'book', date: r.finished_on, at: dayOf(r.updated_at) === r.finished_on ? r.updated_at : null, memberId: r.member_id, emoji: '📚', title: bookTitle(r.member_id, r.title), detail: r.rating ? '⭐'.repeat(r.rating) : null });
+  }
+
+  for (const r of (rows.memories ?? []) as { id: string; member_id: string | null; title: string | null; date: string; created_at: string; photo_id: string | null; photo_family: number | null }[]) {
+    if (!shown(r.member_id)) continue;
+    add({ key: `memory:${r.id}`, kind: 'memory', date: r.date, at: dayOf(r.created_at) === r.date ? r.created_at : null, memberId: r.member_id, emoji: '📝', title: you(r.member_id) ? t('You added a memory') : name(r.member_id) ? t('{name} added a memory', { name: name(r.member_id)! }) : t('The family added a memory'), detail: quote(r.title), photos: r.photo_id && r.photo_family === 1 ? [photoRef(r.photo_id)] : [] });
+  }
+}
+
 /** Reactions on items, in REACTIONS order, only the ones someone gave. */
 function groupReactions(rows: { item_key: string; member_id: string; emoji: string }[], known: Set<string>) {
   const by = new Map<string, Map<string, string[]>>();
@@ -222,54 +282,7 @@ newscastRoutes.openapi(
       add({ key: `reward:${r.id}`, kind: 'reward', date, at: r.given_at, memberId: r.member_id, emoji: '🎁', title: you(r.member_id) ? t('You got a reward: {reward}', { reward: r.emoji ? `${r.emoji} ${r.title}` : r.title }) : t('{name} got a reward: {reward}', { name: name(r.member_id) ?? '', reward: r.emoji ? `${r.emoji} ${r.title}` : r.title }) });
     }
 
-    const pics = new Map<string, { kind: 'photos' | 'drawings'; memberId: string | null; date: string; ids: string[]; captions: (string | null)[]; at: string }>();
-    for (const r of (rows.photos ?? []) as { id: string; caption: string | null; created_at: string; drawing: number; added_by: string | null }[]) {
-      const date = dayOf(r.created_at);
-      const kind = r.drawing ? 'drawings' : 'photos';
-      if (!inWindow(date) || (kind === 'drawings' && !features.paint)) continue;
-      const by = r.added_by && members.has(r.added_by) ? r.added_by : null;
-      if (!shown(by)) continue;
-      const k = `${kind}:${by ?? 'family'}:${date}`;
-      const g = pics.get(k) ?? { kind, memberId: by, date, ids: [], captions: [], at: r.created_at };
-      g.ids.push(r.id);
-      // Paint captions a drawing "Rocket by Maya" ("Rakete von Maya" in German); the item already says who.
-      g.captions.push(r.caption && by && kind === 'drawings' ? r.caption.replace(` by ${name(by)}`, '').replace(` von ${name(by)}`, '') : r.caption);
-      g.at = r.created_at;
-      pics.set(k, g);
-    }
-    for (const [k, g] of pics) {
-      const n = g.ids.length;
-      const who = name(g.memberId);
-      const caption = g.captions.find(Boolean) ?? null;
-      const v = { name: who ?? '', caption: caption ?? '' };
-      const mine = you(g.memberId);
-      const title = g.kind === 'drawings'
-        ? n === 1
-          ? caption
-            ? mine ? t('You saved a drawing: “{caption}”', v) : who ? t('{name} saved a drawing: “{caption}”', v) : t('A new drawing: “{caption}”', v)
-            : mine ? t('You saved a drawing') : who ? t('{name} saved a drawing', v) : t('A new drawing')
-          : mine ? tn(n, 'You saved {n} drawing', 'You saved {n} drawings') : who ? tn(n, '{name} saved {n} drawing', '{name} saved {n} drawings', v) : tn(n, '{n} new drawing', '{n} new drawings')
-        : n === 1
-          ? mine ? t('You added a photo') : who ? t('{name} added a photo', v) : t('A new photo')
-          : mine ? tn(n, 'You added {n} photo', 'You added {n} photos') : who ? tn(n, '{name} added {n} photo', '{name} added {n} photos', v) : tn(n, '{n} new photo', '{n} new photos');
-      add({ key: k, kind: g.kind, date: g.date, at: g.at, memberId: g.memberId, emoji: g.kind === 'drawings' ? '🎨' : '📸', title, detail: g.kind === 'photos' || n > 1 ? quote(caption) : null, count: n, photos: g.ids.slice(-4).reverse().map(photoRef) });
-    }
-
-    const bookTitle = (id: string | null, book: string | null) => {
-      const v = { name: name(id) ?? '', book: book ?? '' };
-      if (you(id)) return book ? t('You finished {book}', v) : t('You finished a book');
-      if (v.name) return book ? t('{name} finished {book}', v) : t('{name} finished a book', v);
-      return book ? t('The family finished {book}', v) : t('The family finished a book');
-    };
-    for (const r of (rows.books ?? []) as { id: string; member_id: string | null; title: string | null; finished_on: string; rating: number | null; updated_at: string }[]) {
-      if (!shown(r.member_id)) continue;
-      add({ key: `book:${r.id}`, kind: 'book', date: r.finished_on, at: dayOf(r.updated_at) === r.finished_on ? r.updated_at : null, memberId: r.member_id, emoji: '📚', title: bookTitle(r.member_id, r.title), detail: r.rating ? '⭐'.repeat(r.rating) : null });
-    }
-
-    for (const r of (rows.memories ?? []) as { id: string; member_id: string | null; title: string | null; date: string; created_at: string; photo_id: string | null; photo_family: number | null }[]) {
-      if (!shown(r.member_id)) continue;
-      add({ key: `memory:${r.id}`, kind: 'memory', date: r.date, at: dayOf(r.created_at) === r.date ? r.created_at : null, memberId: r.member_id, emoji: '📝', title: you(r.member_id) ? t('You added a memory') : name(r.member_id) ? t('{name} added a memory', { name: name(r.member_id)! }) : t('The family added a memory'), detail: quote(r.title), photos: r.photo_id && r.photo_family === 1 ? [photoRef(r.photo_id)] : [] });
-    }
+    deriveShared(rows, { members, shown, name, you, t, tn, quote, dayOf, inWindow, paint: features.paint }, add);
 
     for (const m of members.values()) {
       const md = m.birthday?.slice(-5);
