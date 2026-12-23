@@ -118,7 +118,7 @@ On a parent's phone or computer, the top of the Board lists what's still missing
 
 * **📆 Connect a calendar**: no calendars yet. Opens Settings → Calendars.
 * **🖼️ Put Kinwall on the wall**: no device paired yet. Opens the **Add a device with a code** sheet.
-* **👪 Add your family**: only one person in the family. Opens Settings → Family → Members.
+* **👪 Add the rest of your family**: only one person in the family. Opens Settings → Family → Members.
 * **🔑 Add a second way in**: one passkey and no unused recovery codes. Opens Settings → Access → Recovery codes.
 
 Each row goes once it's done, and the card goes when none are left. **Not now** hides it on that device for 30 days. Wall screens and kids' devices never show it.
