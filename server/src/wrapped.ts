@@ -66,8 +66,9 @@ export function forSettings(w: Wrapped, f: Features, rewardsEnabled: boolean): W
   };
 }
 
-/** The year a Wrapped is about on `today` (a household day): this year from Dec 26, else last year. */
+/** The year a Wrapped is about on `today` (a household day): this year from Dec 20 (while the
+ * year finishes; the cache keeps it current), else last year. */
 export function wrappedYear(today: string): number {
   const y = Number(today.slice(0, 4));
-  return today.slice(5) >= '12-26' ? y : y - 1;
+  return today.slice(5) >= '12-20' ? y : y - 1;
 }

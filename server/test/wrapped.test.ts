@@ -54,9 +54,11 @@ test('wrapped: pure helpers', () => {
   assert.equal(nightsIn(2026, '2026-07-01', '2026-07-06'), 5);
   assert.equal(nightsIn(2026, '2026-12-29', '2027-01-03'), 3); // only this year's nights
   assert.equal(nightsIn(2026, '2025-12-30', '2026-01-02'), 1);
-  assert.equal(wrappedYear('2026-12-25'), 2025);
-  assert.equal(wrappedYear('2026-12-26'), 2026);
+  assert.equal(wrappedYear('2026-12-19'), 2025);
+  assert.equal(wrappedYear('2026-12-20'), 2026);
   assert.equal(wrappedYear('2027-01-15'), 2026);
+  // Shown from Dec 20 while the year is still going: worked out again as the last days come in.
+  assert.equal(cacheFresh(2026, '2026-12-20T10:00:00.000Z', new Date('2026-12-21T10:00:00Z')), false);
   // A year worked out on Dec 31 is worked out again later (late entries), one from February is kept.
   assert.equal(cacheFresh(2026, '2026-12-31T10:00:00.000Z', new Date('2027-01-02T00:00:00Z')), false);
   assert.equal(cacheFresh(2026, '2027-02-03T10:00:00.000Z', new Date('2028-06-01T00:00:00Z')), true);

@@ -4,7 +4,7 @@ The full list of changes in every version is in the [changelog](https://github.c
 
 ## Unreleased
 
-* **Kinwall Wrapped**: from December 26, a look back at the family's year, played as a short
+* **Kinwall Wrapped**: from December 20, a look back at the family's year, played as a short
   slideshow: chores, dinners, books, trips, pet care and more, with a shareable image and a wall
   screen version. Each person has their own year on their profile. See [Kinwall Wrapped](using/wrapped.md).
 * **Free time** is on each kid's profile: where they stand, the chores still to do and when it

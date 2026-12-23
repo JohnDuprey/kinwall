@@ -13,15 +13,15 @@ const family = [
   { id: 'pet2', name: 'Pepper', color: '#999', avatar: '🐈', kind: 'pet' as const },
 ]
 
-test('wrappedYear: this year from Dec 26, else last year', () => {
-  assert.equal(wrappedYear('2026-12-25'), 2025)
-  assert.equal(wrappedYear('2026-12-26'), 2026)
+test('wrappedYear: this year from Dec 20, else last year', () => {
+  assert.equal(wrappedYear('2026-12-19'), 2025)
+  assert.equal(wrappedYear('2026-12-20'), 2026)
   assert.equal(wrappedYear('2026-12-31'), 2026)
   assert.equal(wrappedYear('2027-01-15'), 2026)
 })
 
-test('the banner runs Dec 26 to Jan 15, the Newscast item Jan 1 to Jan 15', () => {
-  assert.deepEqual(['12-25', '12-26', '01-01', '01-15', '01-16'].map(d => bannerSeason(`2026-${d}`)), [false, true, true, true, false])
+test('the banner runs Dec 20 to Jan 15, the Newscast item Jan 1 to Jan 15', () => {
+  assert.deepEqual(['12-19', '12-20', '01-01', '01-15', '01-16'].map(d => bannerSeason(`2026-${d}`)), [false, true, true, true, false])
   assert.deepEqual(['12-31', '01-01', '01-15', '01-16'].map(d => newscastSeason(`2026-${d}`)), [false, true, true, false])
 })
 
