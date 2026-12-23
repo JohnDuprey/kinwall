@@ -3647,7 +3647,7 @@ function YourDataSection({ hostPortalUrl, toast, onImported }: { hostPortalUrl?:
             <li>{t('Cloudflare: delete the Worker and its D1 database.')}</li>
             <li>{t('Home Assistant: uninstall the add-on and remove its data.')}</li>
           </ul>
-          <a className="text-link" href={`${DOCS_URL}/your-data/deleting-everything`} target="_blank" rel="noopener">{t('How to delete everything')}</a>
+          <a className="text-link block-link" href={`${DOCS_URL}/your-data/deleting-everything`} target="_blank" rel="noopener">{t('How to delete everything')}</a>
         </div>
       )}
     </Section>

@@ -1447,6 +1447,9 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 /* Family and Access: a chip per card, in one row that scrolls sideways. */
 .settings-jump { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad) 2px; scrollbar-width: thin; }
 .settings-jump .chip { flex: none; }
+/* Tablets and up: the jump chips wrap, so none is cut off. Phones keep one row with a fade at the edge to say it scrolls. */
+@media (min-width: 601px) { .settings-jump { flex-wrap: wrap; overflow: visible; } }
+@media (max-width: 600px) { .settings-jump { padding-inline-end: 40px; mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); } }
 .settings-search-none { margin: 0; padding: 12px 4px; font-weight: 700; color: var(--text-dim); }
 .settings-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px; border-top: 1px solid var(--border); gap: 12px; }
 .settings-row:first-of-type { border-top: none; }
@@ -1525,7 +1528,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 }
 .security-results { min-height: min(60vh, 560px); }
 /* A device row with an owner picker: on a phone, name and delete on top, the picker full width below. */
-.key-item-owned .key-item-info { min-width: 0; }
+.key-item-owned .key-item-info { min-width: 0; flex: 1; }
+.key-item-owned > .choose-control { flex: none; max-width: 60%; } /* "Everyone (shared screen)" in full; the name wraps instead */
 .device-kind-title { margin: 14px 4px 0; color: var(--text-dim); font-size: 0.85rem; }
 /* A phone's widgets and Watch, nested under its row in Settings → Access. */
 .widget-keys { margin: 0 4px 10px 18px; padding-left: 12px; border-left: 2px solid var(--border); }
@@ -4326,6 +4330,9 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .location-link { z-index: 1; }
 /* A switch row is a 44px target too (its label turns the switch). */
 .toggle-row { min-height: 44px; }
+/* A row that renames on tap (passkeys, paired devices), and a link that stands on its own line. */
+.key-item > .plain-btn { min-height: 44px; }
+.block-link { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ---------- Compact density (data-density="compact", useTheme.ts) ----------
    Compact reads like a phone app rather than a wall screen scaled down: less padding, lighter card
