@@ -1,10 +1,10 @@
 # Kinwall Wrapped
 
-Kinwall Wrapped is a look back at the family's year: chores done, dinners cooked, books finished, trips taken and more, played as a short slideshow. It's ready from **December 26** and stays until the next one.
+Kinwall Wrapped is a look back at the family's year: chores done, dinners cooked, books finished, trips taken and more, played as a short slideshow. It's ready from **December 20** and stays until the next one. Until the year ends, its numbers catch up with the last days every few hours.
 
 ## Opening it
 
-* **The Board**: from December 26 to January 15 a banner says **Our family's 2026 is ready**. Tap it to watch, or ✕ (**Not now**) to hide it on that device for the year.
+* **The Board**: from December 20 to January 15 a banner says **Our family's 2026 is ready**. Tap it to watch, or ✕ (**Not now**) to hide it on that device for the year.
 * **Newscast**: from January 1 to January 15 the first item is **Kinwall Wrapped**. See [Newscast](newscast.md).
 * **A profile**: each person's profile has a link to their own year, **Your 2026 Wrapped** (or **Maya's 2026 Wrapped** on a grown-up's device). A kid's phone or tablet only shows that kid's own link. Pets don't get their own year.
 

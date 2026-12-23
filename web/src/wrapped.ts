@@ -5,14 +5,14 @@
 import { formatDate, intlLocale, money, t, tn } from './i18n.ts'
 import type { Wrapped } from './types.ts'
 
-/** The year a Wrapped is about on `today` (a household day): this year from Dec 26, else last year. */
+/** The year a Wrapped is about on `today` (a household day): this year from Dec 20, else last year. */
 export function wrappedYear(today: string): number {
   const y = Number(today.slice(0, 4))
-  return today.slice(5) >= '12-26' ? y : y - 1
+  return today.slice(5) >= '12-20' ? y : y - 1
 }
 
-/** The Board's banner: Dec 26 to Jan 15. */
-export const bannerSeason = (today: string) => today.slice(5) >= '12-26' || today.slice(5) <= '01-15'
+/** The Board's banner: Dec 20 to Jan 15. */
+export const bannerSeason = (today: string) => today.slice(5) >= '12-20' || today.slice(5) <= '01-15'
 /** The Newscast item: Jan 1 to Jan 15. */
 export const newscastSeason = (today: string) => today.slice(5) >= '01-01' && today.slice(5) <= '01-15'
 export const bannerKey = (year: number) => 'kinwall.wrappedBanner.' + year

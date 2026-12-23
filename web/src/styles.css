@@ -5303,7 +5303,7 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
   .wrapped-qr { display: none; }
 }
 
-/* The Board banner (Dec 26 to Jan 15), the Newscast item (Jan 1) and the profile link. */
+/* The Board banner (Dec 20 to Jan 15), the Newscast item (Jan 1) and the profile link. */
 .wrapped-banner { display: flex; align-items: center; gap: 12px; margin: 0 var(--pad) var(--gap); padding: 10px 10px 10px 16px; border-radius: var(--radius); color: #fff; background: linear-gradient(120deg, #5B2EFF, #B620E0 55%, #FF4D8D); box-shadow: var(--shadow); }
 .wrapped-banner .wrapped-mark { --logo-heads: #fff; width: 48px; flex: none; }
 .wrapped-banner .brand-ink { fill: #fff; }

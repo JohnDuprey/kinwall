@@ -1,4 +1,4 @@
-// Kinwall Wrapped's banner on the Board, Dec 26 to Jan 15 (wrapped.ts bannerSeason), once per device:
+// Kinwall Wrapped's banner on the Board, Dec 20 to Jan 15 (wrapped.ts bannerSeason), once per device:
 // dismissing it keeps it away on this device for that year. Opens #/wrapped.
 import { useState } from 'react'
 import { useApp } from './AppContext.tsx'
