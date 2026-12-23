@@ -40,7 +40,11 @@ test('createKinwall: lazy migrations, public + authed fetch, scheduled tick', as
 test('createKinwall: a failing part of the scheduled tick is logged and the rest still run', async () => {
   const db = openDb(':memory:');
   const kinwall = createKinwall({ DB: db, ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }, { migrations });
-  await kinwall.scheduled(new Date()); // migrates
+  // A fixed clock and time zone at 2:00, when no time-of-day part is due: the wall clock crossed
+  // the 7:00 daily summary (which reads calendars too) on runs near it.
+  const start = new Date('2030-01-15T02:00:00.000Z');
+  await kinwall.scheduled(start); // migrates
+  await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('timezone', 'UTC')").run();
   await db.prepare("INSERT INTO sent_notifications (key, sent_at) VALUES ('old', '2020-01-01T00:00:00.000Z')").run();
   await db.prepare("DELETE FROM settings WHERE key = 'notifyLastTick'").run();
   // Event reminders, the reconnect note and calendar sync all read calendars first: make that read fail.
@@ -53,7 +57,7 @@ test('createKinwall: a failing part of the scheduled tick is logged and the rest
   const realError = console.error;
   console.error = (...args: unknown[]) => { logged.push(args.join(' ')); };
   try {
-    await kinwall.scheduled(new Date(Date.now() + 3600000)); // resolves; hourly cleanup is due again
+    await kinwall.scheduled(new Date(start.getTime() + 3600000)); // resolves; hourly cleanup is due again
   } finally {
     console.error = realError;
   }
