@@ -2360,6 +2360,9 @@ button.month-daynum:not(.today) { background: none; }
 :root { --ev-min: 24px; } /* a timed event's least height: 24px (WCAG 2.5.8), 44px for a finger; Calendar.tsx lays out with the same floor */
 @media (pointer: coarse) { :root { --ev-min: 44px; } }
 .timed-event { min-height: var(--ev-min); }
+.timed-event:focus-visible { z-index: 3; } /* a focused event comes out from under one that overlaps it (below the sticky head, 4) */
+/* Controls in a row that scrolls or clips draw their focus ring inside, where it can't be cut off. */
+:is(.board-slot-chip, .board-event, .lists-section-head, .list-card, .list-checkout-btn, .date-chip, .week-header-cell, .timed-event, .allday-chip, .tab-btn, .leaderboard-pill, .sticker-tray button, .news-reacts button):focus-visible { outline-offset: -3px; }
 @media (max-width: 600px) {
   /* 44px targets on phones */
   .segmented button, .today-btn { min-height: 44px; }

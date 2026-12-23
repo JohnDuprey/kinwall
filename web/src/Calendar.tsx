@@ -835,7 +835,13 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
   const minMinutes = (evMin / HOUR_PX) * 60
 
   return (
-    <div className="grid-scroll" ref={scrollRef} style={{ '--hour-h': `${HOUR_PX}px` } as React.CSSProperties}>
+    <div className="grid-scroll" ref={scrollRef} style={{ '--hour-h': `${HOUR_PX}px` } as React.CSSProperties} onFocus={e => {
+      // A keyboard-focused event under the sticky day header and all-day band scrolls out from under it.
+      const el = e.target, box = e.currentTarget, head = box.querySelector<HTMLElement>('.grid-head')
+      if (!el.classList.contains('timed-event') || !head) return
+      const gap = el.getBoundingClientRect().top - (box.getBoundingClientRect().top + head.offsetHeight)
+      if (gap < 0) box.scrollTop += gap - 8
+    }}>
       <div className="grid-head">
         {/* Day view (one day): the toolbar already names the day. */}
         {days.length > 1 && <div className="week-header" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))` }} onKeyDown={roving.onKeyDown}>
