@@ -685,7 +685,7 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
       {reward && (
         <div className="sheet-danger-zone">
           <button className="link-btn" onClick={() => save({ active: !reward.active })} disabled={!valid}>{reward.active ? t('Archive reward') : t('Restore reward')}</button>
-          <button className="link-btn link-danger" onClick={del}>{t('Delete reward')}</button>
+          <button className="link-btn link-danger" onClick={del}>{t('Delete reward…')}</button>
         </div>
       )}
     </Sheet>

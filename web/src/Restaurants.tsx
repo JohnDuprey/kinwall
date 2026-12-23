@@ -54,7 +54,7 @@ export function RestaurantSheet({ restaurant, admin, onClose, onEdit, onSaved, o
   }
   const star = (item: MenuItem) => run(() => api.updateRestaurant(restaurant.id, { menu: restaurant.menu.map(i => i.id === item.id ? { ...i, favorite: !i.favorite } : i) }), item.favorite ? t('Unstarred: {name}', { name: item.name }) : t('Starred: {name}', { name: item.name }))
   const remove = async () => {
-    if (!await dialog.confirm({ title: t('Delete “{title}”?', { title: restaurant.name }), body: t('This removes it and its menu from the binder. Archive it instead to keep it.'), confirmLabel: t('Delete restaurant'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{title}”?', { title: restaurant.name }), body: t('This removes it and its menu from the binder. Archive it instead to keep it.'), confirmLabel: t('Delete'), danger: true })) return
     void run(async () => { await api.deleteRestaurant(restaurant.id); return null }, t('Restaurant deleted'))
   }
   return <Sheet title={restaurant.name} onClose={onClose} actions={admin ? <>

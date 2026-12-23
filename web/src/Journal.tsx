@@ -194,7 +194,7 @@ function EntrySheet({ member, entry, today, onClose, onSaved }: { member: Member
       </div>
 
     {entry && <div className="sheet-danger-zone choice-actions">
-      <button type="button" className="link-btn link-danger" onClick={() => more('delete')}>{t('Delete entry')}</button>
+      <button type="button" className="link-btn link-danger" onClick={() => more('delete')}>{t('Delete entry…')}</button>
     </div>}
   </Sheet>
   )

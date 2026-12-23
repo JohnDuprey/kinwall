@@ -1231,7 +1231,7 @@ function ColorControls({ scheme, householdScheme, onScheme, household, device, s
                     {parentDevice && <>
                       <button className="btn btn-secondary" onClick={() => { setManage(false); setEditing({ draft: c, isNew: false }) }} aria-label={t('Edit {name}', { name: c.name })}>{t('Edit')}</button>
                       <button className="btn btn-danger" aria-label={t('Delete {name}', { name: c.name })} onClick={async () => {
-                        if (await dialog.confirm({ title: t('Delete {name}?', { name: c.name }), body: t('Screens using it go back to Peacock.'), confirmLabel: t('Delete'), danger: true })) deleteScheme(c)
+                        if (await dialog.confirm({ title: t('Delete “{name}”?', { name: c.name }), body: t('Screens using it go back to Peacock.'), confirmLabel: t('Delete'), danger: true })) deleteScheme(c)
                       }}>{t('Delete')}</button>
                     </>}
                   </li>
@@ -2502,7 +2502,7 @@ function CategoryEditSheet({ category, initial, onClose, onSaved, toast }: {
   }
   const del = async () => {
     if (!category) return
-    if (!await dialog.confirm({ title: t('Delete the {name} category?', { name: category.name }), body: t('Events fall back to their automatic color.'), confirmLabel: t('Delete'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: category.name }), body: t('Events fall back to their automatic color.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteCategory(category.id); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete category'), true) }
   }
 

@@ -809,7 +809,7 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
   }
   const del = async () => {
     if (!chore) return
-    if (!await dialog.confirm({ title: t('Delete "{title}"?', { title: chore.title }), body: chore.groupId ? t('It leaves the list for everyone it is for. Points already earned from it stay.') : t('It leaves the list. Points already earned from it stay.'), confirmLabel: t('Delete'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{title}”?', { title: chore.title }), body: chore.groupId ? t('It leaves the list for everyone it is for. Points already earned from it stay.') : t('It leaves the list. Points already earned from it stay.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteChore(chore.id); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete chore'), true) }
   }
 

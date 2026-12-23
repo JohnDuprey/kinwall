@@ -474,7 +474,7 @@ export default function Contacts() {
   }
   const remove = async () => {
     if (!selected || !parentDevice) return
-    if (!await dialog.confirm({ title: t('Delete {name}?', { name: selected.name }), body: t('This contact will be removed from the household directory.'), confirmLabel: t('Delete contact'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: selected.name }), body: t('This contact will be removed from the household directory.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteContact(selected.id); setContacts(all => all.filter(c => c.id !== selected.id)); setSheet(null); setSelectedId(null); announce(t('{name} deleted', { name: selected.name })) }
     catch (error) { toast(errorText(error, t('Could not delete contact.')), true) }
   }

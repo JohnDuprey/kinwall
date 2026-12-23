@@ -785,7 +785,7 @@ function Gallery({ currentId, onClose, onOpen, onNew, onColoring, onDeleted }: {
     announce(t('Copied {name}', { name: d.name })); setTick(n => n + 1)
   }
   const remove = async (d: Drawing) => {
-    if (!await dialog.confirm({ title: t('Delete "{title}"?', { title: d.name }), body: t('This picture will be gone from this device.'), confirmLabel: t('Delete'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{title}”?', { title: d.name }), body: t('This picture will be gone from this device.'), confirmLabel: t('Delete'), danger: true })) return
     await deleteDrawing(d.id)
     onDeleted(d.id)
     announce(t('Deleted {name}', { name: d.name })); setTick(n => n + 1)

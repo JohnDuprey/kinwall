@@ -75,7 +75,7 @@ function StopSheet({ stop, t_: { trip, save }, onClose }: { stop: TripStop | nul
     if (ok) onClose()
   }
   const remove = async () => {
-    if (!stop || !await dialog.confirm({ title: t('Delete “{name}”?', { name: stop.label }), body: used ? tn(used, 'Its stay stays, without a stop.', 'Its {n} stays stay, without a stop.') : undefined, confirmLabel: t('Delete stop'), danger: true })) return
+    if (!stop || !await dialog.confirm({ title: t('Delete “{name}”?', { name: stop.label }), body: used ? tn(used, 'Its stay stays, without a stop.', 'Its {n} stays stay, without a stop.') : undefined, confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'stops', stop.id, rev), t('Deleted: {name}', { name: stop.label }))
     setBusy(false)

@@ -1234,7 +1234,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
           </div>
         )}
         {parent && <HideSection event={event} calendar={calendarEntry} onHide={onHide} onUnhide={onUnhide} onHideLike={onHideLike} choosing={hiding} setChoosing={setHiding} />}
-        {canEdit && !event.readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event')}</button></div>}
+        {canEdit && !event.readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event…')}</button></div>}
       </div>
     </Sheet>
   )

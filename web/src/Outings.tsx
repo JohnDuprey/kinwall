@@ -384,7 +384,7 @@ export function OutingSheet({ id, onClose, onEdit }: { id: string; onClose: () =
     if (action === 'archive') void run(() => api.updateOuting(o.id, { archived: !o.archived }), o.archived ? t('Back on the list') : t('Marked “Not for us”'))
     if (action === 'been') void run(() => api.updateOuting(o.id, { visitStatus: 'been', lastVisitedOn: who.today }), t('Marked as been there today'))
     if (action === 'tickets') void run(() => api.updateOuting(o.id, { gotTickets: !o.gotTickets }), o.gotTickets ? t('Tickets unmarked') : t('Marked: we have tickets'))
-    if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: o.title }), body: t('It and everyone’s marks go away. Its calendar event stays.'), confirmLabel: t('Delete outing'), danger: true })) {
+    if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: o.title }), body: t('It and everyone’s marks go away. Its calendar event stays.'), confirmLabel: t('Delete'), danger: true })) {
       void run(async () => { await api.deleteOuting(o.id); onClose(); return null }, t('Outing deleted'))
     }
   }

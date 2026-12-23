@@ -155,7 +155,7 @@ function StayGroupSheet({ group, t_: { trip, save }, onClose }: { group: StayGro
   const [error, setError] = useState('')
   const dialog = useDialog()
   const remove = async () => {
-    if (!group || !await dialog.confirm({ title: t('Delete “{name}”?', { name: group.label }), body: t('Its places to stay go too.'), confirmLabel: t('Delete stay'), danger: true })) return
+    if (!group || !await dialog.confirm({ title: t('Delete “{name}”?', { name: group.label }), body: t('Its places to stay go too.'), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'stay-groups', group.id, rev), t('Deleted: {name}', { name: group.label }))
     setBusy(false)
@@ -270,7 +270,7 @@ function PlaceSheet({ option, group, t_: { trip, save }, onClose }: { option: St
     if (ok) onClose()
   }
   const remove = async () => {
-    if (!option || !await dialog.confirm({ title: t('Delete “{name}”?', { name: option.name }), confirmLabel: t('Delete place'), danger: true })) return
+    if (!option || !await dialog.confirm({ title: t('Delete “{name}”?', { name: option.name }), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'stays', option.id, rev), t('Deleted: {name}', { name: option.name }))
     setBusy(false)

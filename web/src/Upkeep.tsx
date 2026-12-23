@@ -304,7 +304,7 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
     if (action === 'skip') void run(() => api.skipUpkeepJob(j.id), t('Skipped this time'))
     if (action === 'calendar') setCalendar(true)
     if (action === 'archive') void run(() => api.updateUpkeepJob(j.id, { archived: !j.archived }), j.archived ? t('Back on the list') : t('Put away. Its history stays.'))
-    if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: j.title }), body: t('The job goes away. What was done stays in the history.'), confirmLabel: t('Delete job'), danger: true })) {
+    if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: j.title }), body: t('The job goes away. What was done stays in the history.'), confirmLabel: t('Delete'), danger: true })) {
       void run(async () => { await api.deleteUpkeepJob(j.id); onClose(); return null }, t('Job deleted'))
     }
   }
@@ -314,7 +314,7 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
     j.snoozedUntil && ({ value: 'unsnooze', label: t('Back to its usual day') }),
     j.nextDue && j.repeatKind !== 'once' && ({ value: 'skip', label: t('Skip this time') }),
     j.nextDue && !j.calendarEventId && ({ value: 'calendar', label: t('Add to the calendar…') }),
-    ({ value: 'archive', label: j.archived ? t('Put it back') : t('Put it away') }),
+    ({ value: 'archive', label: j.archived ? t('Put it back on the list') : t('Put away') }),
     ({ value: 'delete', label: t('Delete job…') }),
   ].filter(Boolean) : []
   const pro = j.contactId ? t('Done by a pro') : null
@@ -341,7 +341,7 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
     {calendar && <CalendarSheet job={j} onClose={() => setCalendar(false)} onSaved={x => { setJ(x); changed(); setCalendar(false) }} />}
 
     {options.length > 0 && <div className="sheet-danger-zone choice-actions" role="group" aria-label={t('Job actions')}>
-      {options.map(option => option && option.value !== 'edit' && <button type="button" key={option.value} className={/delete|archive|remove/.test(option.value) ? 'link-btn link-danger' : 'btn btn-secondary'} disabled={busy} onClick={() => void more(option.value)}>{option.label}</button>)}
+      {options.map(option => option && option.value !== 'edit' && <button type="button" key={option.value} className={option.value === 'delete' ? 'link-btn link-danger' : option.value === 'archive' ? 'link-btn' : 'btn btn-secondary'} disabled={busy} onClick={() => void more(option.value)}>{option.label}</button>)}
     </div>}
   </Sheet>
 }
@@ -451,8 +451,8 @@ function ThingSheet({ id, jobs, onClose, onOpenJob, onEdit }: { id: string; jobs
     {who.history && log.length > 0 && <section className="restaurant-section"><h3>{t('History')}</h3><ul className="upkeep-log">{log.map(e => <EntryRow key={e.id} e={e} members={members} withTitle />)}</ul></section>}
 
     {who.parent && <div className="sheet-danger-zone choice-actions" role="group" aria-label={t('Thing actions')}>
-      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('archive')}>{x.archived ? t('Put it back on the list') : t('Sold or gone')}</button>
-      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('delete')}>{t('Delete…')}</button>
+      <button type="button" className="link-btn" disabled={busy} onClick={() => void more('archive')}>{x.archived ? t('Put it back on the list') : t('Put away')}</button>
+      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('delete')}>{t('Delete thing…')}</button>
     </div>}
   </Sheet>
 }

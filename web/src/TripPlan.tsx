@@ -91,7 +91,7 @@ function LegSheet({ leg, t_: { trip, save }, onClose }: { leg: TripLeg | null; t
     if (ok) onClose()
   }
   const remove = async () => {
-    if (!leg || !await dialog.confirm({ title: t('Delete “{name}”?', { name: leg.title || modeLabel(leg.mode) }), confirmLabel: t('Delete leg'), danger: true })) return
+    if (!leg || !await dialog.confirm({ title: t('Delete “{name}”?', { name: leg.title || modeLabel(leg.mode) }), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'legs', leg.id, rev), t('Leg deleted'))
     setBusy(false)
@@ -258,7 +258,7 @@ function ActivitySheet({ item, date, t_: { trip, save }, can, onClose }: { item:
         <div className="field"><label htmlFor={`${id}-p`}>{t('Where (optional)')}</label><input id={`${id}-p`} type="text" maxLength={200} value={place} onChange={e => setPlace(e.target.value)} /></div>
         <div className="field"><label htmlFor={`${id}-u`}>{t('Link (optional)')}</label><input id={`${id}-u`} type="url" maxLength={2000} value={url} onChange={e => setUrl(e.target.value)} /></div>
         <div className="field"><label htmlFor={`${id}-n`}>{t('Notes (optional)')}</label><textarea id={`${id}-n`} maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} /></div>
-        {item && can.edit && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete…')}</button></div>}
+        {item && can.edit && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete from the plan…')}</button></div>}
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
     </form> : <>

@@ -71,7 +71,7 @@ export function MedicineList({ memberId }: { memberId?: string | null }) {
         <div className="settings-row">
           <div className="settings-row-sub">{t('Reminders come through at night too.')}</div>
           <div className="choice-actions" role="group" aria-label={t('More medication actions')}>
-            <button type="button" className="link-btn link-danger" onClick={() => more('delete-all')}>{t('Delete all medication data')}</button>
+            <button type="button" className="link-btn link-danger" onClick={() => more('delete-all')}>{t('Delete all medication data…')}</button>
           </div>
         </div>
       </details>
@@ -113,7 +113,7 @@ export function MedicationSheet({ med, member, siblings, onClose, onSaved }: { m
   }
   const more = async (action: string) => {
     if (action !== 'delete' || !med) return
-    if (!await dialog.confirm({ title: t('Delete {name}?', { name: med.name }), body: t('Its reminders stop and its history for {name} is deleted.', { name: member.name }), confirmLabel: t('Delete'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: med.name }), body: t('Its reminders stop and its history for {name} is deleted.', { name: member.name }), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteMedication(med.id); toast(t('Deleted: {name}', { name: med.name })); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t("Couldn't delete that"), true) }
   }
   const pickMode = (m: DaysMode) => { setMode(m); if (m !== 'some') setDays(MODE_DAYS[m]) }
@@ -210,7 +210,7 @@ export function MedicationSheet({ med, member, siblings, onClose, onSaved }: { m
         <p>{scheduleLabel({ times, days, endDate: ends === 'date' ? endDate || null : null })}</p>
         {ends === 'doses' && endsValid && <p>{tn(total, 'Ends after {n} dose is recorded as taken.', 'Ends after {n} doses are recorded as taken.')}</p>}
       </div>
-      {med && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => more('delete')}>{t('Delete medicine')}</button></div>}
+      {med && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => more('delete')}>{t('Delete medicine…')}</button></div>}
     </Sheet>
   )
 }

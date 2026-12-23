@@ -709,7 +709,7 @@ function EntrySheet({ kind, entry, date, admin, kid, photos, memberId, prefill, 
         {entry && d.eventId && <a className="btn btn-secondary" href={eventHref(d.eventId, entry.date)} onClick={onClose}>{t('📅 Open on the calendar')}</a>}
       </>}
       </fieldset>
-      {!readOnly && entry && (admin || (!!kid && entry.memberId === kid)) && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={del}>{kind === 'reading' ? t('Delete book') : kind === 'memory' ? t('Delete memory') : t('Delete visit')}</button></div>}
+      {!readOnly && entry && (admin || (!!kid && entry.memberId === kid)) && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={del}>{kind === 'reading' ? t('Delete book…') : kind === 'memory' ? t('Delete memory…') : t('Delete visit…')}</button></div>}
       {shelving && entry && <AddBookSheet places={shelving.places} sources={shelving.sources} today={todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)}
         from={{ title: f.title.trim(), author: f.author.trim(), pages: n(f.totalPages), coverUrl: f.coverUrl.trim() || null }} onClose={() => setShelving(null)} onAdded={shelved} />}
     </Sheet>

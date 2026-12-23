@@ -191,7 +191,7 @@ function PhotoSheet({ photo, isAdmin, members, onClose, onChanged, index, count,
         </div>
       </> : owner && <p className="field-hint">{t('For {name}', { name: `${owner.avatar} ${owner.name}` })}</p>}
       <p className="field-hint">{t('Added {date}', { date: new Date(photo.createdAt).toLocaleDateString(intlLocale(), { dateStyle: 'medium' }) })} · {photo.width}×{photo.height} · {t('{n} KB', { n: Math.round(photo.bytes / 1024) })}</p>
-      {isAdmin && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={remove} disabled={busy}>{t('Delete photo')}</button></div>}
+      {isAdmin && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={remove} disabled={busy}>{t('Delete photo…')}</button></div>}
     </Sheet>
   )
 }

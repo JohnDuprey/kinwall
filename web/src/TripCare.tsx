@@ -140,7 +140,7 @@ function CareSheet({ care, t_: { trip, save }, onClose }: { care: CareArrangemen
           <div className="field"><label htmlFor={`${id}-entry`}>{t('Getting in')}</label><textarea id={`${id}-entry`} maxLength={4000} autoComplete="off" placeholder={t('Key, door code, alarm…')} value={entry} onChange={e => setEntry(e.target.value)} /></div>
           <div className="field"><label htmlFor={`${id}-emergency`}>{t('If something goes wrong')}</label><textarea id={`${id}-emergency`} maxLength={4000} placeholder={t('Who to call: the vet, a neighbor…')} value={emergency} onChange={e => setEmergency(e.target.value)} /></div>
         </fieldset>
-        {care && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete…')}</button></div>}
+        {care && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete home and pet care…')}</button></div>}
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
     </form>

@@ -188,7 +188,7 @@ function AwayEditor({ period, start, others, onClose }: { period: AwayPeriod | n
     } finally { setBusy(false) }
   }
   const remove = async () => {
-    if (!period || !await dialog.confirm({ title: t('Delete “{name}”?', { name: period.label }), body: t('Days already past stay excused, so streaks and history don’t change. Days ahead go back to normal.'), confirmLabel: t('Delete away days'), danger: true })) return
+    if (!period || !await dialog.confirm({ title: t('Delete “{name}”?', { name: period.label }), body: t('Days already past stay excused, so streaks and history don’t change. Days ahead go back to normal.'), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     try { await api.deleteAway(period.id, period.revision); changed(); toast(t('Deleted: {name}', { name: period.label })); onClose() } catch (e) { setError(errText(e, t('Could not delete.'))) } finally { setBusy(false) }
   }

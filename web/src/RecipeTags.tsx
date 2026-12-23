@@ -187,7 +187,7 @@ function RecipeTagForm({ tag, initialName = '', onClose, onSaved, onDeleted }: {
     if (!tag || !onDeleted || !await dialog.confirm({
       title: t('Delete “{name}”?', { name: tag.name }),
       body: t('This tag will be removed from every recipe that uses it. Your recipes will stay in the library.'),
-      confirmLabel: t('Delete tag'), danger: true,
+      confirmLabel: t('Delete'), danger: true,
     })) return
     void run(async () => { await api.deleteRecipeTag(tag.id); onDeleted(tag.id) })
   }

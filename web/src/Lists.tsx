@@ -245,7 +245,7 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
       {existing && (
         <div className="sheet-danger-zone">
           <button className="link-btn" onClick={archive}>{t('Archive list')}</button>
-          <button className="link-btn link-danger" onClick={del}>{t('Delete list')}</button>
+          <button className="link-btn link-danger" onClick={del}>{t('Delete list…')}</button>
         </div>
       )}
     </Sheet>
@@ -544,7 +544,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
           </div>
         </div>
       )}
-      {!readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={del}>{t('Delete item')}</button></div>}
+      {!readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={del}>{t('Delete item…')}</button></div>}
     </Sheet>
   )
 }
