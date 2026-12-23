@@ -3504,7 +3504,24 @@ function WebhooksSection({ toast }: { toast: (m: string, persist?: boolean) => v
   const [url, setUrl] = useState('')
   const [evs, setEvs] = useState<string[]>([])
   const [shown, setShown] = useState<{ url: string; secret: string } | null>(null)
+  const [editing, setEditing] = useState<Webhook | null>(null)
   const load = () => { api.getWebhooks().then(setHooks).catch(() => {}) }
+  const fields = (u: string, setU: (v: string) => void, e: string[], setE: (f: (s: string[]) => string[]) => void) => <>
+    <div className="field"><label htmlFor="webhook-url">{t('URL')}</label><input id="webhook-url" type="url" value={u} onChange={x => setU(x.target.value)} placeholder="https://…" autoFocus /></div>
+    <div className="field">
+      <label>{t('Events')}</label>
+      <div className="chip-row">
+        {BUS_EVENTS.map(ev => (
+          <button key={ev} type="button" className={`chip ${e.includes(ev) ? 'active' : ''}`} aria-pressed={e.includes(ev)} onClick={() => setE(s => s.includes(ev) ? s.filter(x => x !== ev) : [...s, ev])}>{ev}</button>
+        ))}
+      </div>
+    </div>
+  </>
+  const saveEdit = async () => {
+    if (!editing || !editing.url.trim() || editing.events.length === 0) return
+    try { await api.updateWebhook(editing.id, { url: editing.url.trim(), events: editing.events }); setEditing(null); load(); toast(t('Saved: {title}', { title: editing.url.trim() })) }
+    catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save.'), true) }
+  }
   useEffect(load, [])
 
   const create = async () => {
@@ -3518,7 +3535,7 @@ function WebhooksSection({ toast }: { toast: (m: string, persist?: boolean) => v
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not rotate secret'), true) }
   }
   const copy = async (secret: string) => { try { await navigator.clipboard.writeText(secret); toast(t('Secret copied')) } catch { toast(t('Could not copy — select and copy manually'), true) } }
-  const del = async (id: string) => { if (!await dialog.confirm({ title: t('Delete this webhook?'), confirmLabel: t('Delete'), danger: true })) return; try { await api.deleteWebhook(id); load() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete webhook'), true) } }
+  const del = async (id: string, url: string) => { if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: url }), confirmLabel: t('Delete'), danger: true })) return; try { await api.deleteWebhook(id); load() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete webhook'), true) } }
 
   return (
     <Section id="webhooks" title={t('Webhooks')} icon={<WebhookIcon width={16} height={16} />}>
@@ -3541,27 +3558,27 @@ function WebhooksSection({ toast }: { toast: (m: string, persist?: boolean) => v
             <div className="settings-row-sub">{h.events.join(', ')}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+            <button className="link-btn" onClick={() => setEditing(h)} aria-label={t('Edit webhook {url}', { url: h.url })}>{t('Edit')}</button>
             <button className="link-btn" onClick={() => rotate(h)} aria-label={t('Rotate secret for {url}', { url: h.url })}>{t('Rotate secret')}</button>
-            <button className="icon-btn" onClick={() => del(h.id)} aria-label={t('Delete webhook {url}', { url: h.url })}><TrashIcon width={16} height={16} /></button>
+            <button className="icon-btn" onClick={() => del(h.id, h.url)} aria-label={t('Delete webhook {url}', { url: h.url })}><TrashIcon width={16} height={16} /></button>
           </div>
         </div>
       ))}
       {adding ? (
         <div style={{ marginTop: 10 }}>
-          <div className="field"><label>{t('URL')}</label><input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" autoFocus /></div>
-          <div className="field">
-            <label>{t('Events')}</label>
-            <div className="chip-row">
-              {BUS_EVENTS.map(ev => (
-                <button key={ev} className={`chip ${evs.includes(ev) ? 'active' : ''}`} aria-pressed={evs.includes(ev)} onClick={() => setEvs(s => s.includes(ev) ? s.filter(x => x !== ev) : [...s, ev])}>{ev}</button>
-              ))}
-            </div>
-          </div>
-          <button className="btn btn-primary btn-block" onClick={create} disabled={!url.trim()}>{t('Add webhook')}</button>
+          {fields(url, setUrl, evs, setEvs)}
+          <button className="btn btn-primary btn-block" onClick={create} disabled={!url.trim() || !evs.length}>{t('Add webhook')}</button>
         </div>
       ) : (
         <button className="add-row-btn" onClick={() => setAdding(true)}><PlusIcon width={20} height={20} />{t('New webhook')}</button>
       )}
+      {editing && <Sheet title={t('Edit webhook')} onClose={() => setEditing(null)} actions={<>
+        <button className="btn btn-secondary" onClick={() => setEditing(null)}>{t('Cancel')}</button>
+        <button className="btn btn-primary" onClick={() => void saveEdit()} disabled={!editing.url.trim() || !editing.events.length}>{t('Save')}</button>
+      </>}>
+        {fields(editing.url, u => setEditing({ ...editing, url: u }), editing.events, f => setEditing({ ...editing, events: f(editing.events) }))}
+        <p className="field-hint">{t('The signing secret stays the same.')}</p>
+      </Sheet>}
     </Section>
   )
 }

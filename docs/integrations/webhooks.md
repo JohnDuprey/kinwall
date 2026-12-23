@@ -9,6 +9,10 @@ Kinwall can POST to your URL whenever something changes. Every change also bumps
 
 If you don't pass a `secret`, Kinwall generates a random one. Either way, the create response includes the plain `secret` **once**; the UI shows it in a copyable field with the note "Shown once. Use it to verify the X-Kinwall-Signature header." Copy it then: secrets are encrypted at rest and never returned by `GET /api/webhooks` or anything else.
 
+## Change a webhook
+
+**Edit** next to the webhook (or `PATCH /api/webhooks/{id} {url?, events?, enabled?}`) changes where it sends and which events. The signing secret stays the same.
+
 ## Rotate the secret
 
 Lost the secret, or want a new one? **Rotate secret** next to the webhook (or `POST /api/webhooks/{id}/rotate`) generates a new one and shows it once. The old secret stops working immediately, so update your receiver. Each rotation is logged on the server (`webhook <id> secret rotated`).
