@@ -29,12 +29,12 @@ At the bottom of a job's sheet:
 * **Not this week** (when it's late or due within the week) moves it a week on, just this time. Marking it done puts it back on its usual schedule.
 * **Skip this time** logs nothing and counts the next one on from the date skipped.
 * **Add to the calendar…**, for a pro's visit: a normal event with the job's title, the thing and the steps.
-* **Put it away** keeps the job and its history but stops its reminders; it waits under **N jobs put away** at the foot of Due, where **Put it back** returns it. **Delete job…** removes it; what was done stays in the history.
+* **Put away** keeps the job and its history but stops its reminders; it waits under **N jobs put away** at the foot of Due, where **Put it back on the list** returns it. **Delete job…** removes it; what was done stays in the history. Only Delete is in red.
 
 ## The Upkeep tab
 
 * **Due**: **Late**, **Due soon** and **Later**, each job with when it's due, its thing, when it was last done and who usually does it, and a **Done** button right on the row (a ✓ on a phone).
-* **Things**: by area (a thing marked **Sold or gone** waits under **N sold or gone**, its jobs put away with it), with each one's warranty ("Warranty until Mar 2028", "Warranty ends in 12 days") and its next job.
+* **Things**: by area (a thing that's sold or gone is **Put away** and waits under **N things put away**, its jobs put away with it), with each one's warranty ("Warranty until Mar 2028", "Warranty ends in 12 days") and its next job.
 * **History**: every Done, newest first, by year. On a parent's device each year shows what upkeep cost ("$1,240 on 18 jobs"), and **Search the history** looks through titles and notes. This is the one place Kinwall adds prices up.
 
 On a parent's device, **Add a job** (**Add a thing** on the Things tab) is at the top of the page; on a phone it's the **+** button at the bottom right.
@@ -61,7 +61,7 @@ Set **Usually done by** to a kid and tick **Make it their chore on the day it's 
 
 Marking the job **Done** in Upkeep completes that outstanding chore too, with the same points and approval rules. If a grown-up's approval is needed, the app says **Waiting for a grown-up** and the upkeep schedule stays unchanged until approval. The history keeps the day the job was actually done, even when it differs from the chore's due day.
 
-Marking a thing **Sold or gone** pauses its jobs without changing which jobs were individually put away. Bringing the thing back resumes only jobs that were active before.
+Putting a thing away (**Put away**, for one that's sold or gone) pauses its jobs without changing which jobs were individually put away. Bringing the thing back resumes only jobs that were active before.
 
 ## Supplies on the shopping list
 

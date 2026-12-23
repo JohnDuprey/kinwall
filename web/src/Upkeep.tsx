@@ -172,7 +172,7 @@ export default function Upkeep() {
         })}</div>
       </section>)}
       {who.parent && gone.length > 0 && <details className="settings-disclosure upkeep-put-away">
-        <summary>{tn(gone.length, '{n} sold or gone', '{n} sold or gone')}</summary>
+        <summary>{tn(gone.length, '{n} thing put away', '{n} things put away')}</summary>
         <div className="outing-list">{gone.map(x => <button key={x.id} type="button" className="outing-row outing-row-compact" aria-haspopup="dialog" onClick={() => setOpenThing(x.id)}>
           <span className="outing-emoji" aria-hidden="true">{thingEmoji(x)}</span><span className="outing-row-main"><strong>{x.name}</strong></span><ChevronRight />
         </button>)}</div>
@@ -411,7 +411,7 @@ function ThingSheet({ id, jobs, onClose, onOpenJob, onEdit }: { id: string; jobs
   }
   const more = async (action: string) => {
     if (action === 'edit') onEdit(x)
-    if (action === 'archive') void run(() => api.updateUpkeepThing(x.id, { archived: !x.archived }), x.archived ? t('Back on the list') : t('Marked sold or gone. Its history stays.'))
+    if (action === 'archive') void run(() => api.updateUpkeepThing(x.id, { archived: !x.archived }), x.archived ? t('Back on the list') : t('Put away. Its history stays.'))
     if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: x.name }), body: t('It and its files go away. Its jobs and history stay.'), confirmLabel: t('Delete'), danger: true })) {
       void run(async () => { await api.deleteUpkeepThing(x.id); onClose() }, t('Deleted'))
     }
