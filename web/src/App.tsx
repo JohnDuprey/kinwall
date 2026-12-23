@@ -23,7 +23,7 @@ import Trackers from './Trackers.tsx'
 import { shownActivities } from './activityConfig.ts'
 import { DeviceKindSelect, SeesFamilySwitch } from './settingsControls.tsx'
 import { readSetupResume, resumeAtPasskey } from './setupResume.ts'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery, usePhoneHeader } from './useIsPhone.ts'
+import { SHORT_LANDSCAPE, WIDE_BOTTOM_BAR, useIsPhone, useMediaQuery, usePhoneHeader } from './useIsPhone.ts'
 import { useNavMode, type NavMode } from './useNavMode.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance, useTheme, type LockedView } from './useTheme.ts'
 import { lockedOut, meSlot, navBadgeCount, restingHash } from './calendarViews.ts'
@@ -157,6 +157,7 @@ function featureRedirect(s: Settings, section: string, sub: string | undefined, 
  * phone on its side has room for seven 44px rail buttons, so its rail does the same at seven, and
  * so does a cast screen's rail of bigger buttons. */
 const MAX_TABS = 5
+const MAX_WIDE_TABS = 8 // a portrait tablet or wall: seven and More
 const MAX_SHORT_RAIL = 7
 
 function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: string; mode: NavMode; items: NavItem[]; toApprove?: number; rewardRequests?: number }) {
@@ -189,7 +190,8 @@ function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: str
     : null
   const badge = (key: string) => badgeFor(count(key))
   const bottom = mode === 'bottom'
-  const max = bottom ? MAX_TABS : Math.min(railLimit, shortRail ? MAX_SHORT_RAIL : Infinity)
+  const wideBar = useMediaQuery(WIDE_BOTTOM_BAR)
+  const max = bottom ? (wideBar ? MAX_WIDE_TABS : MAX_TABS) : Math.min(railLimit, shortRail ? MAX_SHORT_RAIL : Infinity)
   const overflow = items.length > max
   const shown = overflow ? items.slice(0, max - 1) : items
   const rest = overflow ? items.slice(max - 1) : []

@@ -112,8 +112,10 @@ html {
 @media (min-width: 1700px) and (min-height: 950px) { :root:not([data-cast]) { --screen-k: 1.125; } }
 @media (min-width: 2300px) and (min-height: 1250px) { :root:not([data-cast]) { --screen-k: 1.5; } }
 @media (min-width: 3200px) and (min-height: 1800px) { :root:not([data-cast]) { --screen-k: 2; } }
+/* A wall in portrait (1080×1920): drawn bigger too, so it isn't phone-size text in the top third. */
+@media (min-width: 1000px) and (min-height: 1700px) and (orientation: portrait) { :root:not([data-cast]) { --screen-k: 1.25; } }
 /* Icons are sized in px by their components: grown with the buttons around them. */
-@media (min-width: 1700px) and (min-height: 950px) { :root:not([data-cast]) :is(.nav-rail-btn, .icon-btn, .btn, .fab) > svg { zoom: var(--screen-k); } }
+@media (min-width: 1700px) and (min-height: 950px), (min-width: 1000px) and (min-height: 1700px) and (orientation: portrait) { :root:not([data-cast]) :is(.nav-rail-btn, .icon-btn, .btn, .fab) > svg { zoom: var(--screen-k); } }
 
 /* Before main.tsx sets data-theme (the first paint, no JS yet): the page background follows the
    system, since the default mode is Auto. */
