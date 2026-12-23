@@ -1164,7 +1164,7 @@ export const api = {
   updatePushSubscription: (id: string, body: { deviceName?: string; memberIds?: string[]; prefs?: Partial<PushSubscriptionPrefs> }) =>
     patch<PushSubscription>(`api/push/subscriptions/${id}`, body),
   deletePushSubscription: (id: string) => del<{ ok: boolean }>(`api/push/subscriptions/${id}`),
-  getPushSubscriptions: () => get<PushSubscription[]>('api/push/subscriptions', true),
+  getPushSubscriptions: () => MOCK ? Promise.resolve([] as PushSubscription[]) : get<PushSubscription[]>('api/push/subscriptions', true),
   testPush: (id: string) => post<{ ok: boolean }>(`api/push/test/${id}`),
   sendNotification: (body: { title: string; body: string; memberIds?: string[]; url?: string }) =>
     MOCK ? mock.sendNotification(body) : post<{ ok: boolean; sent: number }>('api/notify', body, true),
