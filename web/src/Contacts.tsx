@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import { Switch, announce, filterSortLabel, LoadError } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
-import { FilterIcon, PlusIcon } from './icons.tsx'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { FilterIcon } from './icons.tsx'
 import Sheet from './Sheet.tsx'
 import { hashPath, hashQuery } from './hashQuery.ts'
 import { CONTACTS_SHARED_EVENT, takeSharedContacts } from './native.ts'
@@ -69,10 +69,10 @@ function ContactCard({ contact, categoryNames, onOpen }: { contact: Contact; cat
       {contact.categoryIds?.length ? <span className="contact-card-sub">{contact.categoryIds.map(id => categoryNames.get(id)).filter(Boolean).slice(0, 2).join(' · ')}</span> : null}
       {contact.phones[0] && <span className="contact-card-phone">{contact.phones[0].value}</span>}
     </span>
-    <span className="contact-card-flags" aria-label={[contact.favorite && t('Favorite'), contact.emergency && t('Emergency'), contact.wallVisible && t('On wall')].filter(Boolean).join(', ') || undefined}>
-      {contact.favorite && <span title={t('Favorite')}>★</span>}
-      {contact.emergency && <span title={t('Emergency')}>✚</span>}
-      {contact.wallVisible && <span title={t('On wall')}>▣</span>}
+    <span className="contact-card-flags">
+      {contact.favorite && <span title={t('Favorite')}><span aria-hidden="true">★</span><span className="contact-flag-word">{t('Favorite')}</span></span>}
+      {contact.emergency && <span title={t('Emergency')}><span aria-hidden="true">✚</span><span className="contact-flag-word">{t('Emergency')}</span></span>}
+      {contact.wallVisible && <span title={t('On wall')}><span aria-hidden="true">▣</span><span className="contact-flag-word">{t('On wall')}</span></span>}
     </span>
   </button>
 }
@@ -157,14 +157,14 @@ export function ContactForm({ initial, draft: start, categories, members, onClos
     finally { setSaving(false) }
   }
   return <Sheet title={initial ? t('Edit contact') : t('New contact')} onClose={onClose} dismissable={!saving} dirty="auto"
-    actions={<><button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? t('Saving…') : initial ? t('Save') : t('Add contact')}</button></>}>
+    actions={<><button className="btn btn-primary" onClick={save} disabled={saving || !form.name.trim()}>{saving ? t('Saving…') : initial ? t('Save') : t('Add contact')}</button></>}>
     {!initial && <div className="field"><label htmlFor={`${id}-template`}>{t('Start from a template (optional)')}</label>
       <Choose hideLabel label={t('Start from a template (optional)')} id={`${id}-template`} value={template} onChange={next => { const to = next; setForm(f => applyContactTemplate(f, template, to, categories)); setTemplate(to) }} sheet
         options={[
           { value: '', label: t('Blank contact') },
           ...CONTACT_TEMPLATES.map(x => ({ value: x.label, label: tm(x.label) })),
         ]} /></div>}
-    <div className="field"><label htmlFor={`${id}-name`}>{t('Name *')}</label><input id={`${id}-name`} type="text" value={form.name} onChange={e => change('name', e.target.value)} maxLength={160} autoComplete="name" /></div>
+    <div className="field"><label htmlFor={`${id}-name`}>{t('Name')}</label><input id={`${id}-name`} type="text" value={form.name} onChange={e => change('name', e.target.value)} maxLength={160} autoComplete="name" /></div>
     <div className="field"><label htmlFor={`${id}-kind`}>{t('Contact kind')}</label><Choose hideLabel label={t('Contact kind')} id={`${id}-kind`} value={form.kind ?? 'person'} onChange={next => change('kind', next as ContactInput['kind'])}
       options={[
         { value: 'person', label: t('Person') },
@@ -172,7 +172,7 @@ export function ContactForm({ initial, draft: start, categories, members, onClos
         { value: 'organization', label: t('Organization') },
         { value: 'place', label: t('Place') },
       ]} /></div>
-    <div className="row-2"><div className="field"><label htmlFor={`${id}-relationship`}>{t('Relationship')}</label><input id={`${id}-relationship`} type="text" value={form.relationship ?? ''} onChange={e => change('relationship', e.target.value)} placeholder={t('School, doctor, neighbor…')} maxLength={100} /></div>
+    <div className="row-2"><div className="field"><label htmlFor={`${id}-relationship`}>{t('Relationship')}</label><input id={`${id}-relationship`} type="text" value={form.relationship ?? ''} onChange={e => change('relationship', e.target.value)} placeholder={t('Doctor, coach…')} maxLength={100} /></div>
       <div className="field"><label htmlFor={`${id}-org`}>{t('Organization')}</label><input id={`${id}-org`} type="text" value={form.organization ?? ''} onChange={e => change('organization', e.target.value)} maxLength={160} autoComplete="organization" /></div></div>
     <Methods kind="phone" methods={form.phones} onChange={v => change('phones', v)} />
     <Methods kind="email" methods={form.emails} onChange={v => change('emails', v)} />
@@ -427,6 +427,7 @@ export default function Contacts() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<'detail' | 'edit' | 'create' | 'import' | 'filters' | null>(null)
   const [shared, setShared] = useState<{ vcard: string; n: number } | null>(null)
+  const fab = useFabAdd()
   const load = async () => {
     try { setContacts(await api.getContacts()); setLoadError('') }
     catch (error) { setLoadError(errorText(error, t('Could not load contacts.'))) }
@@ -473,7 +474,7 @@ export default function Contacts() {
   }
   const remove = async () => {
     if (!selected || !parentDevice) return
-    if (!await dialog.confirm({ title: t('Delete {name}?', { name: selected.name }), body: t('This contact will be removed from the household directory.'), confirmLabel: t('Delete contact'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: selected.name }), body: t('This contact will be removed from the household directory.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteContact(selected.id); setContacts(all => all.filter(c => c.id !== selected.id)); setSheet(null); setSelectedId(null); announce(t('{name} deleted', { name: selected.name })) }
     catch (error) { toast(errorText(error, t('Could not delete contact.')), true) }
   }
@@ -482,15 +483,14 @@ export default function Contacts() {
   const activeFilters = activeContactFilters(filters)
   const summary = contactFilterSummary(filters, id => categoryNames.get(id))
   const addContact = () => { setSelectedId(null); setSheet('create') }
-  const sideways = useMediaQuery(SHORT_LANDSCAPE)
-  const phone = useIsPhone() || sideways // the add button moves to the + button
+  const phone = fab // the add button moves to the + button (PageHeading.tsx's rule)
   return <div className="contacts-page scroll-y">
     <div className="contacts-inner">
       <div className="contacts-heading"><div><h2>{t('Contacts')}</h2><p>{parentDevice ? tn(count, '{n} household contact', '{n} household contacts') : tn(count, '{n} household contact available on this device', '{n} household contacts available on this device')}</p></div>
         {parentDevice && <div className="contacts-heading-actions">
           <button className="btn btn-secondary" onClick={() => setSheet('import')}>{t('Import')}</button>
-          {!phone && <button className="btn btn-primary" onClick={addContact}><PlusIcon width={16} height={16} /> {t('Add')}</button>}</div>}</div>
-      {parentDevice && phone && <button type="button" className="fab" onClick={addContact} aria-haspopup="dialog" aria-label={t('Add contact')}><PlusIcon /></button>}
+          {!phone && <AddButton fab={false} add={{ label: t('Add contact'), onClick: addContact }} />}</div>}</div>
+      {parentDevice && phone && <AddButton fab add={{ label: t('Add contact'), onClick: addContact }} />}
       {count > 0 && <>
         <div className="contacts-tools">
           <input type="search" aria-label={t('Search contacts')} value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search contacts')} />

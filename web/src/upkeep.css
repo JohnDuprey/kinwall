@@ -6,7 +6,8 @@
 .upkeep-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .upkeep-entry { display: flex; gap: 12px; padding: 10px 12px; background: var(--card); border-radius: var(--radius-sm, 10px); }
 .upkeep-entry-day { flex: none; min-width: 7.5em; color: var(--text-dim); }
-.upkeep-entry-main { display: grid; gap: 2px; min-width: 0; }
+.upkeep-entry-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.upkeep-entry-edit { flex: none; min-height: 44px; align-self: center; }
 .upkeep-files, .upkeep-file-list { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .upkeep-file-list { list-style: none; margin: 0 0 8px; padding: 0; flex-direction: column; }
 .upkeep-file-list li { display: flex; gap: 12px; align-items: center; }
@@ -22,6 +23,7 @@
 /* A phone keeps the row wide: Done is a ✓ button (its label still names the job). */
 @media (max-width: 480px) {
   .upkeep-entry { flex-direction: column; gap: 2px; }
+  .upkeep-entry-edit { align-self: flex-start; margin-top: 6px; }
   .upkeep-done-btn { min-width: 48px; padding-inline: 12px; }
   .upkeep-done-word { display: none; }
 }

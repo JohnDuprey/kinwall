@@ -28,7 +28,7 @@ export function TravelPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const [editing, setEditing] = useState<TripLeg | 'new' | null>(null)
   const legs = [...trip.legs].sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
   return <>
-    <div className="meals-heading"><div><h1>{t('Getting there')}</h1><p className="field-hint">{trip.legs.length ? `${tn(trip.legs.length, '{n} leg', '{n} legs')} · ${t('{n} booked', { n: trip.counts.legsBooked })}` : t('Flights, drives, trains and rental cars, in order.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Getting there')}</h2><p className="field-hint">{trip.legs.length ? `${tn(trip.legs.length, '{n} leg', '{n} legs')} · ${t('{n} booked', { n: trip.counts.legsBooked })}` : t('Flights, drives, trains and rental cars, in order.')}</p></div>
       {can.edit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a leg')}</button></div>}
     </div>
     {!legs.length && <p className="state-card">{can.edit ? t('Add each part of the journey: the flight out, the rental car, the drive between stops, the way home.') : t('Nothing here yet.')}</p>}
@@ -91,7 +91,7 @@ function LegSheet({ leg, t_: { trip, save }, onClose }: { leg: TripLeg | null; t
     if (ok) onClose()
   }
   const remove = async () => {
-    if (!leg || !await dialog.confirm({ title: t('Delete “{name}”?', { name: leg.title || modeLabel(leg.mode) }), confirmLabel: t('Delete leg'), danger: true })) return
+    if (!leg || !await dialog.confirm({ title: t('Delete “{name}”?', { name: leg.title || modeLabel(leg.mode) }), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'legs', leg.id, rev), t('Leg deleted'))
     setBusy(false)
@@ -161,7 +161,7 @@ export function PlanPage({ t_, can }: { t_: TripApi; can: TripCan }) {
     })}</ul> : <p className="field-hint">{t('Nothing planned yet.')}</p>}
   </section>
   return <>
-    <div className="meals-heading"><div><h1>{t('Day plan')}</h1><p className="field-hint">{t('Only what’s tied to this trip. Legs and stays show up from their own records.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Day plan')}</h2><p className="field-hint">{t('Only what’s tied to this trip. Legs and stays show up from their own records.')}</p></div>
       <div className="meal-actions">
         {can.edit && <button className="btn btn-secondary" onClick={() => setLinking(trip.startDate)}>{t('Link from Outings, Meals or the calendar')}</button>}
         {can.suggest && <button className="btn btn-primary" onClick={() => setActivity({ item: null, date: null })}><PlusIcon /> {can.edit ? t('Add something to do') : t('Suggest something')}</button>}
@@ -258,7 +258,7 @@ function ActivitySheet({ item, date, t_: { trip, save }, can, onClose }: { item:
         <div className="field"><label htmlFor={`${id}-p`}>{t('Where (optional)')}</label><input id={`${id}-p`} type="text" maxLength={200} value={place} onChange={e => setPlace(e.target.value)} /></div>
         <div className="field"><label htmlFor={`${id}-u`}>{t('Link (optional)')}</label><input id={`${id}-u`} type="url" maxLength={2000} value={url} onChange={e => setUrl(e.target.value)} /></div>
         <div className="field"><label htmlFor={`${id}-n`}>{t('Notes (optional)')}</label><textarea id={`${id}-n`} maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} /></div>
-        {item && can.edit && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete…')}</button></div>}
+        {item && can.edit && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete from the plan…')}</button></div>}
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
     </form> : <>

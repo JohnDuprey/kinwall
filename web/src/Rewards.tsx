@@ -87,7 +87,7 @@ export default function Rewards({ memberId: fromUrl }: { memberId?: string }) {
         </div>
       )}
       {managing && <RewardsManageSheet onClose={() => { setManaging(false); setManaged(n => n + 1); reloadCore() }} />}
-      {everyone ? <RewardsOverview key={managed} /> : member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
+      {everyone ? <RewardsOverview key={managed} onManage={() => setManaging(true)} /> : member ? <RewardsPanel key={`${member.id}:${managed}`} member={member} /> : <div className="stickers-empty"><p>{t('Add a family member in Settings to use rewards.')}</p></div>}
     </div>
     {parentDevice && <button className="fab" onClick={() => setManaging(true)} aria-haspopup="dialog" aria-label={t('Manage rewards')}><EditIcon /></button>}
     </div>
@@ -386,7 +386,7 @@ function PointsHistorySheet({ member, onClose }: { member: Member; onClose: () =
     const reward = r ? rewardLabel(r) : `🎁 ${t('A reward')}`
     switch (e.reason) {
       case 'bonus': return `⭐ ${e.note ? t('Bonus points: {note}', { note: e.note }) : t('Bonus points')}`
-      case 'check_in': return `☀️ ${t('Daily check-in')}`
+      case 'check_in': return `☀️ ${t('Check-in')}`
       case 'reward': return r?.shares ? t('{reward} (split)', { reward }) : reward
       case 'reward_refund': return `↩️ ${t('Points back: {title}', { title: r?.title ?? t('a reward') })}`
       case 'sticker_pack': return `🛍️ ${e.ref ? t('Sticker pack: {name}', { name: STICKER_NAME(e.ref) }) : t('Sticker pack')}`
@@ -685,7 +685,7 @@ function RewardEditSheet({ reward, onClose, onSaved }: { reward: Reward | null; 
       {reward && (
         <div className="sheet-danger-zone">
           <button className="link-btn" onClick={() => save({ active: !reward.active })} disabled={!valid}>{reward.active ? t('Archive reward') : t('Restore reward')}</button>
-          <button className="link-btn link-danger" onClick={del}>{t('Delete reward')}</button>
+          <button className="link-btn link-danger" onClick={del}>{t('Delete reward…')}</button>
         </div>
       )}
     </Sheet>

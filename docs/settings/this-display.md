@@ -15,7 +15,7 @@ On a parent's phone or computer (one signed in with a passkey), first in the gro
 
 ## This screen
 
-Called **This phone** on a phone. What this screen shows, how you get around it, and whether it stays on and resets itself. The card is folded until you open it, and its rows come in two groups: **This screen's layout** (Show only, Lock view, the Board's layout, chores and to-dos and quotes, Pin a checklist, Screen scale and Navigation position) and **Wall-screen behavior** (Use as a wall screen, Keep the screen on, Back to Home when idle, Add to Home Screen and the Quick Settings tile).
+Called **This phone** on a phone. What this screen shows, how you get around it, and whether it stays on and resets itself. The card is folded until you open it, with chips for its navigation position and screen scale, and its rows come in two groups: **This screen's layout** (Show only, Lock view, the Board's layout, chores and to-dos and quotes, Pin a checklist, Screen scale and Navigation position) and **Wall-screen behavior** (Use as a wall screen, Keep the screen on, Back to Home when idle, Add to Home Screen and the Quick Settings tile).
 
 | Item | Notes |
 |---|---|
@@ -37,7 +37,7 @@ Called **This phone** on a phone. What this screen shows, how you get around it,
 
 A paired wall display also locks its own viewport (no pinch-zoom), so it can't be zoomed by a stray touch.
 
-On a phone's bottom bar, only the first four tabs get their own button (**Home**, **Calendar**, **Chores** and **Lists**); the rest sit under a **More** button (⋯) that opens a menu listing them, **Contacts** first. On someone's own device, **Me** (their profile) stays on the bar on a kid's device, in place of Lists, and heads the More list on a grown-up's phone.
+On a phone's bottom bar, only the first four tabs get their own button (**Home**, **Calendar**, **Chores** and **Lists**); the rest sit under a **More** button (⋯) that opens a menu listing them, **Contacts** first. A tablet or wall in portrait (800px wide or more) shows seven tabs before **More**. When the page you're on is one of those under **More**, its icon and name take More's place (it still opens the menu). A wall in portrait (about 1080×1920) draws everything a quarter bigger, like a big landscape screen. On someone's own device, **Me** (their profile) stays on the bar on a kid's device, in place of Lists, and heads the More list on a grown-up's phone.
 
 ## Appearance on this device
 

@@ -1,9 +1,10 @@
 // Trackers (server: routes/trackers.ts): the family's reading log, memories journal and health
 // visits. Reading and Memories work on the wall; Health is for phones and computers only - the
 // server refuses it to display keys, and this screen only offers it once GET /api/me says admin.
+import { AddButton, EmptyState, useFabAdd } from './PageHeading.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { format } from 'date-fns'
-import { DAY, formatDate, intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
+import { DAY, intlLocale, msg, shortDate, t, tc, tm, tn } from './i18n.ts'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
@@ -56,7 +57,8 @@ type Who = { id: string | null; name: string; color: string; avatar: string; for
 const formerWho = (name: string): Who => ({ id: null, name: t('{name} (removed)', { name }), color: '#B8B2AB', avatar: name[0] ?? '?', former: name })
 const isFamily = (e: TrackerEntry) => e.memberId === null && !e.formerMember
 
-const niceDate = (d: string, withYear = false) => formatDate(new Date(`${d}T12:00:00`), withYear ? { ...DAY, year: 'numeric' } : DAY)
+// The year only when it isn't this year (i18n.ts shortDate), the same on every tracker.
+const niceDate = (d: string) => shortDate(new Date(`${d}T12:00:00`), new Date(), DAY)
 const errMsg = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
 /** Phones: the views don't fit as tabs, so one button shows the view and opens a sheet of them (the
@@ -86,20 +88,28 @@ function TrackerViewPicker({ views, value, onChange, compact }: { views: typeof 
 }
 
 export default function Trackers({ sub }: { sub?: string }) {
-  const { settings, members, selectedMemberId, refreshTick, toast, parentDevice, meMemberId } = useApp()
+  const { settings, members, selectedMemberId, setSelectedMemberId, refreshTick, toast, parentDevice, meMemberId } = useApp()
   // A kid's own device changes only their entries and the family's (the server refuses the rest).
   const kid = !parentDevice ? meMemberId : null
   const canEdit = (e: TrackerEntry) => !kid || !e.memberId || e.memberId === kid
   const tz = settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = todayKeyInTz(tz)
   // Fail closed: Health only once the key is known to be admin (never on a wall display).
-  const [admin, setAdmin] = useState(false)
+  const [adminKnown, setAdmin] = useState<boolean | null>(null) // null: still asking
   useEffect(() => { api.meStrict().then(me => setAdmin(me.scope === 'admin')).catch(() => setAdmin(false)) }, [])
+  const admin = adminKnown === true
   const on = trackerKinds(settings)
   const tabs = TABS.filter(tab => on.includes(VIEW_TO_SUB[tab.key === 'library' ? 'reading' : tab.key]) && (tab.key !== 'health' || admin))
   const view = tabs.find(tab => tab.key === SUB_TO_VIEW[sub ?? ''])?.key ?? tabs[0]?.key ?? 'reading'
   const library = view === 'library'
   const go = (v: TrackerView) => { location.hash = `#/trackers/${VIEW_TO_SUB[v]}` }
+  // A link to a tracker this device can't show (Health on a kid's device or the wall) opens the first
+  // one instead: the address follows, and the person is told why.
+  useEffect(() => {
+    if (adminKnown === null || !sub || !tabs.length || VIEW_TO_SUB[view] === sub) return
+    history.replaceState(history.state, '', `#/trackers/${VIEW_TO_SUB[view]}`)
+    if (sub === 'health' && !adminKnown) toast(t('Health is only on grown-ups’ phones and computers.'))
+  }, [adminKnown, sub, view]) // eslint-disable-line react-hooks/exhaustive-deps
   const kind: TrackerKind = library ? 'reading' : view // the library's readers come from reading entries
   const isPhone = useIsPhone()
   const [tools, setTools] = useState<HTMLDivElement | null>(null) // the library's search sits here, beside the view picker
@@ -128,6 +138,17 @@ export default function Trackers({ sub }: { sub?: string }) {
     try { localStorage.setItem(HEALTH_PERSON_KEY, id ?? '') } catch { /* storage blocked: this visit only */ }
   }
   const personId = kind === 'health' ? healthPerson : selectedMemberId
+  // One "whose" row on every tracker: Health keeps its own pick; Reading and Memories show (and
+  // change) the header's member filter, so the same row works the same way everywhere.
+  const personSwitcher = (label: string, title: string, value: string | null, pick: (id: string | null) => void) => <div className="field trk-person">
+    <label htmlFor="trk-person">{label}</label>
+    <PickField id="trk-person" label={label} title={title} value={[value ?? '']} onChange={([v]) => pick(v || null)}
+      options={[{ value: '', label: t('Everyone'), lead: <Avatar m={family()} size={26} /> }, ...members.map(m => ({ value: m.id, label: m.name, lead: <Avatar m={m} size={26} /> }))]} />
+  </div>
+  const followSwitcher = members.length > 1 && !kid && (kind === 'reading' ? personSwitcher(t('Whose reading'), t('Whose reading?'), selectedMemberId, setSelectedMemberId)
+    : personSwitcher(t('Whose memories'), t('Whose memories?'), selectedMemberId, setSelectedMemberId))
+  const fab = useFabAdd()
+  const add = { label: library ? t('Add a book to the library') : kind === 'reading' ? t('Add a book') : kind === 'memory' ? t('Add a memory') : t('Add a health visit'), onClick: () => (library ? setLibAdding(true) : setEditing({ new: true })) }
   // That member's entries (plus the family's, which are everyone's).
   const shown = forPerson(entries ?? [], personId)
   const formers = [...new Set(shown.filter(e => e.formerMember && !e.memberId).map(e => e.formerMember!))].map(formerWho)
@@ -152,24 +173,23 @@ export default function Trackers({ sub }: { sub?: string }) {
   return (
     <div className="content trackers">
       <div className="trackers-head">
+        <h2 className="page-title">{t('Trackers')}</h2>
         {isPhone
-          ? <><TrackerViewPicker views={tabs} value={view} onChange={go} compact={library} />{library && <div className="trackers-tools" ref={setTools} />}</>
-          : <><Segmented tabs idBase="trk-tab" label={t('Tracker')} value={view} onChange={go}
-            options={tabs.map(tab => ({ key: tab.key, label: <><span aria-hidden="true">{tab.emoji}</span> {tm(tab.label)}</> }))} />{library && <div className="trackers-tools" ref={setTools} />}</>}
+          ? <TrackerViewPicker views={tabs} value={view} onChange={go} />
+          : <Segmented tabs idBase="trk-tab" label={t('Tracker')} value={view} onChange={go}
+            options={tabs.map(tab => ({ key: tab.key, label: <><span aria-hidden="true">{tab.emoji}</span> {tm(tab.label)}</> }))} />}
+        {!fab && <span className="trackers-add"><AddButton add={add} fab={false} /></span>}
+        {library && <div className="trackers-tools" ref={setTools} />}
       </div>
       <div className="trackers-body scroll-y" role="tabpanel" aria-labelledby={isPhone ? undefined : `trk-tab-${view}`} aria-label={isPhone ? (l => l && tm(l))(tabs.find(tab => tab.key === view)?.label) : undefined}>
         {entries === null ? <div className="state-card">{t('Loading…')}</div>
           : library ? <Library bar={tools} adding={libAdding} onAdded={() => setLibAdding(false)} onStarted={load} />
-          : kind === 'reading' ? <Reading entries={shown} people={people} canEdit={canEdit} onEdit={setEditing} onSave={save} />
-          : kind === 'memory' ? <Memories entries={shown} today={today} onEdit={setEditing} onAdd={() => setEditing({ new: true, date: today })} />
+          : kind === 'reading' ? <>{followSwitcher}<Reading entries={shown} people={people} canEdit={canEdit} onEdit={setEditing} onSave={save} onAdd={add.onClick} /></>
+          : kind === 'memory' ? <>{followSwitcher}<Memories entries={shown} today={today} onEdit={setEditing} onAdd={() => setEditing({ new: true, date: today })} /></>
           : <Health entries={shown} today={today} onEdit={setEditing} onSave={save} onFromCalendar={() => setFromCal(true)} meds={settings.medications} memberId={healthPerson} switcher={
-            <div className="field">
-              <label htmlFor="trk-person">{t('Whose health')}</label>
-              <PickField id="trk-person" label={t('Whose health')} title={t('Whose health?')} value={[healthPerson ?? '']} onChange={([v]) => pickHealthPerson(v || null)}
-                options={[{ value: '', label: t('Everyone'), lead: <Avatar m={family()} size={26} /> }, ...members.map(m => ({ value: m.id, label: m.name, lead: <Avatar m={m} size={26} /> }))]} />
-            </div>} />}
+            personSwitcher(t('Whose health'), t('Whose health?'), healthPerson, pickHealthPerson)} onAdd={add.onClick} />}
       </div>
-      <button className="fab" onClick={() => (library ? setLibAdding(true) : setEditing({ new: true }))} aria-label={library ? t('Add a book to the library') : kind === 'reading' ? t('Add a book') : kind === 'memory' ? t('Add a memory') : t('Add a health visit')}><PlusIcon /></button>
+      {fab && <AddButton add={add} fab />}
       {editing && (
         <EntrySheet kind={kind} entry={'new' in editing ? null : editing} date={'new' in editing ? editing.date ?? today : undefined}
           admin={admin} kid={kid} photos={photos} memberId={personId}
@@ -206,9 +226,9 @@ function Stars({ value, onChange, label }: { value?: number; onChange?: (v: numb
 }
 
 // ---------- Reading ----------
-function Reading({ entries, people, canEdit, onEdit, onSave }: {
+function Reading({ entries, people, canEdit, onEdit, onSave, onAdd }: {
   entries: TrackerEntry[]; people: Who[]; canEdit: (e: TrackerEntry) => boolean
-  onEdit: (e: TrackerEntry) => void; onSave: (e: TrackerEntry, body: TrackerInput, msg?: string) => void
+  onEdit: (e: TrackerEntry) => void; onSave: (e: TrackerEntry, body: TrackerInput, msg?: string) => void; onAdd: () => void
 }) {
   const [logFor, setLogFor] = useState<TrackerEntry | null>(null)
   const [allFinished, setAllFinished] = useState<Set<string>>(new Set()) // shelves showing every finished book
@@ -222,7 +242,7 @@ function Reading({ entries, people, canEdit, onEdit, onSave }: {
     return { p, key, books: shown, more, all, finished: books.filter(e => d(e).status === 'finished').length, totals: shelfTotals(books.map(d), year) }
   }).filter(s => s.books.length > 0)
 
-  if (!shelves.length) return <div className="empty-card"><span className="emoji">📚</span>{t('No books yet. Tap + to add what someone is reading.')}</div>
+  if (!shelves.length) return <EmptyState emoji="📚" actions={<button type="button" className="btn btn-secondary" onClick={onAdd}><PlusIcon /> {t('Add a book')}</button>}>{t('No books yet. Add what someone is reading.')}</EmptyState>
   return (
     <div className="trk-grid">
       {shelves.map(({ p, key, books, more, all, finished, totals }) => (
@@ -378,7 +398,7 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
   const who = useWho()
   const onThisDay = entries.filter(e => e.date.slice(5) === today.slice(5) && e.date < today.slice(0, 4))
   const hasToday = entries.some(e => e.date === today)
-  const card = (e: TrackerEntry, withYear = false) => {
+  const card = (e: TrackerEntry) => {
     const d = e.data as MemoryData
     const m = who(e)
     return (
@@ -386,7 +406,7 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
         <button className="trk-memory" onClick={() => onEdit(e)}>
           {e.photoId && <img className="trk-memory-photo" src={api.photoImageUrlById(e.photoId)} alt="" loading="lazy" decoding="async" />}
           <span className="trk-memory-body">
-            <span className="trk-memory-date">{d.mood && <span className="trk-mood" aria-hidden="true">{d.mood}</span>}{niceDate(e.date, withYear)}</span>
+            <span className="trk-memory-date">{d.mood && <span className="trk-mood" aria-hidden="true">{d.mood}</span>}{niceDate(e.date)}</span>
             {e.title && <span className="trk-book-title">{e.title}</span>}
             {d.text && <span className="trk-memory-text">{d.text}</span>}
           </span>
@@ -402,12 +422,12 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
       {onThisDay.length > 0 && (
         <section className="trk-card trk-onthisday" aria-label={t('On this day')}>
           <h3>🕰️ {t('On this day')}</h3>
-          <ul className="trk-memories">{onThisDay.map(e => card(e, true))}</ul>
+          <ul className="trk-memories">{onThisDay.map(card)}</ul>
         </section>
       )}
       {entries.length === 0
-        ? <div className="empty-card"><span className="emoji">📝</span>{t('No memories yet. Write down one good thing from today.')}</div>
-        : <ul className="trk-memories">{entries.map(e => card(e, e.date.slice(0, 4) !== today.slice(0, 4)))}</ul>}
+        ? <EmptyState emoji="📝">{t('No memories yet. Write down one good thing from today.')}</EmptyState>
+        : <ul className="trk-memories">{entries.map(card)}</ul>}
     </div>
   )
 }
@@ -418,7 +438,7 @@ function measureText(d: HealthData) {
 }
 
 // Health visits and, when medication reminders are on, each person's medicines (parent devices only).
-function Health({ entries, today, onEdit, onSave, onFromCalendar, meds, memberId, switcher }: { entries: TrackerEntry[]; today: string; onEdit: (e: TrackerEntry) => void; onSave: (e: TrackerEntry, body: TrackerInput, msg?: string) => void; onFromCalendar: () => void; meds: boolean; memberId: string | null; switcher: ReactNode }) {
+function Health({ entries, today, onEdit, onSave, onFromCalendar, meds, memberId, switcher, onAdd }: { entries: TrackerEntry[]; today: string; onEdit: (e: TrackerEntry) => void; onSave: (e: TrackerEntry, body: TrackerInput, msg?: string) => void; onFromCalendar: () => void; meds: boolean; memberId: string | null; switcher: ReactNode; onAdd: () => void }) {
   const who = useWho()
   const { toast, settings } = useApp()
   const upcoming = entries.filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))
@@ -438,9 +458,9 @@ function Health({ entries, today, onEdit, onSave, onFromCalendar, meds, memberId
           <span className="trk-visit-emoji" aria-hidden="true">{ty.emoji}</span>
           <span className="trk-memory-body">
             <span className="trk-book-title">{e.title || tm(ty.label)}</span>
-            <span className="trk-sub">{niceDate(e.date, true)}{d.time ? ` · ${formatTime(d.time)}` : ''}{d.provider ? ` · ${d.provider}` : ''}</span>
+            <span className="trk-sub">{niceDate(e.date)}{d.time ? ` · ${formatTime(d.time)}` : ''}{d.provider ? ` · ${d.provider}` : ''}</span>
             {measures && <span className="trk-tag">{measures}</span>}
-            {d.followUp && <span className="trk-sub">{t('Follow-up {day}', { day: niceDate(d.followUp, true) })}</span>}
+            {d.followUp && <span className="trk-sub">{t('Follow-up {day}', { day: niceDate(d.followUp) })}</span>}
           </span>
           <Avatar m={m} />
           <span className="sr-only">{t('{name}, {type}. Edit', { name: m.name, type: tm(ty.label) })}</span>
@@ -457,7 +477,7 @@ function Health({ entries, today, onEdit, onSave, onFromCalendar, meds, memberId
       <p className="trk-privacy">{t('🔒 Health stays on phones and computers, never on the wall screen.')}</p>
       <button className="btn btn-secondary trk-small-btn" style={{ alignSelf: 'flex-start' }} onClick={onFromCalendar}>{t('📅 Add from the calendar')}</button>
       {meds && <MedicineList memberId={memberId} />}
-      {entries.length === 0 && <div className="empty-card"><span className="emoji">🩺</span>{t('No visits yet. Tap + to log a checkup or a dentist visit.')}</div>}
+      {entries.length === 0 && <EmptyState emoji="🩺" actions={<button type="button" className="btn btn-secondary" onClick={onAdd}><PlusIcon /> {t('Add a health visit')}</button>}>{t('No visits yet. Log a checkup or a dentist visit.')}</EmptyState>}
       {upcoming.length > 0 && <section aria-label={t('Upcoming')}><h3 className="trk-heading">{t('Upcoming')}</h3><ul className="trk-visits">{upcoming.map(row)}</ul></section>}
       {past.length > 0 && <section aria-label={t('Past visits')}><h3 className="trk-heading">{t('Past visits')}</h3><ul className="trk-visits">{past.map(row)}</ul></section>}
     </div>
@@ -690,7 +710,7 @@ function EntrySheet({ kind, entry, date, admin, kid, photos, memberId, prefill, 
         {entry && d.eventId && <a className="btn btn-secondary" href={eventHref(d.eventId, entry.date)} onClick={onClose}>{t('📅 Open on the calendar')}</a>}
       </>}
       </fieldset>
-      {!readOnly && entry && (admin || (!!kid && entry.memberId === kid)) && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={del}>{kind === 'reading' ? t('Delete book') : kind === 'memory' ? t('Delete memory') : t('Delete visit')}</button></div>}
+      {!readOnly && entry && (admin || (!!kid && entry.memberId === kid)) && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={del}>{kind === 'reading' ? t('Delete book…') : kind === 'memory' ? t('Delete memory…') : t('Delete visit…')}</button></div>}
       {shelving && entry && <AddBookSheet places={shelving.places} sources={shelving.sources} today={todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)}
         from={{ title: f.title.trim(), author: f.author.trim(), pages: n(f.totalPages), coverUrl: f.coverUrl.trim() || null }} onClose={() => setShelving(null)} onAdded={shelved} />}
     </Sheet>

@@ -122,7 +122,7 @@ export default function NotesThread({ target, title: heading }: { target: NoteTa
                       <button type="button" className="btn btn-secondary" onClick={() => stopEdit(n.id)}>{t('Cancel')}</button>
                       <button type="button" className="btn btn-primary" onClick={() => saveEdit(n)} disabled={!editDraft.trim()}>{t('Save')}</button>
                     </div>
-                    <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => remove(n)}>{t('Delete note')}</button></div>
+                    <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => remove(n)}>{t('Delete note…')}</button></div>
                   </div>
                 ) : (
                   <div className="note-body"><Linkified text={n.body} /></div>

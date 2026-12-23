@@ -9,7 +9,7 @@ import PetSubjects from './PetSubjects.tsx'
 // serials, notes and files only reach a parent's device (the server leaves them out).
 import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Choose } from './PickField.tsx'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { EmptyState, PageHeading } from './PageHeading.tsx'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
@@ -23,7 +23,7 @@ import { DAY, formatDate, t, tn } from './i18n.ts'
 import { hashQuery, withHashParam } from './hashQuery.ts'
 import { tellAppHere } from './native.ts'
 import { addDays, nextDue } from './upkeep-rules.ts'
-import { ALL_MONTHS, dueLabel, dueSections, historyYears, lines, money, monthName, parseCents, repeatLabel, thingSections, warrantyLabel } from './upkeep.ts'
+import { ALL_MONTHS, dueFact, dueLabel, dueSections, historyYears, lines, money, monthName, parseCents, repeatLabel, thingSections, warrantyLabel } from './upkeep.ts'
 import type { Contact } from './contact-types.ts'
 import type { CalendarEntry, List, Member, UpkeepArea, UpkeepEntry, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import './meals.css'
@@ -132,23 +132,18 @@ export default function Upkeep() {
   const sections = dueSections(jobs)
   const thingName = (id: string | null) => [...things, ...gone].find(x => x.id === id)?.name ?? null
   const tabs = [{ key: 'due' as const, label: t('Due') }, { key: 'things' as const, label: t('Things') }, ...(who.history ? [{ key: 'history' as const, label: t('History') }] : [])]
-  const sideways = useMediaQuery(SHORT_LANDSCAPE)
-  const phone = useIsPhone() || sideways // the add button moves to the + button
   const add = view === 'things' ? () => setEditThing('new') : () => setEditJob('new')
+  const addLabel = view === 'things' ? t('Add a thing') : t('Add a job')
   return <div className="meals-view outings-view upkeep-view scroll-y">
-    <div className="meals-heading"><div><h1>{t('Home upkeep')}</h1><p className="field-hint">{t('The jobs that keep the house and car working, and when each was last done.')}</p></div>
-      {who.parent && !phone && <div className="meal-actions">
-        <button className="btn btn-primary" onClick={add}><PlusIcon /> {view === 'things' ? t('Add a thing') : t('Add a job')}</button>
-      </div>}
-    </div>
-    {who.parent && phone && <button type="button" className="fab" onClick={add} aria-haspopup="dialog" aria-label={view === 'things' ? t('Add a thing') : t('Add a job')}><PlusIcon /></button>}
+    <PageHeading title={t('Home upkeep')} hint={t('The jobs that keep the house and car working, and when each was last done.')}
+      add={who.parent ? { label: addLabel, onClick: add } : null} />
     <Segmented tabs idBase="upkeep-tab" label={t('Home upkeep sections')} value={view} onChange={setView} options={tabs} />
     {error && <LoadError what="upkeep" error={error} onRetry={retry} />}
     {!loaded && !error ? <p role="status">{t('Loading home upkeep…')}</p> : view === 'due' ? <section role="tabpanel" aria-labelledby="upkeep-tab-due">
-      {!jobs.length && <div className="state-card">
-        <p>{who.parent ? t('Keep the jobs that come round every few months here: the furnace filter, smoke alarms, the oil change.') : who.kidId ? t('No upkeep jobs for you right now.') : t('Nothing to look after right now.')}</p>
-        {who.parent && <button className="btn btn-secondary" onClick={() => setStarters(true)}>{t('Add common jobs')}</button>}
-      </div>}
+      {!jobs.length && <EmptyState emoji="🔧" actions={who.parent && <>
+        <button type="button" className="btn btn-secondary" onClick={() => setEditJob('new')}><PlusIcon /> {t('Add a job')}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => setStarters(true)}>{t('Add common jobs')}</button>
+      </>}>{who.parent ? t('Keep the jobs that come round every few months here: the furnace filter, smoke alarms, the oil change.') : who.kidId ? t('No upkeep jobs for you right now.') : t('Nothing to look after right now.')}</EmptyState>}
       {sections.map(s => <section key={s.key} className="outing-section" aria-labelledby={`upkeep-sec-${s.key}`}>
         <h2 id={`upkeep-sec-${s.key}`}>{s.title} <small>({s.jobs.length})</small></h2>
         <div className="outing-list">{s.jobs.map(j => <JobRow key={j.id} j={j} thing={thingName(j.thingId)} today={who.today} members={members} onOpen={() => setOpenJob(j.id)} onDone={() => setDoing(j)} />)}</div>
@@ -159,7 +154,7 @@ export default function Upkeep() {
       </details>}
       {who.parent && jobs.length > 0 && <p><button type="button" className="link-btn" onClick={() => setStarters(true)}>{t('Add common jobs')}</button></p>}
     </section> : view === 'things' ? <section role="tabpanel" aria-labelledby="upkeep-tab-things">
-      {!things.length && <p className="state-card">{t('Add the things you look after, like the furnace, the fridge or the car, to keep their model, part sizes and warranty in one place.')}</p>}
+      {!things.length && <EmptyState emoji="🏠" actions={who.parent && <button type="button" className="btn btn-secondary" onClick={() => setEditThing('new')}><PlusIcon /> {t('Add a thing')}</button>}>{t('Add the things you look after, like the furnace, the fridge or the car, to keep their model, part sizes and warranty in one place.')}</EmptyState>}
       {thingSections(things, areas).map(s => <section key={s.key} className="outing-section" aria-labelledby={`upkeep-area-${s.key}`}>
         <h2 id={`upkeep-area-${s.key}`}>{s.title}</h2>
         <div className="outing-list">{s.things.map(x => {
@@ -177,7 +172,7 @@ export default function Upkeep() {
         })}</div>
       </section>)}
       {who.parent && gone.length > 0 && <details className="settings-disclosure upkeep-put-away">
-        <summary>{tn(gone.length, '{n} sold or gone', '{n} sold or gone')}</summary>
+        <summary>{tn(gone.length, '{n} thing put away', '{n} things put away')}</summary>
         <div className="outing-list">{gone.map(x => <button key={x.id} type="button" className="outing-row outing-row-compact" aria-haspopup="dialog" onClick={() => setOpenThing(x.id)}>
           <span className="outing-emoji" aria-hidden="true">{thingEmoji(x)}</span><span className="outing-row-main"><strong>{x.name}</strong></span><ChevronRight />
         </button>)}</div>
@@ -309,7 +304,7 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
     if (action === 'skip') void run(() => api.skipUpkeepJob(j.id), t('Skipped this time'))
     if (action === 'calendar') setCalendar(true)
     if (action === 'archive') void run(() => api.updateUpkeepJob(j.id, { archived: !j.archived }), j.archived ? t('Back on the list') : t('Put away. Its history stays.'))
-    if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: j.title }), body: t('The job goes away. What was done stays in the history.'), confirmLabel: t('Delete job'), danger: true })) {
+    if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: j.title }), body: t('The job goes away. What was done stays in the history.'), confirmLabel: t('Delete'), danger: true })) {
       void run(async () => { await api.deleteUpkeepJob(j.id); onClose(); return null }, t('Job deleted'))
     }
   }
@@ -319,12 +314,12 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
     j.snoozedUntil && ({ value: 'unsnooze', label: t('Back to its usual day') }),
     j.nextDue && j.repeatKind !== 'once' && ({ value: 'skip', label: t('Skip this time') }),
     j.nextDue && !j.calendarEventId && ({ value: 'calendar', label: t('Add to the calendar…') }),
-    ({ value: 'archive', label: j.archived ? t('Put it back') : t('Put it away') }),
+    ({ value: 'archive', label: j.archived ? t('Put it back on the list') : t('Put away') }),
     ({ value: 'delete', label: t('Delete job…') }),
   ].filter(Boolean) : []
   const pro = j.contactId ? t('Done by a pro') : null
   const facts: [string, ReactNode][] = [
-    ['📅', j.nextDue ? <span key="due" className={j.status === 'overdue' ? 'snap-overdue' : ''}>{`${dueLabel(j, who.today)} · ${longDay(j.nextDue)}`}</span> : t('Done')],
+    ['📅', j.nextDue ? <span key="due" className={j.status === 'overdue' ? 'snap-overdue' : ''}>{dueFact(j, who.today)}</span> : t('Done')],
     ['🔁', repeatLabel(j)],
     ...(thing ? [['🏠', [thing.name, thing.room].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),
     ...(j.memberId || pro ? [['👤', [personName(members, j.memberId) && t('{name} usually does it', { name: personName(members, j.memberId)! }), pro].filter(Boolean).join(' · ')] as [string, ReactNode]] : []),
@@ -346,13 +341,13 @@ function JobSheet({ id, things, onClose, onDone, onEdit }: { id: string; things:
     {calendar && <CalendarSheet job={j} onClose={() => setCalendar(false)} onSaved={x => { setJ(x); changed(); setCalendar(false) }} />}
 
     {options.length > 0 && <div className="sheet-danger-zone choice-actions" role="group" aria-label={t('Job actions')}>
-      {options.map(option => option && option.value !== 'edit' && <button type="button" key={option.value} className={/delete|archive|remove/.test(option.value) ? 'link-btn link-danger' : 'btn btn-secondary'} disabled={busy} onClick={() => void more(option.value)}>{option.label}</button>)}
+      {options.map(option => option && option.value !== 'edit' && <button type="button" key={option.value} className={option.value === 'delete' ? 'link-btn link-danger' : option.value === 'archive' ? 'link-btn' : 'btn btn-secondary'} disabled={busy} onClick={() => void more(option.value)}>{option.label}</button>)}
     </div>}
   </Sheet>
 }
 
 /** One Done in a history list: the day, who, the cost and notes, and its files. */
-function EntryRow({ e, members, withTitle = false }: { e: UpkeepEntry; members: Member[]; withTitle?: boolean }) {
+function EntryRow({ e, members, withTitle = false, onEdit }: { e: UpkeepEntry; members: Member[]; withTitle?: boolean; onEdit?: (e: UpkeepEntry) => void }) {
   const name = personName(members, e.memberId)
   const reading = e.reading != null ? `${e.reading.toLocaleString()} ${e.readingUnit === 'km' ? t('km') : e.readingUnit === 'h' ? t('hours') : t('mi')}` : null
   return <li className="upkeep-entry">
@@ -363,6 +358,7 @@ function EntryRow({ e, members, withTitle = false }: { e: UpkeepEntry; members: 
       {e.notes && <span className="field-hint">{e.notes}</span>}
       {e.files.length > 0 && <span className="upkeep-files">{e.files.map(f => <a key={f.id} href={api.upkeepFileUrl(f.id) || undefined} target="_blank" rel="noopener noreferrer">📎 {f.name}</a>)}</span>}
     </span>
+    {onEdit && <button type="button" className="btn btn-secondary upkeep-entry-edit" onClick={() => onEdit(e)} aria-label={t('Edit: {title}, {date}', { title: e.title, date: longDay(e.doneOn) })}>{t('Edit')}</button>}
   </li>
 }
 
@@ -374,6 +370,7 @@ function History() {
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [tick, retry] = useChanged()
+  const [editing, setEditing] = useState<UpkeepEntry | null>(null)
   useEffect(() => {
     let canceled = false
     const timer = setTimeout(() => { api.getUpkeepLog(q.trim() ? { q: q.trim() } : {}).then(x => { if (!canceled) { setEntries(x); setError('') } }).catch(e => { if (!canceled) setError(err(e, t('Could not load home upkeep.'))) }) }, q ? 250 : 0)
@@ -386,9 +383,65 @@ function History() {
     {!entries ? <p role="status">{t('Loading…')}</p> : !entries.length ? <p className="state-card">{q ? t('Nothing matches that.') : t('Nothing done yet. Each time a job is marked done, it shows here.')}</p>
       : historyYears(entries).map(y => <section key={y.year} className="outing-section" aria-labelledby={`upkeep-year-${y.year}`}>
         <h2 id={`upkeep-year-${y.year}`}>{y.year} <small>{who.parent && y.priced ? t('{cost} on {n} jobs', { cost: money(y.costCents), n: y.entries.length }) : tn(y.entries.length, '{n} job', '{n} jobs')}</small></h2>
-        <ul className="upkeep-log">{y.entries.map(e => <EntryRow key={e.id} e={e} members={members} withTitle />)}</ul>
+        <ul className="upkeep-log">{y.entries.map(e => <EntryRow key={e.id} e={e} members={members} withTitle onEdit={who.parent ? setEditing : undefined} />)}</ul>
       </section>)}
+    {editing && <EntrySheet entry={editing} onClose={() => setEditing(null)} />}
   </>
+}
+
+/** Fix a Done after the fact on a parent's device: the day, who, the cost, a reading and notes, or delete it. */
+function EntrySheet({ entry, onClose }: { entry: UpkeepEntry; onClose: () => void }) {
+  const { members, toast } = useApp()
+  const who = useWho()
+  const dialog = useDialog()
+  const id = useId()
+  const [doneOn, setDoneOn] = useState(entry.doneOn)
+  const [memberId, setMemberId] = useState(entry.memberId ?? '')
+  const [cost, setCost] = useState(entry.costCents != null ? (entry.costCents / 100).toFixed(entry.costCents % 100 ? 2 : 0) : '')
+  const [reading, setReading] = useState(entry.reading != null ? String(entry.reading) : '')
+  const [unit, setUnit] = useState<'mi' | 'km' | 'h'>(entry.readingUnit ?? 'mi')
+  const [notes, setNotes] = useState(entry.notes ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    const cents = parseCents(cost)
+    if (cents === undefined) { setError(t('Check the cost: a number like 15 or 12.50.')); return }
+    if (reading && !/^\d+$/.test(reading.replace(/,/g, ''))) { setError(t('The reading is a whole number, like 48210.')); return }
+    setBusy(true); setError('')
+    try {
+      await api.updateUpkeepEntry(entry.id, { doneOn, memberId: memberId || null, costCents: cents, reading: reading ? Number(reading.replace(/,/g, '')) : null, readingUnit: reading ? unit : null, notes: notes.trim() || null })
+      changed(); onClose(); toast(t('Saved: {title}', { title: entry.title }))
+    } catch (e) { setError(err(e, t('Could not save.'))) } finally { setBusy(false) }
+  }
+  const remove = async () => {
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: `${entry.title}, ${longDay(entry.doneOn)}` }), body: t('It comes off the history.'), confirmLabel: t('Delete'), danger: true })) return
+    setBusy(true)
+    try { await api.deleteUpkeepEntry(entry.id); changed(); onClose(); toast(t('Deleted: {title}', { title: entry.title })) }
+    catch (e) { setError(err(e, t('Could not delete.'))); setBusy(false) }
+  }
+  return <Sheet title={entry.title} onClose={() => { if (!busy) onClose() }} dismissable={!busy} actions={<>
+    <button className="btn btn-secondary" disabled={busy} onClick={onClose}>{t('Cancel')}</button>
+    <button className="btn btn-primary" type="submit" form={id} disabled={busy}>{busy ? t('Saving…') : t('Save')}</button>
+  </>}>
+    <form id={id} onSubmit={e => { e.preventDefault(); void save() }}>
+      <fieldset className="meal-fieldset" disabled={busy}>
+        <div className="meal-form-row">
+          <div className="field"><label htmlFor={`${id}-day`}>{t('When')}</label><input id={`${id}-day`} type="date" required max={who.today} value={doneOn} onChange={e => setDoneOn(e.target.value || entry.doneOn)} /></div>
+          <div className="field"><label htmlFor={`${id}-who`}>{t('Who did it')}</label><Choose hideLabel label={t('Who did it')} id={`${id}-who`} value={memberId} onChange={setMemberId} sheet
+            options={[{ value: '', label: t('Someone else') }, ...members.map(m => ({ value: m.id, label: m.name }))]} /></div>
+        </div>
+        <div className="meal-form-row">
+          <div className="field"><label htmlFor={`${id}-cost`}>{t('Cost')}</label><input id={`${id}-cost`} type="text" inputMode="decimal" maxLength={12} placeholder="54.99" value={cost} onChange={e => setCost(e.target.value)} /></div>
+          <div className="field"><label htmlFor={`${id}-reading`}>{t('Reading (optional)')}</label><input id={`${id}-reading`} type="text" inputMode="numeric" maxLength={12} placeholder={t('Odometer or hours')} value={reading} onChange={e => setReading(e.target.value)} /></div>
+          {reading && <div className="field"><label htmlFor={`${id}-unit`}>{t('In')}</label><Choose hideLabel label={t('In')} id={`${id}-unit`} value={unit} onChange={next => setUnit(next as 'mi' | 'km' | 'h')}
+            options={[{ value: 'mi', label: t('Miles') }, { value: 'km', label: t('Kilometers') }, { value: 'h', label: t('Hours') }]} /></div>}
+        </div>
+        <div className="field"><label htmlFor={`${id}-notes`}>{t('Notes')}</label><textarea id={`${id}-notes`} maxLength={10000} placeholder={t('What was used, what to do next time…')} value={notes} onChange={e => setNotes(e.target.value)} /></div>
+      </fieldset>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </form>
+    <div className="sheet-danger-zone choice-actions"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete entry…')}</button></div>
+  </Sheet>
 }
 
 /** One thing: its details, warranty and files (a parent's device), its jobs and history. */
@@ -416,7 +469,7 @@ function ThingSheet({ id, jobs, onClose, onOpenJob, onEdit }: { id: string; jobs
   }
   const more = async (action: string) => {
     if (action === 'edit') onEdit(x)
-    if (action === 'archive') void run(() => api.updateUpkeepThing(x.id, { archived: !x.archived }), x.archived ? t('Back on the list') : t('Marked sold or gone. Its history stays.'))
+    if (action === 'archive') void run(() => api.updateUpkeepThing(x.id, { archived: !x.archived }), x.archived ? t('Back on the list') : t('Put away. Its history stays.'))
     if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: x.name }), body: t('It and its files go away. Its jobs and history stay.'), confirmLabel: t('Delete'), danger: true })) {
       void run(async () => { await api.deleteUpkeepThing(x.id); onClose() }, t('Deleted'))
     }
@@ -456,8 +509,8 @@ function ThingSheet({ id, jobs, onClose, onOpenJob, onEdit }: { id: string; jobs
     {who.history && log.length > 0 && <section className="restaurant-section"><h3>{t('History')}</h3><ul className="upkeep-log">{log.map(e => <EntryRow key={e.id} e={e} members={members} withTitle />)}</ul></section>}
 
     {who.parent && <div className="sheet-danger-zone choice-actions" role="group" aria-label={t('Thing actions')}>
-      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('archive')}>{x.archived ? t('Put it back on the list') : t('Sold or gone')}</button>
-      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('delete')}>{t('Delete…')}</button>
+      <button type="button" className="link-btn" disabled={busy} onClick={() => void more('archive')}>{x.archived ? t('Put it back on the list') : t('Put away')}</button>
+      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('delete')}>{t('Delete thing…')}</button>
     </div>}
   </Sheet>
 }

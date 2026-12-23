@@ -62,7 +62,7 @@ import { EVENT_LENGTHS } from './eventEnd.ts'
 import { CommunityCalendars } from './Outings.tsx'
 import { TaskAppsRows } from './TaskApps.tsx'
 import { appName } from './taskSync.ts'
-import { intlLocale, lang, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
+import { intlLocale, lang, shortDate, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
 
 // Mirrors BusEventType in server/src/bus.ts.
 const BUS_EVENTS = ['announcement.changed', 'member.changed', 'calendar.changed', 'calendar.synced', 'events.changed', 'chore.changed', 'chore.completed', 'chore.uncompleted', 'chore.pending', 'chore.rejected', 'chore.suggestion.changed', 'checkin.completed', 'tempcheck.changed', 'list.changed', 'list.item.changed', 'category.changed', 'settings.changed', 'sticker.changed', 'reward.changed', 'reward.redeemed', 'reward.approved', 'reward.declined', 'reward.given', 'points.awarded', 'points.removed', 'recipe.changed', 'recipe.tag.changed', 'meal.changed', 'restaurant.changed', 'photo.changed', 'tracker.changed', 'newscast.posted', 'newscast.changed', 'poll.changed', 'outing.changed', 'upkeep.changed', 'upkeep.done', 'upkeep.due', 'contact.changed', 'contact.category.changed', 'plugin.action', 'display.paired', 'display.night_screen']
@@ -379,12 +379,31 @@ function Section({ id, title, icon, summary, keywords, children }: { id?: string
   )
 }
 
+/** Household, folded: one chip per setting, like the cards that open in a sheet. */
+function householdChips(settings: Settings): Chip[] {
+  const reminder = REMINDER_OPTIONS.find(o => o.value === (settings.defaultReminderMinutes[0] !== undefined ? String(settings.defaultReminderMinutes[0]) : 'none'))
+  return [
+    { icon: '🌐', label: languageName(pickLang({ family: settings.language })) },
+    { icon: '💲', label: settings.currency ?? 'USD' },
+    { icon: '🕒', label: settings.timezone ? tzCity(settings.timezone) : t('This device’s time zone') },
+    { icon: '📅', label: settings.weekStart === 1 ? t('Week starts Monday') : t('Week starts Sunday') },
+    { label: t('Clock: {format}', { format: tm(TIME_FORMATS.find(o => o.key === (settings.timeFormat ?? 'auto'))!.label).split(' (')[0] }) },
+    ...(reminder ? [{ icon: '🔔', label: t('Reminder: {when}', { when: tm(reminder.label) }) }] : []),
+  ]
+}
+
+/** Weather, folded: where the forecast is for and in which unit. */
+function weatherChips(settings: Settings): Chip[] {
+  if (!settings.location) return [{ icon: '📍', label: t('No location set') }]
+  return [{ icon: '📍', label: settings.location.name }, { icon: '🌡️', label: settings.temperatureUnit === 'celsius' ? t('°C Celsius') : t('°F Fahrenheit') }]
+}
+
 function GeneralSection({ settings, onSaved, toast, isDisplay }: { settings: ReturnType<typeof useApp>['settings']; onSaved: () => void; toast: (m: string, persist?: boolean) => void; isDisplay: boolean }) {
   const save = async (patch: Partial<typeof settings>) => {
     try { await api.updateSettings(patch); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
   return (
-    <Section id="household" title={t('Household')}>
+    <Section id="household" title={t('Household')} summary={<SummaryChips chips={householdChips(settings)} />}>
       <div className="settings-row">
         <div>
           <div className="settings-row-label">{t('Family name')}</div>
@@ -527,7 +546,7 @@ function WeatherSection({ settings, onSaved, toast }: { settings: Settings; onSa
   const save = async (patch: Partial<Settings>) => {
     try { await api.updateSettings(patch); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
-  return <Section id="weather" title={t('Weather')}><WeatherLocationRows settings={settings} save={save} toast={toast} /></Section>
+  return <Section id="weather" title={t('Weather')} summary={<SummaryChips chips={weatherChips(settings)} />}><WeatherLocationRows settings={settings} save={save} toast={toast} /></Section>
 }
 
 /** Weather location for the snapshots. The server does the lookup (GET /api/geocode), so this
@@ -636,6 +655,18 @@ function deviceChips(settings: Settings, d: DeviceAppearance, parentPhone: boole
   }, { scheme: !!d.skin, mode: !!d.themeMode, textScale: !!d.textScale, density: !!d.density || effectiveDensity(settings, d, parentPhone) !== effectiveDensity(settings, d), typeface: !!d.font, timeFormat: !!d.timeFormat })
 }
 
+/** Appearance for the family, folded: the family's look as chips (deviceChips with no device choices). */
+function familyAppearanceChips(settings: Settings): Chip[] {
+  const skin = settings.colorScheme === 'seasonal' ? { emoji: '🗓️', name: t('Seasonal') } : findSkin(settings.colorScheme, settings.customSchemes ?? [])
+  return appearanceChips({
+    scheme: { emoji: skin.emoji, name: 'id' in skin ? skinName(skin) : skin.name },
+    mode: settings.themeMode,
+    textScale: tm(TEXT_SCALE_NAMES[settings.textScale]),
+    density: tm(DENSITIES.find(o => o.key === settings.density)?.label ?? ''),
+    typeface: fontName(settings.typeface ?? 'default') ?? 'Default',
+  }, null)
+}
+
 function AppearanceSection({ settings, onSaved, toast }: { settings: Settings; onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
   const device = useDeviceAppearance()
   const overridden = deviceChips(settings, device, useApp().parentPhone).filter(c => !c.family)
@@ -643,7 +674,7 @@ function AppearanceSection({ settings, onSaved, toast }: { settings: Settings; o
     try { await api.updateSettings(patch); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
   return (
-    <Section id="appearance" title={t('Appearance for the family')} icon={<PaletteIcon width={16} height={16} />} keywords={THEME_WORDS.map(x => tm(x))}>
+    <Section id="appearance" title={t('Appearance for the family')} icon={<PaletteIcon width={16} height={16} />} keywords={THEME_WORDS.map(x => tm(x))} summary={<SummaryChips chips={familyAppearanceChips(settings)} />}>
       <p className="settings-row-sub" style={{ margin: '10px 2px 0' }}>
         {t('For the whole family.')}{overridden.length > 0 && <> {t('This device changes some of it for itself, under Appearance on this device.')}</>}
       </p>
@@ -821,14 +852,6 @@ function ChoreSettingsSection({ settings, onSaved, toast }: { settings: Settings
         <Choose hideLabel label={t('Streak grace days')} value={settings.streakGraceDays} onChange={next => save({ streakGraceDays: next })}
           options={[0, 1, 2, 3].map(n => ({ value: n, label: n === 0 ? t('None') : tn(n, '{n} day', '{n} days') }))} />
       </div>
-      {settings.features.checkIns && <div className="settings-row">
-        <div>
-          <div className="settings-row-label">{t('Daily check-in points')}</div>
-          <div className="settings-row-sub">{t('Reading your day to the end and tapping "I\'m all caught up" earns these, once a day.')}</div>
-        </div>
-        <Choose hideLabel label={t('Daily check-in points')} value={settings.checkInPoints} onChange={next => save({ checkInPoints: next })}
-          options={[0, 1, 2, 3, 5, 10].map(n => ({ value: n, label: n === 0 ? t('Off') : tn(n, '{n} point', '{n} points') }))} />
-      </div>}
       <Switch checked={settings.leaderboardEnabled} onChange={() => save({ leaderboardEnabled: !settings.leaderboardEnabled })} label={t('Show leaderboard')} id="leaderboard-label" />
       <Switch checked={settings.kidChoreSuggestions} onChange={() => save({ kidChoreSuggestions: !settings.kidChoreSuggestions })} label={t('Kids can suggest chores')} id="kid-suggest-label" hint={t("Kids add their own chore ideas and say what they think they're worth. Nothing counts until you say yes.")} />
       <Switch checked={settings.rewardsEnabled} onChange={() => save({ rewardsEnabled: !settings.rewardsEnabled })} label={t('Rewards')} id="rewards-label" hint={t('Kids spend points on rewards you set, with your OK.')} />
@@ -1100,7 +1123,7 @@ function NotificationDevicesSection({ toast }: { toast: (m: string, persist?: bo
           <div>
             <div className="settings-row-label">{s.deviceName}</div>
             <div className="settings-row-sub">
-              {t('added {date}', { date: new Date(s.createdAt).toLocaleDateString(intlLocale()) })}{s.lastSuccessAt ? ` · ${t('delivered {date}', { date: new Date(s.lastSuccessAt).toLocaleDateString(intlLocale()) })}` : ` · ${t('never delivered')}`}
+              {t('added {date}', { date: shortDate(new Date(s.createdAt)) })}{s.lastSuccessAt ? ` · ${t('delivered {date}', { date: shortDate(new Date(s.lastSuccessAt)) })}` : ` · ${t('never delivered')}`}
             </div>
           </div>
           <button className="icon-btn" onClick={() => remove(s)} aria-label={t('Remove {name}', { name: s.deviceName })}><TrashIcon width={16} height={16} /></button>
@@ -1231,7 +1254,7 @@ function ColorControls({ scheme, householdScheme, onScheme, household, device, s
                     {parentDevice && <>
                       <button className="btn btn-secondary" onClick={() => { setManage(false); setEditing({ draft: c, isNew: false }) }} aria-label={t('Edit {name}', { name: c.name })}>{t('Edit')}</button>
                       <button className="btn btn-danger" aria-label={t('Delete {name}', { name: c.name })} onClick={async () => {
-                        if (await dialog.confirm({ title: t('Delete {name}?', { name: c.name }), body: t('Screens using it go back to Peacock.'), confirmLabel: t('Delete'), danger: true })) deleteScheme(c)
+                        if (await dialog.confirm({ title: t('Delete “{name}”?', { name: c.name }), body: t('Screens using it go back to Peacock.'), confirmLabel: t('Delete'), danger: true })) deleteScheme(c)
                       }}>{t('Delete')}</button>
                     </>}
                   </li>
@@ -1995,8 +2018,13 @@ function ThisDisplaySection({ keyName }: { keyName?: string }) {
   const isPhone = useIsPhone()
   const { pref } = useNavMode()
   const { settings } = useApp()
+  const device = useDeviceAppearance()
   return (
-    <Section id="this-display" title={isPhone ? t('This phone') : t('This screen')} icon={<MonitorIcon width={16} height={16} />}>
+    <Section id="this-display" title={isPhone ? t('This phone') : t('This screen')} icon={<MonitorIcon width={16} height={16} />} summary={<SummaryChips chips={[
+      ...(keyName ? [{ icon: '🔗', label: t('Paired as {name}', { name: keyName }) }] : []),
+      { icon: '🧭', label: t('Navigation: {where}', { where: tm(NAV_PREF_OPTIONS.find(o => o.key === pref)!.label) }) },
+      { icon: '🔍', label: device.screenScale ? t('Screen scale {n}%', { n: device.screenScale }) : t('Screen scale: auto') },
+    ]} />}>
       {keyName !== undefined && (
         <div className="settings-row">
           <div className="settings-row-label">{t('Paired as {name}', { name: keyName || t('this screen') })}</div>
@@ -2109,7 +2137,9 @@ function TroubleshootSection({ keyName }: { keyName?: string }) {
 
 function MembersSection({ members, onChanged, toast, canManage = true }: { members: Member[]; onChanged: () => void; toast: (m: string, persist?: boolean) => void; canManage?: boolean }) {
   const [edit, setEdit] = useState<Member | 'new' | null>(null)
+  const [atCheckIn, setAtCheckIn] = useState(false)
   return (
+    <>
     <Section id="members" title={t('Members')}>
       <div className="member-row-list">
         {helpersLast(members).map(m => (
@@ -2122,9 +2152,52 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
       </div>
       <ColorClashNote members={members} canManage={canManage} onChanged={onChanged} toast={toast} />
       {edit && (
-        <MemberEditSheet member={edit === 'new' ? null : edit} canDelete={canManage} onClose={() => setEdit(null)}
-          onSaved={() => { setEdit(null); onChanged() }} toast={toast} />
+        <MemberEditSheet member={edit === 'new' ? null : edit} canDelete={canManage} onClose={() => { setEdit(null); setAtCheckIn(false) }}
+          onSaved={() => { setEdit(null); setAtCheckIn(false); onChanged() }} toast={toast} startAtCheckIn={atCheckIn} />
       )}
+    </Section>
+    {canManage && <CheckInsSection members={members} onChanged={onChanged} toast={toast} onEdit={m => { setAtCheckIn(true); setEdit(m) }} />}
+    </>
+  )
+}
+
+/** Check-ins, in one place: the day's check-in points (family) and each person's check-in questions
+ * (set on their own sheet, which Change opens at that part). Hidden while Check-ins are off. */
+function CheckInsSection({ members, onChanged, toast, onEdit }: { members: Member[]; onChanged: () => void; toast: (m: string, persist?: boolean) => void; onEdit: (m: Member) => void }) {
+  const { settings } = useApp()
+  if (!settings.features.checkIns) return null
+  const save = async (patch: Partial<Settings>) => {
+    try { await api.updateSettings(patch); onChanged() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
+  }
+  const people = members.filter(m => m.kind !== 'pet' && !m.helper)
+  const asked = (m: Member) => {
+    const tc = m.tempCheck
+    if (!tc?.on) return [t('Questions off')]
+    return [tc.sleep && t('Sleep'), tc.feelings && t('Feelings'), tc.goal && t('Goal'), tc.goal && tc.evening && t('Evening goal check'), tc.battery && t('Energy battery')].filter(Boolean) as string[]
+  }
+  return (
+    <Section id="check-ins" title={t('Check-ins')} keywords={[t('Check-in points'), t('Check-in questions')]}>
+      <p className="settings-row-sub">{t('A check-in closes each person’s day: a few quick questions, if they’re on, then “I’m all caught up” for the day’s points.')}</p>
+      {settings.features.chores && <div className="settings-row">
+        <div>
+          <div className="settings-row-label">{t('Check-in points')}</div>
+          <div className="settings-row-sub">{t('Reading your day to the end and tapping "I\'m all caught up" earns these, once a day.')}</div>
+        </div>
+        <Choose hideLabel label={t('Check-in points')} value={settings.checkInPoints} onChange={next => save({ checkInPoints: next })}
+          options={[0, 1, 2, 3, 5, 10].map(n => ({ value: n, label: n === 0 ? t('Off') : tn(n, '{n} point', '{n} points') }))} />
+      </div>}
+      <div className="settings-row-label checkin-people-title">{t('Check-in questions')}</div>
+      {people.map(m => (
+        <div key={m.id} className="checkin-person">
+          <div className="checkin-person-main">
+            <div className="settings-row-label"><Face m={m} aria-hidden="true" /> {m.name}</div>
+            <ul className="chip-row checkin-chips" aria-label={t("{name}'s check-in questions", { name: m.name })}>
+              {asked(m).map(x => <li key={x} className="chip chip-static">{x}</li>)}
+            </ul>
+          </div>
+          <button type="button" className="btn btn-secondary checkin-change" onClick={() => onEdit(m)} aria-label={t("Change {name}'s check-in questions", { name: m.name })}>{t('Change')}</button>
+        </div>
+      ))}
     </Section>
   )
 }
@@ -2132,9 +2205,9 @@ function MembersSection({ members, onChanged, toast, canManage = true }: { membe
 type MemberKind = 'kid' | 'grownup' | 'helper' | 'pet'
 const kindOf = (m: Member | null): MemberKind => m?.kind === 'pet' ? 'pet' : m?.helper ? 'helper' : m?.grownUp ? 'grownup' : 'kid'
 
-function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { member: Member | null; canDelete: boolean; onClose: () => void; onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
+function MemberEditSheet({ member, canDelete, onClose, onSaved, toast, startAtCheckIn = false }: { member: Member | null; canDelete: boolean; onClose: () => void; onSaved: () => void; toast: (m: string, persist?: boolean) => void; startAtCheckIn?: boolean }) {
   const dialog = useDialog()
-  const { settings, settings: { features: { checkIns } }, members } = useApp() // checkIns off: Temp check and the journal are hidden (their settings are kept)
+  const { settings, settings: { features: { checkIns } }, members } = useApp() // checkIns off: check-in questions and the journal are hidden (their settings are kept)
   const live = member && (members.find(m => m.id === member.id) ?? member) // its picture changes on its own sheet, saved at once
   const [picking, setPicking] = useState(false)
   const [transitions, setTransitions] = useState<TransitionReminders>(member?.transitionReminders ?? { on: false, minutes: [], repeat: null, leaveBy: true })
@@ -2181,7 +2254,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
     try { await api.deleteMember(member.id); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete member'), true) }
   }
   return (
-    <Sheet title={member ? t('Edit member') : t('Add member')} onClose={onClose}
+    <Sheet title={member ? t('Edit {name}', { name: member.name }) : t('Add member')} onClose={onClose}
       actions={<><button className="btn btn-primary" onClick={save} disabled={!name.trim() || !isValidAvatar(avatar) || kind === 'pet' && !caregiverIds.length}>{t('Save')}</button></>}>
       <div className="field"><label>{t('Name')}</label><input type="text" value={name} onChange={e => setName(e.target.value)} autoFocus={!member} /></div>
       <div className="field">
@@ -2273,7 +2346,7 @@ function MemberEditSheet({ member, canDelete, onClose, onSaved, toast }: { membe
       <p className="field-hint">{kind === 'helper' && !seesFamily ? t('Off: their phone shows only their own events, chores and lists, and those of the kids they look after.') : t("Their paired phone or tablet shows everyone's events, chores and lists, not just theirs. It still does things only as them, and it can't change settings.")}</p>
       </>}
       {canDelete && kind !== 'pet' && <TransitionRemindersField name={name.trim() || t('this person')} value={transitions} onChange={setTransitions} />}
-      {canDelete && kind !== 'pet' && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} />}
+      {canDelete && kind !== 'pet' && checkIns && kind !== 'helper' && <TempCheckField member={member} name={name.trim() || t('this person')} value={tempCheck} onChange={setTempCheck} toast={toast} scrollTo={startAtCheckIn} />}
       {canDelete && kind !== 'pet' && checkIns && member && !member.grownUp && <PrivateJournalField member={member} toast={toast} />}
       {canDelete && kind !== 'pet' && member && <NewscastMemberField member={member} toast={toast} />}
       {member && canDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={del}>{t('Delete “{name}”…', { name: member.name })}</button></div>}
@@ -2323,11 +2396,15 @@ function PrivateJournalField({ member, toast }: { member: Member; toast: (m: str
   )
 }
 
-/** A member's Temp check: daily questions at the end of their day, and their own feelings (to remove one). */
-function TempCheckField({ member, name, value, onChange, toast }: { member: Member | null; name: string; value: TempCheckSettings; onChange: (t: TempCheckSettings) => void; toast: (m: string, persist?: boolean) => void }) {
+/** A member's check-in: their questions at the end of the day, their own feelings (to remove one), and the
+ * family's check-in points shown for reference (set in Family → Check-ins). */
+function TempCheckField({ member, name, value, onChange, toast, scrollTo = false }: { member: Member | null; name: string; value: TempCheckSettings; onChange: (t: TempCheckSettings) => void; toast: (m: string, persist?: boolean) => void; scrollTo?: boolean }) {
+  const { settings } = useApp()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (scrollTo) box.current?.scrollIntoView({ block: 'start' }) }, [scrollTo])
   const set = (patch: Partial<TempCheckSettings>) => onChange({ ...value, ...patch })
   const [custom, setCustom] = useState<string[]>([])
-  const savedOn = !!member?.tempCheck?.on // their list can change once Temp check is saved on
+  const savedOn = !!member?.tempCheck?.on // their list can change once the questions are saved on
   useEffect(() => {
     if (member && savedOn) api.getTempCheck(member.id).then(tc => setCustom(tc.custom ?? [])).catch(() => {})
   }, [member, savedOn])
@@ -2340,9 +2417,13 @@ function TempCheckField({ member, name, value, onChange, toast }: { member: Memb
     <Switch checked={!!value[key]} onChange={() => set({ [key]: !value[key] })} label={label} id={`member-tc-${key}`} key={key} />
   )
   return (
-    <div className="field">
-      <Switch checked={value.on} onChange={() => set({ on: !value.on })} label={t('Temp check')} id="member-tc-label" />
-      <div className="settings-row-sub">{t("A few quick questions at the end of {name}'s day. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
+    <div className="field member-checkin" ref={box}>
+      <div className="settings-row-label member-checkin-title">{t('Check-in')}</div>
+      {settings.features.chores && <ul className="chip-row checkin-chips" aria-label={t('Check-in points')}>
+        <li className="chip chip-static chip-family">🏠 {settings.checkInPoints ? tn(settings.checkInPoints, 'Check-in: +{n} point a day', 'Check-in: +{n} points a day') : t('Check-in points off')}</li>
+      </ul>}
+      <Switch checked={value.on} onChange={() => set({ on: !value.on })} label={t('Check-in questions')} id="member-tc-label" />
+      <div className="settings-row-sub">{t("A few quick questions at the end of {name}'s day, just before “I’m all caught up”. Sleep and feelings are kept private and encrypted; a shared wall shows only that they answered.", { name })}</div>
       {value.on && <>
         {row('sleep', t('How did you sleep?'))}
         {row('feelings', t('How are you feeling?'))}
@@ -2502,7 +2583,7 @@ function CategoryEditSheet({ category, initial, onClose, onSaved, toast }: {
   }
   const del = async () => {
     if (!category) return
-    if (!await dialog.confirm({ title: t('Delete the {name} category?', { name: category.name }), body: t('Events fall back to their automatic color.'), confirmLabel: t('Delete'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: category.name }), body: t('Events fall back to their automatic color.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteCategory(category.id); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete category'), true) }
   }
 
@@ -3019,8 +3100,8 @@ function PasskeysSection({ me, toast, onChanged }: { me: Me; toast: (m: string, 
             <button type="button" className="plain-btn" style={{ flex: 1 }} onClick={() => { setRenaming(p); setRenameValue(p.name) }} aria-label={t('Rename passkey {name}', { name: p.name })}>
               <div className="settings-row-label">{p.name}</div>
               <div className="settings-row-sub">
-                {t('created {date}', { date: new Date(p.createdAt).toLocaleDateString(intlLocale()) })}
-                {p.lastUsedAt ? ` · ${t('used {date}', { date: new Date(p.lastUsedAt).toLocaleDateString(intlLocale()) })}` : ` · ${t('never used')}`}
+                {t('created {date}', { date: shortDate(new Date(p.createdAt)) })}
+                {p.lastUsedAt ? ` · ${t('used {date}', { date: shortDate(new Date(p.lastUsedAt)) })}` : ` · ${t('never used')}`}
                 {passkeyKind(p.transports) && ` · ${passkeyKind(p.transports)}`}
               </div>
             </button>
@@ -3141,7 +3222,7 @@ function RecoveryCodesSection({ toast, onChanged }: { toast: (m: string, persist
           <div className="settings-row">
             <div>
               <div className="settings-row-label">{status.total ? t('{n} of {total} left', { n: status.remaining, total: status.total }) : t('No recovery codes yet')}</div>
-              {status.createdAt && <div className="settings-row-sub">{t('created {date}', { date: new Date(status.createdAt).toLocaleDateString(intlLocale()) })}</div>}
+              {status.createdAt && <div className="settings-row-sub">{t('created {date}', { date: shortDate(new Date(status.createdAt)) })}</div>}
             </div>
           </div>
         )}
@@ -3177,7 +3258,7 @@ function WidgetKeys({ keys, onChanged, toast }: { keys: ApiKey[]; onChanged: () 
         <div key={k.id} className="widget-key">
           <div className="key-item-info">
             <div className="settings-row-label">{/watch/i.test(k.name) ? '⌚' : '🧩'} {k.name}</div>
-            <div className="settings-row-sub">{k.lastUsedAt ? t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) }) : t('never used')}</div>
+            <div className="settings-row-sub">{k.lastUsedAt ? t('used {date}', { date: shortDate(new Date(k.lastUsedAt)) }) : t('never used')}</div>
           </div>
           <button className="icon-btn" onClick={() => remove(k)} aria-label={t('Remove {name}', { name: k.name })}><TrashIcon width={16} height={16} /></button>
         </div>
@@ -3217,8 +3298,8 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
               <div className="settings-row-sub">
                 {a.scope === 'admin' ? t('Full access') : t('Everyday access')}
                 {a.current && ` · ${ownerName(a.owner)}`}
-                {' · '}{t('connected {date}', { date: new Date(a.createdAt).toLocaleDateString(intlLocale()) })}
-                {a.lastUsedAt ? ` · ${t('used {date}', { date: new Date(a.lastUsedAt).toLocaleDateString(intlLocale()) })}` : ''}
+                {' · '}{t('connected {date}', { date: shortDate(new Date(a.createdAt)) })}
+                {a.lastUsedAt ? ` · ${t('used {date}', { date: shortDate(new Date(a.lastUsedAt)) })}` : ''}
               </div>
             </div>
             {/* Everyday access is a kid's or shared, never a grown-up's (it would open their journal). */}
@@ -3320,7 +3401,7 @@ function KeysSection({ toast }: { toast: (m: string, persist?: boolean) => void 
             <div className="key-item key-item-owned">
               <button type="button" className="plain-btn key-item-info" onClick={() => { setRenamingKey(k); setRenameKeyValue(k.name) }} aria-label={t('Rename key {name}', { name: k.name })}>
                 <div className="settings-row-label">{k.name} <span className="cal-kind-badge">{k.scope}</span></div>
-                <div className="settings-row-sub">{[k.prefix && `${k.prefix}…`, k.lastUsedAt ? t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) }) : t('never used')].filter(Boolean).join(' · ')}</div>
+                <div className="settings-row-sub">{[k.prefix && `${k.prefix}…`, k.lastUsedAt ? t('used {date}', { date: shortDate(new Date(k.lastUsedAt)) }) : t('never used')].filter(Boolean).join(' · ')}</div>
               </button>
               {/* A full-access key can belong to a grown-up: then it reads their private journal. */}
               <OwnerSelect value={k.owner ?? 'shared'} members={members.filter(m => m.grownUp && !m.helper)} onChange={v => api.setKeyOwner(k.id, v).then(() => { load(); reloadCore() }, e => toast(e instanceof ApiError ? e.message : t('Could not change who it belongs to'), true))} label={t('Who {name} belongs to', { name: k.name })} />
@@ -3445,8 +3526,8 @@ function DisplaysSection({ toast }: { toast: (m: string, persist?: boolean) => v
                   <button type="button" className="plain-btn key-item-info" onClick={() => { setRenaming(k); setRenameValue(k.name) }} aria-label={t('Rename device {name}', { name: k.name })}>
                     <div className="settings-row-label">{k.name}</div>
                     <div className="settings-row-sub">
-                      {t('created {date}', { date: new Date(k.createdAt).toLocaleDateString(intlLocale()) })}
-                      {k.lastUsedAt ? ` · ${t('used {date}', { date: new Date(k.lastUsedAt).toLocaleDateString(intlLocale()) })}` : ` · ${t('never used')}`}
+                      {t('created {date}', { date: shortDate(new Date(k.createdAt)) })}
+                      {k.lastUsedAt ? ` · ${t('used {date}', { date: shortDate(new Date(k.lastUsedAt)) })}` : ` · ${t('never used')}`}
                     </div>
                   </button>
                   <DeviceKindSelect value={deviceKindValue(k, members)} onChange={v => changeKind(k, v)} label={t('What {name} is', { name: k.name })} legacy={!deviceKindValue(k, members)} />
@@ -3504,7 +3585,24 @@ function WebhooksSection({ toast }: { toast: (m: string, persist?: boolean) => v
   const [url, setUrl] = useState('')
   const [evs, setEvs] = useState<string[]>([])
   const [shown, setShown] = useState<{ url: string; secret: string } | null>(null)
+  const [editing, setEditing] = useState<Webhook | null>(null)
   const load = () => { api.getWebhooks().then(setHooks).catch(() => {}) }
+  const fields = (u: string, setU: (v: string) => void, e: string[], setE: (f: (s: string[]) => string[]) => void) => <>
+    <div className="field"><label htmlFor="webhook-url">{t('URL')}</label><input id="webhook-url" type="url" value={u} onChange={x => setU(x.target.value)} placeholder="https://…" autoFocus /></div>
+    <div className="field">
+      <label>{t('Events')}</label>
+      <div className="chip-row">
+        {BUS_EVENTS.map(ev => (
+          <button key={ev} type="button" className={`chip ${e.includes(ev) ? 'active' : ''}`} aria-pressed={e.includes(ev)} onClick={() => setE(s => s.includes(ev) ? s.filter(x => x !== ev) : [...s, ev])}>{ev}</button>
+        ))}
+      </div>
+    </div>
+  </>
+  const saveEdit = async () => {
+    if (!editing || !editing.url.trim() || editing.events.length === 0) return
+    try { await api.updateWebhook(editing.id, { url: editing.url.trim(), events: editing.events }); setEditing(null); load(); toast(t('Saved: {title}', { title: editing.url.trim() })) }
+    catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save.'), true) }
+  }
   useEffect(load, [])
 
   const create = async () => {
@@ -3518,7 +3616,7 @@ function WebhooksSection({ toast }: { toast: (m: string, persist?: boolean) => v
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not rotate secret'), true) }
   }
   const copy = async (secret: string) => { try { await navigator.clipboard.writeText(secret); toast(t('Secret copied')) } catch { toast(t('Could not copy — select and copy manually'), true) } }
-  const del = async (id: string) => { if (!await dialog.confirm({ title: t('Delete this webhook?'), confirmLabel: t('Delete'), danger: true })) return; try { await api.deleteWebhook(id); load() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete webhook'), true) } }
+  const del = async (id: string, url: string) => { if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: url }), confirmLabel: t('Delete'), danger: true })) return; try { await api.deleteWebhook(id); load() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not delete webhook'), true) } }
 
   return (
     <Section id="webhooks" title={t('Webhooks')} icon={<WebhookIcon width={16} height={16} />}>
@@ -3541,27 +3639,27 @@ function WebhooksSection({ toast }: { toast: (m: string, persist?: boolean) => v
             <div className="settings-row-sub">{h.events.join(', ')}</div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+            <button className="link-btn" onClick={() => setEditing(h)} aria-label={t('Edit webhook {url}', { url: h.url })}>{t('Edit')}</button>
             <button className="link-btn" onClick={() => rotate(h)} aria-label={t('Rotate secret for {url}', { url: h.url })}>{t('Rotate secret')}</button>
-            <button className="icon-btn" onClick={() => del(h.id)} aria-label={t('Delete webhook {url}', { url: h.url })}><TrashIcon width={16} height={16} /></button>
+            <button className="icon-btn" onClick={() => del(h.id, h.url)} aria-label={t('Delete webhook {url}', { url: h.url })}><TrashIcon width={16} height={16} /></button>
           </div>
         </div>
       ))}
       {adding ? (
         <div style={{ marginTop: 10 }}>
-          <div className="field"><label>{t('URL')}</label><input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" autoFocus /></div>
-          <div className="field">
-            <label>{t('Events')}</label>
-            <div className="chip-row">
-              {BUS_EVENTS.map(ev => (
-                <button key={ev} className={`chip ${evs.includes(ev) ? 'active' : ''}`} aria-pressed={evs.includes(ev)} onClick={() => setEvs(s => s.includes(ev) ? s.filter(x => x !== ev) : [...s, ev])}>{ev}</button>
-              ))}
-            </div>
-          </div>
-          <button className="btn btn-primary btn-block" onClick={create} disabled={!url.trim()}>{t('Add webhook')}</button>
+          {fields(url, setUrl, evs, setEvs)}
+          <button className="btn btn-primary btn-block" onClick={create} disabled={!url.trim() || !evs.length}>{t('Add webhook')}</button>
         </div>
       ) : (
         <button className="add-row-btn" onClick={() => setAdding(true)}><PlusIcon width={20} height={20} />{t('New webhook')}</button>
       )}
+      {editing && <Sheet title={t('Edit webhook')} onClose={() => setEditing(null)} actions={<>
+        <button className="btn btn-secondary" onClick={() => setEditing(null)}>{t('Cancel')}</button>
+        <button className="btn btn-primary" onClick={() => void saveEdit()} disabled={!editing.url.trim() || !editing.events.length}>{t('Save')}</button>
+      </>}>
+        {fields(editing.url, u => setEditing({ ...editing, url: u }), editing.events, f => setEditing({ ...editing, events: f(editing.events) }))}
+        <p className="field-hint">{t('The signing secret stays the same.')}</p>
+      </Sheet>}
     </Section>
   )
 }
@@ -3630,7 +3728,7 @@ function YourDataSection({ hostPortalUrl, toast, onImported }: { hostPortalUrl?:
             <li>{t('Cloudflare: delete the Worker and its D1 database.')}</li>
             <li>{t('Home Assistant: uninstall the add-on and remove its data.')}</li>
           </ul>
-          <a className="text-link" href={`${DOCS_URL}/your-data/deleting-everything`} target="_blank" rel="noopener">{t('How to delete everything')}</a>
+          <a className="text-link block-link" href={`${DOCS_URL}/your-data/deleting-everything`} target="_blank" rel="noopener">{t('How to delete everything')}</a>
         </div>
       )}
     </Section>

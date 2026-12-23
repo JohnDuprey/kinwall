@@ -1,12 +1,12 @@
 // Family photos (server: routes/photos.ts): a grid of the family's pictures, which the Board's
 // picture card and the screensaver can show. Anyone can look; uploading, captions and deleting need
 // an admin key. Photos are shrunk in the browser before upload (photos.ts).
+import { AddButton, BackButton, useFabAdd } from './PageHeading.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, getAdminKey, MOCK } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { announce } from './a11y.tsx'
-import { ChevronLeft } from './icons.tsx'
 import Sheet from './Sheet.tsx'
 import { preparePhoto, PhotoFormatError } from './photos.ts'
 import type { Photo, PhotoQuota } from './types.ts'
@@ -23,6 +23,7 @@ export default function Photos() {
   const [quota, setQuota] = useState<PhotoQuota | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const fab = useFabAdd()
   const [openId, setOpenId] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const zipInput = useRef<HTMLInputElement>(null)
@@ -77,19 +78,20 @@ export default function Photos() {
   const ready = isAdmin && !!quota && !progress
   const full = !!quota && quota.maxBytes !== null && quota.usedBytes >= quota.maxBytes
 
+  const addPhotos = { label: t('Add photos'), onClick: () => input.current?.click(), disabled: !ready || full }
   return (
     <div className="photos scroll-y">
       <div className="photos-head">
-        <a className="paint-btn" href="#/activities" aria-label={t('Back to activities')}><ChevronLeft /></a>
+        <BackButton href="#/activities" label={t('Activities')} ariaLabel={t('Back to activities')} />
         <div className="photos-title">
           <h2>{t('Photos')}</h2>
           {quota && <span className="photos-quota">{photoCount(quota.count - (quota.memoryPhotos ?? 0))}{quota.memoryPhotos ? ` ${t('(+{n} in memories)', { n: quota.memoryPhotos })}` : ''} · {quota.maxBytes === null ? mb(quota.bytes) : t('{used} of {total}', { used: mb(quota.usedBytes), total: mb(quota.maxBytes) })}</span>}
         </div>
         {isAdmin && <>
           <input ref={input} type="file" accept="image/*" multiple hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; upload(f) }} />
-          <button className="btn btn-primary" disabled={!ready || full} onClick={() => input.current?.click()}>
-            {progress ? t('Uploading {n} of {total}…', { n: Math.min(progress.done + 1, progress.total), total: progress.total }) : t('Add photos')}
-          </button>
+          {progress ? <span className="photos-quota" role="status">{t('Uploading {n} of {total}…', { n: Math.min(progress.done + 1, progress.total), total: progress.total })}</span>
+            : !fab && <AddButton fab={false} add={addPhotos} />}
+          {fab && <AddButton fab add={addPhotos} />}
         </>}
       </div>
       {isAdmin && (
@@ -189,7 +191,7 @@ function PhotoSheet({ photo, isAdmin, members, onClose, onChanged, index, count,
         </div>
       </> : owner && <p className="field-hint">{t('For {name}', { name: `${owner.avatar} ${owner.name}` })}</p>}
       <p className="field-hint">{t('Added {date}', { date: new Date(photo.createdAt).toLocaleDateString(intlLocale(), { dateStyle: 'medium' }) })} · {photo.width}×{photo.height} · {t('{n} KB', { n: Math.round(photo.bytes / 1024) })}</p>
-      {isAdmin && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={remove} disabled={busy}>{t('Delete photo')}</button></div>}
+      {isAdmin && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={remove} disabled={busy}>{t('Delete photo…')}</button></div>}
     </Sheet>
   )
 }

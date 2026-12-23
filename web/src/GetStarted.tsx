@@ -58,7 +58,7 @@ export default function GetStarted() {
             <li key={id}>
               <a className="get-started-item" href={r.href}>
                 <span className="get-started-emoji" aria-hidden="true">{r.emoji}</span>
-                <span className="get-started-text"><span className="get-started-title">{tm(r.title)}</span><span className="get-started-why">{tm(r.why)}</span></span>
+                <span className="get-started-text"><span className="get-started-title">{id === 'family' && members.length === 1 ? t('Add the rest of your family') : tm(r.title)}</span><span className="get-started-why">{tm(r.why)}</span></span>
                 <span className="get-started-go" aria-hidden="true">›</span>
               </a>
             </li>

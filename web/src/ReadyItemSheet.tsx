@@ -76,6 +76,6 @@ export default function ReadyItemSheet({ recipes, recipe, item, onClose, onSaved
         {item && !item.recipeId && <div className="field"><label htmlFor={`${formId}-name`}>{t('What is it?')}</label><input id={`${formId}-name`} type="text" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></div>}
       </fieldset>
     </form>
-    {item && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete')}</button></div>}
+    {item && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete item…')}</button></div>}
   </Sheet>
 }

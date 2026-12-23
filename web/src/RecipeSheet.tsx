@@ -271,7 +271,7 @@ function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, onClose, onSa
     void run(() => recipe ? api.updateRecipe(recipe.id, body) : api.createRecipe(body), t('Recipe saved'))
   }
   const remove = async () => {
-    if (!recipe || !await dialog.confirm({ title: t('Delete “{title}”?', { title: recipe.name }), body: t('This removes the recipe from the library. Existing meals keep their saved ingredients.'), confirmLabel: t('Delete recipe'), danger: true })) return
+    if (!recipe || !await dialog.confirm({ title: t('Delete “{title}”?', { title: recipe.name }), body: t('This removes the recipe from the library. Existing meals keep their saved ingredients.'), confirmLabel: t('Delete'), danger: true })) return
     void run(() => api.deleteRecipe(recipe.id), t('Recipe deleted'))
   }
   // Once, for a basic added after the recipes that use it: their lines that name it (and aren't linked) link to it.

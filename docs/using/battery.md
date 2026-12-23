@@ -2,13 +2,13 @@
 
 Some people find a full day hard to keep up with: getting started, switching between things, having enough left for the evening. The energy battery is a rough daily guess at how much energy someone has, from how they slept and felt against what their day asks of them. When a day ahead looks likely to run them low, it gives a gentle heads-up while there's still time to plan a rest or move something.
 
-A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides Temp check, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
+A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides check-in questions and points, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
 
 It's a guide, not a measurement. The numbers are simple weights picked by hand (below), and every number comes with what made it, so you can see when it's wrong and ignore it. The one real measure is the person: each evening it asks **How drained do you feel?**, and after a couple of weeks of answers it adjusts itself to how their days actually feel.
 
 ## Turning it on
 
-A parent turns on **Energy battery** in the person's **Temp check** settings in [Settings → Family](../settings/family.md#temp-check). It's off by default and needs Temp check on, since sleep and feelings are what charge it. The same switch turns on the evening question below. There are no other settings.
+A parent turns on **Energy battery** in the person's **Check-in questions** settings in [Settings → Family](../settings/family.md#check-ins). It's off by default and needs the check-in questions on, since sleep and feelings are what charge it. The same switch turns on the evening question below. There are no other settings.
 
 ## Where you see it
 
@@ -43,7 +43,7 @@ Other feelings don't change it. The start never goes under 0% or over 100%.
 | Back to back: an event overlapping any earlier event, or starting less than 15 minutes after the latest end | −5 |
 | A late evening: an event ending after 8 PM | −10 |
 | Chores: 1 for every 2 points (rounded up), up to 15 a day | −1 to −15 |
-| A Temp check goal for the day | −5 |
+| A check-in goal for the day | −5 |
 | Adjusted for how they've felt lately (see below) | up to ±25 |
 
 Event length uses actual elapsed time, including overnight events and clock changes. All of an event's effort counts on the day it starts; late-evening labels use the family's clock.
@@ -66,7 +66,7 @@ Every day shows its reasons, for example "Sleep: ok (+60) · Late evening yester
 
 ## How drained do you feel?
 
-With the battery on, the evening check asks one more question from the person's evening time (**Ask at** in their Temp check settings, 9:00 PM to start) until midnight: **How drained do you feel?** with 😊 **Full**, 🙂 **OK**, 😌 **Low** and 😴 **Empty**, or **Skip**. It saves on the tap, and **Change** lets them answer again until midnight. After midnight it stays open as [last night's check-in](snapshot.md#last-nights-check-in) until noon or their morning Temp check, and the answer counts for the evening's own day.
+With the battery on, the evening check asks one more question from the person's evening time (**Ask at** in their check-in settings, 9:00 PM to start) until midnight: **How drained do you feel?** with 😊 **Full**, 🙂 **OK**, 😌 **Low** and 😴 **Empty**, or **Skip**. It saves on the tap, and **Change** lets them answer again until midnight. After midnight it stays open as [last night's check-in](snapshot.md#last-nights-check-in) until noon or their morning check-in questions, and the answer counts for the evening's own day.
 
 * On a day with a goal and **Evening goal check** on, it's part of the **🎯 Goal check** card, and the push is the goal check's own **Did you finish your goal? 🎯**. One push, not two.
 * On a day without one, a **🔋 Evening check** card asks just this, and their own phones and tablets get one push: **How drained do you feel? 🔋** ("A quick check-in before bed."). Tapping it opens their [journal](journal.md). It's not added to the family's feed, and it comes through during the [night hours](night.md) like the goal check.
@@ -112,7 +112,7 @@ It's worked out from sleep and feelings, so it's as private as [Insights](insigh
 
 `GET /api/members/{id}/battery` returns `{ memberId, on, today, days, warnings }`:
 
-* `on`: false unless their Temp check and `tempCheck.battery` are on (then `days` and `warnings` are empty).
+* `on`: false unless their check-in questions and `tempCheck.battery` are on (then `days` and `warnings` are empty).
 * `days`: the 7 days up to today, then 3 days ahead, oldest first: `{ date, forecast, start, drain, level, reasons: [{ text, points }], lowBefore, felt }`. `lowBefore` is the first event that takes the battery under 25%, or `null`. `felt` is that evening's answer (`full`, `ok`, `low`, `empty`) or `null`. A reason with `points: 0` is a note ("Learning: 4 of 10 check-ins").
 * The answer itself is `drained` on `GET/PUT /api/members/{id}/temp-check` (`full`, `ok`, `low`, `empty` or `skip`; today, or last night's date while its check-in is still open), with `drainedOpen` and `answered.drained`. Their own device and admin keys only (and connected apps with `aiHealthAccess`); `null` and 403 for everyone else.
 * `warnings`: `[{ date, text, suggestions }]` for today and the days ahead.

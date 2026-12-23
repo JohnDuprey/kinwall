@@ -2,15 +2,15 @@
 
 Insights turn a person's check-ins into patterns they can see: how they've been sleeping, which feelings come up most, how their goals went, next to what Kinwall already knows (chores done, activity time, books finished, how busy their calendar was). Once there are a few weeks of check-ins, Insights point out connections like "Goals were met more often after good sleep (7 of 9 vs 2 of 8)".
 
-A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides Temp check, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
+A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides check-in questions and points, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
 
-It's built on [Temp check](snapshot.md#temp-check) answers, the [evening goal check](snapshot.md#evening-goal-check) and [journal](journal.md) moods, so it's as private as the journal.
+It's built on [check-in questions](snapshot.md#check-in-questions) answers, the [evening goal check](snapshot.md#evening-goal-check) and [journal](journal.md) moods, so it's as private as the journal.
 
 ## Opening Insights
 
 * **📈 Insights** at the top of their [journal](journal.md).
 * **Open insights** on their [profile](profiles.md) (on their own device and parents' devices only).
-* **Settings → Family**, in the person's **Temp check** settings (parents), **Open insights**.
+* **Settings → Family**, in the person's **Check-in questions** settings (parents), **Open insights**.
 
 Pick **Last 4 weeks**, **Last 3 months** or **Last year** at the top.
 
@@ -32,7 +32,7 @@ Charts are drawn to scale in the person's color and work in light and dark mode.
 
 Everything is counted by the family's day, in the family's time zone ([Settings → General](../settings/general.md)).
 
-* **Sleep** and **feelings** from Temp check.
+* **Sleep** and **feelings** from the check-in questions.
 * **Goals**: set (not skipped), and how they went: Yes, Partly or Not today. The goal's words and the notes aren't used.
 * **Journal**: how many entries and their mood emoji. The words are never read.
 * **Chores** done and approved for them, and their points.

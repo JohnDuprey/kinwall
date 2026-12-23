@@ -32,9 +32,9 @@ What stays readable in the database, so the list can be filtered and sorted: the
 * The [export](export-import.md) is your own backup, so it holds health entries in plain form. Importing it encrypts them again.
 * Changing `ENCRYPTION_KEY` isn't supported yet: with a new key, existing health entries (like calendar logins) can't be read. Keep the key with your backups.
 
-### Temp check
+### Check-in questions
 
-[Temp check](../using/snapshot.md#temp-check) answers about **sleep** and **feelings**, and each person's own feelings added with **Other…** (they might name something medical), are health data and get the same treatment as health entries: encrypted with `ENCRYPTION_KEY` (bound to the person, the day and the column), refused without a key, never in the server logs. The **goal** is family content, stored in plain form like a note.
+[check-in questions](../using/snapshot.md#check-in-questions) answers about **sleep** and **feelings**, and each person's own feelings added with **Other…** (they might name something medical), are health data and get the same treatment as health entries: encrypted with `ENCRYPTION_KEY` (bound to the person, the day and the column), refused without a key, never in the server logs. The **goal** is family content, stored in plain form like a note.
 
 * **Who sees the answers:** the person's own device and parents' devices. A shared wall screen can take answers but shows only that they answered. Another person's device sees only that they answered.
 * **Webhooks** get `tempcheck.changed` with the person and the day, never the answers.
@@ -76,7 +76,7 @@ Moods, sleep, feelings, whether you answered and goal check outcomes are still s
 
 ### Insights
 
-[Insights](../using/insights.md) are built from Temp check answers, goal checks and journal moods, so they're treated like the journal:
+[Insights](../using/insights.md) are built from check-in answers, goal checks and journal moods, so they're treated like the journal:
 
 * **Computed on request, never stored.** Nothing new is saved, so there's nothing extra to encrypt, back up or delete: the server opens the encrypted answers, works out the charts and sentences for that one request and forgets them. Journal **words are never read**, only how many entries there were and their mood emoji.
 * **Who can open them:** the person's own device and parents' devices (for kids, parents can see them too). Never a shared wall screen (403, and it shows no link) or another person's device.
@@ -91,7 +91,7 @@ The [energy battery](../using/battery.md) is worked out from sleep and feelings,
 * **Who can see it:** the person's own device and parents' devices. Never a shared wall screen, the Board, a profile or another person's device.
 * **Connected apps** get nothing (403; the refill MCP tools are refused too) until a parent turns on **Let connected apps see health entries**.
 * **Push text** comes from the calendar and chores only ("Tomorrow looks full: 5 events and a late evening…"), never sleep or feelings, and goes only to the person's own devices. It isn't added to the family's notification feed.
-* Never in the server logs, webhooks, the snapshot or the export. The drained answers are in a parent's [export](export-import.md) with the rest of Temp check.
+* Never in the server logs, webhooks, the snapshot or the export. The drained answers are in a parent's [export](export-import.md) with the rest of the check-in answers.
 
 ### Medications
 
@@ -121,7 +121,7 @@ Your family's content: member names, events, chores, lists, settings, [trackers]
 [Newscast](../using/newscast.md) is built from your family's content each time it's opened, so nothing in it is a second copy, and a change (a deleted photo, someone left out) shows at once. Only announcements and reactions are stored, in plain form, for 30 days.
 
 * **What it shows:** approved chores (one line per person per day, grown-ups too), rewards marked given, family photos and Paint drawings, finished books, memories' headlines (never their words), birthdays, and announcements, with who reacted.
-* **What it never shows:** the Health tracker, medications, journals (private or not), Temp check answers and goals, goal checks, the energy battery, check-ins, Insights, Security activity, notifications, chores waiting for an OK or sent back, reward requests and declines, points and balances. Newscast doesn't read any of them, and a test checks that none of them appear on any device.
+* **What it never shows:** the Health tracker, medications, journals (private or not), check-in answers and goals, goal checks, the energy battery, check-ins, Insights, Security activity, notifications, chores waiting for an OK or sent back, reward requests and declines, points and balances. Newscast doesn't read any of them, and a test checks that none of them appear on any device.
 * **Who sees what:** grown-ups-only announcements only on parents' and grown-ups' own devices, never kids' devices or wall screens. A post a parent removed shows as a note only to its author and parents. A parent can leave a person out of Newscast entirely.
 * **Webhooks** get `newscast.posted` for announcements to everyone, never for grown-ups-only ones. Connected apps read it with `list_newscast` and can't post.
 

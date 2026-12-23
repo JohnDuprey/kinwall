@@ -9,7 +9,7 @@ const board = readFileSync(new URL('../src/Board.tsx', import.meta.url), 'utf8')
 test('chores has a distinct title and secondary actions in a sheet', () => {
   assert.match(chores, /<h2 className="period-label">\{t\('Chores'\)\}<\/h2>/)
   assert.match(chores, /<Sheet title=\{t\('Chore actions'\)\}/)
-  assert.match(chores, /className="fab"/)
+  assert.match(chores, /parentDevice && fab && <AddButton fab /)
   assert.doesNotMatch(chores, /chores-library-btn/)
 })
 

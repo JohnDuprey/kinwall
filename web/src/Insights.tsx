@@ -3,6 +3,7 @@
 // Everything is worked out on the server (server/src/insights.ts); this page only draws it. Hand-rolled
 // charts, to scale, in the member's color. Opens on their own device and parents' devices only; the
 // server refuses everyone else (403), and this page says so kindly.
+import { BackButton } from './PageHeading.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Choose } from './PickField.tsx'
 import { api, ApiError } from './api.ts'
@@ -38,6 +39,7 @@ export default function Insights({ memberId }: { memberId?: string }) {
   const shown = data?.memberId === member.id && data.range === range ? data : null
   return (
     <div className="profile insights scroll-y" style={{ ['--m' as string]: member.color }}>
+      <div className="page-back"><BackButton href={`#/profile/${encodeURIComponent(member.id)}`} label={member.name} ariaLabel={t("Back to {name}'s profile", { name: member.name })} /></div>
       <section className="profile-top">
         <div className="profile-hero">
           <Face m={member} className="profile-avatar" aria-hidden="true" />
@@ -70,7 +72,7 @@ function Body({ member, d }: { member: Member; d: InsightsData }) {
       {batteryOn(member.tempCheck) && <BatteryCard member={member} full />}
       <Card id="in-summary" title={t('In short')} note={t('{day} to today', { day: shortDate(d.from) })}>
         <ul className="insights-summary">{d.summary.map(s => <li key={s.id}>{s.text}</li>)}</ul>
-        {!member.tempCheck?.on && !any(x => x.checkedIn) && <p className="profile-note">{t('Temp check is off for {name}. A parent can turn it on in Settings → Family.', { name: member.name })}</p>}
+        {!member.tempCheck?.on && !any(x => x.checkedIn) && <p className="profile-note">{t('Check-in questions are off for {name}. A parent can turn them on in Settings → Family → Check-ins.', { name: member.name })}</p>}
       </Card>
       {(member.tempCheck?.on || c.daysWithCheckIns > 0) && <Card id="in-connections" title={t('Connections')} note={c.ready && c.list.length ? tn(c.daysWithCheckIns, '{n} day with check-ins', '{n} days with check-ins') : undefined}>
         {!c.ready && <p className="insights-wait">🌱 {keepCheckingIn(c.daysWithCheckIns)}</p>}

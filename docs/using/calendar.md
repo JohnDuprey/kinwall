@@ -26,7 +26,7 @@ Calendar has four: **Day**, **Week** (**3 Day** on a phone), **Month** and **Sch
 
 A shorter overnight event stays on the time grid. An event covering a whole calendar day appears in the all-day row even when a clock change makes that day shorter than 24 hours. Multi-day timed events read “From 6:00 PM” on their start day, “Until 3:00 PM” on their end day, and “All day” on whole days in between in Schedule. Month shows those endpoint labels and leaves out times on whole days.
 
-The bars keep member avatars and endpoint times, wrapping onto a second line when needed. An event ending at midnight says “Until midnight” on its last covered day. The rows have the same spacing as other event chips. When there are too many rows to fit, “Scroll for more events” appears below the bars: scroll within that area, or focus it and use the arrow keys, to reach the remaining events while the hourly grid stays visible. Moving an event into the all-day row does not change its saved times or its timed-event setting.
+The bars keep member avatars and endpoint times, wrapping onto a second line when needed. An event ending at midnight says “Until midnight” on its last covered day. The rows have the same spacing as other event chips. When there are too many rows to fit, “Scroll for more events” appears below the bars: scroll within that area, or focus it and use the arrow keys, to reach the remaining events while the hourly grid stays visible. On short screens (a Nest Hub, a small phone) the area shows one row of bars, so the hours keep most of the height. Moving an event into the all-day row does not change its saved times or its timed-event setting.
 
 The Day, Week and 3 Day grids open at 7 AM, or on today an hour before now (with now always on screen). A screen 1280 pixels wide or more, and a [cast screen](../settings/this-display.md), shrinks the hour rows so 7 AM to 9 PM fits without scrolling, as far as it can while staying readable. An event too short for two lines shows its time after its title ("Team Meeting · 4:30 PM"), and the line for now runs under the events, marked by a dot at the left edge.
 
@@ -97,7 +97,7 @@ On a wall or a tablet, each button says what it counts (**💊 3 to take**, **�
 Below them are the cards:
 
 * **Clock**: a big clock and the date, with the weather now, today's high and low, and the next 4 days. On a phone, the current temperature, conditions and location sit beside the time when there’s room. The four forecast days share one row underneath. The clock never gets cut off: the other cards give it the room, and a shorter screen (under 900 pixels tall, like a tablet on its side) leaves out the next 4 days. The weather needs a weather location in [General settings](../settings/general.md).
-* **Today**: everyone's events for today, with times or "All day", a bar in each member's color and their avatars. An event with a category shows its emoji (⚽ Soccer Practice), so it matches Calendar, where the category's color fills it. Birthdays 🎂 come first, then what's on now (and all-day events), then what's coming up later today. Events that have finished fold into one row at the bottom, like **3 events earlier today ›**; tap it to see them, faded, in a sheet. So late in the day the card shows what's left, not what's over. Above them, 🎯 today's goals from [Temp check](snapshot.md#temp-check), for people who chose to show theirs (on a display pinned to one person, only theirs).
+* **Today**: everyone's events for today, with times or "All day", a bar in each member's color and their avatars. An event with a category shows its emoji (⚽ Soccer Practice), so it matches Calendar, where the category's color fills it. Birthdays 🎂 come first, then what's on now (and all-day events), then what's coming up later today. Events that have finished fold into one row at the bottom, like **3 events earlier today ›**; tap it to see them, faded, in a sheet. So late in the day the card shows what's left, not what's over. Above them, 🎯 today's goals from [check-in questions](snapshot.md#check-in-questions), for people who chose to show theirs (on a display pinned to one person, only theirs).
 * **Coming up**: the next 6 days, grouped by day, with each day's weather and birthdays. Where the add button covers the bottom of the card, events stop above it and **+N more** sits beside it.
 * **Due soon** (full lists only): open list items due in the next week, overdue ones first in red, plus urgent and important items with no date. Each shows its list's emoji and the owner's avatar.
 * **Chores today** (full lists only): a bar per member showing how many of today's chores are left.
@@ -118,7 +118,7 @@ On a parent's phone or computer, the top of the Board lists what's still missing
 
 * **📆 Connect a calendar**: no calendars yet. Opens Settings → Calendars.
 * **🖼️ Put Kinwall on the wall**: no device paired yet. Opens the **Add a device with a code** sheet.
-* **👪 Add your family**: only one person in the family. Opens Settings → Family → Members.
+* **👪 Add the rest of your family**: only one person in the family. Opens Settings → Family → Members.
 * **🔑 Add a second way in**: one passkey and no unused recovery codes. Opens Settings → Access → Recovery codes.
 
 Each row goes once it's done, and the card goes when none are left. **Not now** hides it on that device for 30 days. Wall screens and kids' devices never show it.
@@ -266,7 +266,7 @@ Who an event is for never depends on telling colors apart: the avatars always sh
 
 Tapping a reminder notification (or **View** in the bell) opens `#/calendar?event=<id>&at=<start>`: Calendar, on that day in its last view (Month switches to Schedule), with the event open. Close it and you're looking at the event's day.
 
-`#/home?checkin=<member id>` opens that person's day at their check-in, and `#/home?poll=<id>` (a new poll in the bell) opens that poll. See [Daily check-in](snapshot.md#daily-check-in).
+`#/home?checkin=<member id>` opens that person's day at their check-in, and `#/home?poll=<id>` (a new poll in the bell) opens that poll. See [Daily check-in](snapshot.md#check-in-points).
 
 ## Follow an event on your phone
 

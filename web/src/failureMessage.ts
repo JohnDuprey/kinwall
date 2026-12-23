@@ -38,3 +38,9 @@ export function passkeyErrorText(e: unknown): string {
   if (name === 'InvalidStateError') return t('This device already has a passkey for Kinwall.')
   return t("Couldn't use the passkey. Try again.")
 }
+
+/** Whether a passkey can be made at this address: browsers need a secure context (https, or
+ * localhost) and a domain name for the passkey, never an IP address. */
+export function passkeyAddressOk(hostname: string, secure: boolean): boolean {
+  return secure && !/^(\d+\.){3}\d+$|^\[/.test(hostname)
+}

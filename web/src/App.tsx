@@ -23,7 +23,7 @@ import Trackers from './Trackers.tsx'
 import { shownActivities } from './activityConfig.ts'
 import { DeviceKindSelect, SeesFamilySwitch } from './settingsControls.tsx'
 import { readSetupResume, resumeAtPasskey } from './setupResume.ts'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery, usePhoneHeader } from './useIsPhone.ts'
+import { SHORT_LANDSCAPE, WIDE_BOTTOM_BAR, useIsPhone, useMediaQuery, usePhoneHeader } from './useIsPhone.ts'
 import { useNavMode, type NavMode } from './useNavMode.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance, useTheme, type LockedView } from './useTheme.ts'
 import { lockedOut, meSlot, navBadgeCount, restingHash } from './calendarViews.ts'
@@ -157,6 +157,7 @@ function featureRedirect(s: Settings, section: string, sub: string | undefined, 
  * phone on its side has room for seven 44px rail buttons, so its rail does the same at seven, and
  * so does a cast screen's rail of bigger buttons. */
 const MAX_TABS = 5
+const MAX_WIDE_TABS = 8 // a portrait tablet or wall: seven and More
 const MAX_SHORT_RAIL = 7
 
 function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: string; mode: NavMode; items: NavItem[]; toApprove?: number; rewardRequests?: number }) {
@@ -189,11 +190,16 @@ function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: str
     : null
   const badge = (key: string) => badgeFor(count(key))
   const bottom = mode === 'bottom'
-  const max = bottom ? MAX_TABS : Math.min(railLimit, shortRail ? MAX_SHORT_RAIL : Infinity)
+  const wideBar = useMediaQuery(WIDE_BOTTOM_BAR)
+  const max = bottom ? (wideBar ? MAX_WIDE_TABS : MAX_TABS) : Math.min(railLimit, shortRail ? MAX_SHORT_RAIL : Infinity)
   const overflow = items.length > max
   const shown = overflow ? items.slice(0, max - 1) : items
   const rest = overflow ? items.slice(max - 1) : []
   const inRest = rest.some(i => i.key === tab)
+  // The page you're on, when it's under More, takes More's place so "you are here" shows (it still opens More).
+  const here = rest.find(i => i.key === tab)
+  const MoreSlotIcon = here?.Icon ?? MoreIcon
+  const moreWord = here ? tm(here.label) : t('More')
   const btn = bottom ? 'tab-btn' : 'nav-rail-btn'
   return (
     <nav ref={rail} className={bottom ? 'tab-bar' : `nav-rail nav-rail-${mode}`} aria-label={t('Main')}>
@@ -207,7 +213,7 @@ function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: str
       {overflow && (
         <button className={`${btn} ${inRest ? 'active' : ''}`} aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}
           aria-label={inRest ? t('More, showing {tab}', { tab: tm(rest.find(i => i.key === tab)!.label) }) : t('More')}>
-          <MoreIcon />{bottom ? ` ${t('More')}` : <span>{t('More')}</span>}{badgeFor(Math.max(0, ...rest.map(i => count(i.key))))}
+          <MoreSlotIcon />{bottom ? ` ${moreWord}` : <span>{moreWord}</span>}{badgeFor(Math.max(0, ...rest.map(i => count(i.key))))}
         </button>
       )}
       {more && (
@@ -577,7 +583,7 @@ const PAIR_POLL_MS = 3000
  * pairing is the only way in, so it opens straight to that. */
 /** A screen big enough to be the family wall (a TV or a large display), not a laptop. */
 const WALL_SIZED = '(min-width: 1600px) and (min-height: 900px)'
-function PairingGate({ onKey }: { onKey: (banner?: string) => void }) {
+function PairingGate({ onKey, unfinished }: { onKey: (banner?: string) => void; unfinished?: boolean }) {
   // The app's own "Pair with a code" opens the page with ?start=pair: straight to the code, no second tap.
   const [mode, setMode] = useState<'choose' | 'pair' | 'manual' | 'recovery'>(() => (inNativeApp() && new URLSearchParams(location.search).get('start') === 'pair') || !passkeysSupported() ? 'pair' : 'choose')
   const [error, setError] = useState('')
@@ -610,6 +616,9 @@ function PairingGate({ onKey }: { onKey: (banner?: string) => void }) {
         <Brand />
         <h1>{t('Welcome home 👋')}</h1>
         <p>{t("Sign in to manage your family's calendar, chores and lists.")}</p>
+        {/* Setup was claimed but its passkey step never finished (another device, cleared storage):
+            there's no passkey to sign in with, so say what does work. */}
+        {unfinished && <p className="state-card gate-unfinished" role="status">{t('Setup wasn’t finished, so no parent has a passkey yet. Use a recovery code if you saved them, or tap Enter a key manually and use the server’s ADMIN_API_KEY to finish.')}</p>}
         {error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
         {inNativeApp() ? <>
           {/* Passkeys need the app to be tied to this server's domain, which a self-hosted server can't be. */}
@@ -1210,11 +1219,13 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const [wizardActive, setWizardActive] = useState<boolean | null>(null)
   const [oauthFlags, setOauthFlags] = useState({ google: false, microsoft: false })
   const [passkeyRequired, setPasskeyRequired] = useState(false)
+  const [unfinished, setUnfinished] = useState(false) // claimed, but no parent ever made a passkey
   useEffect(() => {
     const resume = readSetupResume()
     api.getSetup().then(async s => {
       setOauthFlags(s.oauth)
       setPasskeyRequired(s.passkeyRequired)
+      setUnfinished(s.claimed && !s.hasPasskey)
       if (hasKey && resume) return setWizardActive(true) // mid-wizard reload (OAuth round trip, locked phone)
       // Claimed but the passkey step never finished on a host that requires one (reload before
       // it, or a support re-issued link): an admin key here reopens the wizard at that step.
@@ -1494,7 +1505,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // The app takes it from here (it refreshes and reloads, or shows its own sign-in): blank, not
   // the pairing screen, so a signed-in phone never flashes "Pair this app".
   if (!hasKey && rejected && inNativeApp()) return <WaitForApp />
-  if (!hasKey) return <PairingGate onKey={banner => { if (banner) setBannerMsg(banner); setHasKey(true) }} />
+  if (!hasKey) return <PairingGate unfinished={unfinished} onKey={banner => { if (banner) setBannerMsg(banner); setHasKey(true) }} />
   if (!settings || !membersLoaded) {
     return (
       <div className={`gate-screen boot-screen${inNativeApp() ? ' native' : ''}`} style={bootMarkStyle()} role="main">
@@ -1505,8 +1516,14 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   }
 
   const nav = navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId)
-  // "Me" is lit on their own profile only, not while looking at someone else's.
-  const navTab = (section === 'profile' || section === 'journal') && sub !== meMemberId ? '' : section === 'medications' || section === 'insights' || section === 'away' ? '' : section
+  // "Me" is lit on their own profile only, not while looking at someone else's. Pages with no nav
+  // item of their own light the one their back button goes to: Away days → Chores, someone's
+  // insights → their profile (Me when it's theirs), medicines → Health (Trackers) on a grown-up's device.
+  const navTab = (section === 'profile' || section === 'journal' || section === 'insights') && sub !== meMemberId ? ''
+    : section === 'insights' ? 'profile'
+    : section === 'away' ? 'chores'
+    : section === 'medications' ? (parentDevice ? 'trackers' : sub === meMemberId ? 'profile' : '')
+    : section
   return (
     <AppContext.Provider value={{
       settings, members, categories, selectedMemberId: effectiveMemberId, setSelectedMemberId: setMemberId,

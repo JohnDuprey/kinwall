@@ -135,3 +135,7 @@
 .setup-check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--control-edge); display: grid; place-items: center; }
 .setup-feature-card.active .setup-check { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-ink); }
 .setup-form-anchor { scroll-margin-top: 12px; }
+/* Back, Skip and the main button: on a narrow phone the right pair wraps rather than squeezing. */
+.setup-nav { flex-wrap: wrap; }
+.setup-nav-right { flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+@media (max-width: 420px) { .setup-nav .setup-btn { padding-left: 18px; padding-right: 18px; } }

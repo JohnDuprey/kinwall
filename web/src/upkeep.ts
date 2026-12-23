@@ -2,7 +2,7 @@
 // web/test/upkeep.test.ts covers it. The dates themselves are upkeep-rules.ts, the same file the
 // server uses.
 import { daysBetween } from './upkeep-rules.ts'
-import { formatDate, MONTH_DAY, t, tn } from './i18n.ts'
+import { DAY, formatDate, MONTH_DAY, t, tn } from './i18n.ts'
 import type { UpkeepEntry, UpkeepJob, UpkeepThing } from './types.ts'
 
 const day = (d: string) => new Date(`${d}T12:00:00`)
@@ -22,6 +22,13 @@ export function dueLabel(j: Pick<UpkeepJob, 'nextDue' | 'status'>, today: string
 }
 
 /** How a job repeats: "Every 3 months", "Every April 15 and October 15", "Once, on Nov 5". */
+/** The job sheet's due line: "Due in 3 days · Sat, Jan 2", or just "Due Sat, Jan 2" when the label is already a date. */
+export function dueFact(j: Pick<UpkeepJob, 'nextDue' | 'status'>, today: string): string {
+  if (!j.nextDue) return t('Done')
+  const date = formatDate(day(j.nextDue), DAY)
+  return daysBetween(today, j.nextDue) >= 14 ? t('Due {date}', { date }) : `${dueLabel(j, today)} · ${date}`
+}
+
 export function repeatLabel(j: Pick<UpkeepJob, 'repeatKind' | 'every' | 'unit' | 'onMonths' | 'onDay' | 'dueOn'>): string {
   if (j.repeatKind === 'once') return j.dueOn ? t('Once, on {date}', { date: formatDate(day(j.dueOn), MONTH_DAY) }) : t('Once')
   if (j.repeatKind === 'on') {

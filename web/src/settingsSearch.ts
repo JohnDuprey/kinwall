@@ -21,6 +21,7 @@ export const SEARCH_ALIASES: Record<string, string[]> = {
   appearance: ['font', 'dark mode'],
   'appearance-on-this-device': ['font', 'dark mode'],
   passkeys: ['password', 'sign in', 'login'],
+  'check-ins': ['temp check', 'daily check-in', 'mood', 'feelings'], // the old names of the check-in questions and points
   'paired-devices': ['pair', 'pairing', 'wall screen', 'kid device', 'add a device', 'tablet'],
 }
 

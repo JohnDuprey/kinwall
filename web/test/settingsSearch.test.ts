@@ -64,4 +64,5 @@ test('aliases: what people type finds the card that holds it', () => {
   assert.ok(finds('appearance-on-this-device', 'font'))
   assert.ok(finds('passkeys', 'password'))
   assert.ok(finds('paired-devices', 'pair'))
+  assert.ok(finds('check-ins', 'temp check')) // the old name of the check-in questions
 })

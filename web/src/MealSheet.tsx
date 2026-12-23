@@ -108,7 +108,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
     finally { setBusy(false) }
   }
   const remove = async () => {
-    if (!meal || !await dialog.confirm({ title: t('Delete “{title}”?', { title: meal.title }), body: t('Remove this meal from the plan? Items already added to shopping lists stay there.'), confirmLabel: t('Delete meal'), danger: true })) return
+    if (!meal || !await dialog.confirm({ title: t('Delete “{title}”?', { title: meal.title }), body: t('Remove this meal from the plan? Items already added to shopping lists stay there.'), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true); setError('')
     try { await api.deleteMeal(meal.id); toast(t('Meal deleted')); onSaved() }
     catch (e) { setError(e instanceof Error ? e.message : t('Could not delete meal.')) }
@@ -210,7 +210,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
       </div>}
       {admin && !meal && <p className="field-hint">{t('Save this meal to put it on a calendar.')}</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
-      {meal && admin && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={remove}>{t('Delete meal')}</button></div>}
+      {meal && admin && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={remove}>{t('Delete meal…')}</button></div>}
     </form>}
     {swapping && meal && swapRange && <SwapPicker meal={meal} range={swapRange} recipes={recipes} onPick={other => void swap(other)} onClose={() => setSwapping(false)} />}
     {picking && <RecipePicker recipes={recipes} currentId={draft.recipeId} saved={savedRecipe} onPick={pick} onClose={() => setPicking(false)} />}

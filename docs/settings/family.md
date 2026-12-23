@@ -19,7 +19,7 @@ Each member has:
 * **Their own devices show the whole family** (parents only; on by default for a grown-up, off for a kid or a helper, and marking someone a grown-up, a kid or a helper moves it to that default): their own paired tablet or phone app (an everyday-access device that belongs to them) shows everyone's events, chores and lists instead of only theirs, and **Show only** on that device is theirs to set. Off, it shows only their things. Either way it's still their device: chores ticked there count for them, notes are posted as them, and it does things only as them (their own chores, calendars and list items; no settings). Other people's private things, such as journals and check-ins, stay private, and notifications still follow only them. Parents' full-access phones always show everyone. It's also offered when pairing a device for them ([Paired devices](access.md#paired-devices)). API: `seesFamily`.
 
 * **Transition reminders** (parents only, off by default): see [below](#transition-reminders).
-* **Temp check** (parents only, off by default): daily questions at the end of their day. See [below](#temp-check).
+* **Check-in questions** (parents only, off by default): daily questions at the end of their day. See [below](#check-ins).
 * **Featured in Newscast** and **Can post in Newscast** (parents only, both on by default): see [below](#newscast).
 
 * **Looks after** (helpers only): the kids they look after. See [Helpers](#helpers).
@@ -65,9 +65,14 @@ In the Kinwall app for iPhone, the next leave-by or start-prep time is also a Li
 
 API: `transitionReminders` on `GET /api/members` and in `PATCH /api/members/{id}` (admin key), as `{ "on": true, "minutes": [10, 5], "repeat": { "every": 5, "within": 30 }, "leaveBy": true }`. `repeat` may be `null`. The MCP tool `update_member` takes the same object. It's included in [exports](../your-data/export-import.md).
 
-### Temp check
+### Check-ins
 
-Daily questions at the end of the person's [day](../using/snapshot.md#temp-check). Shown while **Check-ins & journal** is on in [Features](general.md#features). Turn on **Temp check**, then choose which questions they get (all on to start):
+A check-in closes each person's [day](../using/snapshot.md#check-in): a few quick questions, if they're on, then **I'm all caught up** for the day's points. Both are set up in one **Check-ins** card on this tab, under **Members** (parents only, shown while **Check-ins & journal** is on in [Features](general.md#features)):
+
+* **Check-in points** (Off, 1, 2, 3, 5, 10; Off to start): what reading your day to the end and tapping **I'm all caught up** earns, once a day ([Check-in points](../using/snapshot.md#check-in-points)). Shown while **Chores & points** is on. API: `checkInPoints`.
+* **Check-in questions**: one row per person with chips for the questions they get (or **Questions off**) and **Change**, which opens their sheet at its **Check-in** part.
+
+In a person's sheet, the **Check-in** part shows the family's points as a 🏠 chip and has their questions. Turn on **Check-in questions** (off by default), then choose which questions they get (all on to start):
 
 * **How did you sleep?**
 * **How are you feeling?**
@@ -109,7 +114,6 @@ Also on this tab, for parents only:
 |---|---|---|
 | **Late completion credit** | 0%, 25%, 50%, 75%, 100% | 50% |
 | **Streak grace** | 0–3 missed days per rolling week | 1 |
-| **Daily check-in points** | Off, 1, 2, 3, 5, 10 — what reading your day to the end earns, once a day ([daily check-in](../using/snapshot.md#daily-check-in)); hidden while **Check-ins & journal** is off | Off |
 | **Leaderboard** | on/off — hides the chore leaderboard and rank badges | On |
 | **Kids can suggest chores** | on/off: kids send their own chore ideas with the points they think they're worth, for you to approve ([Kids suggest chores](../using/chores.md#kids-suggest-chores), `kidChoreSuggestions`) | On |
 | **Rewards** | on/off — kids spend points on rewards you set, with your OK; off hides [Rewards](../using/rewards.md) and refuses requests (`rewardsEnabled`) | On |

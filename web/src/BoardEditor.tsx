@@ -314,7 +314,7 @@ export function BoardPresetRows({ toast }: { toast: (m: string, persist?: boolea
         onClose={() => setEditing(null)}
         onSave={(layout, name) => void save(current ? presets.map(p => p.id === current.id ? { ...p, name, layout } : p) : [...presets, { id: `p_${Date.now().toString(36)}`, name, layout }], t('Saved: {name}', { name }))}
         onDelete={current ? async () => {
-          if (!await dialog.confirm({ title: t('Delete {name}?', { name: current.name }), body: t('Screens using it go back to the family wall layout.'), confirmLabel: t('Delete'), danger: true })) return
+          if (!await dialog.confirm({ title: t('Delete “{name}”?', { name: current.name }), body: t('Screens using it go back to the family wall layout.'), confirmLabel: t('Delete'), danger: true })) return
           await save(presets.filter(p => p.id !== current.id), t('Deleted: {name}', { name: current.name }))
         } : undefined} />}
     </>

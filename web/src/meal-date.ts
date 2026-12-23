@@ -3,7 +3,7 @@ import { dateKey } from './date.ts'
 import type { MealKind, MealSlot, MealStatus, RecipeKind } from './meal-types.ts'
 import { asShown, showsFor, type Shown } from './family.ts'
 import { ordersInLabel } from './orders.ts'
-import { formatDate, intlLocale, msg, t, tm, tn } from './i18n.ts'
+import { dateRange, formatDate, intlLocale, MONTH_DAY, msg, t, tm, tn } from './i18n.ts'
 import { germanUnitFor } from '../../server/src/recipe-units.ts'
 
 export const MEAL_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -63,14 +63,11 @@ export function planDay(today: string, from: string, to: string) {
 export function mealDayLabel(date: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) {
   return formatDate(new Date(`${date}T12:00:00`), options)
 }
-/** Keep ordinary weeks short; identify a different year and both sides of New Year when room allows. */
+/** The week's range, the same way Calendar writes one (i18n.ts dateRange): "Dec 13 – 19", with the
+ * year only when it isn't this year; `includeYear` false drops it (a phone's compact toolbar). */
 export function mealWeekRange(from: string, to: string, today: string, includeYear = true) {
-  const crossYear = from.slice(0, 4) !== to.slice(0, 4)
-  const otherYear = to.slice(0, 4) !== today.slice(0, 4)
-  return t('{from} – {to}', {
-    from: mealDayLabel(from, { month: 'short', day: 'numeric', ...(includeYear && crossYear ? { year: 'numeric' } : {}) }),
-    to: mealDayLabel(to, { month: 'short', day: 'numeric', ...(includeYear && (crossYear || otherYear) ? { year: 'numeric' } : {}) }),
-  })
+  const [a, b] = [new Date(`${from}T12:00:00`), new Date(`${to}T12:00:00`)]
+  return includeYear ? dateRange(a, b, new Date(`${today}T12:00:00`)) : t('{from} – {to}', { from: formatDate(a, MONTH_DAY), to: formatDate(b, MONTH_DAY) }) // Intl would add the years
 }
 export const servingsLabel = (n: number) => tn(n, '{n} serving', '{n} servings')
 // Kitchen fractions for what recipes print (0.5 -> ½, 1.25 -> 1¼); anything else as a plain number.

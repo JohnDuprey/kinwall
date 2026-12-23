@@ -26,21 +26,13 @@ With the [energy battery](battery.md) on for them, a **🔋 Battery** card sits 
 
 Every section has a friendly empty state ("Nothing on the calendar — enjoy it.").
 
-## Daily check-in
+## Check-in
 
-When a parent turns on **Daily check-in points** in [Settings → Family](../settings/family.md#chores), the bottom of someone's day has an **I'm all caught up ✓ · +3 points** button. It wakes up once they've scrolled to the end (right away if the whole day fits on the screen). Tapping it earns the points with a little confetti, and the button becomes **Checked in today ✓**.
+A check-in closes someone's day. Both parts sit together in one **☀️ Check-in** section at the bottom of their **Day** view: their check-in questions first, when a parent has turned them on, then **I'm all caught up** for the day's check-in points. Both are set up in one place, [Settings → Family → Check-ins](../settings/family.md#check-ins). (Check-in questions used to be called Temp check.)
 
-* Once per person per day, in the family's time zone. Checking in again the same day earns nothing.
-* Only on the **Day** view, and only while **Chores & points** is on. Off (the default) hides it.
-* It works wherever their day opens: on the wall, their own device or a parent's. A device that belongs to one person can only check in for them.
-* A link to `#/home?checkin=<member id>` opens their day scrolled to the **Temp check**, or to the evening goal check from their evening time, or to this button when they have no Temp check. It follows the same rules as tapping them at the top of the calendar: a device that belongs to someone else just opens the calendar.
-* The points are theirs to spend, like chore points, and count as **Points earned** on their [profile](profiles.md), which also counts their check-ins. The [leaderboard](chores.md) ranks chore points only, so checking in never moves anyone up or down.
+### Check-in questions
 
-API: `POST /api/members/{id}/check-in` returns `{ date, points, awarded, balance }` (`awarded` is 0 when they already checked in today; 400 while check-ins are off). The snapshot has `checkedIn` and `checkInPoints`. A new check-in sends the `checkin.completed` [webhook](../integrations/webhooks.md). Check-ins are in [exports](../your-data/export-import.md).
-
-## Temp check
-
-A few quick questions at the end of someone's day, above the check-in. It's part of **Check-ins & journal** in [Features](../settings/general.md#features): turned off there, Temp check, goal checks and the energy battery are hidden for everyone and their notifications stop; answers are kept. A parent turns it on per person in [Settings → Family](../settings/family.md#temp-check) (off by default) and picks which questions they get:
+A few quick questions at the end of someone's day, just above **I'm all caught up**. They're part of **Check-ins & journal** in [Features](../settings/general.md#features): turned off there, check-in questions and points, goal checks and the energy battery are hidden for everyone and their notifications stop; answers are kept. A parent turns them on per person in [Settings → Family → Check-ins](../settings/family.md#check-ins) (off by default) and picks which questions they get:
 
 * **How did you sleep last night?** Five big buttons: 😄 Great, 🙂 Good, 😐 OK, 😕 Poorly, 😫 Terrible.
 * **How are you feeling today?** Pick any: great, good, fine, ok, bad, awful, tired, sore. **Other…** adds their own word; it becomes one of their choices from then on, so it's there next time.
@@ -53,11 +45,23 @@ Who sees what:
 * **Their own device and parents' devices** show their answers (😄 Slept great · Feeling good, tired · 🎯 Finish my book report).
 * **A shared wall screen** lets them answer, but once they have it shows only **Answered ✓**, never how they slept or felt. **Change** starts the questions fresh there.
 * **The goal** is for the family: it stays up all day on the [Board](calendar.md#board-view) in the **Today** card (for people with **Show the goal on the Board** on; when you pick one person in the family filter it shows only theirs, and a kid's own device leaves out the grown-ups' goals) and as a line above the calendar when it shows just that person (pinned, filtered, or on their own device).
-* Sleep and feelings are health data: encrypted on the server and kept from connected apps. See [Privacy](../your-data/privacy.md#temp-check).
+* Sleep and feelings are health data: encrypted on the server and kept from connected apps. See [Privacy](../your-data/privacy.md#check-in-questions).
+
+### Check-in points
+
+When a parent turns on **Check-in points** in [Settings → Family → Check-ins](../settings/family.md#check-ins), the bottom of someone's day has an **I'm all caught up ✓ · +3 points** button. It wakes up once they've scrolled to the end (right away if the whole day fits on the screen). Tapping it earns the points with a little confetti, and the button becomes **Checked in today ✓**.
+
+* Once per person per day, in the family's time zone. Checking in again the same day earns nothing.
+* Only on the **Day** view, and only while **Chores & points** is on. Off (the default) hides it.
+* It works wherever their day opens: on the wall, their own device or a parent's. A device that belongs to one person can only check in for them.
+* A link to `#/home?checkin=<member id>` opens their day scrolled to the **Check-in questions**, or to the evening goal check from their evening time, or to this button when they have no check-in questions. It follows the same rules as tapping them at the top of the calendar: a device that belongs to someone else just opens the calendar.
+* The points are theirs to spend, like chore points, and count as **Points earned** on their [profile](profiles.md), which also counts their check-ins. The [leaderboard](chores.md) ranks chore points only, so checking in never moves anyone up or down.
+
+API: `POST /api/members/{id}/check-in` returns `{ date, points, awarded, balance }` (`awarded` is 0 when they already checked in today; 400 while check-ins are off). The snapshot has `checkedIn` and `checkInPoints`. A new check-in sends the `checkin.completed` [webhook](../integrations/webhooks.md). Check-ins are in [exports](../your-data/export-import.md).
 
 ### Evening goal check
 
-With **Evening goal check** on (in the person's [Temp check settings](../settings/family.md#temp-check)), a day they set a goal ends with a follow-up. At the time they chose (9:00 PM to start), if they haven't answered yet:
+With **Evening goal check** on (in the person's [check-in settings](../settings/family.md#check-ins)), a day they set a goal ends with a follow-up. At the time they chose (9:00 PM to start), if they haven't answered yet:
 
 * their own phones and tablets get a push: **Did you finish your goal? 🎯** with the goal. Tapping it opens their [journal](journal.md), where the check waits at the top. The bell's feed gets the same line. It comes through during the [night hours](night.md) too.
 * a **🎯 Goal check** card shows at the bottom of their **Day** view until midnight. After that it becomes [last night's check-in](#last-nights-check-in).
@@ -66,19 +70,19 @@ With the [energy battery](battery.md#how-drained-do-you-feel) on, the same card 
 
 Three big buttons: 🎉 **Yes**, 🌗 **Partly**, 🌱 **Not today**. The answer saves on the tap. Then, if their journal keeps notes, three optional lines: **What helped?**, **What got in the way?** and **Next time I'll…**, with **Save** or **No notes**. The card thanks them ("Nice work, Maya ✓", or something kind for Partly and Not today) and **Change** lets them answer again until midnight, or the next morning while [last night's check-in](#last-nights-check-in) is open. There's one prompt per person per day, and none on days they skipped the goal.
 
-Who sees it: like sleep and feelings. Their own device and parents' devices show the answer and notes; a shared wall screen can take the answer but then shows only **Answered ✓**; another person's device can't answer for them. Answers and notes are encrypted on the server and kept from connected apps unless a parent allows it. See [Privacy](../your-data/privacy.md#temp-check).
+Who sees it: like sleep and feelings. Their own device and parents' devices show the answer and notes; a shared wall screen can take the answer but then shows only **Answered ✓**; another person's device can't answer for them. Answers and notes are encrypted on the server and kept from connected apps unless a parent allows it. See [Privacy](../your-data/privacy.md#check-in-questions).
 
 ### Last night's check-in
 
 Late evenings run past midnight (a parent's evening check at 11:00 PM, say), so the evening check doesn't vanish when the date changes. After midnight it stays open as **🌙 Last night's check-in**, with that day's date, until the first of:
 
 * **noon** the next day,
-* their **morning Temp check** (answering sleep, feelings or the goal for the new day starts it; opening the app doesn't), or
+* their **morning check-in questions** (answering sleep, feelings or the goal for the new day starts it; opening the app doesn't), or
 * **Skip last night**, which closes it for good.
 
 It shows at the top of their journal and in their **Day** view above the morning questions. While something is unanswered it asks **Finish last night's check-in?** (with **Skip last night**); once answered, **Change** still works until it closes. Answers are saved to the evening's own day, so the journal, [Insights](insights.md) and the [energy battery](battery.md) count them there, and answering it isn't this morning's Temp check. Who can see and answer it, and private journals, work as above.
 
-If it's still unanswered in the morning, their own phones and tablets get one push from 7:00 AM: **Last night's check-in is still open 🌙**, "Finish it or skip it." Held at [night](night.md#reminders-at-night) (it waits until the night hours end, and not after noon), never what they answered or their goal, not in the family's feed, and never after they finished, skipped or did their morning Temp check.
+If it's still unanswered in the morning, their own phones and tablets get one push from 7:00 AM: **Last night's check-in is still open 🌙**, "Finish it or skip it." Held at [night](night.md#reminders-at-night) (it waits until the night hours end, and not after noon), never what they answered or their goal, not in the family's feed, and never after they finished, skipped or did their morning check-in questions.
 
 API: `GET /api/members/{id}/temp-check?date=` and `PUT /api/members/{id}/temp-check?date=` (today by default; body `{ sleep, feelings, goal, goalSkipped, custom, followup, drained, lastNightSkipped }`, only what's sent changes). `followup` is `{ outcome: "yes" | "partly" | "no", helped, hindered, next }` (notes up to 500 characters each), today only, or yesterday while last night's check-in is open; the response has `followup`, `followupOpen` and `answered.followup`. `drained` (`full`, `ok`, `low`, `empty` or `skip`) is the energy battery's question, with the same days, `drainedOpen` and `answered.drained`. Today's response has `lastNight`: `{ date, pending }` while last night's check-in is open (`pending`: something is unanswered), else `null`. `lastNightSkipped: true` with `?date=` last night closes it. Anything else outside that window answers 403. `private: true` means sleep and feelings are withheld from this device (`answered` still says which questions have answers). See the [REST API](../integrations/rest-api.md).
 

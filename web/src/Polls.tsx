@@ -209,7 +209,7 @@ export function PollSheet({ id, onClose }: { id: string; onClose: () => void }) 
     if (saved) try { setPoll(await api.updatePoll(poll.id, { mealId: saved.id })); changed() } catch (e) { fail(e, t('Could not link the meal.')) }
   }
   const more = async (action: string) => {
-    if (action !== 'delete' || !await dialog.confirm({ title: t('Delete “{title}”?', { title: poll.question }), body: t('The poll and everyone’s votes go away.'), confirmLabel: t('Delete poll'), danger: true })) return
+    if (action !== 'delete' || !await dialog.confirm({ title: t('Delete “{title}”?', { title: poll.question }), body: t('The poll and everyone’s votes go away.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deletePoll(poll.id); changed(); toast(t('Poll deleted')); onClose() } catch (e) { fail(e, t('Could not delete the poll.')) }
   }
 
@@ -258,7 +258,7 @@ export function PollSheet({ id, onClose }: { id: string; onClose: () => void }) 
     {parentDevice && !tripLink && closing === null && <div className="field poll-more">
       <label htmlFor={`poll-more-${poll.id}`} className="sr-only">{t('More')}</label>
       <div className="choice-actions" role="group" aria-label={t('More')}>
-        <button type="button" className="link-btn link-danger" onClick={() => void more('delete')}>{t('Delete poll')}</button>
+        <button type="button" className="link-btn link-danger" onClick={() => void more('delete')}>{t('Delete poll…')}</button>
       </div>
     </div>}
     {planning && <MealSheet meal={planning.meal} initial={planning.initial} recipes={planning.recipes} admin owner={null} onClose={() => setPlanning(null)} onSaved={saved => void planned(saved)} onRecipe={() => {}} />}

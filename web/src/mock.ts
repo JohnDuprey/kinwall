@@ -1255,7 +1255,7 @@ export const mock = {
   },
   putTempCheck: async (memberId: string, body: TempCheckInput, date = dateKey(new Date())): Promise<TempCheck> => {
     const prev = await mock.getTempCheck(memberId, date)
-    if (!prev.settings.on) throw new Error('Temp check is off for them (Settings → Family)')
+    if (!prev.settings.on) throw new Error('Check-in questions are off for them (Settings → Family → Check-ins)')
     if (body.lastNightSkipped) { lastNightSkips.add(`${memberId}:${date}`); bump(); return mock.getTempCheck(memberId, date) }
     const goal = body.goalSkipped ? null : body.goal !== undefined ? body.goal?.trim() || null : prev.goal
     const feelings = body.feelings !== undefined ? (body.feelings?.length ? body.feelings : null) : prev.feelings
@@ -2371,7 +2371,7 @@ export const mock = {
   getWebhooks: async (): Promise<Webhook[]> => webhooks.map(h => ({ ...h })),
   createWebhook: async (url: string, evs: string[]) => { const h = { id: uid(), url, events: evs, enabled: true, createdAt: new Date().toISOString() }; webhooks.push(h); return { ...h, secret: crypto.randomUUID() } },
   rotateWebhookSecret: async (id: string) => ({ ...webhooks.find(h => h.id === id)!, secret: crypto.randomUUID() }),
-  updateWebhook: async (id: string, patch: Partial<Webhook>) => ({ id, url: patch.url ?? '', events: patch.events ?? [], enabled: patch.enabled ?? true, createdAt: new Date().toISOString() }),
+  updateWebhook: async (id: string, patch: Partial<Webhook>) => { webhooks = webhooks.map(h => h.id === id ? { ...h, ...patch } : h); return webhooks.find(h => h.id === id)! },
   deleteWebhook: async (id: string) => { webhooks = webhooks.filter(h => h.id !== id) },
 }
 

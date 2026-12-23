@@ -3,6 +3,7 @@
 // to someone at home for those days, coming back afterward), and streaks, schoolwork and bus
 // reminders wait. Lives at #/away, reachable from Chores, Settings → Family and a trip, and keeps
 // working with Trips turned off. Grown-ups set it up; everyone sees who's away.
+import { BackButton, EmptyState, PageHeading } from './PageHeading.tsx'
 import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
@@ -106,15 +107,14 @@ export default function Away() {
     return who.parent ? <button key={p.id} type="button" className="outing-row" aria-haspopup="dialog" onClick={() => setEditing(p)}>{body}</button> : <div key={p.id} className="outing-row">{body}</div>
   }
   return <div className="meals-view outings-view trips-view scroll-y">
-    {backTo && <a className="link-btn trip-back" href={`#/trips?${new URLSearchParams({ trip: backTo.id })}`}>‹ {backTo.title}</a>}
-    <div className="meals-heading"><div><h1>{t('Away days')}</h1><p className="field-hint">{t('Pauses someone’s chores, streaks, schoolwork and bus reminders on the days they’re away. Medicines and bedtimes keep going.')}</p></div>
-      {who.parent && <div className="meal-actions"><button className="btn btn-primary" onClick={() => { setFromTrip(null); setEditing('new') }}><PlusIcon /> {t('Add away days')}</button></div>}
-    </div>
+    <PageHeading title={t('Away days')} hint={t('Pauses someone’s chores, streaks, schoolwork and bus reminders on the days they’re away. Medicines and bedtimes keep going.')}
+      back={backTo ? <BackButton href={`#/trips?${new URLSearchParams({ trip: backTo.id })}`} label={backTo.title} /> : <BackButton href="#/chores" label={t('Chores')} />}
+      add={who.parent ? { label: t('Add away days'), onClick: () => { setFromTrip(null); setEditing('new') } } : null} />
     {mine && <p className="state-card trip-enjoy">{kept ? t('✈️ Enjoy your trip! Your usual chores wait until you’re back, except the ones a grown-up kept due.') : t('✈️ Enjoy your trip! Your usual chores wait until you’re back.')}</p>}
     {!who.parent && <p className="field-hint">{t('Away days are set by grown-ups.')}</p>}
     {error && <LoadError what="away" error={error} onRetry={retry} />}
     {!loaded && !error ? <p role="status">{t('Loading away days…')}</p> : <>
-      {!current.length && <p className="state-card">{t('Nobody is set to be away. For band camp, a weekend at Grandma’s or a trip, add away days so chores don’t pile up.')}</p>}
+      {!current.length && <EmptyState emoji="✈️" actions={who.parent && <button type="button" className="btn btn-secondary" onClick={() => { setFromTrip(null); setEditing('new') }}><PlusIcon /> {t('Add away days')}</button>}>{t('Nobody is set to be away. For band camp, a weekend at Grandma’s or a trip, add away days so chores don’t pile up.')}</EmptyState>}
       {current.length > 0 && <section className="outing-section" aria-labelledby="away-now"><h2 id="away-now">{t('Now and coming up')}</h2><div className="outing-list">{current.map(row)}</div></section>}
       {past.length > 0 && <details className="settings-disclosure"><summary>{tn(past.length, 'Past ({n})', 'Past ({n})')}</summary><div className="outing-list">{past.map(row)}</div></details>}
     </>}
@@ -188,7 +188,7 @@ function AwayEditor({ period, start, others, onClose }: { period: AwayPeriod | n
     } finally { setBusy(false) }
   }
   const remove = async () => {
-    if (!period || !await dialog.confirm({ title: t('Delete “{name}”?', { name: period.label }), body: t('Days already past stay excused, so streaks and history don’t change. Days ahead go back to normal.'), confirmLabel: t('Delete away days'), danger: true })) return
+    if (!period || !await dialog.confirm({ title: t('Delete “{name}”?', { name: period.label }), body: t('Days already past stay excused, so streaks and history don’t change. Days ahead go back to normal.'), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     try { await api.deleteAway(period.id, period.revision); changed(); toast(t('Deleted: {name}', { name: period.label })); onClose() } catch (e) { setError(errText(e, t('Could not delete.'))) } finally { setBusy(false) }
   }

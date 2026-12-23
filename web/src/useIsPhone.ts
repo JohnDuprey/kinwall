@@ -42,8 +42,11 @@ export const BIG_SCREENS: [string, number][] = [
   ['(min-width: 3200px) and (min-height: 1800px)', 2],
   ['(min-width: 2300px) and (min-height: 1250px)', 1.5],
   ['(min-width: 1700px) and (min-height: 950px)', 1.125],
+  ['(min-width: 1000px) and (min-height: 1700px) and (orientation: portrait)', 1.25], // a wall in portrait
 ]
+/** A tablet or wall in portrait wide enough for seven bottom tabs instead of four and More. */
+export const WIDE_BOTTOM_BAR = '(min-width: 800px)'
 export function useScreenK(cast = false): number {
-  const on = [useMediaQuery(BIG_SCREENS[0][0]), useMediaQuery(BIG_SCREENS[1][0]), useMediaQuery(BIG_SCREENS[2][0])]
+  const on = [useMediaQuery(BIG_SCREENS[0][0]), useMediaQuery(BIG_SCREENS[1][0]), useMediaQuery(BIG_SCREENS[2][0]), useMediaQuery(BIG_SCREENS[3][0])]
   return cast ? 1 : BIG_SCREENS.find((_, i) => on[i])?.[1] ?? 1
 }

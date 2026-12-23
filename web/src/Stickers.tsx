@@ -2,13 +2,13 @@
 // with chore points (server: routes/stickers.ts). Every call is display-key allowed, so it works on
 // the wall. Placed stickers store x/y as 0-1 fractions of the page, so a page looks the same on
 // any screen; changes save a moment after the last tap/drag (one PATCH per burst).
+import { BackButton } from './PageHeading.tsx'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { api, ApiError } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { announce, Segmented } from './a11y.tsx'
 import { dateKey } from './date.ts'
-import { ChevronLeft } from './icons.tsx'
 import type { StickerPack, StickerPatch, StickerPlacement } from './types.ts'
 import { rewardsOn } from './types.ts'
 import { Face } from './Face'
@@ -207,7 +207,7 @@ export default function Stickers() {
   return (
     <div className="stickers">
       <div className="stickers-head">
-        <a className="paint-btn" href="#/activities" aria-label={t('Back to activities')}><ChevronLeft /></a>
+        <BackButton compact href="#/activities" label={t('Activities')} ariaLabel={t('Back to activities')} />
         <div className="chip-row stickers-members" role="group" aria-label={t('Whose sticker book?')}>
           {members.map(m => (
             <button key={m.id} className={`chip ${m.id === memberId ? 'active' : ''}`} aria-pressed={m.id === memberId}

@@ -163,8 +163,14 @@ function PersonSnapshot({ member, onClose, toCheckIn }: { member: Member; onClos
       {shown && (range === 'day' ? <DayView snap={shown} tz={tz} close={onClose} onToggle={toggleChore} books={settings.features.trackersReading ? books : []} /> : <WeekView snap={shown} tz={tz} close={onClose} />)}
       {/* Last night's check-in, still open after midnight: before this morning's questions. */}
       {shown?.range === 'day' && settings.features.checkIns && member.tempCheck?.on && (member.tempCheck.evening || member.tempCheck.battery) && <GoalFollowUp member={member} lastNight />}
-      {shown?.range === 'day' && settings.features.checkIns && member.tempCheck?.on && <TempCheck member={member} />}
-      {shown && <CheckIn snap={shown} onDone={() => setSnap(s => s && { ...s, checkedIn: true })} />}
+      {/* Check-in, one section: their questions (when on), then "I'm all caught up" for the day's points. */}
+      {shown?.range === 'day' && settings.features.checkIns && (member.tempCheck?.on || (settings.features.chores && checkInState(shown, false) !== 'hidden')) && (
+        <section className="snap-checkins" aria-labelledby={`checkin-${member.id}`}>
+          <h3 className="snap-heading" id={`checkin-${member.id}`}>{t('☀️ Check-in')}</h3>
+          {member.tempCheck?.on && <TempCheck member={member} />}
+          <CheckIn snap={shown} onDone={() => setSnap(s => s && { ...s, checkedIn: true })} />
+        </section>
+      )}
       {shown?.range === 'day' && settings.features.checkIns && member.tempCheck?.on && (member.tempCheck.evening || member.tempCheck.battery) && <GoalFollowUp member={member} />}
       {checklistFor?.checklist && (
         <GetStuffDone listId={checklistFor.checklist.listId} onClose={() => setChecklistFor(null)}
@@ -177,7 +183,7 @@ function PersonSnapshot({ member, onClose, toCheckIn }: { member: Member; onClos
   )
 }
 
-/** Temp check: their daily questions (sleep, feelings, a goal), one tap each. On a shared wall the
+/** Check-in questions: their daily questions (sleep, feelings, a goal), one tap each. On a shared wall the
  * server keeps sleep and feelings private (tc.private): once answered it says "Answered ✓", and
  * "Change" starts fresh rather than showing what they picked. */
 function TempCheck({ member }: { member: Member }) {
@@ -225,8 +231,7 @@ function TempCheck({ member }: { member: Member }) {
   ].filter(Boolean).join(' · ')
 
   return (
-    <section className="snap-temp" aria-label={t('Temp check')}>
-      <h3 className="snap-heading">{t('🌡️ Temp check')}</h3>
+    <div className="snap-temp" role="group" aria-label={t('Check-in questions')}>
       {!open ? (
         <div className="snap-temp-done">
           <p role="status"><strong>{t('Thanks, {name} ✓', { name: member.name })}</strong><span className="snap-meta">{summary}</span></p>
@@ -277,7 +282,7 @@ function TempCheck({ member }: { member: Member }) {
         )}
         {done && <button className="btn btn-primary btn-block" onClick={() => { setOpen(false); announce(t('Thanks, {name}', { name: member.name })) }}>{t('Done ✓')}</button>}
       </>}
-    </section>
+    </div>
   )
 }
 

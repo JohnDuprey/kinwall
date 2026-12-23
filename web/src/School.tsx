@@ -10,6 +10,7 @@ import { SCHOOL_KINDS as KINDS, schoolKindLabel as kindLabel } from './schoolwor
 import { Fragment, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { EmptyState } from './PageHeading.tsx'
 import { preparePhoto } from './photos.ts'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
@@ -166,7 +167,7 @@ export default function School() {
 
   const canAddWork = who.parent && inSchool.length > 0 && view !== 'log'
   return <div className="meals-view outings-view school-view scroll-y">
-    <div className="meals-heading"><div><h1>{t('School')}</h1><p className="field-hint">{t('Each kid’s lessons and homework, and the time they spend learning.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('School')}</h2><p className="field-hint">{t('Each kid’s lessons and homework, and the time they spend learning.')}</p></div>
       <div className="meal-actions">
         {who.parent && <button className="btn btn-secondary" onClick={() => setSetup(true)}>{t('Set up')}</button>}
         {!phone && canAddWork && <button className="btn btn-secondary" onClick={() => setWork('new')}><PlusIcon /> {t('Add schoolwork')}</button>}
@@ -182,10 +183,9 @@ export default function School() {
       </div>
     </Sheet>}
 
-    {!inSchool.length ? <div className="state-card">
-      <p>{who.parent ? t('Pick which kids are in school, and whether they’re homeschooled or go to a school.') : t('A grown-up can pick which kids are in school.')}</p>
-      {who.parent && <button className="btn btn-primary" onClick={() => setSetup(true)}>{t('Set up School')}</button>}
-    </div> : <>
+    {!inSchool.length ? <EmptyState emoji="🎒" actions={who.parent && <button type="button" className="btn btn-primary" onClick={() => setSetup(true)}>{t('Set up School')}</button>}>
+      {who.parent ? t('Pick which kids are in school, and whether they’re homeschooled or go to a school.') : t('A grown-up can pick which kids are in school.')}
+    </EmptyState> : <>
       <Segmented tabs idBase="school-tab" label={t('School views')} value={view} onChange={setView} options={[{ key: 'today', label: t('Today') }, { key: 'week', label: t('Week') }, { key: 'log', label: t('Time') }, ...(who.parent && data.kids.some(k => k.mode === 'enrolled') ? [{ key: 'grades' as const, label: t('Grades') }] : []), ...(who.parent ? [{ key: 'records' as const, label: t('Records') }] : [])]} />
 
       {who.parent && data.waiting.length > 0 && <section className="outing-section school-waiting" aria-labelledby="school-waiting">
@@ -227,9 +227,11 @@ export default function School() {
                 <Segmented aria-labelledby={`school-lunch-${m.id}`} label={t('Lunch tomorrow')} value={ask.choice} onChange={choice => void pickLunch(m.id, choice)} options={[{ key: 'school', label: t('School lunch') }, { key: 'packed', label: t('Packed') }]} /></>
               : ask.choice === 'packed' ? t('Packed lunch tomorrow') : t('School lunch tomorrow')}</li>}
             {(school || k.teacherName) && <li><span aria-hidden="true">{k.teacherName ? '🧑‍🏫' : '🏫'}</span> {k.teacherName && school ? t('{teacher}, {school}', { teacher: k.teacherName, school: school.name }) : k.teacherName ? t('Teacher: {name}', { name: k.teacherName }) : school!.name}{school && <Phone c={school} />}</li>}
-            {k.teacherName && (k.teacherEmail || k.teacherLink) && <li><span aria-hidden="true">💬</span> {t('Reach {name}:', { name: k.teacherName })}{' '}
-              {k.teacherEmail && <a href={`mailto:${k.teacherEmail}`}>{k.teacherEmail}</a>}{k.teacherEmail && k.teacherLink && ' · '}
-              {k.teacherLink && <a href={k.teacherLink} target="_blank" rel="noreferrer">{linkName(k.teacherLink)}</a>}</li>}
+            {k.teacherName && (k.teacherEmail || k.teacherLink) && <li><span aria-hidden="true">💬</span> {t('Reach {name}:', { name: k.teacherName })}
+              <span className="school-reach">
+                {k.teacherEmail && <a className="btn btn-secondary" href={`mailto:${k.teacherEmail}`} aria-label={t('Email {name}, {address}', { name: k.teacherName, address: k.teacherEmail })}>✉️ {t('Email')}</a>}
+                {k.teacherLink && <a className="btn btn-secondary" href={k.teacherLink} target="_blank" rel="noreferrer">🔗 {t('Open {site}', { site: linkName(k.teacherLink) })}</a>}
+              </span></li>}
             {people.map(c => <li key={c.id}><span aria-hidden="true">📇</span> {c.name}<Phone c={c} /></li>)}
           </ul>}
           {mine.length ? <div className="school-today">{mine.map(c => <WorkRow key={c.id} c={c} subject={subject(c.schoolSubjectId ?? null)} onToggle={() => void toggle(c, who.today)} onEdit={who.parent ? () => setWork(c) : undefined} />)}</div>
@@ -514,12 +516,12 @@ function DayRules() {
 /** A link's site, for its label: https://www.classdojo.com/… → classdojo.com. */
 const linkName = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return url } }
 
-/** A contact's first phone number, as a link to call it when it looks like one. */
+/** A contact's first phone number, and a 44px Call button when it looks like one. */
 function Phone({ c }: { c: Contact }) {
   const phone = c.phones[0]?.value
   if (!phone) return null
   const tel = phone.trim().replace(/[\s().-]/g, '')
-  return <> · {/^\+?[0-9]{7,15}$/.test(tel) ? <a href={`tel:${tel}`}>{phone}</a> : phone}</>
+  return <> · {phone}{/^\+?[0-9]{7,15}$/.test(tel) && <span className="school-reach"><a className="btn btn-secondary" href={`tel:${tel}`} aria-label={t('Call {name}, {phone}', { name: c.name, phone })}>📞 {t('Call')}</a></span>}</>
 }
 
 const modeLine = (k: SchoolKid) => {
@@ -675,7 +677,7 @@ function WorkSheet({ kids, subjects, work, onClose }: { kids: Member[]; subjects
         </details>
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
-      {work && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete schoolwork')}</button></div>}
+      {work && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete schoolwork…')}</button></div>}
     </form>
   </Sheet>
 }
@@ -855,7 +857,7 @@ function LogSheet({ kids, subjects, editing, onDelete, onClose }: { kids: Member
         </div>
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
-      {editing && onDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={onDelete}>{t('Delete school time')}</button></div>}
+      {editing && onDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={onDelete}>{t('Delete school time…')}</button></div>}
     </form>
   </Sheet>
 }
@@ -917,6 +919,8 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
     if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: s.name }), body: t('Time logged under it stays, with no subject. To keep its name on that time, put it away instead.'), confirmLabel: t('Delete'), danger: true })) await run(api.deleteSchoolSubject(s.id))
   }
   const active = subjects.filter(s => !s.archived), away = subjects.filter(s => s.archived)
+  const [editingSubject, setEditingSubject] = useState<string | null>(null)
+  const subject = active.find(s => s.id === editingSubject)
   return <><Sheet title={t('Set up School')} onClose={onClose} actions={<button className="btn btn-primary" onClick={onClose}>{t('Done')}</button>}>
     <h3>{t('Kids')}</h3>
     {!children.length && <p className="field-hint">{t('Add your kids in Family first.')}</p>}
@@ -1032,17 +1036,11 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
     {kids.length > 0 && <DayRules />}
 
     <h3>{t('Subjects')}</h3>
-    <div className="school-subjects">{active.map(s => <div key={s.id} className="school-subject">
-      <input type="color" aria-label={t('Color for {name}', { name: s.name })} value={s.color} onChange={e => void run(api.updateSchoolSubject(s.id, { color: e.target.value }))} />
-      <input type="text" className="school-subject-emoji" aria-label={t('Emoji for {name}', { name: s.name })} maxLength={16} defaultValue={s.emoji ?? ''} onBlur={e => { if ((e.target.value.trim() || null) !== s.emoji) void run(api.updateSchoolSubject(s.id, { emoji: e.target.value.trim() || null })) }} />
-      <input type="text" aria-label={t('Name')} maxLength={60} defaultValue={s.name} onBlur={e => { const v = e.target.value.trim(); if (v && v !== s.name) void run(api.updateSchoolSubject(s.id, { name: v })) }} />
-      <input type="number" className="school-subject-goal" inputMode="numeric" min={1} max={2000} aria-label={t('Hours a year for {name}', { name: s.name })} placeholder={t('h/yr')} defaultValue={s.goalHours ?? ''}
-        onBlur={e => { const v = e.target.value ? Math.min(2000, Math.max(1, Math.round(Number(e.target.value)))) : null; if (v !== (s.goalHours ?? null)) void run(api.updateSchoolSubject(s.id, { goalHours: v })) }} />
-      <div className="choice-actions" role="group" aria-label={t('More for {name}', { name: s.name })}>
-        <button type="button" className="link-btn link-danger" onClick={() => void subjectAction(s, 'archive')}>{t('Put away')}</button>
-        <button type="button" className="link-btn link-danger" onClick={() => void subjectAction(s, 'delete')}>{t('Delete…')}</button>
-      </div>
-    </div>)}</div>
+    <div className="outing-list school-subjects">{active.map(s => <button key={s.id} type="button" className="outing-row school-subject-row" aria-haspopup="dialog" onClick={() => setEditingSubject(s.id)}>
+      <span className="outing-emoji school-subject-dot" style={{ background: s.color }} aria-hidden="true">{s.emoji}</span>
+      <span className="outing-row-main"><strong>{s.name}</strong>{s.goalHours != null && <span className="outing-row-meta">{tn(s.goalHours, '{n} hour a year', '{n} hours a year')}</span>}</span>
+      <ChevronRight />
+    </button>)}</div>
     <form className="school-subject-add" onSubmit={e => { e.preventDefault(); void addSubject() }}>
       <input type="text" aria-label={t('New subject')} placeholder={t('New subject, like Latin')} maxLength={60} value={newName} onChange={e => setNewName(e.target.value)} />
       <button type="submit" className="btn btn-secondary" disabled={!newName.trim()}><PlusIcon /> {t('Add')}</button>
@@ -1052,6 +1050,24 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
       <div className="outing-list">{away.map(s => <div key={s.id} className="school-subject"><span>{s.emoji} {s.name}</span><button type="button" className="btn btn-secondary" onClick={() => void run(api.updateSchoolSubject(s.id, { archived: false }))}>{t('Bring back')}</button></div>)}</div>
     </>}
   </Sheet>
+  {subject && <Sheet title={`${subject.emoji ? `${subject.emoji} ` : ''}${subject.name}`} onClose={() => setEditingSubject(null)} actions={<button className="btn btn-primary" onClick={() => setEditingSubject(null)}>{t('Done')}</button>}>
+    <div className="field"><label htmlFor={`${id}-sub-name`}>{t('Name')}</label>
+      <input id={`${id}-sub-name`} type="text" maxLength={60} defaultValue={subject.name} onBlur={e => { const v = e.target.value.trim(); if (v && v !== subject.name) void run(api.updateSchoolSubject(subject.id, { name: v })) }} /></div>
+    <div className="meal-form-row">
+      <div className="field"><label htmlFor={`${id}-sub-emoji`}>{t('Emoji (optional)')}</label>
+        <input id={`${id}-sub-emoji`} type="text" className="school-subject-emoji" maxLength={16} defaultValue={subject.emoji ?? ''} onBlur={e => { if ((e.target.value.trim() || null) !== subject.emoji) void run(api.updateSchoolSubject(subject.id, { emoji: e.target.value.trim() || null })) }} /></div>
+      <div className="field"><label htmlFor={`${id}-sub-color`}>{t('Color')}</label>
+        <input id={`${id}-sub-color`} type="color" className="school-subject-color" value={subject.color} onChange={e => void run(api.updateSchoolSubject(subject.id, { color: e.target.value }))} /></div>
+    </div>
+    <div className="field"><label htmlFor={`${id}-sub-goal`}>{t('Hours a year (optional)')}</label>
+      <input id={`${id}-sub-goal`} className="school-subject-hours" type="number" inputMode="numeric" min={1} max={2000} placeholder={t('No goal')} defaultValue={subject.goalHours ?? ''}
+        onBlur={e => { const v = e.target.value ? Math.min(2000, Math.max(1, Math.round(Number(e.target.value)))) : null; if (v !== (subject.goalHours ?? null)) void run(api.updateSchoolSubject(subject.id, { goalHours: v })) }} />
+      <p className="field-hint">{t('A goal for the school year. Time logged under this subject counts toward it.')}</p></div>
+    <div className="sheet-danger-zone">
+      <button type="button" className="link-btn" onClick={() => { setEditingSubject(null); void subjectAction(subject, 'archive') }}>{t('Put away')}</button>
+      <button type="button" className="link-btn link-danger" onClick={() => void subjectAction(subject, 'delete')}>{t('Delete subject…')}</button>
+    </div>
+  </Sheet>}
   {newContact && <ContactForm initial={null} draft={newContact.role === 'school' ? { name: newContact.name, kind: 'organization', relationship: t('School') } : { name: newContact.name }} categories={categories} members={members} onClose={() => setNewContact(null)} onSaved={contactSaved} />}
   </>
 }

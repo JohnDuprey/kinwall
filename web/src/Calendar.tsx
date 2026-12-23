@@ -42,7 +42,7 @@ import { allDayBarTimes, allDayEventRange, dedupeEvents, eventTimeOnDate, eventP
 import NewscastView from './Newscast.tsx'
 import { CALENDAR_VIEWS, HOME_VIEWS, dayOrigin, isCalendarView, isHomeView, lastCalendarView, linkedCalendarView, monthDayLabel, rememberCalendarView, viewHint, viewLabel, type CalendarView, type ViewMode } from './calendarViews.ts'
 import { onDayChange, onMinute, rollToToday } from './minuteTick.ts'
-import { DAY, LONG_DAY, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
+import { DAY, LONG_DAY, dateRange, formatDate, intlLocale, t, tc, tm, tn } from './i18n.ts'
 import { InlineFaces, ChipFace } from './Face'
 import { showsFor } from './family.ts'
 import MiniMonth from './MiniMonth.tsx'
@@ -352,7 +352,7 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
   const periodLabel = useMemo(() => {
     if (viewMode === 'week') {
       const from = weekDays[0], to = weekDays[weekDays.length - 1]
-      if (isPhone) return new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).formatRange(from, to)
+      if (isPhone) return dateRange(from, to)
       const weekEnd = endOfWeek(anchor, { weekStartsOn: settings.weekStart })
       return isSameMonth(from, weekEnd) ? formatDate(from, { month: 'long', year: 'numeric' }) : new Intl.DateTimeFormat(intlLocale(), { month: 'short', year: 'numeric' }).formatRange(from, weekEnd)
     }
@@ -829,10 +829,19 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
   }, [lanes, firstDayKey])
   // Day headers are the keyboard way into the grid: arrows move between days, Enter opens that day.
   const roving = useRovingGrid(days.length, dayKeys.indexOf(todayStr))
-  const minMinutes = (24 / HOUR_PX) * 60 // same 24px floor as .timed-event's min-height
+  // A short event is drawn at least 24px tall (WCAG 2.5.8), 44px on a touch screen so a finger can
+  // hit it (--ev-min in styles.css); layoutDay sets overlapping ones side by side with the same floor.
+  const evMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ev-min')) || 24
+  const minMinutes = (evMin / HOUR_PX) * 60
 
   return (
-    <div className="grid-scroll" ref={scrollRef} style={{ '--hour-h': `${HOUR_PX}px` } as React.CSSProperties}>
+    <div className="grid-scroll" ref={scrollRef} style={{ '--hour-h': `${HOUR_PX}px` } as React.CSSProperties} onFocus={e => {
+      // A keyboard-focused event under the sticky day header and all-day band scrolls out from under it.
+      const el = e.target, box = e.currentTarget, head = box.querySelector<HTMLElement>('.grid-head')
+      if (!el.classList.contains('timed-event') || !head) return
+      const gap = el.getBoundingClientRect().top - (box.getBoundingClientRect().top + head.offsetHeight)
+      if (gap < 0) box.scrollTop += gap - 8
+    }}>
       <div className="grid-head">
         {/* Day view (one day): the toolbar already names the day. */}
         {days.length > 1 && <div className="week-header" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))` }} onKeyDown={roving.onKeyDown}>
@@ -1231,7 +1240,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
           </div>
         )}
         {parent && <HideSection event={event} calendar={calendarEntry} onHide={onHide} onUnhide={onUnhide} onHideLike={onHideLike} choosing={hiding} setChoosing={setHiding} />}
-        {canEdit && !event.readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event')}</button></div>}
+        {canEdit && !event.readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event…')}</button></div>}
       </div>
     </Sheet>
   )

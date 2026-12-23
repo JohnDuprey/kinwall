@@ -26,7 +26,7 @@ export function StaysPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const { trip } = t_
   const [group, setGroup] = useState<StayGroup | 'new' | null>(null)
   return <>
-    <div className="meals-heading"><div><h1>{t('Places to stay')}</h1><p className="field-hint">{trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Places to stay')}</h2><p className="field-hint">{trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
       {can.addStays && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setGroup('new')}><PlusIcon /> {t('Add a stay')}</button></div>}
     </div>
     {!can.addStays && <p className="field-hint">{t('Only grown-ups add places to stay. You can vote when a vote is open.')}</p>}
@@ -155,7 +155,7 @@ function StayGroupSheet({ group, t_: { trip, save }, onClose }: { group: StayGro
   const [error, setError] = useState('')
   const dialog = useDialog()
   const remove = async () => {
-    if (!group || !await dialog.confirm({ title: t('Delete “{name}”?', { name: group.label }), body: t('Its places to stay go too.'), confirmLabel: t('Delete stay'), danger: true })) return
+    if (!group || !await dialog.confirm({ title: t('Delete “{name}”?', { name: group.label }), body: t('Its places to stay go too.'), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'stay-groups', group.id, rev), t('Deleted: {name}', { name: group.label }))
     setBusy(false)
@@ -270,7 +270,7 @@ function PlaceSheet({ option, group, t_: { trip, save }, onClose }: { option: St
     if (ok) onClose()
   }
   const remove = async () => {
-    if (!option || !await dialog.confirm({ title: t('Delete “{name}”?', { name: option.name }), confirmLabel: t('Delete place'), danger: true })) return
+    if (!option || !await dialog.confirm({ title: t('Delete “{name}”?', { name: option.name }), confirmLabel: t('Delete'), danger: true })) return
     setBusy(true)
     const ok = await save(rev => api.deleteTripPart(trip.id, 'stays', option.id, rev), t('Deleted: {name}', { name: option.name }))
     setBusy(false)

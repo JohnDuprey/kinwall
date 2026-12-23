@@ -38,7 +38,7 @@ A parent's device opens Rewards on **🌟 Everyone**, the whole family at a glan
 * **Sticker packs** opens the sticker shop for that person, when the sticker shop is on.
 * **Recent**: past requests, **Given** or **Not this time** with the parent's note.
 
-With no rewards yet, a parent sees four one-tap suggestions (🍿 Pick the movie, 📺 15 min screen time, 🌙 Stay up 15 minutes, 🍦 Ice cream trip) and **Add your own**. Kids see "A grown-up can add some."
+With no rewards yet, a parent sees four one-tap suggestions (🍿 Pick the movie, 📺 15 min screen time, 🌙 Stay up 15 minutes, 🍦 Ice cream trip) and **Add your own**. Kids see "A grown-up can add some." The family's Rewards page says the same with an **Add a reward** button.
 
 ## Setting up rewards
 

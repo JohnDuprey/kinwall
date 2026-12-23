@@ -41,7 +41,7 @@ export default function ColoringBook({ onClose, onPick }: { onClose: () => void;
     try { onPick(name, await loadUrl(url)) } catch { toast(t("Couldn't open that page. Try again."), true) } finally { setBusy(false) }
   }
   const remove = async (p: FamilyColoringPage) => {
-    if (!await dialog.confirm({ title: t('Delete "{title}"?', { title: p.name }), body: t('Pictures already colored on it keep their lines.'), confirmLabel: t('Delete'), danger: true })) return
+    if (!await dialog.confirm({ title: t('Delete “{title}”?', { title: p.name }), body: t('Pictures already colored on it keep their lines.'), confirmLabel: t('Delete'), danger: true })) return
     try { await api.deleteColoringPage(p.id); announce(t('Deleted {name}', { name: p.name })); setTick(n => n + 1) }
     catch (e) { toast(e instanceof ApiError ? e.message : t("Couldn't delete that page"), true) }
   }

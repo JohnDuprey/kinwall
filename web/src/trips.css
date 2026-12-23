@@ -18,7 +18,7 @@
 .trip-back { display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 4px; font-weight: 800; text-decoration: none; }
 .trip-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
 .trip-head-main { flex: 1 1 320px; min-width: 0; }
-.trip-head h1 { margin: 0 0 8px; text-wrap: balance; overflow-wrap: anywhere; }
+.trip-head .page-title { margin: 0 0 8px; text-wrap: balance; overflow-wrap: anywhere; }
 .trip-head-meta, .trip-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .trip-head-meta .chip-static, .trip-chips .chip-static { padding: 4px 10px; }
 .trip-going { display: inline-flex; align-items: center; gap: 6px; }
@@ -182,3 +182,7 @@ a.outing-row { text-decoration: none; }
 /* Plan checks and the trip's clock */
 .trip-checks li { background: var(--bg-alt); }
 .trip-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 10px; color: var(--text-dim); font-size: 0.875rem; font-weight: 700; }
+/* The trip's back link sits above its title row; Edit trip stays at the top right, beside the title. */
+.trip-page > .back-btn, .trips-view > .back-btn { margin-bottom: 8px; }
+.trip-head { flex-wrap: nowrap; }
+.trip-head-main { flex: 1 1 auto; }

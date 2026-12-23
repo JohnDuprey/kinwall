@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { Choose } from './PickField.tsx'
 import { withHashParam } from './hashQuery.ts'
 import { api } from './api.ts'
@@ -254,7 +255,7 @@ export default function Meals() {
     <span aria-hidden="true">📦</span><span className="meals-ready-label">{t('Ready to cook')}</span>{readyCount > 0 && <span className="bell-badge inbox-badge" aria-hidden="true">{readyBadge(readyCount)}</span>}
   </button>
   const plannerControls = <>
-    <div className="meal-actions"><button className="icon-btn" aria-label={t('Previous meal week')} onClick={() => setAnchor(moveMealDate(anchor, -7))}><ChevronLeft /></button><button className="btn btn-secondary" onClick={showToday}>{agenda ? t('Today') : t('This week')}</button><button className="icon-btn" aria-label={t('Next meal week')} onClick={() => setAnchor(moveMealDate(anchor, 7))}><ChevronRight /></button></div>
+    <div className="meal-actions"><button className="icon-btn" aria-label={t('Previous meal week')} onClick={() => setAnchor(moveMealDate(anchor, -7))}><ChevronLeft /></button><button className="btn btn-secondary" onClick={showToday}>{t('Today')}</button><button className="icon-btn" aria-label={t('Next meal week')} onClick={() => setAnchor(moveMealDate(anchor, 7))}><ChevronRight /></button></div>
   </>
   const useItUp = settings.features.meals && <UseItUp recipes={recipes} admin={admin} reload={tick} poll={refreshTick} onOpen={recipe => setRecipeSheet({ recipe })} onPlan={recipe => setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } })} />
   // The day's meals in clock order: a 3:30 snack before a 6:00 dinner. Without a time, a meal sits
@@ -284,9 +285,11 @@ export default function Meals() {
     </button>
   }
 
+  const fab = useFabAdd()
+  const addMeal = { label: view === 'week' ? t('Plan a meal') : view === 'recipes' ? t('Add a recipe') : t('Add a restaurant'), onClick: () => view === 'week' ? planMeal() : view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true }) }
   return <>
     <div className="meals-view scroll-y" ref={scrollerRef}>
-    <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Meals')}</h2><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
       <div className="meal-actions meals-header-actions">
         {view === 'week' && readyButton}
         <div className="meal-actions meals-desktop-actions">
@@ -294,6 +297,7 @@ export default function Meals() {
           {admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}
         </div>
         {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
+        {admin && !fab && <AddButton fab={false} add={addMeal} />}
       </div>
     </div>
     <div className="meals-navigation" ref={navigationRef}>
@@ -392,7 +396,7 @@ export default function Meals() {
     {projection && <MealProjection from={from} to={to} admin={admin} onClose={() => setProjection(false)} />}
     </div>
     {/* The current tab's add action uses the shared FAB outside the scrolling page. */}
-    {admin && <button type="button" className="fab" aria-label={view === 'week' ? t('Plan a meal') : view === 'recipes' ? t('Add a recipe') : t('Add a restaurant')} onClick={() => view === 'week' ? planMeal() : view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true })}><PlusIcon /></button>}
+    {admin && fab && <AddButton fab add={addMeal} />}
   </>
 }
 

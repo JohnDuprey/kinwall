@@ -3,6 +3,7 @@
 // what. Search, the Filters sheet (what, where, whose shelf; filtered here, libraries are small), scan books in one after another
 // (the app's camera), add one by lookup or by hand, and "Read it" to start a reading entry for someone
 // from a book (data.bookId links them, so the book lists its readers).
+import { EmptyState } from './PageHeading.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Choose } from './PickField.tsx'
@@ -170,9 +171,10 @@ export default function Library({ bar, adding, onAdded, onStarted }: {
     return <button key={v} type="button" className={`chip ${pressed ? 'active' : ''}`} aria-pressed={pressed} style={color ? { ['--chip-color' as string]: color } : undefined} onClick={() => toggle(k, v)}>{label}</button>
   }
   const shown = books?.length ?? 0
+  const empty = all !== null && all.length === 0 // nothing yet: no search, shelves or filters over an empty library
   const scan = appBarcodeScanner() && <button type="button" className="btn btn-secondary lib-scan" onClick={scanBooks} disabled={scanning} aria-label={isPhone ? t('Scan books') : undefined}>📷{isPhone ? '' : ` ${t('Scan books')}`}</button>
   // One row: the count, small, the filters that are on (wrapping if there are many), and the
-  // view switch, icons only on a phone (Library view words from 700px); on a phone 📷 Scan joins it.
+  // view switch, icons only on a phone (Library view words from 600px); on a phone 📷 Scan joins it.
   const head = <div className="lib-head">
     <Segmented className="lib-shelf-pick" label={t('Shelf')} value={shelf} onChange={pickShelf} options={SHELF_PICKS.map(k => ({ key: k, label: tm(SHELF_LABEL[k]) }))} />
     <span className="lib-count">{(() => {
@@ -203,7 +205,7 @@ export default function Library({ bar, adding, onAdded, onStarted }: {
   </div>
   return (
     <div className="lib">
-      {bar === undefined ? searchBar : bar && createPortal(searchBar, bar)}
+      {empty ? null : bar === undefined ? searchBar : bar && createPortal(searchBar, bar)}
       {filtering && (
         <Sheet title={t('Filter and sort')} onClose={() => setFiltering(false)} actions={<>
           {on > 0 && <button className="btn btn-secondary" onClick={() => setFilters(NO_FILTERS)}>{t('Clear')}</button>}
@@ -221,11 +223,12 @@ export default function Library({ bar, adding, onAdded, onStarted }: {
           {genres.length > 0 && group('lib-f-genre', t('Genre'), genres.map(({ genre, count }) => chip('genres', genre, <>{genre} <span className="chip-count">{count}</span></>)), t('Any of these genres. Most common first.'))}
         </Sheet>
       )}
-      {head}
-      {books === null ? <div className="state-card">{t('Loading…')}</div>
+      {!empty && head}
+      {empty ? <EmptyState emoji="📚" actions={scan}>{t('No books in the library yet. Add the books you own or borrow, or scan them in.')}</EmptyState>
+        : books === null ? <div className="state-card">{t('Loading…')}</div>
         : view === 'covers' && shown ? <LibraryShelf books={books} members={people} today={today} onOpen={setOpen} split={shelf === 'all'} />
         : !books.length ? (
-          <div className="empty-card"><span className="emoji">📚</span>{filters.show.length === 1 && filters.show[0] === 'wishlist' && !q && !on ? t('Nothing on the wishlist. Tap + and pick Wishlist to add a book you want.') : q || on ? t('No books match.') : shelf !== 'all' && all?.length ? t('Nothing on the {shelf} shelf yet. A parent can put a book there from its details.', { shelf: tm(SHELF_LABEL[shelf]) }) : all?.length ? t('Nothing here yet. Open Filters for the wishlist, returned books or want to read.') : t('No books in the library yet. Tap + to add the books you own or borrow, or scan them in.')}</div>
+          <div className="empty-card"><span className="emoji">📚</span>{filters.show.length === 1 && filters.show[0] === 'wishlist' && !q && !on ? t('Nothing on the wishlist. Add a book and pick Wishlist for one you want.') : q || on ? t('No books match.') : shelf !== 'all' && all?.length ? t('Nothing on the {shelf} shelf yet. A parent can put a book there from its details.', { shelf: tm(SHELF_LABEL[shelf]) }) : t('Nothing here yet. Open Filters for the wishlist, returned books or want to read.')}</div>
         ) : (
           <ul className="lib-grid">
             {books.map(b => {

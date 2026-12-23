@@ -22,7 +22,7 @@ A parent taps **Set up**. Each kid's settings fold away under their name, with a
 * **Teacher**: their teacher's name. It shows with the school and the school's number ("Ms. Okafor, Maple Grove School · 555-010-2200"), since teachers rarely have a number of their own. Add the teacher's **email** and **another way to reach them** (a ClassDojo, Seesaw or Remind link) and Today shows those too, on grown-ups' phones and computers only, never on the wall or a kid's device.
 * **Other contacts**: a tutor, a coach or a carpool, from Contacts (or **New contact…** to add one). A wall screen shows only what Contacts lets it show.
 * **Goals for a homeschooled kid**: hours a year, school days a year and minutes a day. Leave any of them empty for no goal. Today shows the day's time against the daily goal ("50m of 3h"), and Records shows the year's.
-* **Subjects**: Math, Reading, Writing, Science, History, Art, Music and PE to start. Rename them, change a color or emoji, give one a goal of hours a year (**h/yr**), add your own ("Latin") or put one away. A subject that's put away keeps its name on the time logged under it. Deleting a subject leaves that time with no subject.
+* **Subjects**: Math, Reading, Writing, Science, History, Art, Music and PE to start, one row each. Tap a subject to rename it, change its emoji or color, or give it a goal (**Hours a year**); **Put away** and **Delete subject…** are at the bottom of its sheet. Add your own ("Latin") under the list. A subject that's put away keeps its name on the time logged under it. Deleting a subject leaves that time with no subject.
 
 ## Today and Week
 

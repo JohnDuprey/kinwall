@@ -112,8 +112,10 @@ html {
 @media (min-width: 1700px) and (min-height: 950px) { :root:not([data-cast]) { --screen-k: 1.125; } }
 @media (min-width: 2300px) and (min-height: 1250px) { :root:not([data-cast]) { --screen-k: 1.5; } }
 @media (min-width: 3200px) and (min-height: 1800px) { :root:not([data-cast]) { --screen-k: 2; } }
+/* A wall in portrait (1080×1920): drawn bigger too, so it isn't phone-size text in the top third. */
+@media (min-width: 1000px) and (min-height: 1700px) and (orientation: portrait) { :root:not([data-cast]) { --screen-k: 1.25; } }
 /* Icons are sized in px by their components: grown with the buttons around them. */
-@media (min-width: 1700px) and (min-height: 950px) { :root:not([data-cast]) :is(.nav-rail-btn, .icon-btn, .btn, .fab) > svg { zoom: var(--screen-k); } }
+@media (min-width: 1700px) and (min-height: 950px), (min-width: 1000px) and (min-height: 1700px) and (orientation: portrait) { :root:not([data-cast]) :is(.nav-rail-btn, .icon-btn, .btn, .fab) > svg { zoom: var(--screen-k); } }
 
 /* Before main.tsx sets data-theme (the first paint, no JS yet): the page background follows the
    system, since the default mode is Auto. */
@@ -533,6 +535,9 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
+/* Short screens (a Nest Hub, a small phone): one row of all-day events, the rest a scroll away, so the
+   hours keep most of the height. */
+@media (max-height: 700px) { .allday-scroll { max-height: 56px; } }
 .allday-scroll-hint { padding: 2px 8px 3px 53px; font-size: 0.6875rem; color: var(--text-dim); }
 .allday-row {
   row-gap: 3px;
@@ -1216,7 +1221,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .chore-notyet { margin-top: 4px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font-size: 0.8125rem; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 .approve-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 12px; }
 .approve-heading { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 1rem; }
-.approve-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-strong); color: #fff; font-size: 0.75rem; line-height: 22px; text-align: center; }
+.approve-count { white-space: nowrap; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent-strong); color: #fff; font-size: 0.75rem; line-height: 22px; text-align: center; }
 .approve-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .approve-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .approve-emoji { font-size: 1.5rem; flex: none; }
@@ -1447,6 +1452,9 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 /* Family and Access: a chip per card, in one row that scrolls sideways. */
 .settings-jump { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad) 2px; scrollbar-width: thin; }
 .settings-jump .chip { flex: none; }
+/* Tablets and up: the jump chips wrap, so none is cut off. Phones keep one row with a fade at the edge to say it scrolls. */
+@media (min-width: 601px) { .settings-jump { flex-wrap: wrap; overflow: visible; } }
+@media (max-width: 600px) { .settings-jump { padding-inline-end: 40px; mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); } }
 .settings-search-none { margin: 0; padding: 12px 4px; font-weight: 700; color: var(--text-dim); }
 .settings-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px; border-top: 1px solid var(--border); gap: 12px; }
 .settings-row:first-of-type { border-top: none; }
@@ -1525,7 +1533,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 }
 .security-results { min-height: min(60vh, 560px); }
 /* A device row with an owner picker: on a phone, name and delete on top, the picker full width below. */
-.key-item-owned .key-item-info { min-width: 0; }
+.key-item-owned .key-item-info { min-width: 0; flex: 1; }
+.key-item-owned > .choose-control { flex: none; max-width: 60%; } /* "Everyone (shared screen)" in full; the name wraps instead */
 .device-kind-title { margin: 14px 4px 0; color: var(--text-dim); font-size: 0.85rem; }
 /* A phone's widgets and Watch, nested under its row in Settings → Access. */
 .widget-keys { margin: 0 4px 10px 18px; padding-left: 12px; border-left: 2px solid var(--border); }
@@ -1583,9 +1592,6 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .list-card-sub { font-size: 0.78125rem; color: var(--text-dim); font-weight: 700; margin-top: 2px; }
 .list-card-owners { display: flex; gap: -6px; flex-shrink: 0; }
 .list-card-owners .member-avatar-sm:not(:first-child) { margin-left: -10px; box-shadow: 0 0 0 2px var(--card); }
-.list-new-btn { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; }
-.lists-col-actions { display: flex; gap: 8px; flex: none; }
-.lists-col-actions .list-new-btn { flex: 1; }
 /* Sections by kind: a tappable heading (fold/unfold, remembered on this device) over its cards. */
 .lists-section { display: flex; flex-direction: column; gap: 10px; flex: none; }
 .lists-section-head { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px; border: none; background: none; color: var(--text-dim); font: inherit; font-weight: 800; font-size: 0.875rem; text-align: left; }
@@ -1850,7 +1856,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .shop-bar h2:focus { outline: none; } /* focused on open so it's announced; not a control */
 /* The store wraps rather than cut off (with its ▾, the hint that it's tappable). */
 .shop-store-btn > svg { flex-shrink: 0; }
-.shop-store-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0; border: none; background: none; color: var(--accent-strong); font: inherit; font-size: 0.875rem; font-weight: 800; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.shop-store-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 100%; padding: 0; border: none; background: none; color: var(--accent-text); font: inherit; font-size: 0.875rem; font-weight: 800; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .shop-left:has(.shop-reversed) { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .shop-reversed { padding: 1px 8px; font-size: 0.75rem; }
 .shop-reverse-btn { flex: none; font-size: 1.25rem; font-weight: 800; }
@@ -2360,7 +2366,12 @@ button.month-daynum:not(.today) { background: none; }
 .chip.active::before { content: '✓' / ''; font-weight: 900; } /* empty alt: aria-pressed already says it */
 .emoji-swatch.active, .day-toggles button.active, .setup-choice.active, .authorize-scope.active { box-shadow: 0 0 0 2px var(--accent-text); }
 .week-header-cell.today .wd, .month-daynum.today { font-weight: 900; }
-.timed-event { min-height: 24px; } /* WCAG 2.5.8 minimum target; Calendar.tsx lays out with the same floor */
+:root { --ev-min: 24px; } /* a timed event's least height: 24px (WCAG 2.5.8), 44px for a finger; Calendar.tsx lays out with the same floor */
+@media (pointer: coarse) { :root { --ev-min: 44px; } }
+.timed-event { min-height: var(--ev-min); }
+.timed-event:focus-visible { z-index: 3; } /* a focused event comes out from under one that overlaps it (below the sticky head, 4) */
+/* Controls in a row that scrolls or clips draw their focus ring inside, where it can't be cut off. */
+:is(.board-slot-chip, .board-event, .lists-section-head, .list-card, .list-checkout-btn, .date-chip, .week-header-cell, .timed-event, .allday-chip, .tab-btn, .leaderboard-pill, .sticker-tray button, .news-reacts button):focus-visible { outline-offset: -3px; }
 @media (max-width: 600px) {
   /* 44px targets on phones */
   .segmented button, .today-btn { min-height: 44px; }
@@ -2893,7 +2904,7 @@ button.notif-item:active { transform: scale(0.99); }
 .reward-card.goal { box-shadow: var(--shadow), inset 0 0 0 2px var(--accent); }
 .reward-meta { font-size: 0.875rem; font-weight: 700; color: var(--text-dim); }
 .reward-goal-btn { background: none; border: none; color: var(--text-dim); font: inherit; font-size: 0.875rem; font-weight: 700; min-height: 44px; padding: 0 8px; cursor: pointer; }
-.reward-goal-btn.on { color: var(--accent-strong); }
+.reward-goal-btn.on { color: var(--accent-text); }
 .reward-state { margin-top: auto; min-height: 48px; display: grid; place-items: center; font-weight: 800; color: var(--text-dim); }
 .reward-history { margin-top: 20px; }
 .reward-history-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
@@ -2974,6 +2985,16 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 .snap-filter { display: block; width: 100%; min-height: 44px; margin-bottom: 12px; }
 /* Temp check: the daily questions at the end of someone's day. */
 .snap-temp { margin-top: 18px; }
+.snap-checkins { margin-top: 18px; }
+/* Settings → Family → Check-ins: one row per person, their question chips and Change. */
+.checkin-people-title { margin: 14px 0 4px; }
+.checkin-person { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.checkin-person-main { flex: 1; min-width: 0; }
+.checkin-person-main .settings-row-label { display: flex; align-items: center; gap: 8px; }
+.checkin-chips { list-style: none; padding: 0; margin: 6px 0 0; }
+.checkin-change { flex: none; }
+.member-checkin-title { margin-top: 8px; }
+.snap-checkins > .snap-temp { margin-top: 0; } /* the questions and the day's check-in button sit under one Check-in heading */
 .snap-temp-q { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--radius); background: var(--bg-alt); margin-bottom: 10px; }
 .snap-temp-ask { margin: 0; font-weight: 800; }
 .snap-temp-sleep { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
@@ -3560,7 +3581,7 @@ button.plugin-chore-chip { border: 0; font-family: inherit; min-height: 44px; } 
 .lib-head .lib-view { flex: none; margin-left: auto; padding: 2px; }
 .lib-view button { min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 1rem; }
 .lib-view-word { font-size: 0.875rem; }
-@media (max-width: 699px) { .lib-view-word { display: none; } }
+@media (max-width: 599px) { .lib-view-word { display: none; } }
 /* A cover-view section's heading (📚 Books, 🎧 Audiobooks) with its small 🎲 Pick one pill. */
 .lib-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .lib-sec-title { margin: 0; font-size: 1rem; font-weight: 800; }
@@ -4171,7 +4192,11 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 /* With the add button over it, a scrolling Board can scroll its last card clear (the fixed one's
    cards move their rows out from under it: Board.tsx FitBody). */
 .content:has(> .fab) .board-scroll:not([data-fixed]) { padding-bottom: calc(60px + 22px + var(--safe-b) + 16px); }
-:root :is(.meals-view, .contacts-page).scroll-y:has(.fab) { padding-bottom: calc(60px * var(--screen-k) + 22px + var(--pad)); } /* Outings, Upkeep, Trips and Contacts: the last card scrolls clear of the + button (beats compact density's padding) */
+/* One rule for the + button: whatever scrolls or fills the page beside it leaves room for it, so the
+   last row, card or month week clears it (beats compact density's padding). */
+:root { --fab-clear: calc(60px * var(--screen-k) + 22px + var(--pad)); }
+:root :is(.meals-view, .contacts-page).scroll-y:has(.fab),
+:root .content:has(> .fab) :is(.meals-view.scroll-y, .chores-scroll, .grid-scroll, .month-grid) { padding-bottom: var(--fab-clear); }
 /* A phone's add button sits over the Board's right edge: poll and medicine rows keep their controls and
    counts left of it. The Board's bottom clearance lets timer rows scroll above the add button. */
 @media (max-width: 600px) {
@@ -4194,7 +4219,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .board-poll-option { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 10px; border-radius: 999px; background: var(--card); font-weight: 700; font-size: 0.9375rem; }
 .board-poll-option.lead { background: var(--accent-tint); box-shadow: inset 0 0 0 2px var(--accent); }
 .board-poll-n { font-variant-numeric: tabular-nums; color: var(--text-dim); }
-.board-poll-cta { font-size: 0.8125rem; font-weight: 800; color: var(--accent-strong); }
+.board-poll-cta { font-size: 0.8125rem; font-weight: 800; color: var(--accent-text); }
 .poll-voters { display: inline-flex; align-items: center; }
 .poll-voters .member-avatar-sm { width: 22px; height: 22px; font-size: 0.75rem; box-shadow: 0 0 0 2px var(--card); }
 .poll-voters .member-avatar-sm + .member-avatar-sm { margin-left: -6px; }
@@ -4312,10 +4337,17 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 /* Also a phone on its side's view tabs and Today, the chores day strip, a list's Done
    toggle and a kid's family button. (Not the week's day headers: their margin would take taps from the
    all-day events under them.) */
-:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn) { position: relative; }
-:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn)::after {
+:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn, .month-daynum, .schedule-title, .location-link) { position: relative; }
+:where(.header .member-avatar, .calendar-toolbar .icon-btn, .rewards-how a, .calendar-toolbar .segmented button, .today-btn, .list-done-toggle, .date-chip, .family-btn, .month-daynum, .schedule-title, .location-link)::after {
   content: ''; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
+/* A schedule row's address sits under its title: its own tap wins where the two areas meet. */
+.location-link { z-index: 1; }
+/* A switch row is a 44px target too (its label turns the switch). */
+.toggle-row { min-height: 44px; }
+/* A row that renames on tap (passkeys, paired devices), and a link that stands on its own line. */
+.key-item > .plain-btn { min-height: 44px; }
+.block-link { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ---------- Compact density (data-density="compact", useTheme.ts) ----------
    Compact reads like a phone app rather than a wall screen scaled down: less padding, lighter card
@@ -4433,7 +4465,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
   :root[data-density="compact"] .schedule-loc { font-size: 0.75rem; }
   :root[data-density="compact"] .chore-emoji { font-size: 1.25rem; }
   :root[data-density="compact"] .list-item-meta { font-size: 0.75rem; }
-  :root[data-density="compact"] .meals-heading h1 { font-size: 1.375rem; }
+  :root[data-density="compact"] .meals-heading .page-title { font-size: 1.375rem; }
   :root[data-density="compact"] .contacts-heading h2 { font-size: 1.375rem; margin-bottom: 0; }
   :root[data-density="compact"] .settings-group-title { font-size: 1rem; }
   :root[data-density="compact"] .sheet-title { font-size: 1.0625rem; }
@@ -4738,7 +4770,7 @@ html:root[data-cast] {
 .rw-person { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 14px; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); color: var(--text); text-decoration: none; }
 .rw-person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rw-person-name { font-weight: 800; font-size: 1.1rem; }
-.rw-person-points { font-weight: 700; color: var(--accent-strong); }
+.rw-person-points { font-weight: 700; color: var(--accent-text); }
 .rw-person .board-meter { height: 8px; border-radius: 4px; margin-top: 2px; }
 
 .cd-edit-more { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
@@ -4761,7 +4793,7 @@ html:root[data-cast] {
     .setup-choice, .setup-provider-card, .get-started-item
   ):not(:disabled, :focus-visible, .active, .selected, .done, [aria-pressed="true"], [aria-current]):hover { border-color: var(--accent); }
   /* Everything else: a faint wash of the text color over its own background (darker in light, lighter in dark). */
-  :where(.leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
+  :where(.back-btn, .leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
     .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
@@ -4845,7 +4877,6 @@ html:root[data-cast] {
 .routine-school-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .routine-school-links .btn { flex: none; max-width: 100%; overflow-wrap: anywhere; }
 
-.routine-back { width: fit-content; min-height: 44px; margin-bottom: 12px; }
 
 .routine-settings, .routine-settings-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; min-width: 0; }
 .routine-settings > *, .routine-settings-form > *, .routine-card > * { min-width: 0; }
@@ -4913,15 +4944,16 @@ html:root[data-cast] {
 .weekly-invite-icon { font-size: 28px; }
 .weekly-invite p { margin: 4px 0 0; color: var(--text-dim); font-size: .9rem; }
 .weekly-invite .btn { margin-left: auto; flex: none; }
-/* Wall and tablet on its side: the Board shares out what's left of the screen's height, so the chrome above it takes one slim line each. */
-@media (min-width: 880px) and (min-height: 640px), (max-height: 500px) and (orientation: landscape) {
+/* Wall, tablet on its side and short screens (a Nest Hub, a small phone): the Board shares out what's left of the
+   screen's height, so the chrome above it takes one slim line each. */
+@media (min-width: 880px) and (min-height: 640px), (max-height: 500px) and (orientation: landscape), (max-height: 700px) {
   .weekly-invite { padding: 6px 16px; gap: 12px; }
   .weekly-invite .btn { min-height: 44px; padding-block: 4px; }
   .weekly-invite-icon { font-size: 20px; }
   .weekly-invite > div { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
   .weekly-invite p { margin: 0; }
 }
-@media (min-width: 880px) and (min-height: 640px) { .now-next { padding: 6px 14px; flex-direction: row; flex-wrap: wrap; gap: 2px 20px; } }
+@media (min-width: 880px) { .now-next { padding: 6px 14px; flex-direction: row; flex-wrap: wrap; gap: 2px 20px; } }
 :root .sheet:has(.weekly-plan) { width: min(100%, 1000px); max-width: 1000px; max-height: 94%; }
 .weekly-plan { max-width: 940px; margin: auto; }
 .weekly-note { color: var(--text-dim); font-size: .85rem; line-height: 1.5; }
@@ -4961,6 +4993,13 @@ html:root[data-cast] {
   .weekly-days, .weekly-decisions, .weekly-review { grid-template-columns: 1fr; }
   .weekly-day { padding: 16px; }
   .weekly-family { gap: 18px; }
+}
+/* A short phone: the planner prompt folds into one line (its title, the button, ✕) so the Board starts sooner. */
+@media (max-width: 700px) and (max-height: 700px) and (orientation: portrait) {
+  .weekly-invite { flex-wrap: nowrap; padding: 4px 4px 4px 14px; gap: 8px; }
+  .weekly-invite-copy { flex-basis: auto; }
+  .weekly-invite p { display: none; }
+  .weekly-invite .weekly-invite-dismiss { order: 1; align-self: center; }
 }
 @media (min-width: 701px) and (max-width: 850px) { .weekly-days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
@@ -5129,3 +5168,16 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 .pet-care .field input { width: 100%; }
 @media (max-width: 600px) { .pet-care { padding: 16px; } }
 @media (hover: hover) and (pointer: fine) { a.pet-care-row:hover { background: var(--bg-alt); } }
+
+/* Trackers' title row (Trackers.tsx): the title, the view switch, then Add at the right. */
+.trackers-head .page-title { margin: 0; font-size: 1.75rem; flex: none; }
+.trackers-add { margin-left: auto; flex: none; display: flex; }
+.trackers-add .btn { flex: none; min-height: 48px; white-space: nowrap; }
+.trk-person { max-width: 480px; }
+@media (max-width: 600px) { .trackers-head .page-title { font-size: 1.375rem; } .trackers-head { flex-wrap: wrap; } .trackers-tools { flex-basis: 100%; } }
+@media (orientation: landscape) and (max-height: 760px) { .trackers-head .page-title { font-size: 1.375rem; } }
+/* Segmented options are never narrower than a finger (Due, Past). */
+.segmented button { min-width: 44px; }
+/* Lists' title row, above the lists and the open list (Lists.tsx). */
+.lists-heading { flex: none; padding: 8px var(--pad) 0; }
+.lists-heading .page-heading { margin-bottom: 8px; }
