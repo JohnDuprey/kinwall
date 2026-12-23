@@ -253,7 +253,7 @@ function TripPage({ id, part }: { id: string; part: TripPart | null }) {
  * what needs a decision, then one row per part. */
 function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit: boolean }) {
   const who = useTripWho()
-  const { members, settings } = useApp()
+  const { members, settings, toast } = useApp()
   const dialog = useDialog()
   const [editing, setEditing] = useState(false)
   const [clockEdit, setClockEdit] = useState(false)
@@ -268,7 +268,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
     if (action === 'cancel') void save(rev => api.updateTrip(trip.id, { revision: rev, ...toggledAt('canceledAt', trip.canceledAt) }), trip.canceledAt ? t('Back on: {title}', { title: trip.title }) : t('Not this time: {title}', { title: trip.title }))
     if (action === 'archive') void save(rev => api.updateTrip(trip.id, { revision: rev, ...toggledAt('archivedAt', trip.archivedAt) }), trip.archivedAt ? t('Back on the list: {title}', { title: trip.title }) : t('Put away: {title}', { title: trip.title }))
     if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: trip.title }), body: t('Its places to stay, legs and plan go. Calendar events, meals, outings and away days made from it stay.'), confirmLabel: t('Delete'), danger: true })) {
-      try { await api.deleteTrip(trip.id, trip.revision); tripsChanged(); location.hash = tripHref() } catch (e) { void dialog.confirm({ title: errText(e, t('Could not delete.')), confirmLabel: t('OK') }) }
+      try { await api.deleteTrip(trip.id, trip.revision); tripsChanged(); location.hash = tripHref() } catch (e) { toast(errText(e, t('Could not delete.')), true) }
     }
   }
   const decisions: { key: string; emoji: string; title: string; sub: string; href: string; action: string }[] = []
