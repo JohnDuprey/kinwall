@@ -1,6 +1,6 @@
 /** Small, deterministic English rules. Nothing is written until a person accepts a suggestion. */
 export interface SuggestionRecipe {
-  id?: string; name: string; description?: string | null; totalMinutes?: number | null; kind?: string;
+  id?: string; name: string; description?: string | null; totalMinutes?: number | null; kind?: string; customType?: { name: string } | null;
   ingredients: { name: string }[]; tags?: { id: string; name: string }[];
   recipeCategory?: string[]; keywords?: string[]; cuisine?: string[];
 }
@@ -52,7 +52,7 @@ export function suggestTags(recipe: SuggestionRecipe, tags: readonly Tag[], libr
     const noMeat = rawIngredients.size > 0 && ![...rawIngredients].some(w => MEAT.has(w));
     if (/^(vegetarian|meatless|veggie)$/.test(name) && noMeat) fact = 'vegetarian';
     if (name === 'vegan' && noMeat && ![...rawIngredients].some(w => DAIRY_EGG.has(w))) fact = 'vegan';
-    if (['dessert', 'side', 'basic'].includes(name) && recipe.kind === name) fact = 'kind';
+    if (recipe.customType ? name === phrase(recipe.customType.name) : ['dessert', 'side', 'basic'].includes(name) && recipe.kind === name) fact = 'kind';
     if (fact) {
       const reasons = { quick: '30 minutes or less', vegetarian: 'No meat or fish', vegan: 'No meat, fish, dairy or eggs', kind: 'Matches the recipe type' };
       add('facts', reasons[fact], 1, 0, fact); return;

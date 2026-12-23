@@ -51,6 +51,11 @@ export const RecipeTagNameSchema = z.string().trim().overwrite(name => name.repl
   .refine(name => !/\p{Cc}/u.test(name), 'must be a name without control characters');
 export const RecipeTagSchema = z.object({ id: RecipeTagIdSchema, name: RecipeTagNameSchema }).openapi('RecipeTag');
 export type RecipeTag = z.infer<typeof RecipeTagSchema>;
+export const RecipeTypeIdSchema = z.string().uuid();
+export const RecipeTypeSchema = z.object({ id: RecipeTypeIdSchema, name: RecipeTagNameSchema }).openapi('RecipeType');
+export type RecipeType = z.infer<typeof RecipeTypeSchema>;
+const customTypeId = RecipeTypeIdSchema.nullable()
+  .describe("One of the family's own recipe types (GET /api/recipe-types), used instead of kind; null clears it. A recipe with its own type is never a main dish (kind reads side). Sending kind without customTypeId clears it.");
 
 export const RecipeInputSchema = z.object({
   name: z.string().trim().min(1).max(200), description: text.optional(), instructions: text.optional(),
@@ -58,7 +63,7 @@ export const RecipeInputSchema = z.object({
   steps: steps.optional(),
   prepMinutes: minutes.optional(), totalMinutes: minutes.optional(),
   archived: z.boolean().optional(), ingredients: z.array(IngredientInputSchema).max(300).optional(),
-  kind: RecipeKindSchema.optional(), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
+  kind: RecipeKindSchema.optional(), customTypeId: customTypeId.optional(), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
 }).strict().openapi('RecipeInput');
 export const ReadyKindSchema = z.enum(['kit', 'prepped', 'frozen']);
 export const MealKitSchema = z.object({ id: z.string(), kind: ReadyKindSchema.default('kit'), title: z.string().nullable().default(null), provider: z.string(), receivedOn: MealDateSchema, cookBy: MealDateSchema, quantity: z.number().int(), servings: z.number().int().min(1).max(100).nullable().default(null), left: z.number().int() });
@@ -74,6 +79,7 @@ export const RecipeSchema = z.object({
   defaultServings: servings, archived: z.boolean(), ingredients: z.array(IngredientSchema),
   // Defaults so older exports still import.
   kind: RecipeKindSchema.default('meal'), makes: makes.default(null),
+  customType: RecipeTypeSchema.nullable().optional().describe("The family's own type, when it has one (then kind is side). Optional in older exports."),
   // Set on imported recipes (POST /api/recipes/import); optional so older exports still import.
   prepMinutes: minutes.optional(), totalMinutes: minutes.optional(),
   source: z.string().nullable().optional(), externalId: z.string().nullable().optional(), imageUrl: url.optional(),
@@ -105,7 +111,7 @@ export const RecipeImportSchema = z.object({
   source: z.string().trim().min(1).max(50).describe('Where the recipe comes from, e.g. hellofresh.'),
   externalId: z.string().trim().min(1).max(2000).describe("The source's own recipe id (for a web page, its address); importing it again updates the same recipe."),
   name: z.string().trim().min(1).max(200), description: text.optional(), sourceUrl: url.optional().describe('Recipe card link.'), imageUrl: url.optional(),
-  kind: RecipeKindSchema.optional().describe("Recipe type; when omitted, detected from the name. An explicit kind wins."), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
+  kind: RecipeKindSchema.optional().describe("Recipe type; when omitted, detected from the name. An explicit kind wins."), customTypeId: customTypeId.optional(), makes: makes.optional(), tagIds: RecipeTagIdsSchema.optional(),
   servings: servings.optional().describe('Servings the ingredient amounts are for.'),
   prepMinutes: minutes.optional().describe('Hands-on prep time in minutes.'), totalMinutes: minutes.optional().describe('Total time in minutes, prep included.'),
   ingredients: z.array(z.union([
@@ -132,6 +138,7 @@ export const RecipePreviewSchema = z.object({
   name: z.string().describe('Empty when the page or text had no name.'), description: z.string().nullable(), imageUrl: z.string().nullable(), sourceUrl: z.string().nullable(),
   servings: z.number().nullable(), prepMinutes: z.number().nullable(), totalMinutes: z.number().nullable(),
   kind: RecipeKindSchema.optional(), makes: z.string().nullable().optional().describe('makes: from a Kinwall share link. kind: detected from category, keywords, then name, or kept from Kinwall share data.'),
+  customTypeId: z.string().nullable().optional().describe("Previewing a page already saved: the saved recipe's own type, if it has one."),
   ingredients: z.array(z.object({ text: z.string().describe('The line as written; send these to POST /api/recipes/import to save.'), name: z.string(), quantity: z.number().nullable(), unit: z.string().nullable(),
     qualifier: z.string().nullable().optional(), preparation: z.string().nullable().optional(), category: z.string().nullable().optional(), basic: z.string().nullable().optional() })
     .describe('qualifier, preparation, category and basic are set when the page is a Kinwall share link; then send the whole ingredient to POST /api/recipes/import, not just its text.')),
@@ -139,6 +146,7 @@ export const RecipePreviewSchema = z.object({
 }).openapi('RecipePreview');
 export const RecipeUrlImportSchema = z.object({
   kind: RecipeKindSchema.optional().describe('Recipe type; leave it out to detect from category, keywords, then name. An explicit kind wins.'),
+  customTypeId: customTypeId.optional(),
   url: z.string().trim().url().max(2000).describe('A recipe page (https). Read from its schema.org Recipe data.'),
   save: z.boolean().optional().describe('Also save it (source "web", keyed by the page address: importing it again updates the same recipe). Default: preview only.'),
 }).strict().openapi('RecipeUrlImport');

@@ -21,6 +21,8 @@ export interface StepTimer { name: string | null; minutes: number }
  * title and timers are optional: steps saved before them (and plain-text steps) have neither. */
 export interface RecipeStep { text: string; bullets: string[]; imageUrl?: string | null; title?: string | null; timers?: StepTimer[] }
 export interface RecipeTag { id: string; name: string }
+/** One of the family's own recipe types ("Breakfast"); a recipe with one is stored as a side, never a main dish. */
+export interface RecipeType { id: string; name: string }
 export type ReadyKind = 'kit' | 'prepped' | 'frozen'
 export interface MealKit { id: string; kind?: ReadyKind; title?: string | null; provider: string; receivedOn: string; cookBy: string; quantity: number; servings?: number | null; left: number }
 export interface MealKitDetail extends MealKit { recipeId: string | null; recipeName: string; imageUrl: string | null }
@@ -40,12 +42,14 @@ export interface RecipeInput {
   archived: boolean
   ingredients: IngredientInput[]
   kind?: RecipeKind
+  customTypeId?: string | null // one of the family's own types; null clears it, a kind alone replaces it
   makes?: string | null // how much it makes, e.g. "about ½ cup" (basics)
 }
 export interface RecipeRating { average: number | null; count: number; byMember: Record<string, number> /* member id -> 1-5 stars */ }
 /** A recipe's public link (/r/{token}); parents' devices only. */
 export interface RecipeShare { url: string; createdAt: string }
-export interface Recipe extends Omit<RecipeInput, 'ingredients' | 'tagIds'> {
+export interface Recipe extends Omit<RecipeInput, 'ingredients' | 'tagIds' | 'customTypeId'> {
+  customType?: RecipeType | null
   kits?: MealKit[]
   tags?: RecipeTag[]
   id: string
@@ -67,6 +71,7 @@ export interface RecipePreview {
   ingredients: { text: string; name: string; quantity: number | null; unit: string | null; qualifier?: string | null; preparation?: string | null; category?: string | null; basic?: string | null }[]
   steps: RecipeStep[]
   kind?: RecipeKind; makes?: string | null // type detected from the page; makes from a Kinwall share link
+  customTypeId?: string | null // a page already saved: that recipe's own type
 }
 // updates: the recipe already imported from this address, which saving replaces.
 export interface RecipePreviewResult { recipe: RecipePreview; warnings: string[]; updates?: { id: string; name: string } }
@@ -75,7 +80,7 @@ export interface RecipeImport {
   kit?: { receivedOn: string; quantity?: number; servings?: number; provider?: string }
   tagIds?: string[]
   source: string; externalId: string; name: string; description?: string | null; sourceUrl?: string | null; imageUrl?: string
-  servings?: number; prepMinutes?: number | null; totalMinutes?: number | null; kind?: RecipeKind; makes?: string | null; ingredients: (string | RecipePreview['ingredients'][number])[]; steps?: RecipeStep[]
+  servings?: number; prepMinutes?: number | null; totalMinutes?: number | null; kind?: RecipeKind; customTypeId?: string | null; makes?: string | null; ingredients: (string | RecipePreview['ingredients'][number])[]; steps?: RecipeStep[]
 }
 export interface RecipeSnapshot { name: string; defaultServings: number; prepMinutes?: number | null; totalMinutes?: number | null; ingredients: RecipeIngredient[] }
 export interface MealInput {

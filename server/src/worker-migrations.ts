@@ -1,6 +1,7 @@
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
 import m0181 from '../migrations/0181_read_source_refinements.sql';
+import m0182 from '../migrations/0182_recipe_custom_types.sql';
 import m0178 from '../migrations/0178_query_read_sources.sql';
 import m0174 from '../migrations/0174_member_helper.sql';
 import m0175 from '../migrations/0175_oauth_refresh_live_index.sql';
@@ -366,4 +367,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0179_list_item_got_on.sql', sql: m0179 },
   { name: '0180_pets.sql', sql: m0180 },
   { name: '0181_read_source_refinements.sql', sql: m0181 },
+  { name: '0182_recipe_custom_types.sql', sql: m0182 },
 ];

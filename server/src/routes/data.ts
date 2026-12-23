@@ -18,11 +18,12 @@ import { createRouter } from '../router.ts';
 import { emit, type BusEventType } from '../bus.ts';
 import type { KinwallDb, KinwallStatement } from '../db.ts';
 import type { Env } from '../env.ts';
-import { RecipeSchema, RecipeTagSchema, MealSchema, RestaurantSchema } from '../meal-schemas.ts';
+import { RecipeSchema, RecipeTagSchema, RecipeTypeSchema, MealSchema, RestaurantSchema } from '../meal-schemas.ts';
 import { readRestaurants } from './restaurants.ts';
 import { parseFilter } from '../calendar-filter.ts';
 import { readRecipes, readMeals, recipeStorageKind, normalizeIngredient } from '../meals.ts';
 import { readRecipeTags, recipeTagImportWrites } from '../recipe-tags.ts';
+import { readRecipeTypes, recipeTypeImportWrites } from './recipe-types.ts';
 import { CATALOGS, itemKey, looksLikeGroceries, type Catalog } from '../item-memory.ts';
 import { readSettings, settingsWrites } from './settings.ts';
 import { toApi as categoryToApi } from './categories.ts';
@@ -217,6 +218,7 @@ const ExportSchema = z
     mealKits: z.array(z.object({ servings: z.number().int().min(1).max(100).nullable().default(null), id: z.string(), recipeId: z.string().nullable(), kind: z.enum(['kit', 'prepped', 'frozen']).default('kit'), cookBy: MealDateSchema.nullable().default(null), title: z.string().max(200).nullable().default(null), provider: z.string().trim().max(2000), receivedOn: MealDateSchema, quantity: z.number().int().min(1).max(20), done: z.number().int().nonnegative(), createdAt: z.string(), updatedAt: z.string() })).optional(),
     recipes: z.array(RecipeSchema),
     recipeTags: z.array(RecipeTagSchema).optional(),
+    recipeTypes: z.array(RecipeTypeSchema).optional(),
     meals: z.array(MealSchema),
     // The restaurant binder (0100), each with its menu.
     restaurants: z.array(RestaurantSchema),
@@ -474,6 +476,7 @@ dataRoutes.openapi(
         mealKits: (await db.prepare('SELECT * FROM meal_kits ORDER BY received_on, id').all<{ id: string; recipe_id: string | null; kind: 'kit' | 'prepped' | 'frozen'; cook_by: string | null; servings: number | null; title: string | null; provider: string; received_on: string; quantity: number; done: number; created_at: string; updated_at: string }>()).results.map(k => ({ id: k.id, recipeId: k.recipe_id, kind: k.kind, cookBy: k.cook_by, title: k.title, provider: k.provider, receivedOn: k.received_on, quantity: k.quantity, servings: k.servings, done: k.done, createdAt: k.created_at, updatedAt: k.updated_at })),
         recipes: await readRecipes(db, { archived: true, includeTags: true }),
         recipeTags: await readRecipeTags(db),
+        recipeTypes: await readRecipeTypes(db),
         meals: await readMeals(db, '0000-01-01', '9999-12-31'),
         restaurants: await readRestaurants(db, { archived: true }),
         weeklyPlans: await exportWeeklyPlans(db),
@@ -1210,6 +1213,7 @@ dataRoutes.openapi(
       ...upserts(db, 'recipes', 'id', body.recipes.map((r) => ({ id: r.id, name: r.name, description: r.description, instructions: r.instructions, steps: r.steps ? JSON.stringify(r.steps) : null, preparation_notes: r.preparationNotes, source_url: r.sourceUrl, default_servings: r.defaultServings, prep_minutes: r.prepMinutes ?? null, total_minutes: r.totalMinutes ?? null, archived: r.archived ? 1 : 0, source: r.source ?? null, external_id: r.externalId ?? null, image_url: r.imageUrl ?? null, ...recipeStorageKind(r.kind), makes: r.makes, created_at: r.createdAt, updated_at: r.updatedAt })), keepCreated),
       ...upserts(db, 'meal_kits', '', (body.mealKits ?? []).map(k => ({ id: k.id, recipe_id: k.recipeId, kind: k.kind, cook_by: k.cookBy, title: k.title, provider: k.provider, received_on: k.receivedOn, quantity: k.quantity, servings: k.servings, done: k.done, created_at: k.createdAt, updated_at: k.updatedAt })), keepCreated),
       ...recipeTagImportWrites(db, body.recipeTags ?? [], body.recipes),
+      ...recipeTypeImportWrites(db, body.recipeTypes ?? [], body.recipes),
       // Replace each imported recipe's ingredient set, including intentionally empty sets.
       db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(body.recipes.map((r) => r.id))),
       ...upserts(db, 'recipe_ingredients', 'id', body.recipes.flatMap((r) => r.ingredients.map((i) => ({ id: i.id, recipe_id: r.id, name: i.name, normalized_name: normalizeIngredient(i.name), quantity: i.quantity, unit: i.unit, preparation: i.preparation, qualifier: i.qualifier, category: i.category, sort: i.sort, basic_id: i.basicId ?? null }))),

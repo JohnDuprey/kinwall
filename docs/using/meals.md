@@ -87,11 +87,13 @@ and stay private when you [share a recipe](#sharing-a-recipe).
 
 Set a recipe’s **Type** to **Main dish**, **Side**, **Dessert** or **Basic**. Existing recipes stay main dishes or basics. Only main dishes appear in swap suggestions and use-it-up suggestions. You can still plan sides and desserts by hand. Sides and desserts show a small type tag in the library and recipe picker. Shared recipes keep their type when another family imports them.
 
+Need another type, like **Breakfast** or **Soup**? Open **Type** in the recipe editor or on the **Check the recipe** screen when importing, tap **Add a type…**, name it and tap **Save**: the recipe gets the new type, and every recipe can use it from then on. Your own types show as the recipe's type tag, in the library's **Type** filter and in the recipe picker. They work like sides and desserts: you plan them by hand, and they never appear as main dish suggestions. A grown-up can rename or delete them with **Manage types** beside Type in the library's **Filters** sheet. Deleting a type makes its recipes main dishes again; the recipes stay in the library. When a shared recipe of your own type goes to another family, it arrives as a side.
+
 ### Basics
 
 A **basic** is a recipe for something you make to use in other recipes: a seasoning blend, a sauce, a dough, a stock. In the recipe editor, set **Type** to **Basic** (**Main dish** is the default). A basic has **Makes** ("about ¼ cup", "2 crusts") instead of default servings, and its view shows "Makes about ¼ cup" with a small **Basic** tag, without the servings buttons: a basic is made as written.
 
-* The library's **Type** filter shows **All**, **Main dishes**, **Sides**, **Desserts** or **Basics**, and a basic's card has a **Basic** tag.
+* The library's **Type** filter shows **All**, **Main dishes**, **Sides**, **Desserts**, **Basics** and your own types, and a basic's card has a **Basic** tag.
 * Basics stay out of meal planning: the meal sheet's recipe picker lists main dishes, sides and desserts until you switch its **Show** to **Recipes and basics** (a prep session, say). Basics stay out of swap suggestions.
 * An ingredient can be **made from a basic**. In the editor, each ingredient has **Made from a basic** under **More** (shown once the family has a basic): tap it to pick one from a list, or **Not from a basic** to unlink it (a long list has a search box), and when an ingredient's name matches a basic Kinwall offers **Link to basic: Taco seasoning** right under the name. Names match in any case and spacing, and words like "blend", "mix" and "homemade" don't count ("Taco Seasoning Blend" matches "Taco seasoning"); when two basics match, nothing is offered.
 * In a recipe's view, a linked ingredient's name is a link: tap it to open the basic, and **Back to Tuesday Tacos** returns to the recipe.

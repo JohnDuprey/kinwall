@@ -127,3 +127,7 @@ test('new tag ideas skip words that describe a dish, and No-Bake never counts as
   assert.ok(ideas.includes('chicken'));
   for (const word of ['organic', 'creamy', 'style', 'bake']) assert.ok(!ideas.includes(word), word);
 });
+test('a family type suggests the tag of the same name, not its stored side', () => {
+  const tags = ['Breakfast', 'Side'].map(name => ({ id: name, name }));
+  assert.deepEqual(suggestTags(recipe('Casserole', [], { kind: 'side', customType: { name: 'Breakfast' } }), tags, []).map(s => s.tagId), ['Breakfast']);
+});

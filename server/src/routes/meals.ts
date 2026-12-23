@@ -41,7 +41,7 @@ const recipeResponse = { description: 'recipe', content: { 'application/json': {
 const mealResponse = { description: 'meal', content: { 'application/json': { schema: MealSchema } } };
 const body = <T extends z.ZodType>(schema: T) => ({ content: { 'application/json': { schema } } });
 
-mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/recipes', tags: ['Meals'], summary: 'Search recipes (archived=true includes archived recipes; favoriteOf=<member id> only their favorites)', security: [{ Bearer: [] }], request: { query: z.object({ search: z.string().optional(), category: z.string().optional(), archived: z.enum(['true', 'false']).optional(), kind: RecipeKindSchema.optional(), favoriteOf: z.string().optional(), tagIds: recipeTagQuery.optional() }) }, responses: { 200: { description: 'recipes', content: { 'application/json': { schema: z.array(RecipeSchema) } } }, 400: errors[400] } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/recipes', tags: ['Meals'], summary: 'Search recipes (archived=true includes archived recipes; favoriteOf=<member id> only their favorites)', security: [{ Bearer: [] }], request: { query: z.object({ search: z.string().optional(), category: z.string().optional(), archived: z.enum(['true', 'false']).optional(), kind: RecipeKindSchema.optional(), customTypeId: z.string().uuid().optional().describe("Only recipes of this family type (GET /api/recipe-types)."), favoriteOf: z.string().optional(), tagIds: recipeTagQuery.optional() }) }, responses: { 200: { description: 'recipes', content: { 'application/json': { schema: z.array(RecipeSchema) } } }, 400: errors[400] } }), async (c) => {
   const query = c.req.valid('query');
   return c.json(await withShares(c, await readRecipes(c.env.DB, { ...query, archived: query.archived === 'true', tagIds: query.tagIds?.split(','), includeTags: true })), 200);
 });
@@ -59,9 +59,17 @@ async function saveRecipe(db: KinwallDb, input: z.infer<typeof RecipeInputSchema
   const steps = input.steps !== undefined ? (input.steps?.length ? normalizeSteps(input.steps) : null) : input.instructions !== undefined ? null : old?.steps ?? null;
   const recipe = { description: null, instructions: null, preparationNotes: null, sourceUrl: null, imageUrl: null, defaultServings: 4, prepMinutes: null, totalMinutes: null, archived: false, kind: 'meal' as const, makes: null, ...old, ...input, steps: steps?.length ? steps : null, id, createdAt: old?.createdAt ?? now, updatedAt: now };
   if (recipe.steps) recipe.instructions = stepsText(recipe.steps);
+  // A family's own type is stored as a side. Picking a kind alone goes back to that kind;
+  // clearing the own type without a kind makes it a main dish again.
+  const customTypeId = input.customTypeId !== undefined ? input.customTypeId : input.kind !== undefined ? null : old?.customType?.id ?? null;
+  if (customTypeId) recipe.kind = 'side';
+  else if (old?.customType && input.kind === undefined) recipe.kind = 'meal';
+  if (customTypeId && customTypeId !== old?.customType?.id && !await db.prepare('SELECT 1 FROM recipe_types WHERE id = ?').bind(customTypeId).first()) {
+    throw new HTTPException(400, { message: stored('error', 'That recipe type is no longer available.') });
+  }
   const storedKind = recipeStorageKind(recipe.kind);
-  const writes = [db.prepare(`INSERT INTO recipes (id,name,description,instructions,steps,preparation_notes,source_url,image_url,default_servings,prep_minutes,total_minutes,archived,kind,course,makes,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,instructions=excluded.instructions,steps=excluded.steps,preparation_notes=excluded.preparation_notes,source_url=excluded.source_url,image_url=excluded.image_url,default_servings=excluded.default_servings,prep_minutes=excluded.prep_minutes,total_minutes=excluded.total_minutes,archived=excluded.archived,kind=excluded.kind,course=excluded.course,makes=excluded.makes,updated_at=excluded.updated_at`)
-    .bind(id, recipe.name, recipe.description, recipe.instructions, recipe.steps ? JSON.stringify(recipe.steps) : null, recipe.preparationNotes, recipe.sourceUrl, recipe.imageUrl ?? null, recipe.defaultServings, recipe.prepMinutes ?? null, recipe.totalMinutes ?? null, recipe.archived ? 1 : 0, storedKind.kind, storedKind.course, recipe.makes || null, createdBy, recipe.createdAt, now)];
+  const writes = [db.prepare(`INSERT INTO recipes (id,name,description,instructions,steps,preparation_notes,source_url,image_url,default_servings,prep_minutes,total_minutes,archived,kind,course,type_id,makes,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,instructions=excluded.instructions,steps=excluded.steps,preparation_notes=excluded.preparation_notes,source_url=excluded.source_url,image_url=excluded.image_url,default_servings=excluded.default_servings,prep_minutes=excluded.prep_minutes,total_minutes=excluded.total_minutes,archived=excluded.archived,kind=excluded.kind,course=excluded.course,type_id=excluded.type_id,makes=excluded.makes,updated_at=excluded.updated_at`)
+    .bind(id, recipe.name, recipe.description, recipe.instructions, recipe.steps ? JSON.stringify(recipe.steps) : null, recipe.preparationNotes, recipe.sourceUrl, recipe.imageUrl ?? null, recipe.defaultServings, recipe.prepMinutes ?? null, recipe.totalMinutes ?? null, recipe.archived ? 1 : 0, storedKind.kind, storedKind.course, customTypeId, recipe.makes || null, createdBy, recipe.createdAt, now)];
   if (imported) writes.push(db.prepare('UPDATE recipes SET source = ?, external_id = ?, image_url = coalesce(?, image_url) WHERE id = ?')
     .bind(imported.source, imported.externalId, imported.imageUrl ?? null, id));
   // No longer a basic: lines made from it keep their text, unlinked.
@@ -123,6 +131,7 @@ async function upsertImport(c: Ctx, input: Omit<z.infer<typeof RecipeImportSchem
     const recipe = await saveRecipe(db, {
       name: input.name, ingredients, tagIds: input.tagIds,
       ...(input.kind !== undefined ? { kind: input.kind } : !old && input.detectedKind ? { kind: input.detectedKind } : {}),
+      ...(input.customTypeId !== undefined && { customTypeId: input.customTypeId }),
       ...(input.makes !== undefined && { makes: input.makes }),
       ...(input.description !== undefined && { description: input.description }),
       ...(input.sourceUrl !== undefined && { sourceUrl: input.sourceUrl }),
@@ -183,10 +192,10 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', m
 /** Saves a recipe read off a web page (source 'web', keyed by its address, so importing it again
  * updates it). Used by import-url with save and by POST /api/share. */
 /** kind: the type the person chose; otherwise the page's detected type, for a new recipe only. */
-export function saveWebRecipe(c: Ctx, recipe: RecipePreview & { name: string }, kind?: Recipe['kind']) {
+export function saveWebRecipe(c: Ctx, recipe: RecipePreview & { name: string }, kind?: Recipe['kind'], customTypeId?: string | null) {
   return upsertImport(c, {
     source: 'web', externalId: recipe.sourceUrl!, name: recipe.name, description: recipe.description, sourceUrl: recipe.sourceUrl, imageUrl: recipe.imageUrl ?? undefined,
-    ...(recipe.servings !== null && { servings: recipe.servings }), prepMinutes: recipe.prepMinutes, totalMinutes: recipe.totalMinutes, kind, detectedKind: recipe.kind, makes: recipe.makes,
+    ...(recipe.servings !== null && { servings: recipe.servings }), prepMinutes: recipe.prepMinutes, totalMinutes: recipe.totalMinutes, kind, customTypeId, detectedKind: recipe.kind, makes: recipe.makes,
     ingredients: recipe.ingredients.map((i) => (i.qualifier !== undefined ? i : i.text)), steps: recipe.steps,
   });
 }
@@ -194,7 +203,7 @@ const unprocessable = { 422: { description: 'no recipe found', content: { 'appli
 const previewResponse = { description: 'what was read (and, with save, the saved recipe)', content: { 'application/json': { schema: RecipePreviewResultSchema } } };
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import-url', tags: ['Meals'], summary: 'Read a recipe from a web page (its schema.org Recipe data) to preview, or with save: true also save it; importing the same page again updates it (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeUrlImportSchema) }, responses: { 200: previewResponse, ...errors, ...unprocessable, 502: { description: 'the page could not be fetched', content: { 'application/json': { schema: ErrorSchema } } } } }), async (c) => {
-  const { url, save, kind } = c.req.valid('json');
+  const { url, save, kind, customTypeId } = c.req.valid('json');
   // https only (an http:// link is tried as https), unless a self-hoster allows private addresses.
   const page = await fetchRecipePage(c.env, c.env.ALLOW_PRIVATE_FEED_URLS === '1' ? url : url.replace(/^http:/i, 'https:'));
   if ('error' in page) return c.json({ error: `${upper(page.error)}.` }, page.status);
@@ -204,13 +213,14 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import-url
   const warnings = previewWarnings(recipe, await requestLang(c));
   if (!save) {
     // Saving replaces the recipe already imported from this address; say so, since a page can claim any address.
-    const updates = recipe.sourceUrl ? await c.env.DB.prepare("SELECT id, name, CASE WHEN kind = 'basic' THEN 'basic' ELSE coalesce(course, 'meal') END AS type FROM recipes WHERE source = 'web' AND external_id = ?").bind(recipe.sourceUrl).first<{ id: string; name: string; type: Recipe['kind'] }>() : null;
+    const updates = recipe.sourceUrl ? await c.env.DB.prepare("SELECT id, name, type_id, CASE WHEN kind = 'basic' THEN 'basic' ELSE coalesce(course, 'meal') END AS type FROM recipes WHERE source = 'web' AND external_id = ?").bind(recipe.sourceUrl).first<{ id: string; name: string; type_id: string | null; type: Recipe['kind'] }>() : null;
     // Updating a recipe: show the type the family has, not the page's guess.
-    if (updates && kind === undefined) recipe.kind = updates.type;
+    if (updates && kind === undefined && customTypeId === undefined) { recipe.kind = updates.type; recipe.customTypeId = updates.type_id; }
+    else if (customTypeId !== undefined) recipe.customTypeId = customTypeId;
     return c.json({ recipe, warnings, ...(updates && { updates: { id: updates.id, name: updates.name } }) }, 200);
   }
   if (!recipe.name) return c.json({ error: 'This recipe has no name. Preview it, name it, then save.' }, 422);
-  const saved = await saveWebRecipe(c, recipe, kind);
+  const saved = await saveWebRecipe(c, recipe, kind, customTypeId);
   return c.json({ recipe, warnings, recipeId: saved.recipe.id, created: saved.created }, 200);
 });
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/parse-text', tags: ['Meals'], summary: 'Read a pasted recipe (Ingredients and Directions headings) into the same preview as import-url, without saving (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeTextParseSchema) }, responses: { 200: previewResponse, ...errors, ...unprocessable } }), async (c) => {
