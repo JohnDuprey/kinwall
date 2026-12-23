@@ -388,6 +388,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   // Kinwall Wrapped: the year in review (routes/wrapped.ts narrows it to who's looking)
   { method: 'GET', pattern: /^\/api\/wrapped\/\d{4}$/ },
   { method: 'POST', pattern: /^\/api\/newscast\/posts$/ },
+  { method: 'POST', pattern: /^\/api\/newscast\/kudos$/ },
   { method: 'DELETE', pattern: /^\/api\/newscast\/posts\/[^/]+$/ },
   { method: 'PUT', pattern: /^\/api\/newscast\/reactions$/ },
   { method: 'GET', pattern: /^\/api\/on-this-day$/ }, // routes/on-this-day.ts

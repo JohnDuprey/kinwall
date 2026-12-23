@@ -4199,6 +4199,13 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .news-who { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 .news-who-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 88px; padding: 10px; border-radius: var(--radius-sm); border: 2px solid var(--border); background: var(--bg-alt); color: var(--text); font: inherit; font-weight: 700; }
 .news-who-btn.active { border-color: var(--accent); background: var(--accent-tint); }
+.news-thank { margin-top: 8px; }
+.news-side > .news-thank { margin: 0 0 12px; }
+.news-kudo-step { margin: 16px 0 8px; font-size: 1rem; }
+.news-kudo-step:first-child { margin-top: 0; }
+.news-kudos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.news-kudos .chip { min-height: 44px; }
+.news-kudo-points { margin-top: 6px; }
 
 /* ---------- Family polls (Polls.tsx) ----------
    An open poll sits in the Board's "in Today" slot (Board.tsx TodaySlot): whole when the card's rows

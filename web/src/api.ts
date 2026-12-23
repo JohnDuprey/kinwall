@@ -1022,6 +1022,8 @@ export const api = {
     : req<Newscast>(`api/newscast?${new URLSearchParams({ ...(q.days ? { days: String(q.days) } : {}), ...(q.before ? { before: q.before } : {}) })}`),
   postNewscast: (body: NewscastPostInput) => MOCK ? mock.postNewscast(body) : post<NewscastItem>('api/newscast/posts', body),
   /** A parent's device removes anyone's (alsoPhoto: from family photos too); the author's own device deletes theirs. */
+  /** A thank-you with a preset phrase; points only from a grown-up's device (POST /api/newscast/kudos). */
+  giveKudos: (body: { to: string; kudo: string; points?: number; memberId?: string }) => MOCK ? mock.giveKudos(body) : post<NewscastItem>('api/newscast/kudos', body, !!body.points),
   removeNewscastPost: (id: string, alsoPhoto = false) => MOCK ? mock.removeNewscastPost(id, alsoPhoto)
     : del<{ ok: true; removed: 'deleted' | 'hidden' }>(`api/newscast/posts/${id}${alsoPhoto ? '?alsoPhoto=true' : ''}`, true),
   reactNewscast: (body: { itemKey: string; emoji: NewscastReaction; on: boolean; memberId?: string }) => MOCK ? mock.reactNewscast(body)

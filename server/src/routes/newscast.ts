@@ -28,7 +28,7 @@ import { ErrorSchema } from '../schemas.ts';
 import { isSingleEmoji } from '../emoji.ts';
 import { todayInTz } from './members.ts';
 import { parseFeatures, parseIds, readFeatures } from './settings.ts';
-import { requestLang, words, type Lang } from '../i18n.ts';
+import { msg, requestLang, tm, words, type Lang } from '../i18n.ts';
 
 export const newscastRoutes = createRouter();
 
@@ -43,7 +43,7 @@ const LINK = /https?:\/\/|www\./i; // no links in announcements (v1)
 
 const PhotoRefSchema = z.object({ id: z.string(), url: z.string() });
 const ReactionSchema = z.object({ emoji: z.enum(REACTIONS), memberIds: z.array(z.string()).openapi({ description: 'Who reacted, oldest first. Shown as faces, never a count.' }) });
-const NewscastItemSchema = z
+export const NewscastItemSchema = z
   .object({
     key: z.string().openapi({ description: 'Stable id: post:<id>, chores:<member>:<date>, photos:<member|family>:<date>, drawings:<member|family>:<date>, reward:<id>, book:<id>, memory:<id>, birthday:<member>:<date>.' }),
     kind: z.enum(KINDS),
@@ -56,7 +56,11 @@ const NewscastItemSchema = z
     count: z.number().openapi({ description: 'How many things it groups (chores, photos, drawings); 1 otherwise. For family totals, never ranking.' }),
     photos: z.array(PhotoRefSchema),
     post: z
-      .object({ id: z.string(), text: z.string().nullable(), emoji: z.string().nullable(), audience: z.enum(['everyone', 'grownups']), removed: z.boolean() })
+      .object({
+        id: z.string(), text: z.string().nullable(), emoji: z.string().nullable(), audience: z.enum(['everyone', 'grownups']), removed: z.boolean(),
+        kudos: z.object({ to: z.string(), kudo: z.string(), points: z.number().nullable() }).nullable().optional()
+          .openapi({ description: 'A kudos: who it is for, its preset phrase (KUDOS) and any bonus points a grown-up added. Older apps show the text.' }),
+      })
       .nullable()
       .openapi({ description: 'Announcements only. removed: a parent took it down (only the author and parents see it, without its text).' }),
     reactions: z.array(ReactionSchema),
@@ -81,15 +85,39 @@ const addDays = (date: string, n: number) => {
 const photoRef = (id: string) => ({ id, url: `/api/photos/${id}/image` });
 const OFF = { error: 'Newscast is turned off in Settings → General → Features' };
 
-type PostRow = { id: string; member_id: string | null; text: string; emoji: string | null; photo_id: string | null; audience: 'everyone' | 'grownups'; status: 'live' | 'removed'; created_at: string };
+type PostRow = {
+  id: string; member_id: string | null; text: string; emoji: string | null; photo_id: string | null; audience: 'everyone' | 'grownups'; status: 'live' | 'removed'; created_at: string;
+  to_member_id?: string | null; kudo?: string | null; points?: number | null;
+};
 
-function postItem(r: PostRow, date: string, lang: Lang): Item {
+/** Kudos' preset phrases: kind words only, no free text, so a thank-you can't be turned into teasing. */
+export const KUDOS: Record<string, { emoji: string; phrase: string }> = {
+  help: { emoji: '🤝', phrase: msg('Thanks for helping!') },
+  kindness: { emoji: '💛', phrase: msg('That was so kind.') },
+  teamwork: { emoji: '🙌', phrase: msg('Great teamwork!') },
+  laugh: { emoji: '😂', phrase: msg('You made me laugh.') },
+  share: { emoji: '🎁', phrase: msg('Thanks for sharing.') },
+  tried: { emoji: '💪', phrase: msg('You kept trying.') },
+  brave: { emoji: '🦁', phrase: msg('That was brave.') },
+  proud: { emoji: '🌟', phrase: msg('So proud of you!') },
+};
+
+/** A post's item. A kudos reads "Leo to Maya: Thanks for helping!" in the device's language. */
+function postItem(r: PostRow, date: string, lang: Lang, name: (id: string | null) => string | null = () => null): Item {
   const { t } = words(lang);
   const removed = r.status === 'removed';
+  const kudo = r.kudo && r.to_member_id ? KUDOS[r.kudo] : undefined;
+  const title = removed ? t('Removed by a parent')
+    : kudo ? t('{from} to {to}: {phrase}', { from: name(r.member_id) ?? '', to: name(r.to_member_id ?? null) ?? '', phrase: tm(lang, kudo.phrase) })
+    : r.text;
   return {
-    key: `post:${r.id}`, kind: 'post', date, at: r.created_at, memberId: r.member_id, emoji: '📣',
-    title: removed ? t('Removed by a parent') : r.text, detail: null, count: 1, photos: !removed && r.photo_id ? [photoRef(r.photo_id)] : [],
-    post: { id: r.id, text: removed ? null : r.text, emoji: removed ? null : r.emoji, audience: r.audience, removed }, reactions: [],
+    key: `post:${r.id}`, kind: 'post', date, at: r.created_at, memberId: r.member_id, emoji: kudo ? kudo.emoji : '📣',
+    title, detail: null, count: 1, photos: !removed && r.photo_id ? [photoRef(r.photo_id)] : [],
+    post: {
+      id: r.id, text: removed ? null : kudo ? tm(lang, kudo.phrase) : r.text, emoji: removed ? null : kudo ? kudo.emoji : r.emoji, audience: r.audience, removed,
+      kudos: kudo && !removed ? { to: r.to_member_id!, kudo: r.kudo!, points: r.points ?? null } : null,
+    },
+    reactions: [],
   };
 }
 
@@ -255,7 +283,8 @@ newscastRoutes.openapi(
       const date = dayOf(r.created_at);
       if (!inWindow(date) || (r.audience === 'grownups' && !parent)) continue;
       if (r.status === 'removed' && !parent && (!me || me !== r.member_id)) continue;
-      items.push(postItem(r, date, lang));
+      if (r.to_member_id && !shown(r.to_member_id)) continue; // a kudos is about who it's for: "Leave out" covers it
+      items.push(postItem(r, date, lang, name));
     }
 
     const chores = new Map<string, { memberId: string; date: string; titles: string[]; at: string }>();
@@ -361,6 +390,64 @@ newscastRoutes.openapi(
     else emit(c, 'newscast.changed', {});
     const tz = (await db.prepare("SELECT value FROM settings WHERE key = 'timezone'").first<{ value: string }>())?.value ?? hostTimezone();
     return c.json(postItem(row, todayInTz(tz, new Date(row.created_at)), await requestLang(c)), 201);
+  },
+);
+
+const KudosInputSchema = z
+  .object({
+    to: z.string().openapi({ description: "Who it's for: a person in the family, not the giver, never a pet." }),
+    kudo: z.enum(Object.keys(KUDOS) as [string, ...string[]]).openapi({ description: 'The preset phrase: help, kindness, teamwork, laugh, share, tried, brave or proud. No free text.' }),
+    points: z.number().int().min(1).max(500).optional().openapi({ description: "Bonus points to add with it (a grown-up's device only). They go in the points ledger as a bonus; no push." }),
+    memberId: z.string().optional().openapi({ description: "Who's giving it. A person's own device always gives as them; a wall screen must say." }),
+  })
+  .openapi('KudosInput');
+
+newscastRoutes.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/newscast/kudos', middleware: [people('body:memberId'), people('body:to')] as const,
+    tags: ['Newscast'],
+    summary: "Give someone kudos: a thank-you in Newscast with a preset phrase (no free text), shown at once and moderated like any post (a parent can remove it or pause someone's posting). A grown-up's device can add bonus points. Nobody gets a push.",
+    security: [{ Bearer: [] }],
+    request: { body: { content: { 'application/json': { schema: KudosInputSchema } } } },
+    responses: {
+      201: { description: 'given', content: { 'application/json': { schema: NewscastItemSchema } } },
+      400: { description: "invalid, to yourself, a pet, or no one picked to give it", content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: "giving as someone else from a person's own device, posting paused, or points from a device that isn't a grown-up's", content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'Newscast is turned off', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (c) => {
+    const db = c.env.DB;
+    const features = await readFeatures(db);
+    if (!features.newscast) return c.json(OFF, 404);
+    const body = c.req.valid('json');
+    const who = await actingMember(c, body.memberId, 'posts');
+    if ('error' in who) return c.json({ error: who.error }, who.status);
+    if (body.to === who.id) return c.json({ error: 'Kudos go to someone else.' }, 400);
+    const to = await db.prepare('SELECT id, name FROM members WHERE id = ?').bind(body.to).first<{ id: string; name: string }>();
+    if (!to) return c.json({ error: 'to: member not found' }, 400);
+    const paused = parseIds((await db.prepare("SELECT value FROM settings WHERE key = 'newscastPostingPaused'").first<{ value: string }>())?.value);
+    if (paused.includes(who.id)) return c.json({ error: `${who.name} is taking a break from posting for now. A parent can turn it back on in Settings.` }, 403);
+    if (body.points && (await requestKey(c))?.scope !== 'admin') return c.json({ error: "Only a grown-up's device can add bonus points." }, 403);
+    if (body.points && !features.chores) return c.json({ error: 'Chores and points are turned off' }, 403);
+    const lang = await requestLang(c);
+    const kudo = KUDOS[body.kudo];
+    const tz = (await db.prepare("SELECT value FROM settings WHERE key = 'timezone'").first<{ value: string }>())?.value ?? hostTimezone();
+    const now = new Date().toISOString();
+    // The text older apps and webhooks see, in English like other stored text.
+    const row: PostRow = { id: crypto.randomUUID(), member_id: who.id, text: `${kudo.emoji} ${to.name}: ${kudo.phrase}`, emoji: kudo.emoji, photo_id: null, audience: 'everyone', status: 'live', created_at: now, to_member_id: to.id, kudo: body.kudo, points: body.points ?? null };
+    const writes = [
+      db.prepare('INSERT INTO newscast_posts (id, member_id, text, emoji, photo_id, audience, status, created_at, to_member_id, kudo, points) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(row.id, row.member_id, row.text, row.emoji, null, 'everyone', 'live', now, row.to_member_id, row.kudo, row.points),
+    ];
+    // Bonus points, as the bonus route records them (so the profile, balance and leaderboard count them), but no push.
+    if (body.points) writes.push(db.prepare("INSERT INTO point_entries (id, member_id, amount, reason, ref, at, note) VALUES (?, ?, ?, 'bonus', ?, ?, ?)").bind(crypto.randomUUID(), to.id, body.points, todayInTz(tz), now, tm(lang, kudo.phrase)));
+    await db.batch(writes);
+    emit(c, 'newscast.posted', { id: row.id, memberId: row.member_id, text: row.text, emoji: row.emoji, photoId: null, audience: 'everyone', kudos: { to: to.id, kudo: body.kudo, points: row.points } });
+    if (body.points) emit(c, 'points.awarded', { memberId: to.id, points: body.points, note: tm(lang, kudo.phrase), date: todayInTz(tz) });
+    const names = new Map([[who.id, who.name], [to.id, to.name]]);
+    return c.json(postItem(row, todayInTz(tz, new Date(now)), lang, (id) => (id && names.get(id)) || null), 201);
   },
 );
 

@@ -1,6 +1,6 @@
 # Newscast
 
-Newscast is a calm digest of what the family did and shared: chores done, rewards given, new photos and drawings, books finished, memories, birthdays, and short announcements anyone can post. It's the second of Home's two tabs: **Board | Newscast**.
+Newscast is a calm digest of what the family did and shared: chores done, rewards given, new photos and drawings, books finished, memories, birthdays, short announcements anyone can post, and kudos between people. It's the second of Home's two tabs: **Board | Newscast**.
 
 The [bell](notifications.md) is for things to act on (reminders, summaries, messages). Newscast is for things to notice and celebrate. Nothing in it needs an answer, it never sends a push, and it has no unread badge.
 
@@ -70,6 +70,17 @@ Anyone can share a short announcement: up to 280 characters, an optional emoji a
 * A photo is added when you tap **Share**, and it also goes in family photos, through the same size and storage limits. **Leave out the photo** before sharing keeps it out of the album.
 * Announcements stay for 30 days, then they're deleted, with their reactions.
 
+## Kudos
+
+Kudos are a thank-you from one person to another: **🙌 Give kudos…** (beside the feed on wide screens, under **Share something…** on phones). Pick who it's for and one of eight kind phrases: 🤝 Thanks for helping! · 💛 That was so kind. · 🙌 Great teamwork! · 😂 You made me laugh. · 🎁 Thanks for sharing. · 💪 You kept trying. · 🦁 That was brave. · 🌟 So proud of you! There's no free text, so a thank-you can't be turned into teasing.
+
+* It shows in Newscast at once, for everyone, as "Kudos from Leo to Maya" with the phrase, and gets reactions like any post.
+* **A person's own device** gives as them; **a wall screen** asks **Who's giving it?** first. Nobody can give kudos to themselves or to a pet.
+* **On a parent's device**, **Bonus points** (+5, +10 or +25) adds [bonus points](chores.md#bonus-points) to the kudos. They count like any bonus (balance, leaderboard, profile). Kids' devices and wall screens can't add points.
+* Nobody gets a notification, and there are no counts or totals of kudos anywhere.
+* Moderation is the same as for announcements: a parent can remove one, pause someone's posting, or leave someone out of Newscast (kudos for them stop showing too). Removing a kudos doesn't take its bonus points back; take the bonus back on their [profile](profiles.md).
+* Kudos last 30 days, like announcements.
+
 ## Reactions
 
 Every item has three reactions: 👏 ❤️ 🎉. Tap one to react; tap it again to take it back. Each person gives each reaction once per item. Reactions show the faces of who reacted, never a number. Reacting never notifies anyone.
@@ -107,10 +118,11 @@ The person who posted can delete their own post from their own device (**⋯ →
 * `GET /api/newscast?days=7&before=YYYY-MM-DD` (display keys too): `{ today, from, to, earlier, items }`, newest first. `days` is 1 to 30 (default 7), ending the day before `before` (default: today); nothing older than 30 days. `earlier` says there are older days within 30. Each item is `{ key, kind, date, at, memberId, emoji, title, detail, count, photos, post, reactions }`: `kind` is `post`, `chores`, `reward`, `photos`, `drawings`, `book`, `memory` or `birthday`; `title` is one plain sentence; `count` is how many chores, photos or drawings it groups; `photos` is `[{ id, url }]`; `post` is `{ id, text, emoji, audience, removed }` for announcements; `reactions` is `[{ emoji, memberIds }]`.
 * `POST /api/newscast/posts` `{ text, emoji?, photoId?, audience?, memberId? }`: `text` up to 280 characters with no links, `audience` `everyone` (default) or `grownups` (a grown-up only). A person's own device posts as them (another `memberId` is 403); a wall screen must send `memberId` (else 400). Paused posting is 403 with a kind message.
 * `DELETE /api/newscast/posts/{id}[?alsoPhoto=true]`: from the author's own device, deletes it; from a parent's device (admin key), marks it removed. `alsoPhoto=true` (admin only) also deletes its photo from family photos.
+* `POST /api/newscast/kudos` `{ to, kudo, points?, memberId? }`: `kudo` is `help`, `kindness`, `teamwork`, `laugh`, `share`, `tried`, `brave` or `proud`; `points` (1 to 500) only from a parent's device (else 403). Not to yourself or a pet (400); paused posting is 403. Answers the new item; a kudos item's `post.kudos` is `{ to, kudo, points }`.
 * `PUT /api/newscast/reactions` `{ itemKey, emoji, on, memberId? }`: `emoji` is 👏, ❤️ or 🎉; `on: false` takes it back. A person's own device reacts as them; a wall screen sends `memberId`. Answers the item's reactions.
 * `newscastNotFeatured` and `newscastPostingPaused` (member ids) on `GET`/`PATCH /api/settings` (admin keys).
 * Webhook: `newscast.posted` for everyone posts. See [Webhooks](../integrations/webhooks.md).
 * `GET /api/on-this-day` (display keys too): `{ today, items }`, each item `{ key, kind, date, yearsAgo, memberId, emoji, title, detail, count, photos }` with `kind` `memory`, `photos`, `drawings` or `book`, newest year first. `POST /api/on-this-day/hide` `{ key }` (a parent's device; else 403) hides one for good.
-* MCP: `list_newscast`, `get_on_this_day`. See [MCP](../integrations/mcp.md).
+* MCP: `list_newscast`, `get_on_this_day`, `give_kudos`. See [MCP](../integrations/mcp.md).
 
 Posts and reactions aren't in the [export](../your-data/export-import.md): they last 30 days. The two per-person switches are settings, so they are.

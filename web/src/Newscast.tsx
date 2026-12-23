@@ -12,7 +12,7 @@ import { api, ApiError } from './api.ts'
 import type { Member, Newscast, NewscastItem, NewscastReaction, OnThisDayItem } from './types.ts'
 import { yearsAgoToday } from './tidbits.ts'
 import { rewardsOn } from './types.ts'
-import { daySections, newCount, pictureAlt, weekDigest } from './newscast.ts'
+import { daySections, KUDOS, kudosRecipients, newCount, pictureAlt, weekDigest } from './newscast.ts'
 import { formatTime } from './timeFormat.ts'
 import { useMediaQuery } from './useIsPhone.ts'
 import { useDeviceAppearance } from './useTheme.ts'
@@ -46,6 +46,7 @@ export default function NewscastView() {
   const [showAll, setShowAll] = useState<Set<string>>(new Set())
   const [error, setError] = useState(false)
   const [composing, setComposing] = useState(false)
+  const [thanking, setThanking] = useState(false) // the Give kudos sheet
   const [reacting, setReacting] = useState<{ item: NewscastItem; emoji: NewscastReaction } | null>(null) // a wall's "Who's reacting?"
   const feedRef = useRef(feed) // what's on screen, for comparing a fresh load against
   useEffect(() => { feedRef.current = feed }, [feed])
@@ -143,6 +144,7 @@ export default function NewscastView() {
             <span><b>{t('Kinwall Wrapped {year}', { year: wrappedYear(feed.today) })}</b><span>{t('Our family’s year in review. Tap to watch it together.')}</span></span>
           </a>
         )}
+        {!wide && <button type="button" className="news-share news-thank" onClick={() => setThanking(true)}><span className="news-face news-face-md" aria-hidden="true">🙌</span><span>{t('Give kudos…')}</span></button>}
         {!wide && memories}
         {pending > 0 && <div className="news-new"><button type="button" className="btn btn-secondary" onClick={() => { setFeed(fresh); setFresh(null); announce(t('{n} new', { n: pending })) }}>{t('New: {n}', { n: pending })} · {t('Show')}</button></div>}
         {sections.length === 0 && <div className="empty-card"><span className="emoji">📣</span>{t('Nothing yet this week. Chores done, new photos, books finished and announcements show up here.')}</div>}
@@ -161,7 +163,11 @@ export default function NewscastView() {
         )}
         {!wide && sections.length > 0 && week}
       </div>
-      {wide && <aside className="news-side">{composer(false)}{memories}{week}</aside>}
+      {wide && <aside className="news-side">
+        <button type="button" className="news-share news-thank" onClick={() => setThanking(true)}><span className="news-face news-face-md" aria-hidden="true">🙌</span><span>{t('Give kudos…')}</span></button>
+        {composer(false)}{memories}{week}
+      </aside>}
+      {thanking && <KudosSheet onClose={() => setThanking(false)} onGiven={() => { setThanking(false); load(true) }} />}
       {composing && !wide && <Sheet title={t('📣 Share something')} onClose={() => setComposing(false)}>{composer(true)}</Sheet>}
       {reacting && (
         <Sheet title={t("Who's reacting?")} variant="dialog" onClose={() => setReacting(null)}>
@@ -255,7 +261,11 @@ function NewsItem({ item, byId, me, parent, calm, tz, paused, onReact, onModerat
       <div className="news-head">
         <Face m={m} />
         <div className="news-body">
-          {post ? <>
+          {post?.kudos ? <>
+            <div className="news-kind">🙌 {mine ? t('Kudos from you to {to}', { to: byId.get(post.kudos.to)?.name ?? '' }) : post.kudos.to === me ? t('Kudos from {from} to you', { from: m?.name ?? '' }) : t('Kudos from {from} to {to}', { from: m?.name ?? '', to: byId.get(post.kudos.to)?.name ?? '' })}</div>
+            <p className="news-say"><span aria-hidden="true">{post.emoji} </span>{kudoPhrase(post.kudos.kudo) ?? post.text}</p>
+            {post.kudos.points ? <span className="chip chip-static news-kudo-points">⭐ {tn(post.kudos.points, '+{n} bonus point', '+{n} bonus points')}</span> : null}
+          </> : post ? <>
             <div className="news-kind">📣 {mine ? t('You') : m?.name ?? t('Someone')}{post.audience === 'grownups' && <span className="chip chip-static news-audience">{t('Grown-ups only')}</span>}</div>
             <p className="news-say">{post.emoji && <span aria-hidden="true">{post.emoji} </span>}{post.text}</p>
           </> : <>
@@ -264,6 +274,7 @@ function NewsItem({ item, byId, me, parent, calm, tz, paused, onReact, onModerat
           </>}
           {calm && item.photos.length > 0 && <div className="news-detail">📸 {tn(item.photos.length, 'A picture in family photos', '{n} pictures in family photos')}</div>}
         </div>
+        {post?.kudos && <Face m={byId.get(post.kudos.to)} />}
         {item.at && <time className="news-when" dateTime={item.at}>{formatTime(item.at, tz)}</time>}
       </div>
       {!calm && item.photos.length > 0 && (
@@ -313,6 +324,56 @@ function NewsItem({ item, byId, me, parent, calm, tz, paused, onReact, onModerat
         </Sheet>
       )}
     </article>
+  )
+}
+
+const kudoPhrase = (id: string) => { const k = KUDOS.find(x => x.id === id); return k ? tm(k.phrase) : null }
+
+/** Give kudos: a thank-you to someone, from preset kind phrases only (no free text), shown in
+ * Newscast at once. A person's own device gives as them; a wall picks who's giving. A grown-up's
+ * device can add bonus points. Never to a pet, never to yourself, and nobody gets a push. */
+function KudosSheet({ onClose, onGiven }: { onClose: () => void; onGiven: () => void }) {
+  const { members, meMemberId, actingMemberId, parentDevice, settings, toast } = useApp()
+  const [picked, setFrom] = useState(meMemberId ?? actingMember(actingMemberId, members)?.id ?? '')
+  const from = meMemberId ?? picked
+  const [to, setTo] = useState('')
+  const [kudo, setKudo] = useState('')
+  const [points, setPoints] = useState('0')
+  const [busy, setBusy] = useState(false)
+  const giver = members.find(m => m.id === from)
+  const paused = !!giver && (settings.newscastPostingPaused ?? []).includes(giver.id)
+  const canPoints = parentDevice && settings.features.chores
+  const people = members.filter(m => m.kind !== 'pet')
+  const give = async () => {
+    setBusy(true)
+    try {
+      await api.giveKudos({ to, kudo, ...(canPoints && Number(points) ? { points: Number(points) } : {}), ...(meMemberId ? {} : { memberId: from }) })
+      toast(t('Kudos sent to {name}', { name: members.find(m => m.id === to)?.name ?? '' })); onGiven()
+    } catch (e) { toast(e instanceof Error ? e.message : t('Could not send that'), true) } finally { setBusy(false) }
+  }
+  const faces = (list: Member[], value: string, set: (id: string) => void, label: string) => (
+    <div className="news-who" role="group" aria-label={label}>
+      {list.map(m => <button key={m.id} type="button" className={`news-who-btn ${value === m.id ? 'active' : ''}`} aria-pressed={value === m.id} onClick={() => set(m.id)}><Face m={m} /><span>{m.name}</span></button>)}
+    </div>
+  )
+  return (
+    <Sheet title={t('🙌 Give kudos')} onClose={onClose}
+      actions={!paused && <button type="button" className="btn btn-primary" disabled={busy || !from || !to || !kudo} onClick={give}>{t('Send kudos')}</button>}>
+      {!meMemberId && <><h3 className="news-kudo-step">{t('Who’s giving it?')}</h3>{faces(people, from, id => { setFrom(id); if (id === to) setTo('') }, t('Who’s giving it?'))}</>}
+      {paused ? <p className="news-note">{t('{name} is taking a break from posting for now. A parent can turn it back on in Settings. Reactions still work.', { name: giver!.name })}</p> : <>
+        <h3 className="news-kudo-step">{t('Who is it for?')}</h3>
+        {faces(kudosRecipients(people, from), to, setTo, t('Who is it for?'))}
+        <h3 className="news-kudo-step">{t('What do you want to say?')}</h3>
+        <div className="news-kudos" role="group" aria-label={t('What do you want to say?')}>
+          {KUDOS.map(k => <button key={k.id} type="button" className={`chip ${kudo === k.id ? 'active' : ''}`} aria-pressed={kudo === k.id} onClick={() => setKudo(k.id)}><span aria-hidden="true">{k.emoji}</span> {tm(k.phrase)}</button>)}
+        </div>
+        {canPoints && <div className="field">
+          <Choose label={t('Bonus points')} value={points} onChange={setPoints}
+            options={[{ value: '0', label: t('None') }, ...[5, 10, 25].map(n => ({ value: String(n), label: tn(n, '+{n} point', '+{n} points') }))]} />
+        </div>}
+        <p className="news-note">{t('Everyone sees it in Newscast for 30 days. Nobody gets a notification.')}</p>
+      </>}
+    </Sheet>
   )
 }
 

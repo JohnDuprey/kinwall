@@ -3,7 +3,7 @@
 // person per day (server/src/routes/newscast.ts); this only lays them out.
 import { format } from 'date-fns'
 import type { NewscastItem } from './types.ts'
-import { formatDate, LONG_DAY, t } from './i18n.ts'
+import { formatDate, LONG_DAY, msg, t } from './i18n.ts'
 
 export const PER_DAY = 8
 
@@ -49,3 +49,19 @@ export const newCount = (shown: NewscastItem[], fresh: NewscastItem[]) => {
  * so its title ("Maya saved a drawing: “Rocket”") says it. */
 export const pictureAlt = (i: NewscastItem) =>
   (i.detail || (i.kind === 'drawings' ? i.title : '')).replace(/[“”„]/g, '') || t('Family photo')
+
+/** Kudos' preset phrases (server/src/routes/newscast.ts KUDOS): kind words only, no free text. */
+export const KUDOS: { id: string; emoji: string; phrase: string }[] = [
+  { id: 'help', emoji: '🤝', phrase: msg('Thanks for helping!') },
+  { id: 'kindness', emoji: '💛', phrase: msg('That was so kind.') },
+  { id: 'teamwork', emoji: '🙌', phrase: msg('Great teamwork!') },
+  { id: 'laugh', emoji: '😂', phrase: msg('You made me laugh.') },
+  { id: 'share', emoji: '🎁', phrase: msg('Thanks for sharing.') },
+  { id: 'tried', emoji: '💪', phrase: msg('You kept trying.') },
+  { id: 'brave', emoji: '🦁', phrase: msg('That was brave.') },
+  { id: 'proud', emoji: '🌟', phrase: msg('So proud of you!') },
+]
+
+/** Who can get kudos from `giver`: people only (never a pet), never the giver. */
+export const kudosRecipients = <T extends { id: string; kind?: 'person' | 'pet' }>(members: T[], giver: string | null | undefined): T[] =>
+  members.filter(m => m.kind !== 'pet' && m.id !== giver)
