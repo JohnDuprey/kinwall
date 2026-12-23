@@ -125,6 +125,7 @@ export default function AuthorizeScreen() {
         ) : !info ? (
           error ? (
             <>
+              <h1>{t('This link didn’t work')}</h1>
               <p role="alert">{error}</p>
               <button className="btn btn-primary btn-block" onClick={load}>{t('Try again')}</button>
               <a className="link-btn" style={{ display: "block", marginTop: 12, textAlign: "center" }} href="#/">{t('Go to Kinwall')}</a>
