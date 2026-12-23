@@ -10,6 +10,7 @@ import { SCHOOL_KINDS as KINDS, schoolKindLabel as kindLabel } from './schoolwor
 import { Fragment, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { EmptyState } from './PageHeading.tsx'
 import { preparePhoto } from './photos.ts'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
@@ -166,7 +167,7 @@ export default function School() {
 
   const canAddWork = who.parent && inSchool.length > 0 && view !== 'log'
   return <div className="meals-view outings-view school-view scroll-y">
-    <div className="meals-heading"><div><h1>{t('School')}</h1><p className="field-hint">{t('Each kid’s lessons and homework, and the time they spend learning.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('School')}</h2><p className="field-hint">{t('Each kid’s lessons and homework, and the time they spend learning.')}</p></div>
       <div className="meal-actions">
         {who.parent && <button className="btn btn-secondary" onClick={() => setSetup(true)}>{t('Set up')}</button>}
         {!phone && canAddWork && <button className="btn btn-secondary" onClick={() => setWork('new')}><PlusIcon /> {t('Add schoolwork')}</button>}
@@ -182,10 +183,9 @@ export default function School() {
       </div>
     </Sheet>}
 
-    {!inSchool.length ? <div className="state-card">
-      <p>{who.parent ? t('Pick which kids are in school, and whether they’re homeschooled or go to a school.') : t('A grown-up can pick which kids are in school.')}</p>
-      {who.parent && <button className="btn btn-primary" onClick={() => setSetup(true)}>{t('Set up School')}</button>}
-    </div> : <>
+    {!inSchool.length ? <EmptyState emoji="🎒" actions={who.parent && <button type="button" className="btn btn-primary" onClick={() => setSetup(true)}>{t('Set up School')}</button>}>
+      {who.parent ? t('Pick which kids are in school, and whether they’re homeschooled or go to a school.') : t('A grown-up can pick which kids are in school.')}
+    </EmptyState> : <>
       <Segmented tabs idBase="school-tab" label={t('School views')} value={view} onChange={setView} options={[{ key: 'today', label: t('Today') }, { key: 'week', label: t('Week') }, { key: 'log', label: t('Time') }, ...(who.parent && data.kids.some(k => k.mode === 'enrolled') ? [{ key: 'grades' as const, label: t('Grades') }] : []), ...(who.parent ? [{ key: 'records' as const, label: t('Records') }] : [])]} />
 
       {who.parent && data.waiting.length > 0 && <section className="outing-section school-waiting" aria-labelledby="school-waiting">

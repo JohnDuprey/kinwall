@@ -6,7 +6,7 @@
 .meals-heading .meal-actions .btn { box-sizing: border-box; height: 48px; min-height: 48px; padding-block: 0; white-space: nowrap; gap: 8px; flex: none; }
 .meals-heading .meal-actions .btn svg { width: 20px; height: 20px; flex-shrink: 0; }
 .meals-phone-groceries, .recipe-import-entry { display: none; }
-.meals-heading h1 { margin: 0; font-size: 1.75rem; }
+.meals-heading .page-title { margin: 0; font-size: 1.75rem; }
 .meals-toolbar { margin-top: 20px; }
 .meals-toolbar h2 { margin: 0; font-size: 1.125rem; }
 /* Keep the date and arrows together at the right; the entire group can move below the tabs. */
@@ -50,7 +50,7 @@
 @media (max-width: 600px), (max-height: 500px) and (orientation: landscape) {
   .meals-view { padding-top: 0; }
   .meals-view .meals-heading { flex-wrap: nowrap; align-items: center; min-height: 44px; margin-top: 4px; margin-bottom: 4px; }
-  .meals-heading h1 { font-size: 1.375rem; }
+  .meals-heading .page-title { font-size: 1.375rem; }
   .meals-heading .field-hint, .meals-heading .meals-desktop-actions { display: none; }
   .meals-heading .meals-phone-groceries { display: flex; flex: none; width: 44px; height: 44px; min-height: 44px; }
   .meals-navigation { position: sticky; top: 0; z-index: 3; background: var(--bg); grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; margin: 0 calc(var(--pad) * -1) 8px; padding: 4px var(--pad) 8px; }
@@ -560,3 +560,33 @@ span.menu-star { width: 44px; text-align: center; }
 .meal-kit-arriving { border-style: dashed; background: var(--card); }
 .use-it-up-open .meal-kit-on-the-way { display: inline-flex; width: auto; margin-left: 6px; padding: 1px 8px; font-size: 0.75rem; color: var(--text); white-space: nowrap; vertical-align: 1px; }
 .use-it-up-open .meal-kit-planned { color: var(--text); font-weight: 700; }
+
+/* ---------- The shared title row (PageHeading.tsx): back, title, hint, actions ---------- */
+.page-heading { flex-wrap: nowrap; }
+.page-heading > .page-heading-text { flex: 1 1 auto; min-width: 0; }
+.page-heading .page-title { margin: 0; font-size: 1.75rem; overflow-wrap: anywhere; }
+.page-heading > .meal-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.back-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; box-sizing: border-box;
+  padding: 0 14px 0 8px; border: none; border-radius: 999px; background: var(--card-soft); color: var(--text);
+  font: inherit; font-size: 0.9375rem; font-weight: 800; text-decoration: none; white-space: nowrap;
+}
+.back-btn svg { flex: none; }
+/* The empty state (EmptyState): an emoji, a sentence and its buttons, centered. */
+.empty-state p { margin: 0; }
+.empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.empty-state-actions .btn { flex: none; }
+@media (max-width: 600px) {
+  .page-heading .page-title { font-size: 1.375rem; }
+  .page-heading .page-hint { display: none; }
+}
+/* Short screens on their side (a Nest Hub, a phone on its side): one line, no hint, so the page
+   starts near the top. */
+@media (orientation: landscape) and (max-height: 760px) {
+  .page-heading { margin-bottom: 8px; gap: 12px; }
+  .page-heading .page-title { font-size: 1.375rem; }
+  .page-heading .page-hint { display: none; }
+}
+/* A back control on its own line, above a page's hero (Journal, Insights, Medicines, Free time). */
+.page-back { display: flex; margin-bottom: 8px; }
+@media (max-width: 600px) { .back-btn-compact { padding: 0; justify-content: center; } .back-btn-compact .back-btn-word { display: none; } }

@@ -28,7 +28,7 @@ export function TravelPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const [editing, setEditing] = useState<TripLeg | 'new' | null>(null)
   const legs = [...trip.legs].sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
   return <>
-    <div className="meals-heading"><div><h1>{t('Getting there')}</h1><p className="field-hint">{trip.legs.length ? `${tn(trip.legs.length, '{n} leg', '{n} legs')} · ${t('{n} booked', { n: trip.counts.legsBooked })}` : t('Flights, drives, trains and rental cars, in order.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Getting there')}</h2><p className="field-hint">{trip.legs.length ? `${tn(trip.legs.length, '{n} leg', '{n} legs')} · ${t('{n} booked', { n: trip.counts.legsBooked })}` : t('Flights, drives, trains and rental cars, in order.')}</p></div>
       {can.edit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a leg')}</button></div>}
     </div>
     {!legs.length && <p className="state-card">{can.edit ? t('Add each part of the journey: the flight out, the rental car, the drive between stops, the way home.') : t('Nothing here yet.')}</p>}
@@ -161,7 +161,7 @@ export function PlanPage({ t_, can }: { t_: TripApi; can: TripCan }) {
     })}</ul> : <p className="field-hint">{t('Nothing planned yet.')}</p>}
   </section>
   return <>
-    <div className="meals-heading"><div><h1>{t('Day plan')}</h1><p className="field-hint">{t('Only what’s tied to this trip. Legs and stays show up from their own records.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Day plan')}</h2><p className="field-hint">{t('Only what’s tied to this trip. Legs and stays show up from their own records.')}</p></div>
       <div className="meal-actions">
         {can.edit && <button className="btn btn-secondary" onClick={() => setLinking(trip.startDate)}>{t('Link from Outings, Meals or the calendar')}</button>}
         {can.suggest && <button className="btn btn-primary" onClick={() => setActivity({ item: null, date: null })}><PlusIcon /> {can.edit ? t('Add something to do') : t('Suggest something')}</button>}

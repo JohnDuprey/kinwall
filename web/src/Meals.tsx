@@ -286,7 +286,7 @@ export default function Meals() {
 
   return <>
     <div className="meals-view scroll-y" ref={scrollerRef}>
-    <div className="meals-heading"><div><h1>{t('Meals')}</h1><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Meals')}</h2><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
       <div className="meal-actions meals-header-actions">
         {view === 'week' && readyButton}
         <div className="meal-actions meals-desktop-actions">

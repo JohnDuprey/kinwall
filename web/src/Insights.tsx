@@ -3,6 +3,7 @@
 // Everything is worked out on the server (server/src/insights.ts); this page only draws it. Hand-rolled
 // charts, to scale, in the member's color. Opens on their own device and parents' devices only; the
 // server refuses everyone else (403), and this page says so kindly.
+import { BackButton } from './PageHeading.tsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Choose } from './PickField.tsx'
 import { api, ApiError } from './api.ts'
@@ -38,6 +39,7 @@ export default function Insights({ memberId }: { memberId?: string }) {
   const shown = data?.memberId === member.id && data.range === range ? data : null
   return (
     <div className="profile insights scroll-y" style={{ ['--m' as string]: member.color }}>
+      <div className="page-back"><BackButton href={`#/profile/${encodeURIComponent(member.id)}`} label={member.name} ariaLabel={t("Back to {name}'s profile", { name: member.name })} /></div>
       <section className="profile-top">
         <div className="profile-hero">
           <Face m={member} className="profile-avatar" aria-hidden="true" />

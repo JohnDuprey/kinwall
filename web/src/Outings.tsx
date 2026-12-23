@@ -22,7 +22,7 @@ import { DAY, formatDate, MONTH_DAY, t, tn } from './i18n.ts'
 import { mapHref, parsePrice } from './restaurants.ts'
 import { hashQuery, withHashParam } from './hashQuery.ts'
 import { tellAppHere } from './native.ts'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { EmptyState, PageHeading } from './PageHeading.tsx'
 import { addDays, FOR_BOXES, interestOf, type ForBox } from './outing-rules.ts'
 import { audienceLabel, boxLabel, filterChips, placeSections, priceLabel, reallyCount, shownOutings, startFilters, timeLabel, trayRows, upcomingSections, whenLabel, type Cost, type Filters, type When } from './outings.ts'
 import type { CalendarEntry, Member, Outing, OutingAudience, OutingCategory, OutingFeed, OutingIdea, OutingIdeas, OutingInput, OutingPile } from './types.ts'
@@ -237,16 +237,13 @@ export default function Outings() {
   const shown = shownOutings(outings, kind, filters, members, who.today, who.kidId)
   const sections = view === 'place' ? placeSections(shown) : upcomingSections(shown, who.today)
   const chips = filterChips(kind === 'place' ? { ...filters, when: 'any' } : filters, members, categories)
-  const sideways = useMediaQuery(SHORT_LANDSCAPE)
-  const phone = useIsPhone() || sideways // the add button moves to the + button
+  const none = loaded && !outings.length // nothing yet: no filters or counts over an empty page
+  const addOuting = () => setEditing('new')
   return <div className="meals-view outings-view scroll-y">
-    <div className="meals-heading"><div><h1>{t('Outings')}</h1><p className="field-hint">{t('Things to do and places to go. Mark what you’d like to do.')}</p></div>
-      {who.canAdd && !phone && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add')}</button></div>}
-    </div>
-    {who.canAdd && phone && <button type="button" className="fab" onClick={() => setEditing('new')} aria-haspopup="dialog" aria-label={t('Add an outing')}><PlusIcon /></button>}
+    <PageHeading title={t('Outings')} hint={t('Things to do and places to go. Mark what you’d like to do.')} add={who.canAdd ? { label: t('Add an outing'), onClick: addOuting } : null} />
     <div className="outings-tabs-row">
       <Segmented tabs idBase="outings-tab" label={t('Outings sections')} value={view} onChange={setView} options={[{ key: 'upcoming', label: t('Upcoming') }, { key: 'place', label: t('Places') }, { key: 'ideas', label: t('Ideas') }]} />
-      {view !== 'ideas' && <button type="button" className={`icon-btn filter-btn ${chips.length ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(chips.length)} onClick={() => setFiltering(true)}><FilterIcon width={20} height={20} />{chips.length > 0 && <span className="filter-badge" aria-hidden="true">{chips.length}</span>}</button>}
+      {view !== 'ideas' && !none && <button type="button" className={`icon-btn filter-btn ${chips.length ? 'active' : ''}`} aria-haspopup="dialog" aria-label={filterSortLabel(chips.length)} onClick={() => setFiltering(true)}><FilterIcon width={20} height={20} />{chips.length > 0 && <span className="filter-badge" aria-hidden="true">{chips.length}</span>}</button>}
     </div>
     {view === 'ideas' ? <section role="tabpanel" aria-labelledby="outings-tab-ideas">
       <p className="field-hint">{t('Picks from what’s saved, the family calendar’s busy times and the forecast. They change as you mark things.')}</p>
@@ -258,10 +255,11 @@ export default function Outings() {
       {who.parent && view === 'upcoming' && <Pile categories={categories} today={who.today} onOpen={x => openOne(x.id)} />}
       {error && <LoadError what="outings" error={error} onRetry={retry} />}
       {!loaded && !error ? <p role="status">{t('Loading outings…')}</p> : <>
-        <p className="field-hint" role="status">{view === 'place' ? tn(shown.length, '{n} place', '{n} places') : tn(shown.length, '{n} outing', '{n} outings')}</p>
-        {!shown.length && <p className="state-card">{chips.length ? t('Nothing matches these filters.') : view === 'place'
+        {shown.length > 0 && <p className="field-hint" role="status">{view === 'place' ? tn(shown.length, '{n} place', '{n} places') : tn(shown.length, '{n} outing', '{n} outings')}</p>}
+        {!shown.length && (chips.length ? <p className="state-card" role="status">{t('Nothing matches these filters.')}</p>
+          : <EmptyState emoji={view === 'place' ? '🏞️' : '🎟️'} actions={who.canAdd && <button type="button" className="btn btn-secondary" onClick={addOuting}><PlusIcon /> {t('Add an outing')}</button>}>{view === 'place'
           ? t('Keep the places you like to go here: parks, beaches, museums. Mark the ones you want to try.')
-          : t('Keep things to do here: a fair, a concert, a movie coming out, a class. Mark what you’d like to do.')}</p>}
+          : t('Keep things to do here: a fair, a concert, a movie coming out, a class. Mark what you’d like to do.')}</EmptyState>)}
         {sections.map(s => <section key={s.key} className="outing-section" aria-labelledby={`outing-sec-${s.key}`}>
           <h2 id={`outing-sec-${s.key}`}>{s.title}</h2>
           <div className="outing-list">{s.outings.map(o => <OutingRow key={o.id} o={o} categories={categories} today={who.today} onOpen={x => openOne(x.id)} />)}</div>

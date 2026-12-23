@@ -26,7 +26,7 @@ export function StaysPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const { trip } = t_
   const [group, setGroup] = useState<StayGroup | 'new' | null>(null)
   return <>
-    <div className="meals-heading"><div><h1>{t('Places to stay')}</h1><p className="field-hint">{trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Places to stay')}</h2><p className="field-hint">{trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
       {can.addStays && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setGroup('new')}><PlusIcon /> {t('Add a stay')}</button></div>}
     </div>
     {!can.addStays && <p className="field-hint">{t('Only grown-ups add places to stay. You can vote when a vote is open.')}</p>}

@@ -1,6 +1,7 @@
 // A person’s medicines: Today for tracking, Medicines for schedules and refills, History for records.
 // Parent devices can switch person and edit here; other personal devices see only their own data.
 // Shared walls keep their existing Take now cards and cannot read this page’s health data.
+import { BackButton } from './PageHeading.tsx'
 import { useEffect, useState } from 'react'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -14,7 +15,6 @@ import { DoseList, useDueDoses, WhenTakenSheet } from './TakeNow.tsx'
 import type { Medication, MedicationHistory, Member } from './types.ts'
 import { Face } from './Face'
 import { MedicineCards } from './Refills.tsx'
-import { ChevronLeft } from './icons.tsx'
 import { MedicationSheet } from './MedicationSettings.tsx'
 import PickField, { Choose } from './PickField.tsx'
 import { doseChanges } from './doseChanges.ts'
@@ -107,9 +107,10 @@ function PersonMedicines({ member }: { member: Member }) {
 
   return (
     <div className="profile profile-narrow meds-page scroll-y" style={{ ['--m' as string]: member.color }}>
+      <div className="page-back">{parentDevice ? <BackButton href="#/trackers/health" label={t('Health')} ariaLabel={t('Back to Health')} />
+        : <BackButton href={`#/profile/${member.id}`} label={member.name} ariaLabel={t("Back to {name}'s profile", { name: member.name })} />}</div>
       <section className="profile-top">
         <div className="profile-hero">
-          <a className="icon-btn" href={parentDevice ? '#/trackers/health' : `#/profile/${member.id}`} aria-label={parentDevice ? t('Back to Health') : t("Back to {name}'s profile", { name: member.name })}><ChevronLeft width={20} height={20} /></a>
           <Face m={member} className="profile-avatar" aria-hidden="true" />
           <div>
             <h2 className="profile-name">{t("{name}'s medicines", { name: member.name })}</h2>

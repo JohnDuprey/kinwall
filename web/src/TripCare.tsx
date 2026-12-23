@@ -33,7 +33,7 @@ export function CarePage({ t_ }: { t_: TripApi }) {
     void save(rev => api.updateTripPart(trip.id, 'care', c.id, rev, { tasks }))
   }
   return <>
-    <div className="meals-heading"><div><h1>{t('Home and pet care')}</h1>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Home and pet care')}</h2>
       <p className="field-hint">{t('Who looks after pets, plants and the house while you’re away.')}</p></div>
       {canEdit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add care')}</button></div>}
     </div>

@@ -6,6 +6,7 @@
 // stroke until it's finished, and a coloring page's lines on their own locked layer (`linesBase`
 // keeps them at their own size, like `base`). Brushes, Fill and line art are in paintTools.ts.
 // Zoom (paintZoom.ts) only moves and scales that layer stack on screen; the picture never changes.
+import { BackButton } from './PageHeading.tsx'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { usePeople as useApp } from './AppContext.tsx'
@@ -17,7 +18,7 @@ import { Face, FacePic } from './Face.tsx'
 import { CustomColorSwatch } from './ColorSwatch.tsx'
 import { IDLE_RESET_EVENT } from './App.tsx'
 import { countDrawings, deleteDrawing, getDrawing, listDrawings, putDrawing, type Drawing, type Meta } from './drawings-db.ts'
-import { BookIcon, BucketIcon, ChevronLeft, DownloadIcon, EditIcon, EraserIcon, FitIcon, HeartIcon, ImagesIcon, MinusIcon, MoreIcon, PlusIcon, PrinterIcon, RedoIcon, TrashIcon, UndoIcon } from './icons.tsx'
+import { BookIcon, BucketIcon, DownloadIcon, EditIcon, EraserIcon, FitIcon, HeartIcon, ImagesIcon, MinusIcon, MoreIcon, PlusIcon, PrinterIcon, RedoIcon, TrashIcon, UndoIcon } from './icons.tsx'
 import { preparePhoto } from './photos.ts'
 import { api, ApiError } from './api.ts'
 import { beginStroke, endStroke, floodFill, packRGBA, PAPER, parseSizes, SIZE_NAMES, SIZES, sizeFor, STAMPS, strokeTo, drawStroke, type Brush, type Stroke } from './paintTools.ts'
@@ -592,7 +593,7 @@ export default function Paint() {
     <div className="paint">
       <div className="paint-toolbar" role="toolbar" aria-label={t('Paint tools')}>
         <div className="paint-group">
-          <a className="paint-btn" href="#/activities" aria-label={t('Back to activities')}><ChevronLeft /></a>
+          <BackButton compact href="#/activities" label={t('Activities')} ariaLabel={t('Back to activities')} />
           <button className={`paint-btn ${brush ? 'active' : ''}`} aria-haspopup="dialog" aria-label={t('Brushes: {name}', { name: brush ? toolName(tool, stamp) : t('pick one') })} title={t('Brushes')}
             onClick={() => setBrushes(true)}>
             <span className="paint-brush-emoji" aria-hidden="true">{tool === 'stamp' ? <span style={{ color }}>{stamp}</span> : (brush ?? BRUSHES.find(b => b.key === r.lastBrush)!).emoji}</span>

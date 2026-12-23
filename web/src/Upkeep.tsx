@@ -9,7 +9,7 @@ import PetSubjects from './PetSubjects.tsx'
 // serials, notes and files only reach a parent's device (the server leaves them out).
 import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Choose } from './PickField.tsx'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { EmptyState, PageHeading } from './PageHeading.tsx'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
@@ -132,23 +132,18 @@ export default function Upkeep() {
   const sections = dueSections(jobs)
   const thingName = (id: string | null) => [...things, ...gone].find(x => x.id === id)?.name ?? null
   const tabs = [{ key: 'due' as const, label: t('Due') }, { key: 'things' as const, label: t('Things') }, ...(who.history ? [{ key: 'history' as const, label: t('History') }] : [])]
-  const sideways = useMediaQuery(SHORT_LANDSCAPE)
-  const phone = useIsPhone() || sideways // the add button moves to the + button
   const add = view === 'things' ? () => setEditThing('new') : () => setEditJob('new')
+  const addLabel = view === 'things' ? t('Add a thing') : t('Add a job')
   return <div className="meals-view outings-view upkeep-view scroll-y">
-    <div className="meals-heading"><div><h1>{t('Home upkeep')}</h1><p className="field-hint">{t('The jobs that keep the house and car working, and when each was last done.')}</p></div>
-      {who.parent && !phone && <div className="meal-actions">
-        <button className="btn btn-primary" onClick={add}><PlusIcon /> {view === 'things' ? t('Add a thing') : t('Add a job')}</button>
-      </div>}
-    </div>
-    {who.parent && phone && <button type="button" className="fab" onClick={add} aria-haspopup="dialog" aria-label={view === 'things' ? t('Add a thing') : t('Add a job')}><PlusIcon /></button>}
+    <PageHeading title={t('Home upkeep')} hint={t('The jobs that keep the house and car working, and when each was last done.')}
+      add={who.parent ? { label: addLabel, onClick: add } : null} />
     <Segmented tabs idBase="upkeep-tab" label={t('Home upkeep sections')} value={view} onChange={setView} options={tabs} />
     {error && <LoadError what="upkeep" error={error} onRetry={retry} />}
     {!loaded && !error ? <p role="status">{t('Loading home upkeep…')}</p> : view === 'due' ? <section role="tabpanel" aria-labelledby="upkeep-tab-due">
-      {!jobs.length && <div className="state-card">
-        <p>{who.parent ? t('Keep the jobs that come round every few months here: the furnace filter, smoke alarms, the oil change.') : who.kidId ? t('No upkeep jobs for you right now.') : t('Nothing to look after right now.')}</p>
-        {who.parent && <button className="btn btn-secondary" onClick={() => setStarters(true)}>{t('Add common jobs')}</button>}
-      </div>}
+      {!jobs.length && <EmptyState emoji="🔧" actions={who.parent && <>
+        <button type="button" className="btn btn-secondary" onClick={() => setEditJob('new')}><PlusIcon /> {t('Add a job')}</button>
+        <button type="button" className="btn btn-secondary" onClick={() => setStarters(true)}>{t('Add common jobs')}</button>
+      </>}>{who.parent ? t('Keep the jobs that come round every few months here: the furnace filter, smoke alarms, the oil change.') : who.kidId ? t('No upkeep jobs for you right now.') : t('Nothing to look after right now.')}</EmptyState>}
       {sections.map(s => <section key={s.key} className="outing-section" aria-labelledby={`upkeep-sec-${s.key}`}>
         <h2 id={`upkeep-sec-${s.key}`}>{s.title} <small>({s.jobs.length})</small></h2>
         <div className="outing-list">{s.jobs.map(j => <JobRow key={j.id} j={j} thing={thingName(j.thingId)} today={who.today} members={members} onOpen={() => setOpenJob(j.id)} onDone={() => setDoing(j)} />)}</div>
@@ -159,7 +154,7 @@ export default function Upkeep() {
       </details>}
       {who.parent && jobs.length > 0 && <p><button type="button" className="link-btn" onClick={() => setStarters(true)}>{t('Add common jobs')}</button></p>}
     </section> : view === 'things' ? <section role="tabpanel" aria-labelledby="upkeep-tab-things">
-      {!things.length && <p className="state-card">{t('Add the things you look after, like the furnace, the fridge or the car, to keep their model, part sizes and warranty in one place.')}</p>}
+      {!things.length && <EmptyState emoji="🏠" actions={who.parent && <button type="button" className="btn btn-secondary" onClick={() => setEditThing('new')}><PlusIcon /> {t('Add a thing')}</button>}>{t('Add the things you look after, like the furnace, the fridge or the car, to keep their model, part sizes and warranty in one place.')}</EmptyState>}
       {thingSections(things, areas).map(s => <section key={s.key} className="outing-section" aria-labelledby={`upkeep-area-${s.key}`}>
         <h2 id={`upkeep-area-${s.key}`}>{s.title}</h2>
         <div className="outing-list">{s.things.map(x => {

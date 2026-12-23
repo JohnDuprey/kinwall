@@ -30,7 +30,7 @@ export function StopsPage({ t_, canEdit }: { t_: TripApi; canEdit: boolean }) {
     }, by < 0 ? t('Moved up: {name}', { name: s.label }) : t('Moved down: {name}', { name: s.label }))
   }
   return <>
-    <div className="meals-heading"><div><h1>{t('Stops')}</h1><p className="field-hint">{stops.length ? tn(stops.length, '{n} stop', '{n} stops') : t('The places on the way, in order: a town, a park, Grandma’s.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Stops')}</h2><p className="field-hint">{stops.length ? tn(stops.length, '{n} stop', '{n} stops') : t('The places on the way, in order: a town, a park, Grandma’s.')}</p></div>
       {canEdit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a stop')}</button></div>}
     </div>
     {!stops.length && <p className="state-card">{canEdit ? t('A trip to one place doesn’t need stops. For a road trip, add each place you’ll stay or visit, with the time zone there.') : t('No stops yet.')}</p>}

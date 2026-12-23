@@ -1505,8 +1505,14 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   }
 
   const nav = navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId)
-  // "Me" is lit on their own profile only, not while looking at someone else's.
-  const navTab = (section === 'profile' || section === 'journal') && sub !== meMemberId ? '' : section === 'medications' || section === 'insights' || section === 'away' ? '' : section
+  // "Me" is lit on their own profile only, not while looking at someone else's. Pages with no nav
+  // item of their own light the one their back button goes to: Away days → Chores, someone's
+  // insights → their profile (Me when it's theirs), medicines → Health (Trackers) on a grown-up's device.
+  const navTab = (section === 'profile' || section === 'journal' || section === 'insights') && sub !== meMemberId ? ''
+    : section === 'insights' ? 'profile'
+    : section === 'away' ? 'chores'
+    : section === 'medications' ? (parentDevice ? 'trackers' : sub === meMemberId ? 'profile' : '')
+    : section
   return (
     <AppContext.Provider value={{
       settings, members, categories, selectedMemberId: effectiveMemberId, setSelectedMemberId: setMemberId,

@@ -15,7 +15,7 @@ import { useDialog } from './dialog.tsx'
 import { CheckRow, Switch, LoadError, Segmented } from './a11y.tsx'
 import Sheet from './Sheet.tsx'
 import PickField from './PickField.tsx'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { BackButton, EmptyState, PageHeading } from './PageHeading.tsx'
 import { Face } from './Face'
 import { ChevronRight, PlusIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
@@ -107,24 +107,17 @@ function TripList() {
     : view === 'past' ? [{ key: 'past', title: '', trips: s.past }]
     : [{ key: 'soon', title: t('Soon'), trips: soon }, { key: 'later', title: t('Later'), trips: later }].filter(g => g.trips.length)
   const empty = groups.every(g => !g.trips.length)
-  const sideways = useMediaQuery(SHORT_LANDSCAPE)
-  const phone = useIsPhone() || sideways // the add button moves to the + button
   return <div className="meals-view outings-view trips-view scroll-y">
-    <div className="meals-heading"><div><h1>{t('Trips')}</h1><p className="field-hint">{t('Plan trips together, from “someday” to the drive home.')}</p></div>
-      {who.parent && !phone && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setAdding(true)}><PlusIcon /> {t('Add trip')}</button></div>}
-    </div>
-    {who.parent && phone && <button type="button" className="fab" onClick={() => setAdding(true)} aria-haspopup="dialog" aria-label={t('Add trip')}><PlusIcon /></button>}
+    <PageHeading title={t('Trips')} hint={t('Plan trips together, from “someday” to the drive home.')} add={who.parent ? { label: t('Add trip'), onClick: () => setAdding(true) } : null} />
     <Segmented tabs idBase="trips-tab" label={t('Trips sections')} value={view} onChange={setView}
       options={[{ key: 'ideas', label: t('Ideas') }, { key: 'upcoming', label: t('Upcoming') }, { key: 'past', label: t('Past') }]} />
     <section role="tabpanel" aria-labelledby={`trips-tab-${view}`}>
       {error && <LoadError what="trips" error={error} onRetry={retry} />}
       {!loaded && !error ? <p role="status">{t('Loading trips…')}</p> : <>
-        {empty && <div className="state-card trip-empty">
-          <p><span aria-hidden="true">🧳 </span>{view === 'ideas' ? t('No trip ideas yet. Start with just a name, like “Beach week” or “Visit family”. Dates and places can wait.')
+        {empty && <EmptyState emoji="🧳" actions={who.parent && view !== 'past' && <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}><PlusIcon /> {t('Add a trip idea')}</button>}>
+          {view === 'ideas' ? t('No trip ideas yet. Start with just a name, like “Beach week” or “Visit family”. Dates and places can wait.')
             : view === 'past' ? t('Trips you’ve been on show here.')
-            : t('No trips planned yet. Ideas become plans when a grown-up sets them to Planning.')}</p>
-          {who.parent && view !== 'past' && <button className="btn btn-primary trip-fit" onClick={() => setAdding(true)}><PlusIcon /> {t('Add a trip idea')}</button>}
-        </div>}
+            : t('No trips planned yet. Ideas become plans when a grown-up sets them to Planning.')}</EmptyState>}
         {groups.filter(g => g.trips.length).map(g => <section key={g.key} className="outing-section" aria-labelledby={g.title ? `trips-sec-${g.key}` : undefined}>
           {g.title && <h2 id={`trips-sec-${g.key}`}>{g.title}</h2>}
           <div className="outing-list">{g.trips.map(x => <TripRow key={x.id} x={x} today={who.today} members={members} />)}</div>
@@ -232,15 +225,15 @@ function TripPage({ id, part }: { id: string; part: TripPart | null }) {
   if (missing && !trip) {
     const gone = (missing as { status?: number }).status === 404
     return <div className="meals-view outings-view trips-view scroll-y">
-      <a className="link-btn trip-back" href={tripHref()}>‹ {t('Trips')}</a>
+      <BackButton href={tripHref()} label={t('Trips')} />
       {gone ? <p className="state-card">{t('This trip isn’t here anymore.')}</p> : <LoadError what="trip" error={missing} onRetry={retry} />}
     </div>
   }
-  if (!trip) return <div className="meals-view outings-view trips-view scroll-y"><a className="link-btn trip-back" href={tripHref()}>‹ {t('Trips')}</a><p role="status">{t('Loading…')}</p></div>
+  if (!trip) return <div className="meals-view outings-view trips-view scroll-y"><BackButton href={tripHref()} label={t('Trips')} /><p role="status">{t('Loading…')}</p></div>
   const api_: TripApi = { trip, save, busy }
   const can = trip.can ?? { edit: who.parent, addStays: who.parent, choose: who.parent, suggest: true, vote: who.parent || (!!who.kidId && trip.memberIds.includes(who.kidId)) }
   const staleNote = stale && <div className="state-card" role="alert">{t('Couldn’t refresh this trip. What’s shown may be out of date.')} <button className="btn btn-secondary trip-fit" onClick={retry}>{t('Try again')}</button></div>
-  const back = part ? <a className="link-btn trip-back" href={tripHref(trip.id)}>‹ {trip.emoji ? `${trip.emoji} ` : ''}{trip.title}</a> : <a className="link-btn trip-back" href={tripHref()}>‹ {t('Trips')}</a>
+  const back = part ? <BackButton href={tripHref(trip.id)} label={`${trip.emoji ? `${trip.emoji} ` : ''}${trip.title}`} /> : <BackButton href={tripHref()} label={t('Trips')} />
   return <div className="meals-view outings-view trips-view trip-page scroll-y">
     {back}
     {staleNote}
@@ -327,7 +320,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
   return <>
     <header className="trip-head">
       <div className="trip-head-main">
-        <h1><span aria-hidden="true">{trip.emoji || '🧳'} </span>{trip.title}</h1>
+        <h2 className="page-title"><span aria-hidden="true">{trip.emoji || '🧳'} </span>{trip.title}</h2>
         <p className="trip-head-meta">
           <span className="chip chip-static">📅 {tripWhen(trip)}</span>
           {trip.location && <span className="chip chip-static">📍 {trip.location}</span>}
@@ -625,7 +618,7 @@ function TripListsPage({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; can
     finally { setMaking(false) }
   }
   return <>
-    <div className="meals-heading"><div><h1>{t('Lists')}</h1><p className="field-hint">{t('Packing, groceries, shopping and things to do. Each list works as usual in Lists.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Lists')}</h2><p className="field-hint">{t('Packing, groceries, shopping and things to do. Each list works as usual in Lists.')}</p></div>
       {canEdit && settings.features.lists && lists && <div className="meal-actions"><button className="btn btn-primary" disabled={busy} onClick={() => { setName(''); setKind('reusable'); setCreating(true) }}><PlusIcon /> {t('Make a list')}</button></div>}
     </div>
     {!settings.features.lists ? <p className="state-card">{t('Lists is turned off, so there’s nothing to link. A grown-up can turn it on in Settings → Features.')}</p> : loadError ? <p role="alert">{t('Could not load lists. Open this page again to try again.')}</p> : <>
@@ -690,7 +683,7 @@ function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
   }
   const failed = trip.calendar.items.filter(i => i.link.state === 'failed').length + (trip.calendar.span?.state === 'failed' ? 1 : 0)
   return <>
-    <div className="meals-heading"><div><h1>{t('On our calendar')}</h1><p className="field-hint">{t('Nothing goes on the calendar until you pick it. If something fails, trying again adds only what’s missing.')}</p></div></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('On our calendar')}</h2><p className="field-hint">{t('Nothing goes on the calendar until you pick it. If something fails, trying again adds only what’s missing.')}</p></div></div>
     {error && <p className="field-error" role="alert">{error}</p>}
     {trip.audience !== 'everyone' && <p className="field-hint">{t('🔒 Not everyone sees this trip, but events on a calendar are seen by everyone who sees that calendar.')}</p>}
     {!calendars ? <p role="status">{t('Loading calendars…')}</p> : <>
@@ -714,7 +707,7 @@ function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
 function DetailsPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
   const everyone = trip.detailsAudience === 'everyone'
   return <>
-    <div className="meals-heading"><div><h1>{t('Booking details')}</h1><p className="field-hint">{t('Rental and family-home street addresses, door, lockbox and Wi-Fi codes, confirmation numbers, booking links and host contacts.')}</p></div></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Booking details')}</h2><p className="field-hint">{t('Rental and family-home street addresses, door, lockbox and Wi-Fi codes, confirmation numbers, booking links and host contacts.')}</p></div></div>
     <div className="field"><label id="trip-aud">{t('Who can see booking details')}</label>
       <Segmented label={t('Who can see booking details')} value={trip.detailsAudience} disabled={busy}
         options={[{ key: 'grownups' as const, label: t('🔒 Grown-ups only') }, { key: 'everyone' as const, label: t('👨‍👩‍👧 Everyone in the family') }]}

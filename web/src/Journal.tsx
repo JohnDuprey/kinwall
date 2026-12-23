@@ -4,6 +4,7 @@
 // this page says so kindly. A private journal (server: journal-privacy.ts) shows its words only on a
 // device that belongs to them; others see each day's mood and a gentle "Private" instead, and a
 // parent's device that belongs to no one can say "This is my device" to read its owner's own.
+import { AddButton, BackButton, useFabAdd } from './PageHeading.tsx'
 import { useBackClose } from './backStack.ts'
 import { leaveJournal } from './pageNavigation.ts'
 import { useEffect, useState } from 'react'
@@ -36,7 +37,8 @@ export default function Journal({ memberId }: { memberId?: string }) {
   const [editing, setEditing] = useState<JournalEntry | 'new' | null>(null)
   const [tick, setTick] = useState(0)
   useBackClose(() => leaveJournal())
-  const back = <div><button type="button" className="btn btn-secondary profile-link" onClick={() => leaveJournal()}>{t('Back')}</button></div>
+  const back = <div className="page-back"><BackButton label={t('Back')} onClick={() => leaveJournal()} /></div>
+  const fab = useFabAdd()
   const today = todayKeyInTz(settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
 
   useEffect(() => {
@@ -83,10 +85,11 @@ export default function Journal({ memberId }: { memberId?: string }) {
         {!error && (
           <div className="profile-actions">
             <a className="btn btn-secondary" href={`#/insights/${member.id}`}>📈 {t('Insights')}</a>
-            {!locked && <button className="btn btn-primary" onClick={() => setEditing('new')}>{t('+ New entry')}</button>}
+            {!locked && !fab && <AddButton fab={false} add={{ label: t('New entry'), onClick: () => setEditing('new') }} />}
           </div>
         )}
       </section>
+      {!error && !locked && fab && <AddButton fab add={{ label: t('New entry'), onClick: () => setEditing('new') }} />}
       {error && <p className="snap-empty" role="alert">{error}</p>}
       {privacy?.canChange && (
         <div className="board-card journal-privacy"><Switch checked={privacy.on} onChange={() => setPrivate(!privacy.on)} label={t('Private journal')} id="journal-private-label" hint={privacy.on ? t("Turn it off to share new entries with parent devices. What you wrote while it's private stays private.") : t('Parent devices can read new entries. Turn it on to keep them to yourself.')} /></div>

@@ -1,12 +1,12 @@
 // Family photos (server: routes/photos.ts): a grid of the family's pictures, which the Board's
 // picture card and the screensaver can show. Anyone can look; uploading, captions and deleting need
 // an admin key. Photos are shrunk in the browser before upload (photos.ts).
+import { BackButton } from './PageHeading.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, getAdminKey, MOCK } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { announce } from './a11y.tsx'
-import { ChevronLeft } from './icons.tsx'
 import Sheet from './Sheet.tsx'
 import { preparePhoto, PhotoFormatError } from './photos.ts'
 import type { Photo, PhotoQuota } from './types.ts'
@@ -80,7 +80,7 @@ export default function Photos() {
   return (
     <div className="photos scroll-y">
       <div className="photos-head">
-        <a className="paint-btn" href="#/activities" aria-label={t('Back to activities')}><ChevronLeft /></a>
+        <BackButton href="#/activities" label={t('Activities')} ariaLabel={t('Back to activities')} />
         <div className="photos-title">
           <h2>{t('Photos')}</h2>
           {quota && <span className="photos-quota">{photoCount(quota.count - (quota.memoryPhotos ?? 0))}{quota.memoryPhotos ? ` ${t('(+{n} in memories)', { n: quota.memoryPhotos })}` : ''} · {quota.maxBytes === null ? mb(quota.bytes) : t('{used} of {total}', { used: mb(quota.usedBytes), total: mb(quota.maxBytes) })}</span>}
