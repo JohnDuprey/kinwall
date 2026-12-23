@@ -89,6 +89,7 @@ import { securityEventsRoutes } from './routes/security-events.ts';
 import { newscastRoutes } from './routes/newscast.ts';
 import { onThisDayRoutes } from './routes/on-this-day.ts';
 import { togetherRoutes } from './routes/together.ts';
+import { ourWeekRoutes } from './routes/our-week.ts';
 import { pollsRoutes } from './routes/polls.ts';
 import { outingsRoutes } from './routes/outings.ts';
 import { outingFeedsRoutes } from './routes/outing-feeds.ts';
@@ -266,6 +267,7 @@ export function createApp() {
   app.route('/', newscastRoutes);
   app.route('/', onThisDayRoutes);
   app.route('/', togetherRoutes);
+  app.route('/', ourWeekRoutes);
   app.route('/', pollsRoutes);
   app.route('/', travelRoutes);
   app.route('/', awayRoutes);

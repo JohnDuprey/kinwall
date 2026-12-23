@@ -1162,5 +1162,17 @@
   "You kept trying.": "Du hast nicht aufgegeben.",
   "That was brave.": "Das war mutig.",
   "So proud of you!": "So stolz auf dich!",
-  "error|The together goal is turned off.": "Das gemeinsame Ziel ist ausgeschaltet."
+  "error|The together goal is turned off.": "Das gemeinsame Ziel ist ausgeschaltet.",
+  "✅ {n} chore done": "✅ {n} Aufgabe erledigt",
+  "✅ {n} chores done": "✅ {n} Aufgaben erledigt",
+  "🍳 {n} dinner cooked at home": "🍳 {n} Abendessen zu Hause gekocht",
+  "🍳 {n} dinners cooked at home": "🍳 {n} Abendessen zu Hause gekocht",
+  "📚 {n} book finished": "📚 {n} Buch ausgelesen",
+  "📚 {n} books finished": "📚 {n} Bücher ausgelesen",
+  "📸 {n} photo or drawing": "📸 {n} Foto oder Bild",
+  "📸 {n} photos and drawings": "📸 {n} Fotos und Bilder",
+  "🗺️ {n} outing": "🗺️ {n} Ausflug",
+  "🗺️ {n} outings": "🗺️ {n} Ausflüge",
+  "Our week": "Unsere Woche",
+  "error|Newscast is turned off.": "Newscast ist ausgeschaltet."
 }

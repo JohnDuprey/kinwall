@@ -2,7 +2,7 @@
 // family totals for the week, and the quiet "New: N · Show" count. The server groups items per
 // person per day (server/src/routes/newscast.ts); this only lays them out.
 import { format } from 'date-fns'
-import type { NewscastItem } from './types.ts'
+import type { NewscastItem, OurWeek } from './types.ts'
 import { formatDate, LONG_DAY, msg, t } from './i18n.ts'
 
 export const PER_DAY = 8
@@ -65,3 +65,11 @@ export const KUDOS: { id: string; emoji: string; phrase: string }[] = [
 /** Who can get kudos from `giver`: people only (never a pet), never the giver. */
 export const kudosRecipients = <T extends { id: string; kind?: 'person' | 'pet' }>(members: T[], giver: string | null | undefined): T[] =>
   members.filter(m => m.kind !== 'pet' && m.id !== giver)
+/** Our week (server routes/our-week.ts) sits at the top of Newscast for the first days after the
+ *  week ends, until this device puts it away ("Got it": `seen` is that week's first day). An empty
+ *  week shows nothing. */
+export const OUR_WEEK_DAYS = 4
+export function ourWeekShown(w: OurWeek, today: string, seen: string | null): boolean {
+  if (seen === w.from || today <= w.to || today > addDays(w.to, OUR_WEEK_DAYS)) return false
+  return !!(w.chores || w.dinners || w.books || w.pictures || w.outings || w.rewards || w.pets)
+}
