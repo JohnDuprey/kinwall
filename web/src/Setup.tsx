@@ -1,3 +1,4 @@
+import { passkeyAddressOk } from './failureMessage.ts'
 import { handOffPasskeyStep, readSetupResume, saveResume } from './setupResume.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Choose } from './PickField.tsx'
@@ -75,7 +76,7 @@ function StepNav({ onBack, onNext, nextLabel = t('Next'), nextDisabled, onSkip, 
     <div className={`setup-nav ${sticky ? 'setup-nav-sticky' : ''}`}>
       <div>{onBack && <button className="btn btn-secondary setup-btn" onClick={onBack}>{t('Back')}</button>}</div>
       <div className="setup-nav-right">
-        {onSkip && <button className="link-btn" onClick={onSkip}>{skipLabel}</button>}
+        {onSkip && <button className="btn btn-secondary setup-btn" onClick={onSkip}>{skipLabel}</button>}
         {onNext && <button className="btn btn-primary setup-btn" onClick={onNext} disabled={nextDisabled}>{nextLabel}</button>}
       </div>
     </div>
@@ -175,6 +176,9 @@ function PasskeyStep({ adminKeyId, onDone, onNoPasskey }: { adminKeyId: string |
   const [name, setName] = useState(() => t('My phone'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Passkeys need https (or localhost) and a name, not an IP address: say so before the first try,
+  // and offer recovery codes up front instead of only after a failure.
+  const cantHere = typeof window !== 'undefined' && !passkeyAddressOk(location.hostname, window.isSecureContext)
 
   const create = async (authenticator?: 'cross-platform') => {
     if (!name.trim()) return
@@ -200,12 +204,13 @@ function PasskeyStep({ adminKeyId, onDone, onNoPasskey }: { adminKeyId: string |
       <div className="field"><label htmlFor="setup-passkey-name">{t('Name this passkey')}</label><input id="setup-passkey-name" type="text" value={name} onChange={e => setName(e.target.value)} autoFocus /></div>
       {inFrame() && <p className="setup-sub">{rich(t("Inside Home Assistant's panel, some browsers won't make a passkey. {link} and finish setup there."),
         { link: <a className="text-link" href={location.href} target="_blank" rel="noopener" onClick={handOffPasskeyStep}>{t('Open Kinwall in its own tab')}</a> })}</p>}
+      {cantHere && <p className="setup-sub" role="status">{t('Passkeys only work when Kinwall is opened at its web address over https, not at an IP address. Open it that way, or use recovery codes for now.')}</p>}
       {error && <p className="setup-error" role="alert">{error}</p>}
       <StepNav onNext={() => create()} nextDisabled={busy || !name.trim()} nextLabel={busy ? t('Creating…') : t('Create passkey')} />
       <button className="link-btn" style={{ minHeight: 44, display: 'block', marginLeft: 'auto' }} disabled={busy || !name.trim()} onClick={() => create('cross-platform')}>
         {t('Use a security key or another device')}
       </button>
-      {error && onNoPasskey && (
+      {(error || cantHere) && onNoPasskey && (
         <button className="link-btn" style={{ minHeight: 44, display: 'block', marginLeft: 'auto' }} disabled={busy} onClick={onNoPasskey}>
           {t("Can't make a passkey here? Use recovery codes instead")}
         </button>
@@ -523,6 +528,10 @@ function CalendarsStep({ members, oauth, onNext, onBack, onOAuthStart }: {
   const next = async () => { if (!pending || await pending.commit()) onNext() }
   const loadProviders = () => { api.getProviders().then(setProviders).catch(() => {}) }
   useEffect(loadProviders, [])
+  // Skip until a calendar is connected, then Next: never both for the same thing.
+  const [connected, setConnected] = useState(false)
+  const checkConnected = () => { api.getCalendars().then(c => setConnected(c.length > 0)).catch(() => {}) }
+  useEffect(checkConnected, [])
   // The form opens under the four big buttons, below the fold on a phone: bring it into view.
   const formRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (open) formRef.current?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' }) }, [open])
@@ -550,10 +559,10 @@ function CalendarsStep({ members, oauth, onNext, onBack, onOAuthStart }: {
       ) : providers && <ProviderForm kind="microsoft" providers={providers} toast={setProviderMsg} onChanged={loadProviders} />)}
 
       {open === 'icloud' && <CaldavForm onPending={setPending} />}
-      {open === 'ics' && <IcsForm members={members} onDone={() => setOpen(null)} />}
+      {open === 'ics' && <IcsForm members={members} onDone={() => { setOpen(null); checkConnected() }} />}
       </div>
 
-      <StepNav onBack={onBack} onNext={next} onSkip={pending ? undefined : onNext}
+      <StepNav onBack={onBack} onNext={pending || connected ? next : undefined} onSkip={pending || connected ? undefined : onNext}
         nextLabel={pending?.label} nextDisabled={pending?.busy} />
     </div>
   )

@@ -577,7 +577,7 @@ const PAIR_POLL_MS = 3000
  * pairing is the only way in, so it opens straight to that. */
 /** A screen big enough to be the family wall (a TV or a large display), not a laptop. */
 const WALL_SIZED = '(min-width: 1600px) and (min-height: 900px)'
-function PairingGate({ onKey }: { onKey: (banner?: string) => void }) {
+function PairingGate({ onKey, unfinished }: { onKey: (banner?: string) => void; unfinished?: boolean }) {
   // The app's own "Pair with a code" opens the page with ?start=pair: straight to the code, no second tap.
   const [mode, setMode] = useState<'choose' | 'pair' | 'manual' | 'recovery'>(() => (inNativeApp() && new URLSearchParams(location.search).get('start') === 'pair') || !passkeysSupported() ? 'pair' : 'choose')
   const [error, setError] = useState('')
@@ -610,6 +610,9 @@ function PairingGate({ onKey }: { onKey: (banner?: string) => void }) {
         <Brand />
         <h1>{t('Welcome home 👋')}</h1>
         <p>{t("Sign in to manage your family's calendar, chores and lists.")}</p>
+        {/* Setup was claimed but its passkey step never finished (another device, cleared storage):
+            there's no passkey to sign in with, so say what does work. */}
+        {unfinished && <p className="state-card gate-unfinished" role="status">{t('Setup wasn’t finished, so no parent has a passkey yet. Use a recovery code if you saved them, or tap Enter a key manually and use the server’s ADMIN_API_KEY to finish.')}</p>}
         {error && <p role="alert" style={{ color: 'var(--danger)' }}>{error}</p>}
         {inNativeApp() ? <>
           {/* Passkeys need the app to be tied to this server's domain, which a self-hosted server can't be. */}
@@ -1210,11 +1213,13 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const [wizardActive, setWizardActive] = useState<boolean | null>(null)
   const [oauthFlags, setOauthFlags] = useState({ google: false, microsoft: false })
   const [passkeyRequired, setPasskeyRequired] = useState(false)
+  const [unfinished, setUnfinished] = useState(false) // claimed, but no parent ever made a passkey
   useEffect(() => {
     const resume = readSetupResume()
     api.getSetup().then(async s => {
       setOauthFlags(s.oauth)
       setPasskeyRequired(s.passkeyRequired)
+      setUnfinished(s.claimed && !s.hasPasskey)
       if (hasKey && resume) return setWizardActive(true) // mid-wizard reload (OAuth round trip, locked phone)
       // Claimed but the passkey step never finished on a host that requires one (reload before
       // it, or a support re-issued link): an admin key here reopens the wizard at that step.
@@ -1494,7 +1499,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // The app takes it from here (it refreshes and reloads, or shows its own sign-in): blank, not
   // the pairing screen, so a signed-in phone never flashes "Pair this app".
   if (!hasKey && rejected && inNativeApp()) return <WaitForApp />
-  if (!hasKey) return <PairingGate onKey={banner => { if (banner) setBannerMsg(banner); setHasKey(true) }} />
+  if (!hasKey) return <PairingGate unfinished={unfinished} onKey={banner => { if (banner) setBannerMsg(banner); setHasKey(true) }} />
   if (!settings || !membersLoaded) {
     return (
       <div className={`gate-screen boot-screen${inNativeApp() ? ' native' : ''}`} style={bootMarkStyle()} role="main">

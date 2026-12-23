@@ -36,6 +36,8 @@ A device without a key shows **Welcome home 👋** with these options:
 * **Enter a key manually**: paste any API key.
 * **Use a recovery code**: see below.
 
+If setup was started but its passkey was never made (it was finished on another device, or the browser's storage was cleared), there's no passkey to sign in with yet. The screen says so: use a recovery code if you saved them, or **Enter a key manually** with the server's `ADMIN_API_KEY` to finish.
+
 On a screen the size of a TV or large display (1600×900 and up), or one already set to **Use as a wall screen**, **Set up with a code** comes first as the main button. On big screens this card and the pairing screen's code and QR code are drawn large, to read from across the room.
 
 Passkey sign-in attempts are rate-limited to 20 per 10 minutes per address.
