@@ -10,7 +10,7 @@ const restaurants = readFileSync(new URL('../src/Restaurants.tsx', import.meta.u
 test('meal tabs share one accessible floating add action and importing stays available', () => {
   assert.match(meals, /className="icon-btn meals-phone-groceries"/)
   assert.doesNotMatch(meals, /meals-add-recipe/)
-  assert.match(meals, /admin && <button type="button" className="fab"/)
+  assert.match(meals, /admin && fab && <AddButton fab add=\{addMeal\} \/>/)
   assert.match(meals, /view === 'week' \? t\('Plan a meal'\) : view === 'recipes' \? t\('Add a recipe'\) : t\('Add a restaurant'\)/)
   assert.doesNotMatch(meals, /className="btn btn-primary" onClick=\{\(\) => view/)
   assert.match(recipeSheet, /!recipe && onImport/)

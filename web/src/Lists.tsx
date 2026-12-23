@@ -1,4 +1,5 @@
 import { useTaskConfetti } from './useTaskConfetti.tsx'
+import { EmptyState, PageHeading } from './PageHeading.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Choose } from './PickField.tsx'
@@ -2599,11 +2600,13 @@ export default function Lists() {
 
   if (error) return <div className="content"><div className="state-card">{t("Couldn't load lists.")}</div></div>
 
+  const newList = { label: t('New list'), onClick: () => setEditList('new') }
+  const heading = (actions?: React.ReactNode) => <div className="lists-heading"><PageHeading title={t('Lists')} add={reordering ? null : newList} actions={actions} /></div>
   if (!loading && lists.length === 0 && archived.length === 0) {
     return (
       <div className="content">
-        <div className="empty-card"><span className="emoji">📝</span>{t('No lists yet — start a shopping list, to-do list, or packing list.')}</div>
-        <button className="fab" onClick={() => setEditList('new')} aria-label={t('New list')}><PlusIcon /></button>
+        {heading()}
+        <EmptyState emoji="📝" actions={<button type="button" className="btn btn-secondary" onClick={newList.onClick}><PlusIcon /> {t('New list')}</button>}>{t('No lists yet. Start a shopping list, to-do list, or packing list.')}</EmptyState>
         {editList && <ListEditSheet list={editList} onClose={() => setEditList(null)} onSaved={created => { setEditList(null); load(); if (created) openList(created.id) }} onDeleted={() => { setEditList(null); load() }} />}
       </div>
     )
@@ -2640,18 +2643,13 @@ export default function Lists() {
           </section>
         )
       })}
-      {!reordering && !isPhone && (
-        <div className="lists-col-actions">
-          <button className="btn btn-secondary list-new-btn" onClick={() => setEditList('new')}><PlusIcon width={18} height={18} /> {t('New list')}</button>
-          {parentDevice && <button className="btn btn-secondary" onClick={() => setReordering(true)}><EditIcon width={18} height={18} aria-hidden="true" /> {t('Edit lists')}</button>}
-        </div>
-      )}
       {!reordering && parentDevice && <ArchivedLists lists={archived} onChanged={load} />}
     </div>
   )
 
   return (
     <div className="content lists-content">
+      {!(isPhone && selectedId) && heading(!isPhone && parentDevice && !reordering && <button type="button" className="btn btn-secondary" onClick={() => setReordering(true)}><EditIcon width={18} height={18} aria-hidden="true" /> {t('Edit lists')}</button>)}
       {isPhone ? (
         selectedId ? (
           <ListDetailPane listId={selectedId} lists={lists} isPhone shopMode={shopId === selectedId} onBack={toOverview} onArchivedOrDeleted={() => { toOverview(); setSelectedId(null); load() }} onLoaded={syncCard} />
@@ -2666,7 +2664,6 @@ export default function Lists() {
             : <div className="list-detail list-detail-empty"><div className="empty-card"><span className="emoji">👈</span>{t('Pick a list to open it.')}</div></div>}
         </div>
       )}
-      {isPhone && !selectedId && !reordering && <button className="fab" onClick={() => setEditList('new')} aria-label={t('New list')}><PlusIcon /></button>}
       {editList && <ListEditSheet list={editList} onClose={() => setEditList(null)} onSaved={created => { setEditList(null); load(); if (created) openList(created.id) }} onDeleted={() => { setEditList(null); load() }} />}
     </div>
   )

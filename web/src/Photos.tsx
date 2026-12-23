@@ -1,7 +1,7 @@
 // Family photos (server: routes/photos.ts): a grid of the family's pictures, which the Board's
 // picture card and the screensaver can show. Anyone can look; uploading, captions and deleting need
 // an admin key. Photos are shrunk in the browser before upload (photos.ts).
-import { BackButton } from './PageHeading.tsx'
+import { AddButton, BackButton, useFabAdd } from './PageHeading.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, getAdminKey, MOCK } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -23,6 +23,7 @@ export default function Photos() {
   const [quota, setQuota] = useState<PhotoQuota | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const fab = useFabAdd()
   const [openId, setOpenId] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const zipInput = useRef<HTMLInputElement>(null)
@@ -77,6 +78,7 @@ export default function Photos() {
   const ready = isAdmin && !!quota && !progress
   const full = !!quota && quota.maxBytes !== null && quota.usedBytes >= quota.maxBytes
 
+  const addPhotos = { label: t('Add photos'), onClick: () => input.current?.click(), disabled: !ready || full }
   return (
     <div className="photos scroll-y">
       <div className="photos-head">
@@ -87,9 +89,9 @@ export default function Photos() {
         </div>
         {isAdmin && <>
           <input ref={input} type="file" accept="image/*" multiple hidden onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; upload(f) }} />
-          <button className="btn btn-primary" disabled={!ready || full} onClick={() => input.current?.click()}>
-            {progress ? t('Uploading {n} of {total}…', { n: Math.min(progress.done + 1, progress.total), total: progress.total }) : t('Add photos')}
-          </button>
+          {progress ? <span className="photos-quota" role="status">{t('Uploading {n} of {total}…', { n: Math.min(progress.done + 1, progress.total), total: progress.total })}</span>
+            : !fab && <AddButton fab={false} add={addPhotos} />}
+          {fab && <AddButton fab add={addPhotos} />}
         </>}
       </div>
       {isAdmin && (

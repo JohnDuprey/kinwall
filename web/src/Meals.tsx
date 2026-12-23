@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { Choose } from './PickField.tsx'
 import { withHashParam } from './hashQuery.ts'
 import { api } from './api.ts'
@@ -284,6 +285,8 @@ export default function Meals() {
     </button>
   }
 
+  const fab = useFabAdd()
+  const addMeal = { label: view === 'week' ? t('Plan a meal') : view === 'recipes' ? t('Add a recipe') : t('Add a restaurant'), onClick: () => view === 'week' ? planMeal() : view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true }) }
   return <>
     <div className="meals-view scroll-y" ref={scrollerRef}>
     <div className="meals-heading"><div><h2 className="page-title">{t('Meals')}</h2><p className="field-hint">{t('What are we eating, and what do we need to buy?')}</p></div>
@@ -294,6 +297,7 @@ export default function Meals() {
           {admin && <button className="btn btn-secondary" onClick={() => setProjection(true)}><ListIcon /> {t('Groceries')}</button>}
         </div>
         {admin && <button type="button" className="icon-btn meals-phone-groceries" aria-label={t('Groceries')} onClick={() => setProjection(true)}><ListIcon /></button>}
+        {admin && !fab && <AddButton fab={false} add={addMeal} />}
       </div>
     </div>
     <div className="meals-navigation" ref={navigationRef}>
@@ -392,7 +396,7 @@ export default function Meals() {
     {projection && <MealProjection from={from} to={to} admin={admin} onClose={() => setProjection(false)} />}
     </div>
     {/* The current tab's add action uses the shared FAB outside the scrolling page. */}
-    {admin && <button type="button" className="fab" aria-label={view === 'week' ? t('Plan a meal') : view === 'recipes' ? t('Add a recipe') : t('Add a restaurant')} onClick={() => view === 'week' ? planMeal() : view === 'recipes' ? setRecipeSheet({ recipe: null }) : setPlace({ restaurant: null, editing: true })}><PlusIcon /></button>}
+    {admin && fab && <AddButton fab add={addMeal} />}
   </>
 }
 

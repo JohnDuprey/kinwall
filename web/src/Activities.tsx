@@ -9,6 +9,7 @@ import { hashPath, hashQuery } from './hashQuery.ts'
 import { PluginPlayer, PluginsSheet } from './Plugins.tsx'
 import type { Plugin } from './types.ts'
 import { t, tm } from './i18n.ts'
+import { PageHeading } from './PageHeading.tsx'
 
 export default function Activities({ sub, rest }: { sub?: string; rest?: string }) {
   const { settings, refreshTick } = useApp()
@@ -29,6 +30,7 @@ export default function Activities({ sub, rest }: { sub?: string; rest?: string 
   if (sub) return !shown.some(a => a.key === sub) ? null : sub === 'paint' ? <Paint /> : sub === 'stickers' ? <Stickers /> : sub === 'photos' ? <Photos /> : null
   return (
     <div className="activities scroll-y">
+      <PageHeading title={t('Activities')} hint={t('Draw, play and learn, on your own or together.')} />
       <ul className="activity-grid" aria-label={t('Activities')}>
         {shown.map(a => (
           <li key={a.key}>

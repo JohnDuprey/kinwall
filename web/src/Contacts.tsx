@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError } from './api.ts'
 import { Switch, announce, filterSortLabel, LoadError } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
-import { FilterIcon, PlusIcon } from './icons.tsx'
-import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
+import { FilterIcon } from './icons.tsx'
 import Sheet from './Sheet.tsx'
 import { hashPath, hashQuery } from './hashQuery.ts'
 import { CONTACTS_SHARED_EVENT, takeSharedContacts } from './native.ts'
@@ -427,6 +427,7 @@ export default function Contacts() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<'detail' | 'edit' | 'create' | 'import' | 'filters' | null>(null)
   const [shared, setShared] = useState<{ vcard: string; n: number } | null>(null)
+  const fab = useFabAdd()
   const load = async () => {
     try { setContacts(await api.getContacts()); setLoadError('') }
     catch (error) { setLoadError(errorText(error, t('Could not load contacts.'))) }
@@ -482,15 +483,14 @@ export default function Contacts() {
   const activeFilters = activeContactFilters(filters)
   const summary = contactFilterSummary(filters, id => categoryNames.get(id))
   const addContact = () => { setSelectedId(null); setSheet('create') }
-  const sideways = useMediaQuery(SHORT_LANDSCAPE)
-  const phone = useIsPhone() || sideways // the add button moves to the + button
+  const phone = fab // the add button moves to the + button (PageHeading.tsx's rule)
   return <div className="contacts-page scroll-y">
     <div className="contacts-inner">
       <div className="contacts-heading"><div><h2>{t('Contacts')}</h2><p>{parentDevice ? tn(count, '{n} household contact', '{n} household contacts') : tn(count, '{n} household contact available on this device', '{n} household contacts available on this device')}</p></div>
         {parentDevice && <div className="contacts-heading-actions">
           <button className="btn btn-secondary" onClick={() => setSheet('import')}>{t('Import')}</button>
-          {!phone && <button className="btn btn-primary" onClick={addContact}><PlusIcon width={16} height={16} /> {t('Add')}</button>}</div>}</div>
-      {parentDevice && phone && <button type="button" className="fab" onClick={addContact} aria-haspopup="dialog" aria-label={t('Add contact')}><PlusIcon /></button>}
+          {!phone && <AddButton fab={false} add={{ label: t('Add contact'), onClick: addContact }} />}</div>}</div>
+      {parentDevice && phone && <AddButton fab add={{ label: t('Add contact'), onClick: addContact }} />}
       {count > 0 && <>
         <div className="contacts-tools">
           <input type="search" aria-label={t('Search contacts')} value={query} onChange={e => setQuery(e.target.value)} placeholder={t('Search contacts')} />

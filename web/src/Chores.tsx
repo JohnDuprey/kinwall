@@ -1,4 +1,5 @@
 import PetSubjects from './PetSubjects.tsx'
+import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { ApprovalSheet, useApprovals } from './Approvals.tsx'
 import { ChoreCreditPicker } from './ChoreCreditPicker.tsx'
 import { Confetti } from './Confetti.tsx'
@@ -542,6 +543,7 @@ export default function Chores() {
   </div>
   const leaderboard = leaderboardEnabled ? <Leaderboard away={awayToday} filters={filters} {...leaderboardState} /> : filters && <div className="chores-toolbar chores-toolbar-alone">{filters}</div>
   const rewardsShown = rewardsOn(settings)
+  const fab = useFabAdd()
 
   return (
     <div className="content">
@@ -556,6 +558,7 @@ export default function Chores() {
           {parentDevice
             ? <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => setActionsOpen(true)}>{t('Actions')}</button>
             : rewardsShown && <a className="btn btn-secondary" href={selectedMemberId ? `#/rewards/${selectedMemberId}` : '#/rewards'}>{t('Rewards')}</a>}
+          {parentDevice && !fab && <AddButton fab={false} add={{ label: t('Add chore'), onClick: () => setAddOpen(true) }} />}
         </div>
       </div>
       {awayGroups.length > 0 && <div className="chores-away" role="note">{awayGroups.map(group => {
@@ -676,7 +679,7 @@ export default function Chores() {
         <SchoolworkEditor work={schoolwork} onClose={() => { setSchoolwork(null); load() }} />
       </Suspense>}
 
-      {parentDevice && <button className="fab" onClick={() => setAddOpen(true)} aria-label={t('Add chore')}><PlusIcon /></button>}
+      {parentDevice && fab && <AddButton fab add={{ label: t('Add chore'), onClick: () => setAddOpen(true) }} />}
 
       {addOpen && parentDevice && <Sheet title={t('Add chore')} onClose={() => setAddOpen(false)}>
         <div className="sheet-links">

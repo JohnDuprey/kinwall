@@ -16,7 +16,7 @@ export function useFabAdd() {
   return phone || sideways
 }
 
-export type AddAction = { label: string; onClick: () => void }
+export type AddAction = { label: string; onClick: () => void; disabled?: boolean }
 
 /** The one back control: a chevron and where it goes ("Trips", "Activities"), or "Back" when it
  * returns to wherever this page was opened from. A link when it has a fixed place to go. */
@@ -32,8 +32,8 @@ export function BackButton({ label, href, onClick, ariaLabel, compact }: { label
 /** The add button (see the rule at the top): the round + on phones, a primary button otherwise. */
 export function AddButton({ add, fab }: { add: AddAction; fab: boolean }) {
   return fab
-    ? <button type="button" className="fab" onClick={add.onClick} aria-haspopup="dialog" aria-label={add.label}><PlusIcon /></button>
-    : <button type="button" className="btn btn-primary" onClick={add.onClick} aria-haspopup="dialog"><PlusIcon /> {add.label}</button>
+    ? <button type="button" className="fab" onClick={add.onClick} disabled={add.disabled} aria-haspopup="dialog" aria-label={add.label}><PlusIcon /></button>
+    : <button type="button" className="btn btn-primary" onClick={add.onClick} disabled={add.disabled} aria-haspopup="dialog"><PlusIcon /> {add.label}</button>
 }
 
 /** A page's title row: back, the visible title (an h2: the app's own h1 names the section), a
