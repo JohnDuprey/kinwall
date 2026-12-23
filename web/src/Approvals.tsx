@@ -4,7 +4,7 @@ import { useApp } from './AppContext.tsx'
 import type { PendingApproval, Redemption, ChoreSuggestion } from './types.ts'
 import { rewardsOn } from './types.ts'
 import { dateKey } from './date.ts'
-import { DAY, formatDate, t, tm } from './i18n.ts'
+import { DAY, formatDate, t, tm, tn } from './i18n.ts'
 import Sheet from './Sheet.tsx'
 import { SchoolworkBadge } from './SchoolworkBadge.tsx'
 import { announce } from './a11y.tsx'
@@ -112,7 +112,7 @@ function ApprovalContent({ queue, onChanged = () => {}, only }: { queue: ReturnT
     <>
       {(items.length > 0 || ideas.length > 0 || rewards.length > 0) && (
         <section className="approve-card" aria-labelledby="approve-heading">
-          <h3 id="approve-heading" className="approve-heading">{only ? t('Reward requests') : t('To approve')} {count > 0 && <span className="approve-count">{count}</span>}</h3>
+          <h3 id="approve-heading" className="approve-heading">{only ? t('Reward requests') : t('To approve')} {count > 0 && <span className="approve-count">{only ? tn(count, '{n} to approve', '{n} to approve') : count}</span>}</h3>
           <ul className="approve-list">
             {[...items.map(p => (
               <li key={`${p.choreId}:${p.date}`} className="approve-row">
