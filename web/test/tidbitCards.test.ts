@@ -86,3 +86,13 @@ test('Our memories: asked for from the server, shown from its items, and its lin
   assert.equal(yearsAgoToday(1), '1 year ago today')
   assert.equal(yearsAgoToday(3), '3 years ago today')
 })
+
+test('Our memories: a fresh read replaces the morning one, so a memory hidden on another screen leaves the board', async () => {
+  const { OURS_QUERY, withOurs } = await import('../src/tidbits.ts')
+  assert.equal(OURS_QUERY, 'sources=ours') // only the family's own: Wikipedia and trivia stay once a day
+  const item = { key: 'memory:1', kind: 'memory' as const, date: '2025-06-15', yearsAgo: 1, memberId: null, emoji: '📝', title: 'The family added a memory', detail: null, count: 1, photos: [] }
+  const morning = { date: '2026-06-15', onThisDay: [{ kind: 'events' as const, text: 'Something happened', year: 1900 }], trivia: [], ours: [item] }
+  assert.deepEqual(withOurs(morning, []), { ...morning, ours: [] }) // hidden since: gone, the rest kept
+  assert.equal(withOurs(morning, undefined), morning) // not read again yet
+  assert.equal(withOurs(null, [item]), null) // the morning read hasn't come yet: wait for it
+})

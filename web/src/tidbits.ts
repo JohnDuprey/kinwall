@@ -273,6 +273,15 @@ export function tidbitFor(date: Date, slot: number, settings: TidbitSettings, on
   return pool[(Math.floor(n / pools.length) * 37) % pool.length]
 }
 
+/** The family's own memories alone (GET /api/tidbits). Unlike the online sources they change during
+ *  the day (a grown-up hides one), so the Board reads them again on every change with this. */
+export const OURS_QUERY = 'sources=ours'
+
+/** The morning's online tidbits with the latest read of the family's own memories, once there is one. */
+export function withOurs(online: OnlineTidbits | null, ours: OnThisDayItem[] | undefined): OnlineTidbits | null {
+  return online && ours ? { ...online, ours } : online
+}
+
 /** "1 year ago today", "3 years ago today": the line over one of the family's own On this day items. */
 export function yearsAgoToday(n: number): string {
   return tn(n, '{n} year ago today', '{n} years ago today')
