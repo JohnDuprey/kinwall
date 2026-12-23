@@ -4196,6 +4196,25 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .news-week ul { list-style: none; margin: 0; padding: 0; }
 .news-week li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .news-week li:last-child { border-bottom: 0; }
+.news-question-text { margin: 4px 0 8px; font-size: 1.125rem; font-weight: 700; }
+.news-question-answers { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.news-question-answers li { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.news-question-answers li > .news-question-said { flex: 1; min-width: 0; }
+.news-question-answers li > :first-child { flex: none; }
+.news-question-answers .link-btn { flex: none; min-height: 44px; }
+.news-question-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.news-question-faces .news-who-btn { min-height: 72px; }
+.news-question-go { flex: none; align-self: flex-start; }
+.news-question-trivia { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.news-question-trivia p { margin: 4px 0 0; }
+.news-question-trivia .board-trivia-choices button { display: flex; align-items: center; gap: 8px; }
+.news-question-reveal { font-weight: 700; margin-top: 8px !important; }
+.news-question-pending { list-style: none; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.news-question-pending li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.news-question-pending li > span:first-child { flex: 1 1 200px; }
+.news-question-pending-actions { display: flex; gap: 8px; }
+.news-question-pending-actions .btn { flex: none; }
+.news-question-suggest { margin-top: 8px; min-height: 44px; }
 .news-otd ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .news-otd li { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .news-otd li:last-child { border-bottom: 0; padding-bottom: 0; }

@@ -5,7 +5,7 @@ import { ApiError } from './apiError.ts'
 // Dev-only in-memory fixture, used when VITE_MOCK=1. Excluded from prod by the env check in api.ts.
 import { scheduleDates } from './choreSchedule.ts'
 import { stepsToDial, stepsToWords, telUri } from './dialSteps.ts'
-import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, OurWeek, Together, Plugin, PluginCatalogEntry,
+import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, OurWeek, QuestionsToday, Together, Plugin, PluginCatalogEntry,
   Milestone, MilestoneInput, Account, ApiKey, AppNotification, SecurityEvent, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, EventInstance, HiddenEvent, LeaderboardEntry, LeaderboardPeriod, List, ListGroup,
   Newscast, NewscastItem, NewscastPostInput, NewscastReaction,
   Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, TrackerEntry, TrackerInput, TrackerKind, GeocodeResult, BookResult, BarcodeLookup, ReadingDay, LibraryBook, LibraryBookInput, ReadingData, ListItem, ListItemInput, ListItemPatch, ListItemStep, ListCatalog, Member, RememberedItem, RememberedItemInput, Note, NoteTarget, Providers, RemoteCalendar, Settings, Snapshot, SnapshotBirthday, Board, StickerPack, StickerPatch, StickerPlacement, Webhook, Reward, Redemption, RewardShare, PointAward, PointEntry, TempCheck, TempCheckInput, Journal, JournalEntry, Insights, InsightDay, InsightRange, Battery, Medication, MedicationInput, MedicationRefill, RefillCard, MedicationsDue, MedicationDose, MedicationHistory, DoseStatus, MedTime,
@@ -194,6 +194,8 @@ const settings: Settings = {
   stickersEnabled: true,
   rewardsEnabled: true,
   wrappedEnabled: true,
+  questionOfTheDay: true,
+  familyTrivia: true,
   kidChoreSuggestions: true,
   stickerPriceScale: 100,
   aiHealthAccess: false,
@@ -1093,6 +1095,21 @@ function mockOurWeek(): OurWeek {
     nextWeek: { events: 9, dinners: 4 },
   }
 }
+/** Question of the day in the demo: a would-you-rather, two answers in, a trivia question about a
+ *  book Maya finished, and Leo's suggestion waiting for a grown-up. */
+const demoQuestions = {
+  answers: [{ memberId: 'm1', text: null, choice: 1 }, { memberId: 'm3', text: null, choice: 0 }] as QuestionsToday['answers'],
+  pending: [{ id: 'q1', text: 'What is your favorite dinosaur?', choices: [] as string[], memberId: 'm4' }],
+}
+function mockQuestions(): QuestionsToday {
+  return {
+    date: dateKey(new Date()),
+    question: settings.questionOfTheDay === false ? null : { key: 'b:20', text: 'Would you rather be a dolphin or an eagle?', choices: ['🐬 A dolphin', '🦅 An eagle'], suggestedBy: null },
+    answers: demoQuestions.answers,
+    trivia: settings.familyTrivia === false ? null : { kind: 'book', question: 'Who finished “Charlotte’s Web” this month?', choices: [{ label: 'Leo', memberId: 'm4' }, { label: 'Maya', memberId: 'm3' }, { label: 'Sam', memberId: 'm2' }], answer: 1 },
+    pending: mock.demoKid() ? [] : demoQuestions.pending,
+  }
+}
 const mockOnThisDay = (): OnThisDay => ({ today: dateKey(new Date()), items: DEMO_ON_THIS_DAY.filter(i => !hiddenOnThisDay.has(i.key)) })
 
 function mockNewscast(q: { days?: number; before?: string }): Newscast {
@@ -1206,6 +1223,15 @@ export const mock = {
   getOnThisDay: async () => mockOnThisDay(),
   getTogether: async () => { const r = mockTogether(); if (!r) throw new ApiError(404, 'The together goal is turned off.'); return r },
   getOurWeek: async () => mockOurWeek(),
+  getQuestionsToday: async () => mockQuestions(),
+  answerQuestion: async (memberId: string, a: { text: string } | { choice: number }) => {
+    demoQuestions.answers = [...demoQuestions.answers.filter(x => x.memberId !== memberId), { memberId, text: 'text' in a ? a.text : null, choice: 'choice' in a ? a.choice : null }]
+    return mockQuestions()
+  },
+  removeQuestionAnswer: async (memberId: string) => { demoQuestions.answers = demoQuestions.answers.filter(x => x.memberId !== memberId); return mockQuestions() },
+  addQuestion: async (_text: string, _memberId?: string) => ({ id: 'q-new', status: (mock.demoKid() ? 'pending' : 'approved') as 'approved' | 'pending' }),
+  approveQuestion: async (id: string) => { demoQuestions.pending = demoQuestions.pending.filter(p => p.id !== id); return { ok: true } },
+  deleteQuestion: async (id: string) => { demoQuestions.pending = demoQuestions.pending.filter(p => p.id !== id); return { ok: true } },
   hideOnThisDay: async (key: string) => { hiddenOnThisDay.add(key); return { ok: true as const } },
   postNewscast: async (b: NewscastPostInput): Promise<NewscastItem> => {
     const memberId = b.memberId ?? demoOwner ?? 'm1'
