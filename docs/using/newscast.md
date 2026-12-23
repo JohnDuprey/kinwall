@@ -54,7 +54,7 @@ The Board's quote card can show these too: turn on **Our memories** in [Quotes &
 
 For the first four days of a new week, **🗓️ Our week** sits at the top (beside the feed on wide screens) with last week in family counts: chores done, dinners cooked at home, books finished, photos and drawings, outings and rewards picked, a thank-you for the pets who were looked after, and a look at next week (events on the calendar, dinners planned). Weeks start on Sunday or Monday, as set in [General](../settings/general.md).
 
-Under chores and books, each person's count is shown in the family's order, never sorted, so nobody comes first or last. People a parent [left out](#keeping-it-kind) count toward the family's total but aren't named. A part with nothing in it, or whose feature is off, is left out; an empty week shows no card. **Got it** puts it away on that screen until next week.
+It shows family totals only: nobody's own count is shown, so nobody comes first or last. A part with nothing in it, or whose feature is off, is left out; an empty week shows no card. **Got it** puts it away on that screen until next week.
 
 A grown-up's phone can get it once a week too, on the first morning of the week (9 AM): turn on **Our week** in [Notifications](notifications.md). Kids' devices and wall screens never get it.
 ## Question of the day

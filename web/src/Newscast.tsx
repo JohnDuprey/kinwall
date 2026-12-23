@@ -119,7 +119,7 @@ export default function NewscastView() {
   const sections = daySections(all, feed.today, showAll)
   const pending = fresh ? newCount(feed.items, fresh.items) : 0
   const digest = weekDigest(feed.items, feed.today)
-  const ourWeek = <OurWeekCard byId={byId} today={feed.today} refreshTick={refreshTick} />
+  const ourWeek = <OurWeekCard today={feed.today} refreshTick={refreshTick} />
   const question = <QuestionCard refreshTick={refreshTick} />
   const memories = <OnThisDayCard byId={byId} parent={parentDevice} calm={calm} refreshTick={refreshTick} />
   const composer = (inSheet: boolean) => <Composer inSheet={inSheet} onPosted={() => { setComposing(false); load(true) }} />
@@ -204,9 +204,9 @@ const OUR_WEEK_SEEN = 'kinwall.ourWeekSeen'
 const day = (date: string) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d) }
 
 /** Our week (routes/our-week.ts): the family's last full week in counts, at the top of Newscast for
- *  the first days after it ends (ourWeekShown), until this device puts it away. People's counts are
- *  in the family's member order, never ranked; pets are thanked. */
-function OurWeekCard({ byId, today, refreshTick }: { byId: Map<string, Member>; today: string; refreshTick: number }) {
+ *  the first days after it ends (ourWeekShown), until this device puts it away. Family totals only,
+ *  nobody's own count; pets are thanked. */
+function OurWeekCard({ today, refreshTick }: { today: string; refreshTick: number }) {
   const { pets: petList } = useApp()
   const [w, setW] = useState<OurWeek | null>(null)
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem(OUR_WEEK_SEEN) } catch { return null } })
@@ -218,11 +218,6 @@ function OurWeekCard({ byId, today, refreshTick }: { byId: Map<string, Member>; 
     announce(t('Our week put away'))
   }
   const short: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
-  const people = (list: { memberId: string; count: number }[]) => list.length > 0 && (
-    <div className="news-ourweek-people">
-      {list.map(c => { const m = byId.get(c.memberId); return m && <span key={c.memberId}><Face m={m} size="sm" />{t('{name}: {n}', { name: m.name, n: c.count })}</span> })}
-    </div>
-  )
   const pets = (w.pets ?? []).map(p => petList.find(x => x.id === p.memberId)?.name).filter((n): n is string => !!n)
   const next = [
     w.nextWeek.events && tn(w.nextWeek.events, '📅 {n} event on the calendar', '📅 {n} events on the calendar'),
@@ -232,9 +227,9 @@ function OurWeekCard({ byId, today, refreshTick }: { byId: Map<string, Member>; 
     <section className="news-card news-ourweek" aria-labelledby="news-ourweek-title">
       <h3 id="news-ourweek-title">🗓️ {t('Our week')}<span>{t('{from} to {to}', { from: formatDate(day(w.from), short), to: formatDate(day(w.to), short) })}</span></h3>
       <ul>
-        {w.chores && <li>{tn(w.chores.done, '✅ {n} chore done', '✅ {n} chores done')}{people(w.chores.members)}</li>}
+        {w.chores && <li>{tn(w.chores.done, '✅ {n} chore done', '✅ {n} chores done')}</li>}
         {w.dinners && <li>{tn(w.dinners, '🍳 {n} dinner cooked at home', '🍳 {n} dinners cooked at home')}</li>}
-        {w.books && <li>{tn(w.books.finished, '📚 {n} book finished', '📚 {n} books finished')}{people(w.books.members)}</li>}
+        {w.books && <li>{tn(w.books.finished, '📚 {n} book finished', '📚 {n} books finished')}</li>}
         {w.pictures && <li>{tn(w.pictures, '📸 {n} photo or drawing', '📸 {n} photos and drawings')}</li>}
         {w.outings && <li>{tn(w.outings, '🗺️ {n} outing', '🗺️ {n} outings')}</li>}
         {w.rewards && <li>{tn(w.rewards, '🎁 {n} reward picked', '🎁 {n} rewards picked')}</li>}
@@ -410,8 +405,8 @@ function KudosSheet({ onClose, onGiven }: { onClose: () => void; onGiven: () => 
     } catch (e) { toast(e instanceof Error ? e.message : t('Could not send that'), true) } finally { setBusy(false) }
   }
   const faces = (list: Member[], value: string, set: (id: string) => void, label: string) => (
-    <div className="news-who" role="group" aria-label={label}>
-      {list.map(m => <button key={m.id} type="button" className={`news-who-btn ${value === m.id ? 'active' : ''}`} aria-pressed={value === m.id} onClick={() => set(m.id)}><Face m={m} /><span>{m.name}</span></button>)}
+    <div className="news-who news-who-row" role="group" aria-label={label}>
+      {list.map(m => <button key={m.id} type="button" className={`news-who-btn ${value === m.id ? 'active' : ''}`} aria-pressed={value === m.id} onClick={() => set(m.id)}><Face m={m} size="sm" /><span>{m.name}</span></button>)}
     </div>
   )
   return (

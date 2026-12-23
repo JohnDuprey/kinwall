@@ -4224,8 +4224,6 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .news-ourweek ul { list-style: none; margin: 0; padding: 0; }
 .news-ourweek li { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .news-ourweek li:last-child { border-bottom: 0; }
-.news-ourweek-people { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 0.9em; color: var(--text-dim); }
-.news-ourweek-people span { display: inline-flex; align-items: center; gap: 6px; }
 .news-ourweek-next { margin: 8px 0 0; display: grid; gap: 2px; }
 .news-ourweek-done { min-height: 44px; margin-top: 8px; }
 .news-note { font-size: 0.8125rem; color: var(--text-dim); margin: 8px 0 0; }
@@ -4242,6 +4240,9 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .news-who { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 .news-who-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 88px; padding: 10px; border-radius: var(--radius-sm); border: 2px solid var(--border); background: var(--bg-alt); color: var(--text); font: inherit; font-weight: 700; }
 .news-who-btn.active { border-color: var(--accent); background: var(--accent-tint); }
+/* Kudos: compact one-line faces so the whole sheet fits without scrolling the first row away */
+.news-who-row { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.news-who-row .news-who-btn { flex-direction: row; justify-content: flex-start; min-height: 52px; padding: 6px 12px; gap: 10px; }
 .news-thank { margin-top: 8px; }
 .news-side > .news-thank { margin: 0 0 12px; }
 .news-kudo-step { margin: 16px 0 8px; font-size: 1rem; }
@@ -4774,7 +4775,7 @@ html:root[data-cast] {
 /* A long gift name or message scrolls inside the card, never under its button: a shadow at the top
    or bottom edge shows there's more (the rest of the sheet's body scrolls as usual). Short screens
    (a small wall on its side) shrink the star and picture so more of the words fit. */
-.sheet:has(.cd-reveal) .sheet-body {
+.sheet:has(.cd-reveal) .sheet-body, .sheet:has(.news-kudos) .sheet-body { /* kudos: the faces scrolled under the title show the edge */
   overflow-x: hidden; /* the rays and confetti spill past the sides */
   background: linear-gradient(var(--card) 30%, transparent) top / 100% 28px no-repeat local, linear-gradient(transparent, var(--card) 70%) bottom / 100% 28px no-repeat local,
     radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.22), transparent) top / 100% 12px no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.22), transparent) bottom / 100% 12px no-repeat scroll;
