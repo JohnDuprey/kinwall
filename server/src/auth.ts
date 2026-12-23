@@ -385,6 +385,8 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   // Newscast: read, post as the device's person (or a picked one on a wall), react; routes/newscast.ts
   // keeps a person's own device to that person and deletion to the author's device or a parent's.
   { method: 'GET', pattern: /^\/api\/newscast$/ },
+  // Kinwall Wrapped: the year in review (routes/wrapped.ts narrows it to who's looking)
+  { method: 'GET', pattern: /^\/api\/wrapped\/\d{4}$/ },
   { method: 'POST', pattern: /^\/api\/newscast\/posts$/ },
   { method: 'DELETE', pattern: /^\/api\/newscast\/posts\/[^/]+$/ },
   { method: 'PUT', pattern: /^\/api\/newscast\/reactions$/ },

@@ -62,6 +62,7 @@ import { notesRoutes } from './routes/notes.ts';
 import { contactsRoutes } from './routes/contacts.ts';
 import { stickersRoutes } from './routes/stickers.ts';
 import { memberStatsRoutes } from './routes/member-stats.ts';
+import { wrappedRoutes } from './routes/wrapped.ts';
 import { checkInRoutes } from './routes/check-in.ts';
 import { countdownRoutes } from './routes/countdown.ts';
 import { tempCheckRoutes } from './routes/temp-check.ts';
@@ -241,6 +242,7 @@ export function createApp() {
   app.route('/', contactsRoutes);
   app.route('/', stickersRoutes);
   app.route('/', memberStatsRoutes);
+  app.route('/', wrappedRoutes);
   app.route('/', checkInRoutes);
   app.route('/', countdownRoutes);
   app.route('/', tempCheckRoutes);

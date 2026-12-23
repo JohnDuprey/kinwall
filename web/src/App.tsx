@@ -1,4 +1,5 @@
 import BirthdayWelcome from './BirthdayWelcome.tsx'
+import WrappedBanner from './WrappedBanner.tsx'
 import { openJournal } from './pageNavigation.ts'
 import { holdAwake } from './wakeLock.ts'
 import { Suspense, lazy, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -76,6 +77,7 @@ const screenLoaders = {
   AuthorizeScreen: () => import('./Authorize.tsx'),
   Setup: () => import('./Setup.tsx'),
   Profile: () => import('./Profile.tsx'),
+  Wrapped: () => import('./Wrapped.tsx'),
   Journal: () => import('./Journal.tsx'),
   Insights: () => import('./Insights.tsx'),
   Medications: () => import('./Medications.tsx'),
@@ -83,6 +85,7 @@ const screenLoaders = {
   Away: () => import('./Away.tsx'),
 }
 const RoutineMode = lazy(screenLoaders.RoutineMode)
+const WrappedPage = lazy(screenLoaders.Wrapped)
 const Trips = lazy(screenLoaders.Trips)
 const Away = lazy(screenLoaders.Away)
 const Lists = lazy(screenLoaders.Lists)
@@ -1466,8 +1469,8 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   }, [hasKey, builtInActivities, pollTick, manualTick])
   const redirect = settings && featureRedirect(settings, section, sub, pluginsOn, lockView)
   useEffect(() => { if (redirect) location.replace(redirect) }, [redirect])
-  const tabLabel = tm(section === 'routine' ? msg('Free time') : section === 'profile' ? msg('Profile') : section === 'journal' ? msg('Journal') : section === 'insights' ? msg('Insights') : section === 'medications' ? msg('Medicines') : section === 'away' ? msg('Away days') : section === 'activities' && sub === 'paint' ? msg('Paint') : section === 'activities' && sub === 'stickers' ? msg('Sticker book') : section === 'activities' && sub === 'photos' ? msg('Photos') : NAV_ITEMS.find(i => i.key === section)?.label ?? msg('Home'))
-  const inApp = hasKey && !!settings && !wizardActive && (section === 'routine' || section === 'profile' || section === 'journal' || section === 'insights' || section === 'medications' || section === 'away' || NAV_ITEMS.some(i => i.key === section))
+  const tabLabel = tm(section === 'routine' ? msg('Free time') : section === 'profile' ? msg('Profile') : section === 'journal' ? msg('Journal') : section === 'insights' ? msg('Insights') : section === 'medications' ? msg('Medicines') : section === 'away' ? msg('Away days') : section === 'wrapped' ? msg('Kinwall Wrapped') : section === 'activities' && sub === 'paint' ? msg('Paint') : section === 'activities' && sub === 'stickers' ? msg('Sticker book') : section === 'activities' && sub === 'photos' ? msg('Photos') : NAV_ITEMS.find(i => i.key === section)?.label ?? msg('Home'))
+  const inApp = hasKey && !!settings && !wizardActive && (section === 'routine' || section === 'profile' || section === 'journal' || section === 'insights' || section === 'medications' || section === 'away' || section === 'wrapped' || NAV_ITEMS.some(i => i.key === section))
   // "Chores · Our Family": the family, not the product, is what tells tabs and home-screen icons apart.
   const familyName = settings?.familyName?.trim()
   useEffect(() => { document.title = inApp ? `${tabLabel} · ${familyName || 'Kinwall'}` : 'Kinwall' }, [tabLabel, inApp, familyName])
@@ -1544,8 +1547,9 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
           <Header settings={settings} members={focusMember ? [focusMember] : helpersLast(members)} selectedMemberId={effectiveMemberId} isAdmin={scope === 'admin'} wall={wall} />
           <main className="content" id="main" tabIndex={-1}>
             <h1 className="sr-only">{tabLabel}</h1>
+            {section === 'home' && <WrappedBanner />}
             <Suspense key={section} fallback={<ScreenLoading />}>
-              {redirect ? null : section === 'routine' ? <RoutineMode /> : section === 'profile' ? <Profile memberId={sub} /> : section === 'journal' ? <Journal memberId={sub} /> : section === 'insights' ? <Insights memberId={sub} /> : section === 'medications' ? <Medications memberId={sub} /> : section === 'activities' ? <Activities sub={sub} rest={rest} /> : section === 'rewards' ? <Rewards memberId={sub} /> : section === 'meals' ? <Meals /> : section === 'outings' ? <Outings /> : section === 'upkeep' ? <Upkeep /> : section === 'trips' ? <Trips /> : section === 'away' ? <Away /> : section === 'school' ? <School /> : tab === 'chores' ? <Chores /> : section === 'lists' ? <Lists /> : section === 'contacts' ? <Contacts /> : section === 'trackers' ? <Trackers sub={sub} /> : tab === 'settings' ? <SettingsView /> : section === 'calendar' ? <CalendarView key="calendar" place="calendar" /> : <CalendarView key="home" place="home" />}
+              {redirect ? null : section === 'wrapped' ? <WrappedPage memberId={sub} /> : section === 'routine' ? <RoutineMode /> : section === 'profile' ? <Profile memberId={sub} /> : section === 'journal' ? <Journal memberId={sub} /> : section === 'insights' ? <Insights memberId={sub} /> : section === 'medications' ? <Medications memberId={sub} /> : section === 'activities' ? <Activities sub={sub} rest={rest} /> : section === 'rewards' ? <Rewards memberId={sub} /> : section === 'meals' ? <Meals /> : section === 'outings' ? <Outings /> : section === 'upkeep' ? <Upkeep /> : section === 'trips' ? <Trips /> : section === 'away' ? <Away /> : section === 'school' ? <School /> : tab === 'chores' ? <Chores /> : section === 'lists' ? <Lists /> : section === 'contacts' ? <Contacts /> : section === 'trackers' ? <Trackers sub={sub} /> : tab === 'settings' ? <SettingsView /> : section === 'calendar' ? <CalendarView key="calendar" place="calendar" /> : <CalendarView key="home" place="home" />}
             </Suspense>
           </main>
           {navMode === 'bottom' && <Nav tab={navTab} mode={navMode} items={nav} toApprove={toApprove} rewardRequests={rewardRequests} />}

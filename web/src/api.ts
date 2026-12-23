@@ -1,4 +1,4 @@
-import type { PetCare, PetStarter } from './types.ts'
+import type { PetCare, PetStarter, Wrapped } from './types.ts'
 import type { PlanningDraft, WeeklyPlanning } from './weekly-planning.ts'
 import type { Announcement, AnnouncementInput, Announcements } from './announcements.ts';
 import type { InboxItem, InboxSort } from './inbox.ts';
@@ -809,6 +809,10 @@ export const api = {
   getLeaderboard: (period: LeaderboardPeriod) =>
     MOCK ? mock.getLeaderboard(period) : get<LeaderboardEntry[]>(`api/leaderboard?period=${period}`),
 
+  // Kinwall Wrapped: the family's year in review, or one person's (memberId).
+  getWrapped: (year: number, memberId?: string) =>
+    MOCK ? import('./mock-wrapped.ts').then(m => m.mockWrapped(year, memberId ?? null))
+      : get<Wrapped>('api/wrapped/' + year + (memberId ? '?member=' + encodeURIComponent(memberId) : '')),
   getMemberStats: (memberId: string, period: StatsPeriod) =>
     MOCK ? Promise.all([mock.getMembers(), import('./mock-profiles.ts')]).then(([ms, { mockMemberStats }]) => mockMemberStats(memberId, period, ms.find(m => m.id === memberId)?.birthday ?? null))
       : get<MemberStats>(`api/members/${encodeURIComponent(memberId)}/stats?period=${period}`),

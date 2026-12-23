@@ -2,6 +2,8 @@
 // Calm by design: no unread badge, no pushes, no jumping. A fresh load with new items waits behind
 // a quiet "New: N · Show"; it's asked for only while this tab is showing and /api/rev moved
 // (refreshTick). Reactions show faces, never counts. Low-stimulation mode drops the pictures.
+import { BrandMark } from './Brand.tsx'
+import { newscastSeason, wrappedYear } from './wrapped.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Choose } from './PickField.tsx'
 import { usePeople as useApp } from './AppContext.tsx'
@@ -134,6 +136,12 @@ export default function NewscastView() {
           <button type="button" className="news-share" onClick={() => setComposing(true)}>
             <Face m={byId.get(meMemberId ?? '')} /><span>{t('Share something…')}</span><span className="news-share-go" aria-hidden="true">📣</span>
           </button>
+        )}
+        {settings.wrappedEnabled !== false && newscastSeason(feed.today) && (
+          <a className="news-card news-wrapped" href={`#/wrapped?year=${wrappedYear(feed.today)}`}>
+            <BrandMark className="wrapped-mark news-wrapped-mark" />
+            <span><b>{t('Kinwall Wrapped {year}', { year: wrappedYear(feed.today) })}</b><span>{t('Our family’s year in review. Tap to watch it together.')}</span></span>
+          </a>
         )}
         {!wide && memories}
         {pending > 0 && <div className="news-new"><button type="button" className="btn btn-secondary" onClick={() => { setFeed(fresh); setFresh(null); announce(t('{n} new', { n: pending })) }}>{t('New: {n}', { n: pending })} · {t('Show')}</button></div>}
