@@ -5437,5 +5437,14 @@
   "Check-in: +{n} points a day": "Check-in: +{n} puntos al día",
   "Due when {name} first opens Kinwall on their own device, answers their check-in questions or checks in that day, or at the “By” time if that comes first.": "Toca cuando {name} abre Kinwall por primera vez en su dispositivo, responde las preguntas del check-in o hace su check-in ese día, o a la hora «Antes de» si llega primero.",
   "Goal": "Meta",
-  "Questions off": "Preguntas desactivadas"
+  "Questions off": "Preguntas desactivadas",
+  "Clock: {format}": "Reloj: {format}",
+  "Navigation: {where}": "Navegación: {where}",
+  "No location set": "Sin ubicación",
+  "Reminder: {when}": "Recordatorio: {when}",
+  "Screen scale {n}%": "Escala de pantalla {n} %",
+  "Screen scale: auto": "Escala de pantalla: automática",
+  "This device’s time zone": "Zona horaria de este dispositivo",
+  "Week starts Monday": "La semana empieza el lunes",
+  "Week starts Sunday": "La semana empieza el domingo"
 }

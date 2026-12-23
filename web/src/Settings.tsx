@@ -379,12 +379,31 @@ function Section({ id, title, icon, summary, keywords, children }: { id?: string
   )
 }
 
+/** Household, folded: one chip per setting, like the cards that open in a sheet. */
+function householdChips(settings: Settings): Chip[] {
+  const reminder = REMINDER_OPTIONS.find(o => o.value === (settings.defaultReminderMinutes[0] !== undefined ? String(settings.defaultReminderMinutes[0]) : 'none'))
+  return [
+    { icon: '🌐', label: languageName(pickLang({ family: settings.language })) },
+    { icon: '💲', label: settings.currency ?? 'USD' },
+    { icon: '🕒', label: settings.timezone ? tzCity(settings.timezone) : t('This device’s time zone') },
+    { icon: '📅', label: settings.weekStart === 1 ? t('Week starts Monday') : t('Week starts Sunday') },
+    { label: t('Clock: {format}', { format: tm(TIME_FORMATS.find(o => o.key === (settings.timeFormat ?? 'auto'))!.label).split(' (')[0] }) },
+    ...(reminder ? [{ icon: '🔔', label: t('Reminder: {when}', { when: tm(reminder.label) }) }] : []),
+  ]
+}
+
+/** Weather, folded: where the forecast is for and in which unit. */
+function weatherChips(settings: Settings): Chip[] {
+  if (!settings.location) return [{ icon: '📍', label: t('No location set') }]
+  return [{ icon: '📍', label: settings.location.name }, { icon: '🌡️', label: settings.temperatureUnit === 'celsius' ? t('°C Celsius') : t('°F Fahrenheit') }]
+}
+
 function GeneralSection({ settings, onSaved, toast, isDisplay }: { settings: ReturnType<typeof useApp>['settings']; onSaved: () => void; toast: (m: string, persist?: boolean) => void; isDisplay: boolean }) {
   const save = async (patch: Partial<typeof settings>) => {
     try { await api.updateSettings(patch); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
   return (
-    <Section id="household" title={t('Household')}>
+    <Section id="household" title={t('Household')} summary={<SummaryChips chips={householdChips(settings)} />}>
       <div className="settings-row">
         <div>
           <div className="settings-row-label">{t('Family name')}</div>
@@ -527,7 +546,7 @@ function WeatherSection({ settings, onSaved, toast }: { settings: Settings; onSa
   const save = async (patch: Partial<Settings>) => {
     try { await api.updateSettings(patch); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
-  return <Section id="weather" title={t('Weather')}><WeatherLocationRows settings={settings} save={save} toast={toast} /></Section>
+  return <Section id="weather" title={t('Weather')} summary={<SummaryChips chips={weatherChips(settings)} />}><WeatherLocationRows settings={settings} save={save} toast={toast} /></Section>
 }
 
 /** Weather location for the snapshots. The server does the lookup (GET /api/geocode), so this
@@ -636,6 +655,18 @@ function deviceChips(settings: Settings, d: DeviceAppearance, parentPhone: boole
   }, { scheme: !!d.skin, mode: !!d.themeMode, textScale: !!d.textScale, density: !!d.density || effectiveDensity(settings, d, parentPhone) !== effectiveDensity(settings, d), typeface: !!d.font, timeFormat: !!d.timeFormat })
 }
 
+/** Appearance for the family, folded: the family's look as chips (deviceChips with no device choices). */
+function familyAppearanceChips(settings: Settings): Chip[] {
+  const skin = settings.colorScheme === 'seasonal' ? { emoji: '🗓️', name: t('Seasonal') } : findSkin(settings.colorScheme, settings.customSchemes ?? [])
+  return appearanceChips({
+    scheme: { emoji: skin.emoji, name: 'id' in skin ? skinName(skin) : skin.name },
+    mode: settings.themeMode,
+    textScale: tm(TEXT_SCALE_NAMES[settings.textScale]),
+    density: tm(DENSITIES.find(o => o.key === settings.density)?.label ?? ''),
+    typeface: fontName(settings.typeface ?? 'default') ?? 'Default',
+  }, null)
+}
+
 function AppearanceSection({ settings, onSaved, toast }: { settings: Settings; onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
   const device = useDeviceAppearance()
   const overridden = deviceChips(settings, device, useApp().parentPhone).filter(c => !c.family)
@@ -643,7 +674,7 @@ function AppearanceSection({ settings, onSaved, toast }: { settings: Settings; o
     try { await api.updateSettings(patch); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
   return (
-    <Section id="appearance" title={t('Appearance for the family')} icon={<PaletteIcon width={16} height={16} />} keywords={THEME_WORDS.map(x => tm(x))}>
+    <Section id="appearance" title={t('Appearance for the family')} icon={<PaletteIcon width={16} height={16} />} keywords={THEME_WORDS.map(x => tm(x))} summary={<SummaryChips chips={familyAppearanceChips(settings)} />}>
       <p className="settings-row-sub" style={{ margin: '10px 2px 0' }}>
         {t('For the whole family.')}{overridden.length > 0 && <> {t('This device changes some of it for itself, under Appearance on this device.')}</>}
       </p>
@@ -1987,8 +2018,13 @@ function ThisDisplaySection({ keyName }: { keyName?: string }) {
   const isPhone = useIsPhone()
   const { pref } = useNavMode()
   const { settings } = useApp()
+  const device = useDeviceAppearance()
   return (
-    <Section id="this-display" title={isPhone ? t('This phone') : t('This screen')} icon={<MonitorIcon width={16} height={16} />}>
+    <Section id="this-display" title={isPhone ? t('This phone') : t('This screen')} icon={<MonitorIcon width={16} height={16} />} summary={<SummaryChips chips={[
+      ...(keyName ? [{ icon: '🔗', label: t('Paired as {name}', { name: keyName }) }] : []),
+      { icon: '🧭', label: t('Navigation: {where}', { where: tm(NAV_PREF_OPTIONS.find(o => o.key === pref)!.label) }) },
+      { icon: '🔍', label: device.screenScale ? t('Screen scale {n}%', { n: device.screenScale }) : t('Screen scale: auto') },
+    ]} />}>
       {keyName !== undefined && (
         <div className="settings-row">
           <div className="settings-row-label">{t('Paired as {name}', { name: keyName || t('this screen') })}</div>
