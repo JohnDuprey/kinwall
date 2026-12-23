@@ -9,11 +9,11 @@ import { Choose } from './PickField.tsx'
 import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
 import { api, ApiError } from './api.ts'
-import type { Member, Newscast, NewscastItem, NewscastReaction, OnThisDayItem } from './types.ts'
+import type { Member, Newscast, NewscastItem, NewscastReaction, OnThisDayItem, OurWeek } from './types.ts'
 import { yearsAgoToday } from './tidbits.ts'
 import { useTogether } from './TogetherCard.tsx'
 import { rewardsOn } from './types.ts'
-import { daySections, KUDOS, kudosRecipients, newCount, pictureAlt, weekDigest } from './newscast.ts'
+import { daySections, KUDOS, kudosRecipients, newCount, ourWeekShown, pictureAlt, weekDigest } from './newscast.ts'
 import { formatTime } from './timeFormat.ts'
 import { useMediaQuery } from './useIsPhone.ts'
 import { useDeviceAppearance } from './useTheme.ts'
@@ -23,7 +23,7 @@ import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
 import { MoreIcon } from './icons.tsx'
 import { Face as MemberFace } from './Face'
-import { msg, t, tm, tn } from './i18n.ts'
+import { formatDate, intlLocale, msg, t, tm, tn } from './i18n.ts'
 
 const REACTIONS: { emoji: NewscastReaction; label: string }[] = [{ emoji: '👏', label: msg('Clap') }, { emoji: '❤️', label: msg('Love') }, { emoji: '🎉', label: msg('Celebrate') }]
 const EMOJI = ['📣', '🎉', '❤️', '🍕', '⚽', '🎂', '✈️', '🏠', '🐶', '📚', '🎨', '🦷']
@@ -118,6 +118,7 @@ export default function NewscastView() {
   const sections = daySections(all, feed.today, showAll)
   const pending = fresh ? newCount(feed.items, fresh.items) : 0
   const digest = weekDigest(feed.items, feed.today)
+  const ourWeek = <OurWeekCard byId={byId} today={feed.today} refreshTick={refreshTick} />
   const memories = <OnThisDayCard byId={byId} parent={parentDevice} calm={calm} refreshTick={refreshTick} />
   const composer = (inSheet: boolean) => <Composer inSheet={inSheet} onPosted={() => { setComposing(false); load(true) }} />
   const week = (
@@ -149,6 +150,7 @@ export default function NewscastView() {
           </a>
         )}
         {!wide && <button type="button" className="news-share news-thank" onClick={() => setThanking(true)}><span className="news-face news-face-md" aria-hidden="true">🙌</span><span>{t('Give kudos…')}</span></button>}
+        {!wide && ourWeek}
         {!wide && memories}
         {pending > 0 && <div className="news-new"><button type="button" className="btn btn-secondary" onClick={() => { setFeed(fresh); setFresh(null); announce(t('{n} new', { n: pending })) }}>{t('New: {n}', { n: pending })} · {t('Show')}</button></div>}
         {sections.length === 0 && <div className="empty-card"><span className="emoji">📣</span>{t('Nothing yet this week. Chores done, new photos, books finished and announcements show up here.')}</div>}
@@ -168,6 +170,7 @@ export default function NewscastView() {
         {!wide && sections.length > 0 && week}
       </div>
       {wide && <aside className="news-side">
+        {ourWeek}
         <button type="button" className="news-share news-thank" onClick={() => setThanking(true)}><span className="news-face news-face-md" aria-hidden="true">🙌</span><span>{t('Give kudos…')}</span></button>
         {composer(false)}{memories}{week}
       </aside>}
@@ -190,6 +193,53 @@ export default function NewscastView() {
         </Sheet>
       )}
     </div>
+  )
+}
+
+const OUR_WEEK_SEEN = 'kinwall.ourWeekSeen'
+const day = (date: string) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d) }
+
+/** Our week (routes/our-week.ts): the family's last full week in counts, at the top of Newscast for
+ *  the first days after it ends (ourWeekShown), until this device puts it away. People's counts are
+ *  in the family's member order, never ranked; pets are thanked. */
+function OurWeekCard({ byId, today, refreshTick }: { byId: Map<string, Member>; today: string; refreshTick: number }) {
+  const { pets: petList } = useApp()
+  const [w, setW] = useState<OurWeek | null>(null)
+  const [seen, setSeen] = useState(() => { try { return localStorage.getItem(OUR_WEEK_SEEN) } catch { return null } })
+  useEffect(() => { api.getOurWeek().then(setW, () => {}) }, [refreshTick])
+  if (!w || !ourWeekShown(w, today, seen)) return null
+  const putAway = () => {
+    try { localStorage.setItem(OUR_WEEK_SEEN, w.from) } catch { /* storage blocked: hidden until reload */ }
+    setSeen(w.from)
+    announce(t('Our week put away'))
+  }
+  const short: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
+  const people = (list: { memberId: string; count: number }[]) => list.length > 0 && (
+    <div className="news-ourweek-people">
+      {list.map(c => { const m = byId.get(c.memberId); return m && <span key={c.memberId}><Face m={m} size="sm" />{t('{name}: {n}', { name: m.name, n: c.count })}</span> })}
+    </div>
+  )
+  const pets = (w.pets ?? []).map(p => petList.find(x => x.id === p.memberId)?.name).filter((n): n is string => !!n)
+  const next = [
+    w.nextWeek.events && tn(w.nextWeek.events, '📅 {n} event on the calendar', '📅 {n} events on the calendar'),
+    w.nextWeek.dinners && tn(w.nextWeek.dinners, '🍽️ {n} dinner planned', '🍽️ {n} dinners planned'),
+  ].filter(Boolean)
+  return (
+    <section className="news-card news-ourweek" aria-labelledby="news-ourweek-title">
+      <h3 id="news-ourweek-title">🗓️ {t('Our week')}<span>{t('{from} to {to}', { from: formatDate(day(w.from), short), to: formatDate(day(w.to), short) })}</span></h3>
+      <ul>
+        {w.chores && <li>{tn(w.chores.done, '✅ {n} chore done', '✅ {n} chores done')}{people(w.chores.members)}</li>}
+        {w.dinners && <li>{tn(w.dinners, '🍳 {n} dinner cooked at home', '🍳 {n} dinners cooked at home')}</li>}
+        {w.books && <li>{tn(w.books.finished, '📚 {n} book finished', '📚 {n} books finished')}{people(w.books.members)}</li>}
+        {w.pictures && <li>{tn(w.pictures, '📸 {n} photo or drawing', '📸 {n} photos and drawings')}</li>}
+        {w.outings && <li>{tn(w.outings, '🗺️ {n} outing', '🗺️ {n} outings')}</li>}
+        {w.rewards && <li>{tn(w.rewards, '🎁 {n} reward picked', '🎁 {n} rewards picked')}</li>}
+        {pets.length > 0 && <li>{t('🐾 Thanks for looking after {names}.', { names: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(pets) })}</li>}
+      </ul>
+      {next.length > 0 && <div className="news-ourweek-next"><b>{t('Next week')}</b>{next.map(x => <div key={x as string}>{x}</div>)}</div>}
+      <p className="news-note">{t('Family totals only. No one is ranked here.')}</p>
+      <button type="button" className="btn btn-secondary news-ourweek-done" onClick={putAway}>{t('Got it')}</button>
+    </section>
   )
 }
 

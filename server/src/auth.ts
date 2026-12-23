@@ -393,6 +393,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'PUT', pattern: /^\/api\/newscast\/reactions$/ },
   { method: 'GET', pattern: /^\/api\/on-this-day$/ }, // routes/on-this-day.ts
   { method: 'GET', pattern: /^\/api\/together$/ }, // routes/together.ts
+  { method: 'GET', pattern: /^\/api\/our-week$/ }, // routes/our-week.ts
   { method: 'GET', pattern: /^\/api\/weather$/ },
   { method: 'GET', pattern: /^\/api\/tidbits$/ },
   { method: 'GET', pattern: /^\/api\/plugins$/ },

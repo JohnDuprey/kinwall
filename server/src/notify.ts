@@ -51,6 +51,7 @@ import { clearOldChecked } from './checked-cleanup.ts';
 import { addSupplies, handOutChore, readJobs, readThings, suppliesList, type UpkeepJob } from './upkeep.ts';
 import { daysBetween, dueNotes, suppliesDue, type UpkeepNote } from './upkeep-rules.ts';
 import { holidayShop } from './routes/countdown.ts';
+import { lastWeekRecap } from './routes/our-week.ts';
 
 export const DEFAULT_PUSH_PREFS = {
   eventReminders: true,
@@ -67,6 +68,7 @@ export const DEFAULT_PUSH_PREFS = {
   outingReminders: true, // Outings: heads-ups for ⭐ outings, ticket dates, last chance (notify.ts runOutings)
   upkeepReminders: true, // Home upkeep: jobs coming up, due and late, warranties ending (notify.ts runUpkeep)
   medicationNames: false, // medicine names in medication reminders on this device (push text shows on lock screens)
+  weeklyRecap: false, // Our week: once a week, a grown-up's full-access device only (notify.ts runWeeklyRecap)
 };
 
 const LOOKBACK_MS = 10 * 60 * 1000; // a missed tick still fires once
@@ -1547,6 +1549,36 @@ async function runTaskLinkReconnect(env: Env, db: KinwallDb, now: Date): Promise
   for (const sub of parents) await sendToSub(env, db, sub, payload);
 }
 
+// Our week (routes/our-week.ts): one push a week, on the first day of the household's week at
+// 9:00, to grown-ups' full-access devices that turned it on. Never kids' devices or wall screens,
+// and nothing in the feed (Newscast shows the recap itself). Skipped when the week was empty.
+const WEEKLY_RECAP_TIME = '09:00';
+async function runWeeklyRecap(env: Env, db: KinwallDb, now: Date, tz: string, subs: PushSubRow[], windowStart: Date): Promise<void> {
+  if (!subs.some((s) => subPrefs(s).weeklyRecap) || !timeInWindow(WEEKLY_RECAP_TIME, tz, windowStart, now)) return;
+  const weekStart = Number((await db.prepare("SELECT value FROM settings WHERE key = 'weekStart'").first<{ value: string }>())?.value ?? 0);
+  if (new Date(`${todayInTz(tz, now)}T00:00:00Z`).getUTCDay() !== weekStart) return; // not the first day of a week: nothing read
+  const week = await lastWeekRecap(db, now);
+  if (!week) return; // Newscast is off
+  const parts = (lang: Lang) => {
+    const { tn } = words(lang);
+    return [
+      week.chores && tn(week.chores.done, '✅ {n} chore done', '✅ {n} chores done'),
+      week.dinners && tn(week.dinners, '🍳 {n} dinner cooked at home', '🍳 {n} dinners cooked at home'),
+      week.books && tn(week.books.finished, '📚 {n} book finished', '📚 {n} books finished'),
+      week.pictures && tn(week.pictures, '📸 {n} photo or drawing', '📸 {n} photos and drawings'),
+      week.outings && tn(week.outings, '🗺️ {n} outing', '🗺️ {n} outings'),
+    ].filter(Boolean).join(' · ');
+  };
+  if (!parts('en')) return;
+  const grownUps = new Set((await loadSubs(db, `${PARENT_SUBS} AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0))`)).map((s) => s.id));
+  for (const sub of subs.filter((s) => subPrefs(s).weeklyRecap && grownUps.has(s.id))) {
+    const key = `week:${sub.id}:${week.from}`;
+    if (await alreadySent(db, key)) continue;
+    await sendToSub(env, db, sub, (lang) => { const { t } = words(lang); return { title: t('Our week'), body: parts(lang), url: '/', tag: `week:${week.from}` }; });
+    await markSent(db, key, now);
+  }
+}
+
 // Entry point for the cron (Workers) and setInterval (Node) tickers.
 export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx): Promise<void> {
   // No early bail on zero subscriptions: the in-app feed records reminders/summaries regardless.
@@ -1593,6 +1625,7 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   await part('event reminders', () => runEventReminders(env, env.DB, now, tz, h12, defaultReminders, subs, hold,readPlans));
   const features = await readFeatures(env.DB);
   await part('daily summary', () => runDailySummary(env, env.DB, now, tz, subs, windowStart, features), true);
+  await part('weekly recap', () => runWeeklyRecap(env, env.DB, now, tz, subs, windowStart), true);
   if (features.chores) await part('chore nudge', () => runChoreNudge(env, env.DB, now, tz, subs, windowStart), true); // Chores turned off: no nudge
   if (features.chores) await part('reward drops', () => runRewardDrops(env, env.DB, now)); // not held at night: kids see it in the morning
   if (features.trackersReading) await part('library due dates', () => runLibraryDue(env, env.DB, now, tz, windowStart), true);

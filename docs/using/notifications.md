@@ -16,6 +16,7 @@ On the device that should get notifications, go to **Settings → General → No
 | **School reminders** | on | Before the bus and before a school drop-off or pickup, on school days ([School](school.md#bus-and-pickup-reminders)). Kids on the same bus get one. On a kid's own device, also the question about tomorrow's lunch ([School](school.md#lunch)). Shown while School is on. |
 | **Outing reminders** | on | Heads-ups for [outings](outings.md#reminders) someone ⭐ (a week before and the day before), ticket dates ("🎟 Get tickets for the sewing class by Tuesday"), and last chances. Shown while Outings is on. |
 | **Home upkeep** | on | [Upkeep](upkeep.md#reminders) jobs coming up, due today and late, and warranties about to end. |
+| **Our week** | off | Once a week, on the first morning of the household's week (9 AM), a short recap of last week: chores done, dinners cooked at home, books finished, photos and drawings, outings. Only on a grown-up's full-access device, never kids' devices or wall screens, and only while Newscast is on. See [Our week](newscast.md#our-week). |
 | **List updates** | off | "List updated — *Groceries* has new items". At most one per list every 10 minutes. |
 | **Which family members?** | Everyone | Only events and chores for these people. A device following nobody gets everything. A kid's own device doesn't have this: it follows only that kid (and everything for the whole family), and says so. |
 

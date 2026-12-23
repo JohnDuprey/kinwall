@@ -50,6 +50,14 @@ A memory can be hard to see come round every year. On a parent's device, **Don't
 
 The Board's quote card can show these too: turn on **Our memories** in [Quotes & facts](../settings/general.md#quotes--facts).
 
+## Our week
+
+For the first four days of a new week, **🗓️ Our week** sits at the top (beside the feed on wide screens) with last week in family counts: chores done, dinners cooked at home, books finished, photos and drawings, outings and rewards picked, a thank-you for the pets who were looked after, and a look at next week (events on the calendar, dinners planned). Weeks start on Sunday or Monday, as set in [General](../settings/general.md).
+
+Under chores and books, each person's count is shown in the family's order, never sorted, so nobody comes first or last. People a parent [left out](#keeping-it-kind) count toward the family's total but aren't named. A part with nothing in it, or whose feature is off, is left out; an empty week shows no card. **Got it** puts it away on that screen until next week.
+
+A grown-up's phone can get it once a week too, on the first morning of the week (9 AM): turn on **Our week** in [Notifications](notifications.md). Kids' devices and wall screens never get it.
+
 ## What never shows up
 
 Newscast doesn't read these at all, so they can't appear in it on any device:
@@ -123,6 +131,7 @@ The person who posted can delete their own post from their own device (**⋯ →
 * `newscastNotFeatured` and `newscastPostingPaused` (member ids) on `GET`/`PATCH /api/settings` (admin keys).
 * Webhook: `newscast.posted` for everyone posts. See [Webhooks](../integrations/webhooks.md).
 * `GET /api/on-this-day` (display keys too): `{ today, items }`, each item `{ key, kind, date, yearsAgo, memberId, emoji, title, detail, count, photos }` with `kind` `memory`, `photos`, `drawings` or `book`, newest year first. `POST /api/on-this-day/hide` `{ key }` (a parent's device; else 403) hides one for good.
-* MCP: `list_newscast`, `get_on_this_day`, `give_kudos`. See [MCP](../integrations/mcp.md).
+* `GET /api/our-week` (display keys too): last full week, `{ from, to, chores, dinners, books, pictures, outings, rewards, pets, nextWeek }`. `chores` and `books` carry `members: [{ memberId, count }]` in the family's member order; `pets` is `[{ memberId, care }]`; `nextWeek` is `{ events, dinners }`. A part is `null` when empty or its feature is off; `404` while Newscast is off.
+* MCP: `list_newscast`, `get_on_this_day`, `get_our_week`, `give_kudos`. See [MCP](../integrations/mcp.md).
 
 Posts and reactions aren't in the [export](../your-data/export-import.md): they last 30 days. The two per-person switches are settings, so they are.

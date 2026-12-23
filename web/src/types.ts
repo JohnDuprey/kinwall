@@ -268,6 +268,21 @@ export interface Together {
   best: { memberId: string; thisWeek: number; best: number }[] | null
 }
 
+/** GET /api/our-week (routes/our-week.ts): the family's last full week. Each part is null when it's
+ *  empty or its feature is off; people's counts are in member order, never ranked. */
+export interface OurWeek {
+  from: string
+  to: string
+  chores: { done: number; members: { memberId: string; count: number }[] } | null
+  dinners: number | null
+  books: { finished: number; members: { memberId: string; count: number }[] } | null
+  pictures: number | null
+  outings: number | null
+  rewards: number | null
+  pets: { memberId: string; care: number }[] | null
+  nextWeek: { events: number | null; dinners: number | null }
+}
+
 export interface WeatherLocation { name: string; lat: number; lon: number; countryCode?: string }
 export interface GeocodeResult extends WeatherLocation { label: string }
 
@@ -1132,6 +1147,7 @@ export interface PushSubscriptionPrefs {
   outingReminders?: boolean // Outings: heads-ups for ⭐ outings, ticket dates and last chances (on unless turned off)
   upkeepReminders?: boolean // Home upkeep: jobs coming up, due and late, warranties ending (on unless turned off)
   medicationNames: boolean // medicine names in medication reminders on this device (off: generic text)
+  weeklyRecap?: boolean // Our week: a short recap once a week, grown-ups' full-access devices only (off unless turned on)
 }
 
 /** One row of the in-app notification feed (GET /api/notifications). */

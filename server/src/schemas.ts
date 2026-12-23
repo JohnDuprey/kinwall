@@ -1246,6 +1246,7 @@ export const PushSubscriptionPrefsSchema = z
     schoolReminders: z.boolean().default(true).openapi({ description: "School: before the bus and a grown-up's drop-off or pickup, on school days, and on a kid's own device the question about tomorrow's lunch." }),
     outingReminders: z.boolean().default(true).openapi({ description: 'Outings: heads-ups for ⭐ outings, ticket dates and last chances.' }),
     upkeepReminders: z.boolean().default(true).openapi({ description: 'Home upkeep: jobs coming up, due and late, and warranties ending.' }),
+    weeklyRecap: z.boolean().optional().openapi({ description: "Our week: a short recap of the family's last week, once a week on its first day at 9:00. Grown-ups' full-access devices only; off by default." }),
     medicationNames: z.boolean().openapi({ description: 'Medicine names and doses in medication reminders on this device (off: "Time for Leo\'s medicine" only; push text shows on lock screens).' }),
   })
   .openapi('PushSubscriptionPrefs');

@@ -1,8 +1,8 @@
 // node --test test/ (npm test). Newscast's day sections, family totals, "New: N" and "You".
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PER_DAY, daySections, newCount, pictureAlt, weekDigest } from '../src/newscast.ts'
-import type { NewscastItem } from '../src/types.ts'
+import { PER_DAY, daySections, newCount, ourWeekShown, pictureAlt, weekDigest } from '../src/newscast.ts'
+import type { NewscastItem, OurWeek } from '../src/types.ts'
 
 const item = (key: string, date: string, kind: NewscastItem['kind'] = 'chores', extra: Partial<NewscastItem> = {}): NewscastItem => ({
   key, kind, date, at: null, memberId: 'm4', emoji: '✅', title: 'Leo finished Make bed', detail: null, count: 1, photos: [], post: null, reactions: [], ...extra,
@@ -52,4 +52,14 @@ test('kudos: the same preset phrases as the server, and never to a pet or yourse
   if (server) assert.deepEqual(KUDOS.map(k => [k.id, k.emoji, k.phrase]), Object.entries(server.KUDOS).map(([id, k]) => [id, k.emoji, k.phrase]))
   const people = [{ id: 'm1' }, { id: 'm3' }, { id: 'p1', kind: 'pet' as const }, { id: 'm4', kind: 'person' as const }]
   assert.deepEqual(kudosRecipients(people, 'm3').map(m => m.id), ['m1', 'm4'])
+})
+
+test('our week: shows for the first days after the week, until this device puts it away', () => {
+  const w: OurWeek = { from: '2026-12-13', to: '2026-12-19', chores: { done: 3, members: [] }, dinners: null, books: null, pictures: null, outings: null, rewards: null, pets: null, nextWeek: { events: null, dinners: null } }
+  assert.equal(ourWeekShown(w, '2026-12-20', null), true)
+  assert.equal(ourWeekShown(w, '2026-12-23', null), true)
+  assert.equal(ourWeekShown(w, '2026-12-24', null), false, 'a few days, then it goes')
+  assert.equal(ourWeekShown(w, '2026-12-20', '2026-12-13'), false, 'put away on this device')
+  assert.equal(ourWeekShown(w, '2026-12-20', '2026-12-06'), true, 'last week put away, not this one')
+  assert.equal(ourWeekShown({ ...w, chores: null }, '2026-12-20', null), false, 'nothing happened: no card')
 })

@@ -5,7 +5,7 @@ import { ApiError } from './apiError.ts'
 // Dev-only in-memory fixture, used when VITE_MOCK=1. Excluded from prod by the env check in api.ts.
 import { scheduleDates } from './choreSchedule.ts'
 import { stepsToDial, stepsToWords, telUri } from './dialSteps.ts'
-import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, Together, Plugin, PluginCatalogEntry,
+import type { ActivityChoreProgress, Actor, OnlineTidbits, OnThisDay, OnThisDayItem, OurWeek, Together, Plugin, PluginCatalogEntry,
   Milestone, MilestoneInput, Account, ApiKey, AppNotification, SecurityEvent, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, EventInstance, HiddenEvent, LeaderboardEntry, LeaderboardPeriod, List, ListGroup,
   Newscast, NewscastItem, NewscastPostInput, NewscastReaction,
   Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, TrackerEntry, TrackerInput, TrackerKind, GeocodeResult, BookResult, BarcodeLookup, ReadingDay, LibraryBook, LibraryBookInput, ReadingData, ListItem, ListItemInput, ListItemPatch, ListItemStep, ListCatalog, Member, RememberedItem, RememberedItemInput, Note, NoteTarget, Providers, RemoteCalendar, Settings, Snapshot, SnapshotBirthday, Board, StickerPack, StickerPatch, StickerPlacement, Webhook, Reward, Redemption, RewardShare, PointAward, PointEntry, TempCheck, TempCheckInput, Journal, JournalEntry, Insights, InsightDay, InsightRange, Battery, Medication, MedicationInput, MedicationRefill, RefillCard, MedicationsDue, MedicationDose, MedicationHistory, DoseStatus, MedTime,
@@ -1080,6 +1080,19 @@ function mockTogether(): Together | null {
     best: settings.personalBest ? [{ memberId: 'm1', thisWeek: 5, best: 9 }, { memberId: 'm2', thisWeek: 6, best: 11 }, { memberId: 'm3', thisWeek: 7, best: 6 }, { memberId: 'm4', thisWeek: 5, best: 9 }] : null,
   }
 }
+/** Our week in the demo: last full week before today, in the family's week. */
+function mockOurWeek(): OurWeek {
+  const start = new Date(); start.setDate(start.getDate() - ((start.getDay() - settings.weekStart + 7) % 7) - 7)
+  const end = new Date(start); end.setDate(end.getDate() + 6)
+  return {
+    from: dateKey(start), to: dateKey(end),
+    chores: { done: 41, members: [{ memberId: 'm1', count: 9 }, { memberId: 'm2', count: 11 }, { memberId: 'm3', count: 12 }, { memberId: 'm4', count: 9 }] },
+    dinners: 5, books: { finished: 2, members: [{ memberId: 'm3', count: 1 }, { memberId: 'm4', count: 1 }] },
+    pictures: 7, outings: 1, rewards: rewardsOn(settings) ? 3 : null,
+    pets: [{ memberId: 'pet1', care: 14 }, { memberId: 'pet2', care: 6 }],
+    nextWeek: { events: 9, dinners: 4 },
+  }
+}
 const mockOnThisDay = (): OnThisDay => ({ today: dateKey(new Date()), items: DEMO_ON_THIS_DAY.filter(i => !hiddenOnThisDay.has(i.key)) })
 
 function mockNewscast(q: { days?: number; before?: string }): Newscast {
@@ -1192,6 +1205,7 @@ export const mock = {
   getNewscast: async (q: { days?: number; before?: string }) => mockNewscast(q),
   getOnThisDay: async () => mockOnThisDay(),
   getTogether: async () => { const r = mockTogether(); if (!r) throw new ApiError(404, 'The together goal is turned off.'); return r },
+  getOurWeek: async () => mockOurWeek(),
   hideOnThisDay: async (key: string) => { hiddenOnThisDay.add(key); return { ok: true as const } },
   postNewscast: async (b: NewscastPostInput): Promise<NewscastItem> => {
     const memberId = b.memberId ?? demoOwner ?? 'm1'
