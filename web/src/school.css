@@ -23,10 +23,8 @@
 .school-setup-kids, .school-subjects { display: grid; gap: 12px; margin-bottom: 16px; }
 .school-setup-kid { background: var(--bg-alt); border-radius: var(--radius-sm); padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .school-subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } /* on a phone, the hours and actions go under the name */
-.school-subject > input[type="text"]:not(.school-subject-emoji) { flex: 1 1 9em; min-width: 0; }
 .school-subject > span { flex: 1; }
 .school-subject .btn, .school-subject .choice-actions { flex: none; width: auto; }
-.school-subject input[type="color"] { width: 44px; height: 44px; padding: 2px; border: 1px solid var(--control-edge); border-radius: 10px; background: var(--card); flex: none; }
 .school-subject-emoji { width: 3.2em; flex: none; text-align: center; }
 .school-subject-add { display: flex; gap: 8px; margin-bottom: 16px; }
 .school-subject-add input { flex: 1; min-width: 0; }
@@ -99,7 +97,6 @@ button.school-plan-day { background: none; border: none; font: inherit; font-wei
 .school-photo-pick { display: flex; align-items: center; gap: 12px; }
 .school-photo-pick img { width: 96px; height: 72px; object-fit: cover; border-radius: 10px; }
 .school-photo-pick .btn { flex: none; }
-.school-subject-goal { width: 5.5em; flex: none; }
 .school-print { display: none; }
 @media print {
   @page { margin: 14mm; }
@@ -140,3 +137,7 @@ button.school-plan-day { background: none; border: none; font: inherit; font-wei
 .school-setup-kid-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } /* minmax: a long calendar name cuts off (…), never widens the sheet */
 /* Early release's two times: inputs line up even when a label wraps (a longer translation). */
 .school-half-row { align-items: end; }
+/* Set up School: one row per subject, opening its own sheet (name, emoji, color, hours, then Put away / Delete). */
+.school-subject-dot { color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+.school-subject-color { width: 56px; height: 44px; padding: 2px; border: 1px solid var(--control-edge); border-radius: 10px; background: var(--card); }
+.school-subject-hours { width: 100%; max-width: 12em; }

@@ -675,7 +675,7 @@ function WorkSheet({ kids, subjects, work, onClose }: { kids: Member[]; subjects
         </details>
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
-      {work && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete schoolwork')}</button></div>}
+      {work && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void remove()}>{t('Delete schoolwork…')}</button></div>}
     </form>
   </Sheet>
 }
@@ -855,7 +855,7 @@ function LogSheet({ kids, subjects, editing, onDelete, onClose }: { kids: Member
         </div>
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
-      {editing && onDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={onDelete}>{t('Delete school time')}</button></div>}
+      {editing && onDelete && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={onDelete}>{t('Delete school time…')}</button></div>}
     </form>
   </Sheet>
 }
@@ -917,6 +917,8 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
     if (action === 'delete' && await dialog.confirm({ title: t('Delete “{title}”?', { title: s.name }), body: t('Time logged under it stays, with no subject. To keep its name on that time, put it away instead.'), confirmLabel: t('Delete'), danger: true })) await run(api.deleteSchoolSubject(s.id))
   }
   const active = subjects.filter(s => !s.archived), away = subjects.filter(s => s.archived)
+  const [editingSubject, setEditingSubject] = useState<string | null>(null)
+  const subject = active.find(s => s.id === editingSubject)
   return <><Sheet title={t('Set up School')} onClose={onClose} actions={<button className="btn btn-primary" onClick={onClose}>{t('Done')}</button>}>
     <h3>{t('Kids')}</h3>
     {!children.length && <p className="field-hint">{t('Add your kids in Family first.')}</p>}
@@ -1032,17 +1034,11 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
     {kids.length > 0 && <DayRules />}
 
     <h3>{t('Subjects')}</h3>
-    <div className="school-subjects">{active.map(s => <div key={s.id} className="school-subject">
-      <input type="color" aria-label={t('Color for {name}', { name: s.name })} value={s.color} onChange={e => void run(api.updateSchoolSubject(s.id, { color: e.target.value }))} />
-      <input type="text" className="school-subject-emoji" aria-label={t('Emoji for {name}', { name: s.name })} maxLength={16} defaultValue={s.emoji ?? ''} onBlur={e => { if ((e.target.value.trim() || null) !== s.emoji) void run(api.updateSchoolSubject(s.id, { emoji: e.target.value.trim() || null })) }} />
-      <input type="text" aria-label={t('Name')} maxLength={60} defaultValue={s.name} onBlur={e => { const v = e.target.value.trim(); if (v && v !== s.name) void run(api.updateSchoolSubject(s.id, { name: v })) }} />
-      <input type="number" className="school-subject-goal" inputMode="numeric" min={1} max={2000} aria-label={t('Hours a year for {name}', { name: s.name })} placeholder={t('h/yr')} defaultValue={s.goalHours ?? ''}
-        onBlur={e => { const v = e.target.value ? Math.min(2000, Math.max(1, Math.round(Number(e.target.value)))) : null; if (v !== (s.goalHours ?? null)) void run(api.updateSchoolSubject(s.id, { goalHours: v })) }} />
-      <div className="choice-actions" role="group" aria-label={t('More for {name}', { name: s.name })}>
-        <button type="button" className="link-btn link-danger" onClick={() => void subjectAction(s, 'archive')}>{t('Put away')}</button>
-        <button type="button" className="link-btn link-danger" onClick={() => void subjectAction(s, 'delete')}>{t('Delete…')}</button>
-      </div>
-    </div>)}</div>
+    <div className="outing-list school-subjects">{active.map(s => <button key={s.id} type="button" className="outing-row school-subject-row" aria-haspopup="dialog" onClick={() => setEditingSubject(s.id)}>
+      <span className="outing-emoji school-subject-dot" style={{ background: s.color }} aria-hidden="true">{s.emoji}</span>
+      <span className="outing-row-main"><strong>{s.name}</strong>{s.goalHours != null && <span className="outing-row-meta">{tn(s.goalHours, '{n} hour a year', '{n} hours a year')}</span>}</span>
+      <ChevronRight />
+    </button>)}</div>
     <form className="school-subject-add" onSubmit={e => { e.preventDefault(); void addSubject() }}>
       <input type="text" aria-label={t('New subject')} placeholder={t('New subject, like Latin')} maxLength={60} value={newName} onChange={e => setNewName(e.target.value)} />
       <button type="submit" className="btn btn-secondary" disabled={!newName.trim()}><PlusIcon /> {t('Add')}</button>
@@ -1052,6 +1048,24 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
       <div className="outing-list">{away.map(s => <div key={s.id} className="school-subject"><span>{s.emoji} {s.name}</span><button type="button" className="btn btn-secondary" onClick={() => void run(api.updateSchoolSubject(s.id, { archived: false }))}>{t('Bring back')}</button></div>)}</div>
     </>}
   </Sheet>
+  {subject && <Sheet title={`${subject.emoji ? `${subject.emoji} ` : ''}${subject.name}`} onClose={() => setEditingSubject(null)} actions={<button className="btn btn-primary" onClick={() => setEditingSubject(null)}>{t('Done')}</button>}>
+    <div className="field"><label htmlFor={`${id}-sub-name`}>{t('Name')}</label>
+      <input id={`${id}-sub-name`} type="text" maxLength={60} defaultValue={subject.name} onBlur={e => { const v = e.target.value.trim(); if (v && v !== subject.name) void run(api.updateSchoolSubject(subject.id, { name: v })) }} /></div>
+    <div className="meal-form-row">
+      <div className="field"><label htmlFor={`${id}-sub-emoji`}>{t('Emoji (optional)')}</label>
+        <input id={`${id}-sub-emoji`} type="text" className="school-subject-emoji" maxLength={16} defaultValue={subject.emoji ?? ''} onBlur={e => { if ((e.target.value.trim() || null) !== subject.emoji) void run(api.updateSchoolSubject(subject.id, { emoji: e.target.value.trim() || null })) }} /></div>
+      <div className="field"><label htmlFor={`${id}-sub-color`}>{t('Color')}</label>
+        <input id={`${id}-sub-color`} type="color" className="school-subject-color" value={subject.color} onChange={e => void run(api.updateSchoolSubject(subject.id, { color: e.target.value }))} /></div>
+    </div>
+    <div className="field"><label htmlFor={`${id}-sub-goal`}>{t('Hours a year (optional)')}</label>
+      <input id={`${id}-sub-goal`} className="school-subject-hours" type="number" inputMode="numeric" min={1} max={2000} placeholder={t('No goal')} defaultValue={subject.goalHours ?? ''}
+        onBlur={e => { const v = e.target.value ? Math.min(2000, Math.max(1, Math.round(Number(e.target.value)))) : null; if (v !== (subject.goalHours ?? null)) void run(api.updateSchoolSubject(subject.id, { goalHours: v })) }} />
+      <p className="field-hint">{t('A goal for the school year. Time logged under this subject counts toward it.')}</p></div>
+    <div className="sheet-danger-zone">
+      <button type="button" className="link-btn" onClick={() => { setEditingSubject(null); void subjectAction(subject, 'archive') }}>{t('Put away')}</button>
+      <button type="button" className="link-btn link-danger" onClick={() => void subjectAction(subject, 'delete')}>{t('Delete subject…')}</button>
+    </div>
+  </Sheet>}
   {newContact && <ContactForm initial={null} draft={newContact.role === 'school' ? { name: newContact.name, kind: 'organization', relationship: t('School') } : { name: newContact.name }} categories={categories} members={members} onClose={() => setNewContact(null)} onSaved={contactSaved} />}
   </>
 }
