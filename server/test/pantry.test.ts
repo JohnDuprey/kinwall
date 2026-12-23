@@ -416,3 +416,25 @@ test('pantry: stocking after a grocery trip adds bought food got today, skips wh
   assert.equal((await request('/api/pantry/stock', 'POST', { listId: old.id, items: [{ title: 'Eggs' }] })).status, 404);
   assert.equal((await request('/api/pantry/stock', 'POST', { listId: kitchen.id, items: [] })).status, 400);
 });
+
+test('pantry: stocking a big grocery trip keeps every statement under the 100 bound parameters D1 allows', async () => {
+  const { env, json } = fixture();
+  const kitchen = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const old = await json('/api/lists', 'POST', { name: 'Old pantry', kind: 'todo', purpose: 'pantry' });
+  await json(`/api/lists/${kitchen.id}/items`, 'POST', [{ title: 'Food 0' }, { title: 'Food 1' }]);
+  // Food 149 (past the first 90 names): 5 days long ago, 10 days on its latest stay.
+  await json(`/api/lists/${old.id}/items`, 'POST', [{ title: 'Food 149', gotOn: inDays(-60), dueDate: inDays(-55) }, { title: 'Food 149', gotOn: inDays(-20), dueDate: inDays(-10) }]);
+  // Cloudflare D1 refuses a statement with more than 100 bound parameters; node:sqlite doesn't.
+  const prepare = env.DB.prepare.bind(env.DB);
+  (env.DB as any).prepare = (sql: string) => {
+    const s: any = prepare(sql); const bind = s.bind.bind(s);
+    s.bind = (...params: unknown[]) => { assert.ok(params.length <= 100, `${params.length} bound parameters: ${sql.slice(0, 60)}`); return bind(...params); };
+    return s;
+  };
+  const res = await json('/api/pantry/stock', 'POST', { listId: kitchen.id, items: Array.from({ length: 150 }, (_, n) => ({ title: `Food ${n}` })) });
+  assert.deepEqual(res.skipped, ['Food 0', 'Food 1']);
+  assert.equal(res.added.length, 148);
+  const byTitle = Object.fromEntries(res.added.map((i: any) => [i.title, i]));
+  assert.equal(byTitle['Food 149'].dueDate, inDays(10));
+  assert.equal(byTitle['Food 2'].dueDate, null);
+});

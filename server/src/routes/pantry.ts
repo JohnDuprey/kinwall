@@ -79,17 +79,27 @@ pantryRoutes.openapi(
     if (refused) return refused;
     const db = c.env.DB;
     const keys = [...new Set(items.map((i) => itemKey(i.title)))];
-    const marks = keys.map(() => '?').join(',');
-    const [open, past, max] = await db.batch<unknown>([
-      db.prepare(`SELECT name_key FROM list_items WHERE list_id = ? AND done = 0 AND name_key IN (${marks})`).bind(listId, ...keys),
-      // The latest stay of each food on any pantry list (archived too, ticked but not cleared too).
-      db.prepare(`SELECT li.name_key, li.got_on, li.due_date FROM list_items li JOIN lists l ON l.id = li.list_id
-        WHERE l.purpose = 'pantry' AND li.got_on IS NOT NULL AND li.due_date >= li.got_on AND li.name_key IN (${marks}) ORDER BY li.got_on DESC`).bind(...keys),
+    // D1 allows at most 100 bound parameters per statement, so look the names up 90 at a time.
+    const chunks: string[][] = [];
+    for (let n = 0; n < keys.length; n += 90) chunks.push(keys.slice(n, n + 90));
+    const [max, ...found] = await db.batch<unknown>([
       db.prepare('SELECT COALESCE(MAX(sort), -1) AS m FROM list_items WHERE list_id = ?').bind(listId),
+      ...chunks.flatMap((chunk) => {
+        const marks = chunk.map(() => '?').join(',');
+        return [
+          db.prepare(`SELECT name_key FROM list_items WHERE list_id = ? AND done = 0 AND name_key IN (${marks})`).bind(listId, ...chunk),
+          // The latest stay of each food on any pantry list (archived too, ticked but not cleared too).
+          // A food's rows all fall in one chunk, so each chunk's order is enough.
+          db.prepare(`SELECT li.name_key, li.got_on, li.due_date FROM list_items li JOIN lists l ON l.id = li.list_id
+            WHERE l.purpose = 'pantry' AND li.got_on IS NOT NULL AND li.due_date >= li.got_on AND li.name_key IN (${marks}) ORDER BY li.got_on DESC`).bind(...chunk),
+        ];
+      }),
     ]);
-    const have = new Set((open.results as { name_key: string }[]).map((r) => r.name_key));
+    const open = found.filter((_, n) => n % 2 === 0).flatMap((r) => r.results as { name_key: string }[]);
+    const past = found.filter((_, n) => n % 2 === 1).flatMap((r) => r.results as { name_key: string; got_on: string; due_date: string }[]);
+    const have = new Set(open.map((r) => r.name_key));
     const days = new Map<string, number>();
-    for (const r of past.results as { name_key: string; got_on: string; due_date: string }[]) {
+    for (const r of past) {
       if (!days.has(r.name_key)) days.set(r.name_key, (Date.parse(r.due_date) - Date.parse(r.got_on)) / 86_400_000);
     }
     const today = await householdToday(db);
