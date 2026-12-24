@@ -24,7 +24,8 @@ export async function petInputError(db: KinwallDb, input: { kind?: MemberKind; p
   if (input.grownUp || input.helper || input.needsApproval || input.seesFamily || input.tempCheck?.on || input.transitionReminders?.on) return stored('error', 'Pets do not use people’s settings.');
   if (!(input.petType ?? existing?.pet_type)) return stored('error', 'Choose a pet type.');
   const caregivers = input.caregiverIds ?? idsOf(existing?.caregiver_ids);
-  if (!caregivers.length || !(await validIds(db, caregivers, 'person', true))) return stored('error', 'Choose at least one grown-up in your family to care for this pet.');
+  if (!caregivers.length) return stored('error', 'Choose at least one grown-up in your family to care for this pet.');
+  if (!(await validIds(db, caregivers, 'person', true))) return stored('error', 'Only grown-ups in your family can care for a pet.');
   return null;
 }
 

@@ -33,3 +33,16 @@ test('after a failure the person can try again', async () => {
   await once(async () => { posts++ })
   assert.equal(posts, 2)
 })
+
+test('the sheet is told while a send is on its way, so its button can say so and wait', async () => {
+  const seen: boolean[] = []
+  const once = oneAtATime((busy) => seen.push(busy))
+  let finish!: () => void
+  const first = once(() => new Promise<void>((r) => { finish = r }))
+  void once(async () => {}) // dropped: no second "busy"
+  assert.deepEqual(seen, [true])
+  finish(); await first
+  assert.deepEqual(seen, [true, false])
+  await assert.rejects(once(async () => { throw new Error('offline') }))
+  assert.deepEqual(seen, [true, false, true, false], 'a failure ends it too, so the button comes back')
+})

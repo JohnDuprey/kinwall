@@ -65,6 +65,9 @@ test('cooks: one or more, the first stays assigneeMemberId, old single-cook writ
   await json('POST', '/api/meals', { date: '2026-10-07', slot: 'dinner', title: 'X', cookIds: ['nobody'] }, 400);
   // Any cook's own device may mark it cooked.
   assert.equal((await json('PATCH', `/api/meals/${both.id}`, { status: 'prepared' }, 200, await deviceKey(sam.id))).status, 'prepared');
+  // Anything more from a cook's device, or anything from someone else's, is a parent's to change: said plainly.
+  const refused = await json('PATCH', `/api/meals/${both.id}`, { title: 'Burritos' }, 403, await deviceKey(sam.id));
+  assert.equal(refused.error, 'A parent changes the meal plan. The cooks can add notes and mark it cooked.');
   // MCP takes names.
   const viaMcp = (await tool('create_meal', { date: '2026-10-08', slot: 'dinner', title: 'Curry', cooks: ['alex', 'Sam'] })).meal;
   assert.deepEqual(viaMcp.cookIds, [alex.id, sam.id]);
