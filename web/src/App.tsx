@@ -1247,7 +1247,8 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const [members, setMembers] = useState<Member[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
-  const identity = useDeviceIdentity(hasKey)
+  const [manualTick, setManualTick] = useState(0)
+  const identity = useDeviceIdentity(hasKey, manualTick)
   const scope = identity?.scope ?? ''
   const owner = identity?.owner ?? null
   const ownerLocks = !!identity?.locked
@@ -1280,7 +1281,6 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const parentPhone = parentDevice && !wall && (isPhone || shortLandscape)
   // Wall screens poll faster while a remote Night screen is on, so they wake soon after someone's home.
   const { tick: pollTick, areaTicks, unauthorized, nightScreen } = usePoll(30000, wall ? NIGHT_POLL_MS : 30000, wall)
-  const [manualTick, setManualTick] = useState(0)
   // Wall displays can't be zoomed: a pinch from a small hand leaves the wall stuck zoomed in, and
   // the text-size setting covers legibility there. Phones keep pinch-zoom for accessibility. The
   // viewport also carries this device's Screen scale (screenScale.ts).

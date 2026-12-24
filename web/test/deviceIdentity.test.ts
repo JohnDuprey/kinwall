@@ -8,15 +8,15 @@ test('offline identity retries without reloading, becomes personal, and keeps th
   const dom = installDOM()
   const { createRoot } = await import('react-dom/client')
   t.mock.timers.enable({ apis: ['setInterval'] })
-  let online = false, calls = 0, current: any
+  let online = false, calls = 0, current: any, owner = 'maya'
   const { useDeviceIdentity } = loadComponent('../../src/deviceIdentity.ts', {
     './api.ts': { api: { meStrict: async () => {
       calls++
       if (!online) throw Error('offline')
-      return { scope: 'display', owner: 'maya', locked: true }
+      return { scope: 'display', owner, locked: true }
     } } },
   })
-  function Device() { current = useDeviceIdentity(true); return null }
+  function Device({ revision = 0 }: { revision?: number }) { current = useDeviceIdentity(true, revision); return null }
   const root = createRoot(document.getElementById('root')!)
   try {
     await act(async () => root.render(createElement(Device)))
@@ -28,6 +28,9 @@ test('offline identity retries without reloading, becomes personal, and keeps th
     online = false
     await act(async () => t.mock.timers.tick(30_000))
     assert.equal(current.owner, 'maya', 'later failures keep the known owner')
+    online = true; owner = 'shared'
+    await act(async () => root.render(createElement(Device, { revision: 1 })))
+    assert.equal(current.owner, 'shared', 'changing who uses this device refreshes identity immediately')
   } finally {
     await act(async () => root.unmount()); dom.window.close(); t.mock.timers.reset()
   }

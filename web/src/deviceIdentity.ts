@@ -3,7 +3,7 @@ import { api } from './api.ts'
 import type { Me } from './types.ts'
 
 /** Keep identity together: an offline start stays unknown until a request succeeds. */
-export function useDeviceIdentity(enabled: boolean) {
+export function useDeviceIdentity(enabled: boolean, revision = 0) {
   const [me, setMe] = useState<Me | null>(null)
   useEffect(() => {
     if (!enabled) { setMe(null); return }
@@ -29,6 +29,6 @@ export function useDeviceIdentity(enabled: boolean) {
       window.removeEventListener('online', refresh)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [enabled])
+  }, [enabled, revision])
   return me
 }
