@@ -861,9 +861,12 @@ button.month-cell .month-daynum { flex: none; }
 }
 
 /* ---------- On-screen keyboard up (keyboard.ts) ----------
-   The app's own header, tabs, rail and add button give way, so the field and its Add/Save get the
+   The app's own header, tabs and rail give way (the add button shrinks), so the field and its Add/Save get the
    ~170-380px a phone or tablet on its side has left. They come back when the keyboard goes down. */
-:root[data-keyboard] :is(.header, .tab-bar, .nav-rail, .now-next, .fab, .fab-hint) { display: none; }
+:root[data-keyboard] :is(.header, .tab-bar, .nav-rail, .now-next, .fab-hint) { display: none; }
+/* The add button stays, a little smaller, just above the keyboard (the page ends there: .app-shell
+   below), so you can add what you were searching for without closing the keyboard first. */
+:root[data-keyboard] .fab { width: 48px; height: 48px; right: 12px; bottom: 10px; }
 /* WebKit pans the visual viewport to a focused field while keeping the full page height.
    Fit the main page to the visible area, as sheets do, and replace the hidden header's safe-area
    space. A sticky list add bar then stays below the status strip and above the keyboard.
