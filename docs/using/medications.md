@@ -123,7 +123,7 @@ Refill places set up before refills moved to Contacts became contacts by themsel
 
 On the person's [medicines page](#a-persons-medicines-page), the **Medicines** view has **Prepare refill request** on each medicine card. Kinwall does not contact the doctor or pharmacy for you. Tapping it:
 
-1. adds a to-do, "Request refill: Allergy medicine for Leo", on the medicine card and in the bell (for parents and that person). The Today view shows a link to these refill to-dos. There's only ever one open per medicine; **How to request** reopens its instructions. Cards keep their position when a to-do opens or closes.
+1. adds a to-do, "Request refill: Allergy medicine for Leo", on the medicine card and in the bell (for parents and that person; never on a wall, since it names the medicine). It's written in the family's language. The Today view shows a link to these refill to-dos. There's only ever one open per medicine; **How to request** reopens its instructions. Cards keep their position when a to-do opens or closes.
 2. opens the refill card: the contact to ask, with **Open** for its websites and apps and **Call** for each phone number, the phone menu in words, the pharmacy with **Call** and **Map**, and **What to say** in large print, one sentence per line, with **Copy**.
 
 **Call** dials the number and then the phone menu for you on most phones. Some phones ignore the waits, so the steps are written out too. Anything the family hasn't filled in shows in [brackets] in the message so you know to say it yourself.

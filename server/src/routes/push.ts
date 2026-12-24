@@ -13,7 +13,7 @@ import { GatewayInput, gatewayAad, verifyGateway } from '../push-gateway.ts';
 import type { Context } from 'hono';
 import { decrypt, encrypt } from '../crypto.ts';
 import { readFeatures } from './settings.ts';
-import { DEFAULT_PUSH_PREFS, MED_LATE, openNote, pushToMembers, recordNotification } from '../notify.ts';
+import { DEFAULT_PUSH_PREFS, MED_LATE, MED_REFILL, openNote, pushToMembers, recordNotification } from '../notify.ts';
 import { medicationFeedFilter } from './medications.ts';
 import { NativePushStatusSchema, ErrorSchema, NotificationSchema, NotifyInputSchema, PushSubscriptionInputSchema, PushSubscriptionPatchSchema, PushSubscriptionSchema } from '../schemas.ts';
 import { wordsFor } from '../i18n.ts';
@@ -405,7 +405,7 @@ pushRoutes.openapi(
   }),
   async (c) => {
     const { limit = 50, before } = c.req.valid('query');
-    // Medicine rows only for parents, shared walls and that person's own devices (routes/medications.ts).
+    // Medicine rows only for parents, shared walls (no refill to-dos) and that person's own devices (routes/medications.ts).
     const meds = await medicationFeedFilter(c);
     const who = await feedFilter(c);
     const features = await readFeatures(c.env.DB);
@@ -420,8 +420,11 @@ pushRoutes.openapi(
         .bind(before ?? '9999', ...meds.binds, ...who.binds, limit, offset)
         .all<NotificationRow>()).results;
       for (const r of batch) {
-        const { late, ...n } = await openNote(c.env, r);
-        if (!(who.hideLate && n.kind === 'medication' && (late || n.title.endsWith(MED_LATE)))) results.push(n);
+        const { late, refill, ...n } = await openNote(c.env, r);
+        const med = n.kind === 'medication';
+        if (med && who.hideLate && (late || n.title.endsWith(MED_LATE))) continue;
+        if (med && meds.wall && (refill || n.title.startsWith(MED_REFILL))) continue;
+        results.push(n);
       }
       if (batch.length < limit) break;
     }

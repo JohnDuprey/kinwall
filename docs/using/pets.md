@@ -22,7 +22,7 @@ In **Upkeep**, use **Care for** to link a cleaning or grooming job to one or sev
 
 ## Medicines and vet care
 
-Turn on Medicines in the existing Health settings. On the pet's care page choose **Medicines** to add the vet's schedule, dose and optional refill details. Pets use fixed clock times, not **When I start my day**. Medicine never earns points. Medicines, logs and refill details use the same encrypted storage and privacy controls as a person's medicines. Designated grown-up caregivers receive reminders; medicine names stay out of push text unless that device opted in. Shared-wall medicine-name privacy still applies. Pet medicine does not join the phone's optional kids' medicine Live Activities.
+Turn on Medicines in the existing Health settings. On the pet's care page choose **Medicines** to add the vet's schedule, dose and optional refill details. Pets use fixed clock times, not **When I start my day**. Medicine never earns points. Medicines, logs and refill details use the same encrypted storage and privacy controls as a person's medicines. Designated grown-up caregivers receive reminders; medicine names stay out of push text unless that device opted in. Shared-wall medicine-name privacy still applies, and a pet's medicine notes in the bell show on parent devices only. Pet medicine does not join the phone's optional kids' medicine Live Activities.
 
 Vet and pharmacy details use ordinary Contacts. Vet visits can use ordinary pet-tagged calendar events and the existing encrypted Health visit tracker. Keep clinical notes and medicine names in Health, not in a public calendar event or an Upkeep job. Health details are not part of the general pet care response.
 
