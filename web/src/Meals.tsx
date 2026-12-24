@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { pickSummary } from './pick.ts'
 import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { Choose } from './PickField.tsx'
 import { withHashParam } from './hashQuery.ts'
@@ -9,7 +10,7 @@ import { todayKeyInTz } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import { ChevronLeft, ChevronRight, FilterIcon, LinkIcon, ListIcon, PlusIcon, XIcon } from './icons.tsx'
 import { t, tm, tn } from './i18n.ts'
-import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, mealWeekRange, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel, typeOptions } from './meal-date.ts'
+import { DAILY_SLOTS, MEAL_SLOTS, mealCooks, SLOT_LABEL, SLOT_WORD, mealDayLabel, statusLabel, mealForMember, mealWeek, mealWeekRange, minutesLabel, moveMealDate, planDay, recipeTypeLabel, servingsLabel, typeOptions } from './meal-date.ts'
 import MealSheet, { EaterAvatars, type MealDraft } from './MealSheet.tsx'
 import RecipeSheet, { Stars, ratingOwner } from './RecipeSheet.tsx'
 import Sheet from './Sheet.tsx'
@@ -20,7 +21,7 @@ import { RecipeTypeManager, type RecipeTypeChange } from './RecipeTypes.tsx'
 import MealProjection from './MealProjection.tsx'
 import { PlannedMealSheet } from './MealQuickSheet.tsx'
 import { useMediaQuery, usePhoneHeader, SHORT_LANDSCAPE } from './useIsPhone.ts'
-import { availableRecipeTagIds, browseRecipes, hasType, typeValue, recipeSuggestions, type RecipeSort, type CookedFilter } from './recipe-search.ts'
+import { availableRecipeTagIds, browseRecipes, recipeMatches, hasType, typeValue, recipeSuggestions, type RecipeSort, type CookedFilter } from './recipe-search.ts'
 import RecipeBrowseControls from './RecipeBrowseControls.tsx'
 import type { MealKitDetail, Meal, MealSlot, Recipe, RecipeTag, RecipeType, Restaurant } from './meal-types.ts'
 import { RestaurantBinder, RestaurantEditSheet, RestaurantSheet } from './Restaurants.tsx'
@@ -81,7 +82,7 @@ export default function Meals() {
   const [restaurantFilter, setRestaurantFilter] = useState('active')
   const [showRestaurantFilters, setShowRestaurantFilters] = useState(false)
   const [editing, setEditing] = useState<{ meal: Meal | null; initial: MealDraft } | null>(null)
-  const [recipeSheet, setRecipeSheet] = useState<{ recipe: Recipe | null; readOnly?: boolean } | null>(null)
+  const [recipeSheet, setRecipeSheet] = useState<{ recipe: Recipe | null; name?: string; readOnly?: boolean } | null>(null)
   const [openMeal, setOpenMeal] = useState<Meal | null>(null)
   const [projection, setProjection] = useState(false)
   const [importing, setImporting] = useState<{ url: string } | null>(null)
@@ -249,7 +250,7 @@ export default function Meals() {
     </div>
     <RecipeBrowseControls sort={sort} cooked={cooked} onSort={setSort} onCooked={setCooked} />
   </>
-  const freeSlot = (date: string) => ['dinner', ...MEAL_SLOTS].find(slot => !bySlot.has(`${date}:${slot}`)) as typeof MEAL_SLOTS[number] | undefined
+  const freeSlot = (date: string) => ['dinner', ...DAILY_SLOTS].find(slot => !bySlot.has(`${date}:${slot}`)) as typeof MEAL_SLOTS[number] | undefined
   const planMeal = () => { const date = planDay(today, from, to); setEditing({ meal: null, initial: { date, slot: freeSlot(date) ?? 'dinner' } }) }
   const restaurantQuery = restaurantSearch.trim().toLocaleLowerCase()
   const shownRestaurants = restaurants.filter(r => (restaurantFilter === 'all' || r.archived === (restaurantFilter === 'archived'))
@@ -271,17 +272,17 @@ export default function Meals() {
   const useItUp = settings.features.meals && <UseItUp recipes={recipes} admin={admin} reload={tick} poll={refreshTick} onOpen={recipe => setRecipeSheet({ recipe })} onPlan={recipe => setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } })} />
   // The day's meals in clock order: a 3:30 snack before a 6:00 dinner. Without a time, a meal sits
   // where its slot usually falls.
-  const mealClock = (meal: Meal, slot: MealSlot) => meal.plannedTime ?? { breakfast: '08:00', lunch: '12:00', snack: '15:00', dinner: '18:00' }[slot]
+  const mealClock = (meal: Meal, slot: MealSlot) => meal.plannedTime ?? { breakfast: '08:00', brunch: '10:30', lunch: '12:00', snack: '15:00', dinner: '18:00' }[slot]
   // A meal as one row, like an event on the Board: when and which meal, the name, who's cooking.
   // Servings, eaters and notes stay in the meal's sheet.
   const mealRow = (meal: Meal, date: string, slot: MealSlot) => {
-    const assignee = members.find(member => member.id === meal.assigneeMemberId)
+    const cooks = members.filter(member => mealCooks(meal).includes(member.id))
     const recipe = recipes.find(r => r.id === meal.recipeId)
     const trip = tripLinks.get(`meal:${meal.id}`)
     const kit = plannedMealKit(meal, meal.readyId ? readyItems : recipe?.kits)
     const meta = [meal.mealKind === 'dining_out' && meal.orderType && tm(ORDER_TYPE_LABEL[meal.orderType]), meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length && ordersLabel(meal), meal.status !== 'planned' && `✓ ${statusLabel(meal)}`].filter(Boolean).join(' · ')
     return <button key={meal.id} type="button" className={`snap-row meal-row meal-${slot}${meal.status !== 'planned' ? ' meal-complete' : ''}`} onClick={() => setOpenMeal(meal)}
-      aria-label={[tm(SLOT_LABEL[slot]), mealDayLabel(date), meal.title, trip && t('for the trip {title}', { title: trip.title }), statusLabel(meal), kit && kitPlanLabel(kit), kit && kitUseLabel(meal, kit), meal.prepOn && t('Prep {date}', { date: kitDate(meal.prepOn) }), assignee && t('cooked by {name}', { name: assignee.name }), meal.eaterIds?.length && t('for {names}', { names: members.filter(m => meal.eaterIds.includes(m.id)).map(m => m.name).join(', ') })].filter(Boolean).join(', ')}>
+      aria-label={[tm(SLOT_LABEL[slot]), mealDayLabel(date), meal.title, trip && t('for the trip {title}', { title: trip.title }), statusLabel(meal), kit && kitPlanLabel(kit), kit && kitUseLabel(meal, kit), meal.prepOn && t('Prep {date}', { date: kitDate(meal.prepOn) }), cooks.length && t('cooked by {name}', { name: pickSummary(cooks.map(c => ({ value: c.id, label: c.name })), cooks.map(c => c.id)) }), meal.eaterIds?.length && t('for {names}', { names: members.filter(m => meal.eaterIds.includes(m.id)).map(m => m.name).join(', ') })].filter(Boolean).join(', ')}>
       {recipe?.imageUrl && <RecipePhoto id={recipe.id} className="meal-thumb" />}
       <span className="board-bar" aria-hidden="true" />
       <span className="snap-main" aria-hidden="true">
@@ -292,7 +293,7 @@ export default function Meals() {
         {meta && <span className="snap-meta">{meta}</span>}
         {trip && <span className="meal-trip-tag">{trip.emoji || '✈️'} {trip.title}</span>}
       </span>
-      {assignee && <span className="board-avatars meal-cook" aria-hidden="true">{assignee.avatar}</span>}
+      {cooks.length > 0 && <span className="board-avatars meal-cook" aria-hidden="true">{cooks.map(c => c.avatar).join('')}</span>}
     </button>
   }
 
@@ -338,7 +339,7 @@ export default function Meals() {
       {mealError ? <LoadError what="the meal plan" error={mealError} onRetry={() => setTick(n => n + 1)} /> : !meals ? <p role="status">{t('Loading meals…')}</p>
         : <div className={agenda ? 'meal-week meal-agenda' : 'meal-week'} role="region" aria-label={t('Weekly meal plan')}>{days.map(date => {
           const isToday = date === today
-          const open = MEAL_SLOTS.filter(slot => !bySlot.has(`${date}:${slot}`) && !polls.some(p => p.date === date && p.slot === slot))
+          const open = DAILY_SLOTS.filter(slot => !bySlot.has(`${date}:${slot}`) && !polls.some(p => p.date === date && p.slot === slot))
           return <section key={date} id={`meal-day-${date}`} ref={isToday ? todayRef : undefined} className={`meal-day${isToday ? ' today' : ''}`} aria-labelledby={`meal-day-${date}-name`}>
             {agenda
               ? <h3 className="meal-day-head" id={`meal-day-${date}-name`}>{mealDayLabel(date, { weekday: 'long', month: 'short', day: 'numeric' })}{isToday && <span className="meal-today-label">{t('Today')}</span>}</h3>
@@ -351,7 +352,7 @@ export default function Meals() {
               // columns, one button (dinner first, the slot families plan most). Any slot can hold more than one meal.
               ? <div className="meal-add-chips">{(open.length ? open : ['dinner' as MealSlot]).map(slot => <button key={slot} type="button" className="meal-add-chip" aria-label={t('Plan {meal} for {day}', { meal: tm(SLOT_WORD[slot]), day: mealDayLabel(date) })} onClick={() => setEditing({ meal: null, initial: { date, slot } })}><PlusIcon width={14} height={14} aria-hidden="true" /> {open.length ? tm(SLOT_LABEL[slot]) : t('Add')}</button>)}</div>
               : <button type="button" className="meal-add" aria-label={t('Plan a meal for {day}', { day: mealDayLabel(date) })} onClick={() => setEditing({ meal: null, initial: { date, slot: freeSlot(date) ?? 'dinner' } })}><PlusIcon width={16} height={16} aria-hidden="true" /> {open.includes('dinner') ? tm(SLOT_LABEL.dinner) : t('Add')}</button>)}
-            {!admin && open.length === MEAL_SLOTS.length && <p className="meal-empty">{t('Nothing planned')}</p>}
+            {!admin && open.length === DAILY_SLOTS.length && MEAL_SLOTS.every(slot => !bySlot.has(`${date}:${slot}`)) && <p className="meal-empty">{t('Nothing planned')}</p>}
           </section>
         })}</div>}
       <PrepToday date={today} />{useItUp}
@@ -377,7 +378,20 @@ export default function Meals() {
       {recipeError && <LoadError what="recipes" error={recipeError} onRetry={() => setTick(n => n + 1)} />}
       {!recipesLoaded && !recipeError ? <p role="status">{t('Loading recipes…')}</p> : <>
         <p className="sr-only" role="status" aria-live="polite">{tn(shownRecipes.length, '{n} recipe', '{n} recipes')}</p>
-        {shownRecipes.length === 0 && !recipeError && <p className="state-card">{search || category || kind || loved || cooked !== 'all' || filter !== 'active' || tagIds.length ? t('No recipes match these filters.') : t('Your recipe library is ready. Add a recipe with ingredients to start planning.')}</p>}
+        {shownRecipes.length === 0 && !recipeError && (() => {
+          // Nothing found: add it right here (named what was searched), or loosen the filters.
+          const filtered = !!(category || kind || loved || cooked !== 'all' || filter !== 'active' || tagIds.length)
+          const archivedMatches = filter === 'active' && search.trim() ? recipes.filter(r => r.archived && recipeMatches(r, search)).length : 0
+          const clear = () => { setKind(''); setFilter('active'); setCategory(''); setLoved(''); setCooked('all'); setTagIds([]) }
+          return <div className="state-card recipe-empty">
+            <p>{search.trim() ? t('No recipes match “{search}”.', { search: search.trim() }) : filtered ? t('No recipes match these filters.') : t('Your recipe library is ready. Add a recipe with ingredients to start planning.')}</p>
+            {(admin || filtered || archivedMatches > 0) && <div className="recipe-empty-actions">
+              {admin && <button type="button" className="btn btn-primary" onClick={() => setRecipeSheet({ recipe: null, name: search.trim() || undefined })}><PlusIcon width={16} height={16} aria-hidden="true" /> {t('Add a recipe')}</button>}
+              {archivedMatches > 0 && <button type="button" className="btn btn-secondary" onClick={() => setFilter('all')}>{tn(archivedMatches, 'Show {n} archived recipe', 'Show {n} archived recipes')}</button>}
+              {filtered && <button type="button" className="btn btn-secondary" onClick={clear}>{t('Clear filters')}</button>}
+            </div>}
+          </div>
+        })()}
         <div className="recipe-library">{shownRecipes.map(recipe => <button key={recipe.id} className="recipe-card" onClick={() => setRecipeSheet({ recipe })}>
           {recipe.imageUrl && <RecipePhoto id={recipe.id} className="recipe-card-photo" />}
           <strong>{recipe.name}{recipe.kind && recipe.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(recipe.kind, recipe.customType)}</span>}</strong><span>{[recipe.kind === 'basic' ? recipe.makes && t('Makes {amount}', { amount: recipe.makes }) : servingsLabel(recipe.defaultServings), tn(recipe.ingredients.length, '{n} ingredient', '{n} ingredients'), recipe.totalMinutes && minutesLabel(recipe.totalMinutes), recipe.archived && t('Archived')].filter(Boolean).join(' · ')}</span>{!!recipe.rating?.count && <Stars average={recipe.rating.average!} count={recipe.rating.count} />}{!!recipe.favoritedBy?.length && <span className="recipe-loved"><span aria-hidden="true">♥</span><EaterAvatars ids={recipe.favoritedBy} members={members} label={t('Favorite of')} /></span>}{recipe.description && <p>{recipe.description}</p>}
@@ -390,7 +404,7 @@ export default function Meals() {
     </>}>{restaurantFilters}</Sheet>}
     {shownMeal && <PlannedMealSheet key={shownMeal.id} meal={shownMeal} recipes={recipes} me={me} startOrders={pendingOrders && shownMeal.id === pendingMeal} onRated={() => setTick(n => n + 1)} onClose={() => { setOpenMeal(null); setPendingMeal(null); setPendingOrders(false) }} onSaved={saved} />}
     {editing && <MealSheet meal={editing.meal} initial={editing.initial} recipes={recipes} admin={admin} owner={me?.owner} me={me} onChanged={() => setTick(n => n + 1)} onClose={() => setEditing(null)} onSaved={saved} onRecipe={recipe => setRecipeSheet({ recipe, readOnly: true })} />}
-    {recipeSheet && <RecipeSheet key={recipeSheet.recipe?.id ?? 'new'} recipe={currentRecipe ?? null} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} typeCatalog={typeCatalog} onTypeChanged={typeChanged} onImport={() => setImporting({ url: '' })} admin={admin && !recipeSheet.readOnly} owner={ratingOwner(me)} onRated={() => setTick(n => n + 1)} onClose={() => setRecipeSheet(null)} onSaved={saved} onPlan={recipeSheet.readOnly || !admin ? undefined : recipe => { setRecipeSheet(null); setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } }) }} />}
+    {recipeSheet && <RecipeSheet key={recipeSheet.recipe?.id ?? 'new'} recipe={currentRecipe ?? null} name={recipeSheet.name} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} typeCatalog={typeCatalog} onTypeChanged={typeChanged} onImport={() => setImporting({ url: '' })} admin={admin && !recipeSheet.readOnly} owner={ratingOwner(me)} onRated={() => setTick(n => n + 1)} onClose={() => setRecipeSheet(null)} onSaved={saved} onPlan={recipeSheet.readOnly || !admin ? undefined : recipe => { setRecipeSheet(null); setEditing({ meal: null, initial: { date: today, slot: 'dinner', recipe } }) }} />}
     {importing && me && <RecipeImportSheet url={importing.url} admin={admin} library={recipes} tagCatalog={tagCatalog} onTagChanged={tagChanged} typeCatalog={typeCatalog} onTypeChanged={typeChanged} onClose={() => setImporting(null)} onSaved={recipe => { setImporting(null); setTick(n => n + 1); setRecipeSheet({ recipe }) }} />}
     {managingTypes && admin && <RecipeTypeManager types={typeCatalog} onChange={typeChanged} onClose={() => setManagingTypes(false)} />}
     {managingTags && admin && <RecipeTagManager tags={tagCatalog ?? []} library={recipes} onRecipesChanged={() => setTick(n => n + 1)} onChange={tagChanged} onClose={() => setManagingTags(false)} />}

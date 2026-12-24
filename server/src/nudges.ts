@@ -116,7 +116,7 @@ export function stepHint(step: { title?: string | null; text: string; bullets?: 
 
 /** A meal's event title without its slot ("Dinner · Tuesday Tacos" -> "Tuesday Tacos"), for when
  * the meal's own name isn't at hand. */
-export const mealName = (title: string) => title.replace(/^(Breakfast|Lunch|Dinner|Snack) · /, '');
+export const mealName = (title: string) => title.replace(/^(Breakfast|Brunch|Lunch|Dinner|Snack) · /, '');
 
 // Low stimulation: whole sentences, so each language words them its own way.
 const CALM: Record<NudgeKind, { now: string; at: string; in: string }> = {

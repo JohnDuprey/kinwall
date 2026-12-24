@@ -133,3 +133,11 @@ test('a family type is its own type: kinds match only recipes without one', () =
   assert.deepEqual(typeChoice(typeValue({ kind: 'side', customTypeId: 'b' })), { kind: 'side', customTypeId: 'b' })
   assert.deepEqual(typeChoice('dessert'), { kind: 'dessert', customTypeId: null })
 })
+
+test('recipeMatches: a tag or the notes match too, any case and part of a word', () => {
+  const pasta = { ...recipe('1', 'Weeknight pasta'), tags: [{ id: 't1', name: 'Test kitchen' }], preparationNotes: 'Double the garlic' }
+  assert.ok(recipeMatches(pasta, 'test'))
+  assert.ok(recipeMatches(pasta, 'KITCH'))
+  assert.ok(recipeMatches(pasta, 'garlic'))
+  assert.ok(!recipeMatches(pasta, 'tacos'))
+})

@@ -1,10 +1,11 @@
 // Finding a recipe: the Recipe library's search box and the meal sheet's recipe picker.
-export type Searchable = { kits?: { receivedOn: string; cookBy: string; left: number }[]; id: string; name: string; description?: string | null; archived?: boolean; kind?: 'meal' | 'side' | 'dessert' | 'basic'; ingredients?: { name: string }[]; favoritedBy?: string[]; createdAt?: string; cookedCount?: number; lastCookedDate?: string | null; rating?: { average: number | null; count: number }; tags?: { id: string }[] }
+export type Searchable = { kits?: { receivedOn: string; cookBy: string; left: number }[]; id: string; name: string; description?: string | null; archived?: boolean; kind?: 'meal' | 'side' | 'dessert' | 'basic'; ingredients?: { name: string }[]; favoritedBy?: string[]; createdAt?: string; cookedCount?: number; lastCookedDate?: string | null; rating?: { average: number | null; count: number }; tags?: { id: string; name?: string }[]; preparationNotes?: string | null }
 
-/** Name, description or an ingredient contains the text (any case); blank matches every recipe. */
+/** Name, description, an ingredient, a tag or the notes contain the text (any case); blank matches every recipe. */
 export function recipeMatches(recipe: Searchable, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase()
-  return !needle || `${recipe.name} ${recipe.description ?? ''} ${(recipe.ingredients ?? []).map(i => i.name).join(' ')}`.toLocaleLowerCase().includes(needle)
+  return !needle || [recipe.name, recipe.description, ...(recipe.ingredients ?? []).map(i => i.name), ...(recipe.tags ?? []).map(tag => tag.name), recipe.preparationNotes]
+    .filter(Boolean).join('\n').toLocaleLowerCase().includes(needle)
 }
 
 /** Names to finish what's typed in the library's search: names that start with it, then a word that

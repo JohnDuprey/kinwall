@@ -186,7 +186,7 @@ function parseNightLook(raw: string | undefined): z.infer<typeof NightLookSchema
   } catch { return DEFAULT_NIGHT_LOOK; }
 }
 
-export const DEFAULT_MEAL_TIMES: z.infer<typeof MealTimesSchema> = { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' };
+export const DEFAULT_MEAL_TIMES: z.infer<typeof MealTimesSchema> = { breakfast: '07:30', brunch: '10:30', lunch: '12:00', dinner: '18:00', snack: '15:00' };
 function parseMealTimes(raw: string | undefined): z.infer<typeof MealTimesSchema> {
   try {
     const parsed = MealTimesSchema.safeParse({ ...DEFAULT_MEAL_TIMES, ...JSON.parse(raw ?? '{}') });

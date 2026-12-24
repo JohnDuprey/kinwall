@@ -27,7 +27,7 @@ function ingredient(id: string, name: string, quantity: number | null, unit: str
 function meal(id: string, ingredients: Ingredient[], extra: Partial<Meal> = {}): Meal {
   return {
     id, date: range.from, slot: 'dinner', title: id, mealKind: 'recipe', recipeId: null,
-    recipeSnapshot: { name: `Recipe ${id}`, defaultServings: 4, ingredients }, servings: 4, eaterIds: [],
+    recipeSnapshot: { name: `Recipe ${id}`, defaultServings: 4, ingredients }, servings: 4, cookIds: [], eaterIds: [],
     assigneeMemberId: null, notes: null, plannedTime: null, calendarEventId: null, calendarEventStart: null,
     status: 'planned', sourceUrl: null, restaurantId: null, orderType: null, orders: [], createdAt: now, updatedAt: now, ...extra,
   };

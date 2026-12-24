@@ -601,7 +601,7 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
   const withCounts = out.map((ev) => {
     const link = meals.get(ev.id);
     const meal = ev.allDay ? undefined : link;
-    return { ...ev, linkedItemCount: linkedCounts.get(ev.id) ?? 0, noteCount: noteCounts.get(ev.id) ?? 0, prepAt: meal ? prepAt(ev.start, meal.eventStart, meal.minutes) : null, cookId: meal?.cookId ?? null, meal: link?.meal ?? null };
+    return { ...ev, linkedItemCount: linkedCounts.get(ev.id) ?? 0, noteCount: noteCounts.get(ev.id) ?? 0, prepAt: meal ? prepAt(ev.start, meal.eventStart, meal.minutes) : null, cookId: meal?.cookId ?? null, cookIds: meal?.cookIds ?? [], meal: link?.meal ?? null };
   });
   withCounts.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   return withCounts;

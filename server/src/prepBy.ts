@@ -23,17 +23,17 @@ export function prepAt(start: string, eventStart: 'meal' | 'cooking' | null | un
 
 /** name: the meal's own ("Tuesday Tacos", where its event says "Dinner · Tuesday Tacos").
  * firstStep: the recipe's first step, for a transition reminder's hint (nudges.ts stepHint). */
-export type MealLink = { eventStart: 'meal' | 'cooking' | null; minutes: number; cookId: string | null; name?: string; firstStep?: { title?: string | null; text: string; bullets?: string[] } | null; meal?: EventMeal };
+export type MealLink = { eventStart: 'meal' | 'cooking' | null; minutes: number; cookId: string | null; cookIds: string[]; name?: string; firstStep?: { title?: string | null; text: string; bullets?: string[] } | null; meal?: EventMeal };
 /** How the meal is going, for the calendar's marker (GET /api/events `meal`): orderCount counts orders with something in them. */
 export type EventMeal = { id: string; status: 'planned' | 'prepared'; mealKind: 'recipe' | 'freeform' | 'dining_out'; restaurantId: string | null; eaterCount: number; orderCount: number };
 
-type LinkRow = { event_id: string; event_start: 'meal' | 'cooking' | null; cook: string | null; snapshot: string | null; total_minutes: number | null; prep_minutes: number | null; steps: string | null; meal_title: string;
+type LinkRow = { event_id: string; event_start: 'meal' | 'cooking' | null; cook: string | null; cook_ids: string | null; snapshot: string | null; total_minutes: number | null; prep_minutes: number | null; steps: string | null; meal_title: string;
   meal_id: string; status: EventMeal['status']; meal_kind: EventMeal['mealKind']; restaurant_id: string | null; eater_ids: string | null; orders: number };
 
 /** Meal links for the matching event ids (one JSON parameter; read with parseMealLinks). */
 export const mealLinksQuery = (db: KinwallDb, eventIds: string[]) =>
   db.prepare(
-    'SELECT m.calendar_event_id AS event_id, m.title AS meal_title, m.calendar_event_start AS event_start, m.assignee_member_id AS cook, m.recipe_snapshot AS snapshot, r.total_minutes, r.prep_minutes, r.steps, ' +
+    'SELECT m.calendar_event_id AS event_id, m.title AS meal_title, m.calendar_event_start AS event_start, m.assignee_member_id AS cook, m.cook_ids, m.recipe_snapshot AS snapshot, r.total_minutes, r.prep_minutes, r.steps, ' +
       "m.id AS meal_id, m.status, m.meal_kind, m.restaurant_id, m.eater_ids, (SELECT count(*) FROM meal_orders o WHERE o.meal_id = m.id AND o.items != '[]') AS orders " +
       'FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.calendar_event_id IS NOT NULL AND m.calendar_event_id IN (SELECT value FROM json_each(?))',
   ).bind(JSON.stringify(eventIds));
@@ -50,11 +50,13 @@ export function parseMealLinks(rows: unknown[]): Map<string, MealLink> {
     try { firstStep = r.steps ? JSON.parse(r.steps)[0] ?? null : null; } catch { /* no hint */ }
     let eaterCount = 0;
     try { eaterCount = r.eater_ids ? JSON.parse(r.eater_ids).length : 0; } catch { /* nobody picked */ }
+    let cookIds: string[] = r.cook ? [r.cook] : [];
+    try { if (r.cook_ids) cookIds = JSON.parse(r.cook_ids); } catch { /* the first cook */ }
     const meal: EventMeal = { id: r.meal_id, status: r.status, mealKind: r.meal_kind, restaurantId: r.restaurant_id, eaterCount, orderCount: r.orders };
-    out.set(r.event_id, { eventStart: r.event_start, minutes, cookId: r.cook, name: r.meal_title, firstStep, meal });
+    out.set(r.event_id, { eventStart: r.event_start, minutes, cookId: cookIds[0] ?? null, cookIds, name: r.meal_title, firstStep, meal });
   }
   return out;
 }
 
-/** Who a meal event's countdown is for: its cook when one is set, else the event's people. */
-export const prepFor = (link: MealLink | undefined, memberIds: string[]): string[] => (link?.cookId ? [link.cookId] : memberIds);
+/** Who a meal event's countdown is for: its cooks when any are set, else the event's people. */
+export const prepFor = (link: MealLink | undefined, memberIds: string[]): string[] => (link?.cookIds.length ? link.cookIds : memberIds);

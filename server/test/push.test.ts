@@ -1319,7 +1319,7 @@ test('daily summaries share reads across recipients while keeping filters, langu
   db.prepare = (sql: string) => {
     // Observe executions (including batch rawAll), not just statement preparation.
     const count = () => {
-      if (sql.startsWith('SELECT slot, title FROM meals WHERE date = ?')) reads.meals++;
+      if (sql.startsWith('SELECT COALESCE(meal_slot, slot) AS slot, title FROM meals WHERE date = ?')) reads.meals++;
       if (sql.startsWith("SELECT COALESCE(SUM(status = 'approved')")) reads.goals++;
       if (sql === 'SELECT member_ids FROM calendars WHERE id = ?') reads.calendarLookups++;
     };

@@ -168,6 +168,11 @@ household or no longer available returns `400` and leaves the recipe unchanged.
 `GET /api/recipes?tagIds=id1,id2` requires every listed tag and can be combined with the existing
 query filters.
 
+A meal's `slot` is `breakfast`, `brunch`, `lunch`, `dinner` or `snack`. `cookIds` is who's cooking
+(member IDs, `[]` for nobody yet); `assigneeMemberId` is still read and written as the first cook, and
+sending only it (as older apps do) replaces the cooks with that one person. A meal event in
+`GET /api/events` carries `cookIds` beside `cookId`.
+
 Recipe reads include `cookedCount` (the number of linked meals marked `prepared` across all dates) and `lastCookedDate` (the latest such meal date, or `null`). These are derived from meal history and update when meals are edited or deleted. `createdAt` remains the date the recipe was first added.
 
 `GET /api/medications/due` also returns `checkedAt` (the server time for its answer)

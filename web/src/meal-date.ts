@@ -7,10 +7,12 @@ import { typeValue } from './recipe-search.ts'
 import { dateRange, formatDate, intlLocale, MONTH_DAY, msg, t, tm, tn } from './i18n.ts'
 import { germanUnitFor } from '../../server/src/recipe-units.ts'
 
-export const MEAL_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack']
-export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: msg('Breakfast'), lunch: msg('Lunch'), dinner: msg('Dinner'), snack: msg('Snack') }
+export const MEAL_SLOTS: MealSlot[] = ['breakfast', 'brunch', 'lunch', 'dinner', 'snack']
+/** The slots a day offers to plan on its own (the agenda's empty-slot chips): brunch is picked in the meal's sheet. */
+export const DAILY_SLOTS: MealSlot[] = MEAL_SLOTS.filter(slot => slot !== 'brunch')
+export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: msg('Breakfast'), brunch: msg('Brunch'), lunch: msg('Lunch'), dinner: msg('Dinner'), snack: msg('Snack') }
 /** The slot inside a sentence ("Plan dinner for Fri"): its own word, so a language that capitalizes nouns can. Show with tm(). */
-export const SLOT_WORD: Record<MealSlot, string> = { breakfast: msg('breakfast'), lunch: msg('lunch'), dinner: msg('dinner'), snack: msg('snack') }
+export const SLOT_WORD: Record<MealSlot, string> = { breakfast: msg('breakfast'), brunch: msg('brunch'), lunch: msg('lunch'), dinner: msg('dinner'), snack: msg('snack') }
 /** What the family did, in plain words (the API keeps planned / prepared). Eating out is "Ordered" once a parent marks it. */
 export const STATUS_LABEL: Record<MealStatus, string> = { planned: msg('Planned'), prepared: msg('Cooked') }
 export const statusLabel = (meal: { status: MealStatus; mealKind: MealKind }) => meal.status === 'prepared' && meal.mealKind === 'dining_out' ? t('Ordered') : tm(STATUS_LABEL[meal.status])
@@ -48,7 +50,7 @@ export function byMealTime<M extends { slot: MealSlot; plannedTime?: string | nu
   return [...meals].sort((a, b) => mealMinutes(a, mealTimes) - mealMinutes(b, mealTimes) || MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot))
 }
 /** How long a meal is "on" after its time, in minutes: 7:30 breakfast until 10:00, a 3:00 snack until 4:00. */
-const MEAL_LASTS: Record<MealSlot, number> = { breakfast: 150, lunch: 150, dinner: 150, snack: 60 }
+const MEAL_LASTS: Record<MealSlot, number> = { breakfast: 150, brunch: 150, lunch: 150, dinner: 150, snack: 60 }
 /** The Board's Today's meals, like its Today card's events (boardFit.ts todayOrder): the ones still on or
  *  to come, in time order, and the earlier ones (cooked, or past their time) folded away. `minute`: now, after midnight. */
 export function todaysMealOrder<M extends { slot: MealSlot; plannedTime?: string | null; status: MealStatus }>(meals: M[], mealTimes: Record<MealSlot, string>, minute: number): { shown: M[]; earlier: M[] } {
@@ -109,11 +111,13 @@ export function startBy(plannedTime: string | null, total: number | null | undef
   const at = Number(plannedTime.slice(0, 2)) * 60 + Number(plannedTime.slice(3, 5)) - total
   return at < 0 ? null : `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`
 }
+/** Who's cooking: cookIds, or an older server's single assigneeMemberId. */
+export const mealCooks = (meal: { cookIds?: string[]; assigneeMemberId?: string | null }): string[] => meal.cookIds ?? (meal.assigneeMemberId ? [meal.assigneeMemberId] : [])
 /** A person's filtered view (the header's member filter): meals they eat or cook, and meals with
  * nobody picked unless `shared` is off (a helper's own device: those are the family's). */
-export function mealForMember(meal: { eaterIds?: string[]; assigneeMemberId: string | null }, selected: Shown, shared = true): boolean {
+export function mealForMember(meal: { eaterIds?: string[]; cookIds?: string[]; assigneeMemberId?: string | null }, selected: Shown, shared = true): boolean {
   const shown = asShown(selected)
-  return !shown.length || (!!meal.assigneeMemberId && shown.includes(meal.assigneeMemberId)) || showsFor(meal.eaterIds ?? [], shown, shared)
+  return !shown.length || mealCooks(meal).some(id => shown.includes(id)) || showsFor(meal.eaterIds ?? [], shown, shared)
 }
 /** Tapping a planned meal opens its recipe (read-only, "Edit meal" a tap away) when the library has it; otherwise the meal's own sheet. */
 export const mealRecipe = <R extends { id: string }>(meal: { mealKind: string; recipeId: string | null }, recipes: R[]): R | undefined =>

@@ -778,10 +778,10 @@ function MealSettingsSection({ settings, onSaved, toast, readOnly = false }: { s
     <Section id="meals" title={t('Meals')} keywords={[t('Meal times')]}>
       <p className="settings-row-sub">{t('Usual meal times. A meal without its own time goes on the calendar at these.')}</p>
       {readOnly && <p className="settings-row-sub">{t('Only a parent device can change these times.')}</p>}
-      {(['breakfast', 'lunch', 'dinner', 'snack'] as const).map(slot => (
+      {(['breakfast', 'brunch', 'lunch', 'dinner', 'snack'] as const).map(slot => (
         <div className="settings-row" key={slot}>
-          <div className="settings-row-label">{{ breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), snack: t('Snack') }[slot]}</div>
-          <input type="time" aria-label={{ breakfast: t('Usual breakfast time'), lunch: t('Usual lunch time'), dinner: t('Usual dinner time'), snack: t('Usual snack time') }[slot]} defaultValue={settings.mealTimes[slot]} disabled={readOnly} onBlur={e => void save(slot, e.target.value)} />
+          <div className="settings-row-label">{{ breakfast: t('Breakfast'), brunch: t('Brunch'), lunch: t('Lunch'), dinner: t('Dinner'), snack: t('Snack') }[slot]}</div>
+          <input type="time" aria-label={{ breakfast: t('Usual breakfast time'), brunch: t('Usual brunch time'), lunch: t('Usual lunch time'), dinner: t('Usual dinner time'), snack: t('Usual snack time') }[slot]} defaultValue={settings.mealTimes[slot]} disabled={readOnly} onBlur={e => void save(slot, e.target.value)} />
         </div>
       ))}
       <div className="settings-row">

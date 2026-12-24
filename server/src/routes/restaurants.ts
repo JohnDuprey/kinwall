@@ -43,7 +43,7 @@ export async function readRestaurants(db: KinwallDb, opts: { id?: string; search
     db.prepare(`SELECT r.* FROM restaurants r ${filter} ORDER BY r.name COLLATE NOCASE`).bind(...binds),
     db.prepare(`SELECT i.* FROM restaurant_menu_items i JOIN restaurants r ON r.id = i.restaurant_id ${filter} ORDER BY i.sort`).bind(...binds),
     db.prepare("SELECT value FROM settings WHERE key = 'timezone'"),
-    db.prepare(`SELECT m.id, m.restaurant_id, m.date, m.slot, m.planned_time, m.order_type, m.status, m.eater_ids, (SELECT count(*) FROM meal_orders o WHERE o.meal_id = m.id) AS orders
+    db.prepare(`SELECT m.id, m.restaurant_id, m.date, COALESCE(m.meal_slot, m.slot) AS slot, m.planned_time, m.order_type, m.status, m.eater_ids, (SELECT count(*) FROM meal_orders o WHERE o.meal_id = m.id) AS orders
       FROM meals m JOIN restaurants r ON r.id = m.restaurant_id ${filter ? `${filter} AND` : 'WHERE'} m.date >= ? ORDER BY m.date, m.planned_time`).bind(...binds, since),
     // ponytail: every past order at these places, newest first, to find each person's latest; fine for a family's years of takeout.
     db.prepare(`SELECT m.restaurant_id, m.id AS meal_id, m.date, o.member_id, o.items FROM meal_orders o JOIN meals m ON m.id = o.meal_id JOIN restaurants r ON r.id = m.restaurant_id

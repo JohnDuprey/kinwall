@@ -104,7 +104,8 @@ export function leaveByActivity(events: EventInstance[], me: { id: string; name:
   const due = events.flatMap(e => {
     const lead = leadOf(e)
     if (!blocksTime(e) || !lead || (!lead.prep && !cfg!.leaveBy)) return []
-    if (!(lead.prep && e.cookId ? e.cookId === me.id : mine(e.memberIds))) return []
+    const cooks = e.cookIds ?? (e.cookId ? [e.cookId] : [])
+    if (!(lead.prep && cooks.length ? cooks.includes(me.id) : mine(e.memberIds))) return []
     const at = Date.parse(lead.at), end = Math.max(Date.parse(e.start), at + GRACE_MIN * MIN)
     return now >= at - first * MIN && now < end ? [{ e, lead, at, end }] : []
   }).sort((a, b) => a.at - b.at)[0]
