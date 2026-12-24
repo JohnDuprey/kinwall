@@ -31,6 +31,8 @@ export const usePhoneHeader = () => useMediaQuery(PHONE_HEADER)
 /** A phone on its side: too short for the bottom bar and the tall header. Mirrors the
  * `@media (max-height: 500px) and (orientation: landscape)` block in styles.css. */
 export const SHORT_LANDSCAPE = '(max-height: 500px) and (orientation: landscape)'
+/** A short landscape screen, a Nest Hub (600px) included: where the profile puts a kid's Free time first. */
+export const SHORT_SCREEN = '(max-height: 640px) and (orientation: landscape)'
 
 /** A tablet on its side that's short of a wall iPad (a 10" tablet at its Auto screen scale): compact
  * sizes whatever the density. Mirrors the 501-760px landscape block at the top of styles.css. */

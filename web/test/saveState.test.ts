@@ -1,7 +1,7 @@
 // node --test test/ (npm test). The save pill's state (api.ts useSaveState, App.tsx SaveIndicator).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FAILED_MS, SAVED_MS, isSave, saveState, saveStateChangesIn } from '../src/saveState.ts'
+import { FAILED_MS, SAVED_MS, STILL_MS, isSave, saveState, saveStateChangesIn } from '../src/saveState.ts'
 
 const at = 1_000_000
 
@@ -80,4 +80,12 @@ test('isSave: sign-in steps, code and PIN checks, and previews are not, so a typ
     'api/away/preview',
     'api/contacts/import/preview',
   ]) assert.equal(isSave('POST', path), false, path)
+})
+
+test('saveState: a save that takes long says it is still trying (a frozen server), and only changes the words', () => {
+  assert.equal(saveState({ inFlight: 1, savedAt: 0, failedAt: 0, now: at + STILL_MS - 1, since: at }), 'saving')
+  assert.equal(saveState({ inFlight: 1, savedAt: 0, failedAt: 0, now: at + STILL_MS, since: at }), 'still')
+  assert.equal(saveStateChangesIn({ inFlight: 1, savedAt: 0, failedAt: 0, now: at + 1000, since: at }), STILL_MS - 1000, 'the pill updates itself when it gets there')
+  assert.equal(saveStateChangesIn({ inFlight: 1, savedAt: 0, failedAt: 0, now: at + STILL_MS, since: at }), null)
+  assert.equal(saveState({ inFlight: 0, savedAt: at + STILL_MS + 5, failedAt: 0, now: at + STILL_MS + 10, since: at }), 'saved', 'it ends when the save does')
 })

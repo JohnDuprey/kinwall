@@ -129,16 +129,21 @@ class MemberResolutionError extends Error {
 
 // Members may be referenced by name (case-insensitive) instead of id, per SPEC - this makes
 // the tools usable from a chat window without the caller ever seeing a member id.
-async function resolveMember(app: App, env: Env, auth: string, ref: string): Promise<string> {
+/** A member's id from a name or id. `notPets`: what to say instead when it's a pet (points, profiles). */
+async function resolveMember(app: App, env: Env, auth: string, ref: string, notPets?: string): Promise<string> {
   const { status, json } = await call(app, env, auth, 'GET', '/api/members');
   if (status >= 400) throw new MemberResolutionError('failed to list members');
-  const members = json as { id: string; name: string }[];
+  const members = json as { id: string; name: string; kind?: string }[];
+  const found = (m: { id: string; name: string; kind?: string }) => {
+    if (notPets && m.kind === 'pet') throw new MemberResolutionError(`${m.name} is a pet. ${notPets}`);
+    return m.id;
+  };
   const byId = members.find((m) => m.id === ref);
-  if (byId) return byId.id;
+  if (byId) return found(byId);
   const exact = members.filter((m) => m.name.toLowerCase() === ref.toLowerCase());
-  if (exact.length === 1) return exact[0].id;
+  if (exact.length === 1) return found(exact[0]);
   const partial = members.filter((m) => m.name.toLowerCase().includes(ref.toLowerCase()));
-  if (partial.length === 1) return partial[0].id;
+  if (partial.length === 1) return found(partial[0]);
   if (partial.length > 1) throw new MemberResolutionError(`"${ref}" matches multiple members: ${partial.map((m) => m.name).join(', ')}`);
   throw new MemberResolutionError(`no member found matching "${ref}". Try the name as it appears in Kinwall`);
 }
@@ -1626,7 +1631,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     async ({ member }) => {
       let memberId: string;
       try {
-        memberId = await resolveMember(app, env, auth, member);
+        memberId = await resolveMember(app, env, auth, member, "Pets don't earn points, so they have no points or profile stats.");
       } catch (err) {
         return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
       }
@@ -1688,7 +1693,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     async ({ member, period }) => {
       let memberId: string;
       try {
-        memberId = await resolveMember(app, env, auth, member);
+        memberId = await resolveMember(app, env, auth, member, "Pets don't earn points, so they have no points or profile stats.");
       } catch (err) {
         return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
       }

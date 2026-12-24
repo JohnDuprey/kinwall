@@ -1306,7 +1306,7 @@ export const NotificationSchema = z
   .object({
     id: z.string(),
     at: z.string(),
-    kind: z.enum(['reminder', 'summary', 'chore', 'list', 'message', 'goal', 'medication', 'privacy', 'meal', 'poll', 'outing']),
+    kind: z.enum(['reminder', 'summary', 'chore', 'list', 'message', 'goal', 'medication', 'privacy', 'meal', 'poll', 'outing', 'upkeep']),
     title: z.string(),
     body: z.string().nullable(),
     url: z.string().nullable(),

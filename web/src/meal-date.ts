@@ -130,3 +130,8 @@ export const typeOptions = (types: { id: string; name: string }[]) => [
   ...(['meal', 'side', 'dessert', 'basic'] as const).map(kind => ({ value: kind as string, label: recipeTypeLabel(kind) })),
   ...types.map(type => ({ value: typeValue({ kind: 'side', customTypeId: type.id }), label: type.name })),
 ]
+
+/** Whether a meal's recipe photo is worth asking for (the server's recipePhoto): a Board without this
+ * asked for one for every recipe meal and got a 404 for each one without a photo, on every load. */
+export const hasRecipePhoto = (meal: { mealKind: MealKind; recipeId: string | null; recipePhoto?: boolean }) =>
+  meal.mealKind === 'recipe' && !!meal.recipeId && !!meal.recipePhoto

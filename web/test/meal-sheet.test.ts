@@ -43,3 +43,11 @@ test('planDay: Plan meal starts today in this week, else on the week shown', asy
   assert.equal(planDay('2026-11-14', '2026-11-08', '2026-11-14'), '2026-11-14') // this week: today
   assert.equal(planDay('2026-11-14', '2026-11-15', '2026-11-21'), '2026-11-15') // another week: its first day
 })
+
+test("hasRecipePhoto: the Board asks for a meal's photo only when its recipe has one (no 404 on every load)", async () => {
+  const { hasRecipePhoto } = await import('../src/meal-date.ts')
+  assert.equal(hasRecipePhoto({ mealKind: 'recipe', recipeId: 'r1', recipePhoto: true }), true)
+  assert.equal(hasRecipePhoto({ mealKind: 'recipe', recipeId: 'r2', recipePhoto: false }), false)
+  assert.equal(hasRecipePhoto({ mealKind: 'recipe', recipeId: 'r3' }), false, 'an older server that does not say')
+  assert.equal(hasRecipePhoto({ mealKind: 'freeform', recipeId: null, recipePhoto: false }), false)
+})

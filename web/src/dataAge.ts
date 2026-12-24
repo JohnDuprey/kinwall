@@ -26,3 +26,7 @@ export function dataAge() {
 export function lastUpdatedText(at: number | null, now = new Date()): string | null {
   return at ? t('Last updated {when}', { when: whenLabel(new Date(at).toISOString(), now) }) : null
 }
+
+/** The toast to keep once the connection is back: not the "You're offline" one (`offlineText`, api.ts
+ * OFFLINE_MESSAGE as shown), which would otherwise stay up until the next save. */
+export const toastOnceOnline = <T extends { msg: string }>(toast: T | null, offlineText: string): T | null => (toast?.msg === offlineText ? null : toast)

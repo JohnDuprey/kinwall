@@ -963,6 +963,26 @@ test('pet medicines: reminders target only grown-up caregivers and keep push nam
   assert.equal(kid.status, 403);
 });
 
+test("pet medicines: due, late and refill pushes go to caregivers' full-access devices, never their everyday ones (as the bell)", async t => {
+  t.after(() => mock.timers.reset());
+  const s = await setup();
+  const pet = (await s.req('/api/members', 'POST', { name: 'Mochi', color: '#654321', kind: 'pet', petType: 'cat', caregiverIds: [s.sam.id] })).json;
+  const medicine = (await s.add(pet.id, { refill: { remindOn: TODAY } })).json;
+  assert.ok(medicine.id);
+  const tick = await devices(s, [
+    ['caregiver-full', await s.key(s.sam.id, 'admin')],
+    ['caregiver-everyday', await s.key(s.sam.id)],
+  ]);
+  const titles: string[] = [];
+  for (const time of ['08:01', '08:31', '09:01', '10:01', '10:31']) {
+    const sent = await tick(at(time));
+    assert.equal('caregiver-everyday' in sent, false, `${time}: ${JSON.stringify(sent)}`);
+    titles.push(...(sent['caregiver-full'] ?? []).map((p: { title: string }) => p.title));
+  }
+  // A caregiver is still reminded of each: due, late and refill all reached the full-access device.
+  assert.deepEqual(titles.map((x) => x.replace(/\d+:\d+ [AP]M/, 'T')), ["Time for Mochi's medicine", "Mochi's T medicine hasn't been marked yet", "Time to ask for a refill of Mochi's medicine"]);
+});
+
 test('pet medicines: request, response and dose logs never enter application logs or general care', async t => {
   t.after(() => mock.timers.reset());
   const s = await setup();

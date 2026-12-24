@@ -16,8 +16,8 @@ test('importLeftOut: says which questions and countdown parts were left out, and
     "1 countdown day was left out: the countdown can't use it.",
     "1 countdown setting was left out: the countdown can't use it.",
   ])
-  assert.deepEqual(importLeftOut({ ...none, countdownDays: 1, countdownKept: true }), [
-    "1 countdown day was left out: the countdown can't use it.",
+  // Kept as it was: none of the file's countdown came in, so "N days were left out" would suggest the rest did.
+  assert.deepEqual(importLeftOut({ ...none, countdownDays: 3, countdownSettings: 1, countdownKept: true }), [
     'Your holiday countdown was kept as it was, because the one in the file has parts it can’t use.',
   ])
   assert.deepEqual(importLeftOut({ ...none, countdownSettings: 1, countdownNeedsStart: true }), [
