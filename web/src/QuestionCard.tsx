@@ -11,7 +11,7 @@ import { useDialog } from './dialog.tsx'
 import { Face } from './Face'
 import Sheet from './Sheet.tsx'
 import type { Member, QuestionsToday } from './types.ts'
-import { answerText, triviaReveal } from './questions.ts'
+import { answerText, isSendKey, oneAtATime, triviaReveal } from './questions.ts'
 import { t } from './i18n.ts'
 
 export function QuestionCard({ refreshTick }: { refreshTick: number }) {
@@ -126,21 +126,23 @@ export function QuestionCard({ refreshTick }: { refreshTick: number }) {
   )
 }
 
-/** Enter in a sheet's one text field sends it, like its button (not while a keyboard is composing a word). */
+/** Enter in a sheet's one text field sends it, like its button (see isSendKey). */
 const onEnter = (go: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
-  if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); go() }
+  if (e.key === 'Enter') e.preventDefault()
+  if (isSendKey(e)) go()
 }
 
-function AnswerSheet({ q, m, onClose, onAnswer }: { q: NonNullable<QuestionsToday['question']>; m: Member | null; onClose: () => void; onAnswer: (m: Member, a: { text: string } | { choice: number }) => void }) {
+function AnswerSheet({ q, m, onClose, onAnswer }: { q: NonNullable<QuestionsToday['question']>; m: Member | null; onClose: () => void; onAnswer: (m: Member, a: { text: string } | { choice: number }) => Promise<void> }) {
   const [text, setText] = useState('')
+  const [once] = useState(oneAtATime)
   if (!m) return null
-  const share = () => { if (text.trim()) onAnswer(m, { text: text.trim() }) }
+  const share = () => { if (text.trim()) void once(() => onAnswer(m, { text: text.trim() })) }
   return (
     <Sheet title={t('{name}’s answer', { name: m.name })} variant="dialog" onClose={onClose}
       actions={q.choices.length ? undefined : <button type="button" className="btn btn-primary" disabled={!text.trim()} onClick={share}>{t('Share')}</button>}>
       <p className="news-question-text">{q.text}</p>
       {q.choices.length
-        ? <ul className="board-trivia-choices">{q.choices.map((c, i) => <li key={i}><button type="button" onClick={() => onAnswer(m, { choice: i })}>{c}</button></li>)}</ul>
+        ? <ul className="board-trivia-choices">{q.choices.map((c, i) => <li key={i}><button type="button" onClick={() => void once(() => onAnswer(m, { choice: i }))}>{c}</button></li>)}</ul>
         : <div className="field"><label htmlFor="question-answer">{t('Your answer')}</label><input id="question-answer" type="text" maxLength={100} value={text} onChange={e => setText(e.target.value)} onKeyDown={onEnter(share)} autoFocus /></div>}
     </Sheet>
   )
@@ -151,9 +153,10 @@ function SuggestSheet({ parent, me, family, onClose, onDone, fail }: { parent: b
   const [who, setWho] = useState<string | null>(me)
   const needsWho = !parent && !me
   const ready = text.trim().length >= 3 && !(needsWho && !who)
-  const send = async () => {
+  const [once] = useState(oneAtATime)
+  const send = () => void once(async () => {
     try { onDone((await api.addQuestion(text.trim(), who ?? undefined)).status) } catch (e) { fail(e, t('Could not send the question')) }
-  }
+  })
   return (
     <Sheet title={parent ? t('Add a question') : t('Suggest a question')} variant="dialog" onClose={onClose}
       actions={<button type="button" className="btn btn-primary" disabled={!ready} onClick={send}>{parent ? t('Add') : t('Send')}</button>}>
@@ -166,7 +169,7 @@ function SuggestSheet({ parent, me, family, onClose, onDone, fail }: { parent: b
           ))}
         </div>
       )}
-      <div className="field"><label htmlFor="question-new">{t('Question')}</label><input id="question-new" type="text" maxLength={120} placeholder={t('What is your favorite dinosaur?')} value={text} onChange={e => setText(e.target.value)} onKeyDown={onEnter(() => { if (ready) void send() })} /></div>
+      <div className="field"><label htmlFor="question-new">{t('Question')}</label><input id="question-new" type="text" maxLength={120} placeholder={t('What is your favorite dinosaur?')} value={text} onChange={e => setText(e.target.value)} onKeyDown={onEnter(() => { if (ready) send() })} /></div>
       <p className="news-note">{parent ? t('It comes up on the next day without one.') : t('A grown-up says OK before it’s asked.')}</p>
     </Sheet>
   )
