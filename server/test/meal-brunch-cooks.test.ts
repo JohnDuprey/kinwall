@@ -70,3 +70,15 @@ test('cooks: one or more, the first stays assigneeMemberId, old single-cook writ
   assert.deepEqual(viaMcp.cookIds, [alex.id, sam.id]);
   assert.deepEqual((await tool('update_meal', { id: viaMcp.id, cooks: [] })).meal.cookIds, []);
 });
+
+test('export + import: a brunch and its cooks come back as they were', async () => {
+  const source = fixture();
+  const alex = await source.json('POST', '/api/members', { name: 'Alex', color: '#3a86ff' }, 201);
+  const sam = await source.json('POST', '/api/members', { name: 'Sam', color: '#ff006e' }, 201);
+  const brunch = await source.json('POST', '/api/meals', { date: '2026-12-27', slot: 'brunch', title: 'Pancakes', cookIds: [alex.id, sam.id] }, 201);
+  const file = await source.json('GET', '/api/export');
+  const target = fixture();
+  await target.json('POST', '/api/import', file);
+  const back = (await target.json('GET', '/api/meals?from=2026-12-27&to=2026-12-27')).find((m: any) => m.id === brunch.id);
+  assert.deepEqual([back.slot, back.cookIds], ['brunch', [alex.id, sam.id]]);
+});
