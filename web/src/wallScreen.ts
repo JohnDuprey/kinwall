@@ -24,9 +24,9 @@ export const isWallScreen = (scope: string, device: { wallScreen?: boolean; cast
 /** The family's own wall: a paired display nobody owns, a cast screen, or a device whose "Use as a
  * wall screen" switch is on. Unlike isWallScreen, a kid's tablet or a grown-up's everyday device
  * (a display key with an owner) isn't one: it never drops their unsaved text (idleWaits). `owner` is
- * GET /api/me's (null until it loads: the 2-minute idle reset comes long after). */
+ * GET /api/me's. An unknown identity uses the wall's privacy ceiling until it loads. */
 export const isSharedWall = (scope: string, owner: string | null, device: { wallScreen?: boolean; cast?: boolean }) =>
-  (scope === 'display' && (!owner || owner === 'shared')) || !!device.wallScreen || !!device.cast
+  !scope || (scope === 'display' && (!owner || owner === 'shared')) || !!device.wallScreen || !!device.cast
 
 /** How long a wall screen waits for someone in a text field before it goes back anyway. */
 export const IDLE_CEILING_MS = 10 * 60 * 1000

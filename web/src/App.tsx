@@ -48,6 +48,7 @@ import { CLOCK_SPOTS, nextSpot, spotStyle, type Spot } from './nightClock.ts'
 import SnapshotSheet from './Snapshot.tsx'
 import Sheet from './Sheet.tsx'
 import { unsavedSheets } from './sheetHistory.ts'
+import { useDeviceIdentity } from './deviceIdentity.ts'
 import { LeaveByLiveActivity } from './NowNext.tsx'
 import { MedicationLiveActivity } from './TakeNow.tsx'
 import { formatTime, resolveHour12, setHour12 } from './timeFormat.ts'
@@ -254,12 +255,10 @@ function useHashTab() {
  * takes). Refetches the app shell and checks it still references the script this page loaded — the
  * server's package.json version rarely changes between deploys, so that's no signal. A wall
  * display reloads itself on its next idle reset; everyone else gets a "tap to reload" banner. */
-function useUpdateAvailable(enabled: boolean) {
+function useUpdateAvailable(enabled: boolean, scope: string) {
   const [stale, setStale] = useState(false)
-  const [scope, setScope] = useState('')
   useEffect(() => {
     if (!enabled) return
-    api.meStrict().then(me => setScope(me.scope)).catch(() => {})
     const mine = (document.querySelector('script[src*="/assets/"]') as HTMLScriptElement | null)?.src.split('/').pop()
     if (!mine) return
     const check = () => fetch(shellUrl(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '')
@@ -277,7 +276,7 @@ function useUpdateAvailable(enabled: boolean) {
     window.addEventListener(IDLE_RESET_EVENT, onIdle)
     return () => window.removeEventListener(IDLE_RESET_EVENT, onIdle)
   }, [stale, scope])
-  return { stale, scope }
+  return stale
 }
 
 const PREVIEW_MS = 20 * 1000
@@ -1246,9 +1245,11 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const [members, setMembers] = useState<Member[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
-  const [owner, setOwner] = useState<string | null>(null) // who an admin says this device belongs to (GET /api/me)
-  const [ownerLocks, setOwnerLocks] = useState(false) // ...and whether that locks the family filter (a kid's device, unless a parent lets them see the whole family)
-  const [parentDevice, setParentDevice] = useState(false) // until /api/me says otherwise, act as a device
+  const identity = useDeviceIdentity(hasKey)
+  const scope = identity?.scope ?? ''
+  const owner = identity?.owner ?? null
+  const ownerLocks = !!identity?.locked
+  const parentDevice = scope === 'admin' // until /api/me says otherwise, act as a device
   const [toApprove, setToApprove] = useState(0) // chores and rewards waiting for a parent's OK (parent devices)
   const [rewardRequests, setRewardRequests] = useState(0) // ...of which rewards
   // `persist`: errors and results worth reading stay until tapped; confirmations fade after 4s.
@@ -1269,7 +1270,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const rest = more.join('/') // #/activities/plugin/sight-words -> 'sight-words'
   const { mode: navMode } = useNavMode()
   const isPhone = useIsPhone()
-  const { stale: updateAvailable, scope } = useUpdateAvailable(hasKey)
+  const updateAvailable = useUpdateAvailable(hasKey, scope)
   const device = useDeviceAppearance()
   const wall = isWallScreen(scope, device)
   // A parent's own phone (not a wall screen or a kid's device) runs compact by default (density.ts).
@@ -1289,12 +1290,11 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const loadCore = useCallback(async () => {
     if (!hasKey) return
     try {
-      const [s, cats, me] = await freshCore(Promise.all([api.getSettings(), api.getCategories(), api.meStrict().catch(() => null)]))
+      const [s, cats] = await freshCore(Promise.all([api.getSettings(), api.getCategories()]))
       // First-run default for a fresh household: no timezone set yet, so adopt this display's.
       const settings = s.timezone ? s : await api.adoptTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => s)
       setSettings(settings)
       setCategories(cats)
-      if (me) { setOwner(me.owner ?? null); setOwnerLocks(!!me.locked); setParentDevice(me.scope === 'admin') }
       setCoreLoadError(false)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { clearKey('rejected'); setRejected(true); setHasKey(false); return }

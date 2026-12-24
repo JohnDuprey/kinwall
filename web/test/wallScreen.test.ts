@@ -151,3 +151,8 @@ test('deviceKindHint: what the picked choice does, in words, for anyone', () => 
   assert.equal(deviceKindHint('grownup:m2', members), "Sam's own device. It does things only as Sam. It shows only Sam's things.", 'a grown-up limited to them')
   assert.equal(deviceKindHint('kid:gone', members), '')
 })
+
+test('unknown identity uses the shared wall privacy ceiling', () => {
+  assert.equal(isSharedWall('', null, {}), true)
+  assert.equal(idleWaits({ wall: isSharedWall('', null, {}), idleFor: IDLE_CEILING_MS, typing: false, unsaved: true }), false)
+})

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { XIcon } from './icons.tsx'
 import { reducedMotion } from './a11y.tsx'
@@ -37,9 +37,40 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   const [opener] = useState(() => document.activeElement as HTMLElement | null) // at first render, before the sheet takes focus
   onCloseRef.current = onClose
   const [typed, setTyped] = useState(false)
-  const changed = unsavedChanges(dirty, typed)
-  // Text typed in any sheet, dirty prop or not: the idle reset keeps it (below); only `dirty` asks.
+  // Text in any sheet holds idle only while it differs from its starting value. Successful
+  // inline saves remove/reset their editor; failures leave it (and its hold) alone.
   const [wrote, setWrote] = useState(false)
+  const changed = unsavedChanges(dirty, typed || wrote)
+  const startingText = useRef(new Map<HTMLElement, string>())
+  const touchedText = useRef(new Set<HTMLElement>())
+  const previousDirty = useRef(dirty)
+  const readEdits = useCallback(() => {
+    const fields = [...(sheetRef.current?.querySelectorAll<HTMLElement>('input, textarea, [contenteditable]') ?? [])].filter(editsText)
+    const live = new Set(fields)
+    for (const el of startingText.current.keys()) if (!live.has(el)) {
+      startingText.current.delete(el)
+      touchedText.current.delete(el)
+    }
+    let differs = false
+    for (const el of fields) {
+      const value = 'value' in el ? String(el.value) : el.textContent ?? ''
+      // Defaults may arrive after the sheet opens. Only an input event makes a field edited.
+      if (!touchedText.current.has(el) || !startingText.current.has(el)) startingText.current.set(el, value)
+      if (value !== startingText.current.get(el)) differs = true
+    }
+    setWrote(differs)
+  }, [])
+  useLayoutEffect(() => {
+    // A form explicitly becoming clean has accepted the current values as saved.
+    if (previousDirty.current === true && dirty === false) { startingText.current.clear(); touchedText.current.clear() }
+    previousDirty.current = dirty
+    readEdits()
+  })
+  useEffect(() => {
+    const observer = new MutationObserver(readEdits)
+    observer.observe(sheetRef.current!, { childList: true, subtree: true, characterData: true })
+    return () => observer.disconnect()
+  }, [readEdits])
   const dialog = useDialogMaybe() // null for the dialogs themselves' provider-less uses
   const asking = useRef(false)
   // The user asked to close (✕, Escape, backdrop, swipe, Back). Unsaved changes ask first.
@@ -84,8 +115,9 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   // Not a sheet opened from this one: React bubbles its typing through the portal.
   const onInput = (e: FormEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.target as Node)) return
-    if (dirty === 'auto' && !typed) setTyped(true)
-    if (!wrote && editsText(e.target as HTMLElement)) setWrote(true)
+    if (dirty === 'auto' && !editsText(e.target as HTMLElement)) setTyped(true)
+    if (editsText(e.target as HTMLElement)) touchedText.current.add(e.target as HTMLElement)
+    readEdits()
   }
 
   // Dialog basics: focus moves in on open and back on close, Escape closes, Tab wraps inside.
@@ -184,7 +216,7 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   return createPortal(
     <div className={`sheet-backdrop ${variant === 'dialog' ? 'sheet-backdrop-dialog' : ''}`} ref={backdropRef} onClick={onBackdrop}>
       <div className={`sheet ${variant ? `sheet-${variant}` : ''} ${className ?? ''}`} ref={sheetRef} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy}
-        tabIndex={-1} onClick={e => e.stopPropagation()} onInput={(dirty === 'auto' && !typed) || !wrote ? onInput : undefined}
+        tabIndex={-1} onClick={e => e.stopPropagation()} onInput={onInput}
         style={keyboard ? { paddingBottom: 8, maxHeight: 'calc(100% - var(--safe-t))', borderRadius: '20px 20px 0 0' } : undefined}>
         <div className={`sheet-drag ${dismissable ? '' : 'no-drag'}`} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
           <div className="sheet-grabber" />
