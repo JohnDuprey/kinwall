@@ -5,11 +5,12 @@ import { api, ApiError } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { Choose } from './PickField.tsx'
-import { CheckRow, Segmented } from './a11y.tsx'
+import { CheckRow } from './a11y.tsx'
 import { AnyEmojiField } from './AnyEmojiField.tsx'
 import { actorName } from './addedBy.ts'
 import { formatDate, t, tn } from './i18n.ts'
 import { expiryStatus } from './pantry.ts'
+import { useKeyboard } from './keyboard.ts'
 import { homePantries, isOccasion, occasionDates, occasionPhase, occasionWhen, openOccasions } from './occasion.ts'
 import type { List, ListItem, PantryReceipt } from './types.ts'
 
@@ -31,6 +32,17 @@ export function JustPutAwaySheet({ lists, today, onClose, onDone }: { lists: Lis
   const [until, setUntil] = useState(plusDays(today, 7))
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<List | null>(null)
+  const keyboard = useKeyboard()
+  // The choices above the name can put it below a landscape keyboard. Scroll after the sheet's
+  // keyboard layout has committed, rather than before its header/body change their sizes.
+  useEffect(() => {
+    if (!keyboard.up || step !== 'where') return
+    const timer = setTimeout(() => {
+      const input = document.activeElement
+      if (input instanceof HTMLElement && input.closest('.sheet')) input.scrollIntoView({ block: 'center' })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [keyboard.up, keyboard.covered, keyboard.top, step])
   useEffect(() => {
     api.getPantryRecent(14).then(r => setReceipts(r.receipts)).catch(() => { setReceipts([]); toast(t('Could not load recent groceries'), true) })
   }, [toast])
@@ -183,8 +195,8 @@ export function OccasionLeftoversSheet({ list, items, lists, today, canExtend, o
         const back = home(i)
         return <div key={i.id} className="field occasion-leftover">
           <label id={`left-${i.id}`}>{[i.title, i.quantity].filter(Boolean).join(' · ')}</label>
-          <Segmented<'gone' | 'keep'> aria-labelledby={`left-${i.id}`} label={i.title} value={gone.includes(i.id) ? 'gone' : 'keep'} onChange={v => setGone(g => (v === 'gone' ? [...g, i.id] : g.filter(x => x !== i.id)))}
-            options={[{ key: 'gone' as const, label: t('Gone') }, { key: 'keep' as const, label: back ? t('Keep in {list}', { list: back.name }) : t('Keep it') }]} />
+          <Choose<'gone' | 'keep'> hideLabel aria-labelledby={`left-${i.id}`} label={i.title} value={gone.includes(i.id) ? 'gone' : 'keep'} onChange={v => setGone(g => (v === 'gone' ? [...g, i.id] : g.filter(x => x !== i.id)))}
+            options={[{ value: 'gone' as const, label: t('Gone') }, { value: 'keep' as const, label: back ? t('Keep in {list}', { list: back.name }) : t('Keep it') }]} />
         </div>
       })}
       {canExtend && <div className="sheet-danger-zone"><button className="link-btn" disabled={busy} onClick={extend}>{t('Keep it open a few more days')}</button></div>}
