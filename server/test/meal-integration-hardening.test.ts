@@ -303,7 +303,7 @@ test('meal hardening: MCP preserves REST authorization and rejects invalid range
   ] as const) {
     const result = await f.mcp('tools/call', { name, arguments: args }, own);
     assert.equal(result.result.isError, true, name);
-    assert.match(result.result.content[0].text, /admin|display key/i, name);
+    assert.match(result.result.content[0].text, /display key|A parent changes the meal plan/i, name);
   }
   assert.equal((await f.tool('update_meal', { id: meal.id, notes: 'Ready', status: 'prepared' }, own)).meal.status, 'prepared');
   assert.equal((await f.mcp('tools/call', { name: 'update_meal', arguments: { id: meal.id, notes: 'No' } }, shared)).result.isError, true);
