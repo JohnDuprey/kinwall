@@ -20,3 +20,8 @@ test('loadErrorText: one plain wording for anything that didn\'t load', () => {
   assert.equal(loadErrorText('outings'), "Couldn't load outings. Check your connection.")
   assert.equal(loadErrorText('the meal plan'), "Couldn't load the meal plan. Check your connection.")
 })
+
+test("failureMessage: a refused key or sign-in says so in plain words, never the server's code word", () => {
+  assert.equal(failureMessage(401, 'unauthorized'), "That key or sign-in didn't work. Check it and try again.")
+  assert.equal(failureMessage(401, 'That recovery code was already used.'), 'That recovery code was already used.', "the server's own sentence stays")
+})

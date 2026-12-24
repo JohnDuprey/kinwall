@@ -406,7 +406,7 @@ mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', midd
   if (!old) return c.json({ error: 'meal not found' }, 404);
   const patch = c.req.valid('json');
   const key = await resolveKey(c);
-  if (key?.scope !== 'admin' && (!key?.owner || !old.cookIds.includes(key.owner) || Object.keys(patch).some((k) => k !== 'notes' && k !== 'status'))) return c.json({ error: 'Only admins can change the plan; assigned members may update notes and status' }, 403);
+  if (key?.scope !== 'admin' && (!key?.owner || !old.cookIds.includes(key.owner) || Object.keys(patch).some((k) => k !== 'notes' && k !== 'status'))) return c.json({ error: stored('error', 'A parent changes the meal plan. The cooks can add notes and mark it cooked.') }, 403);
   // On an order night the status locks and reopens everyone's orders ("Ordered"), which is a grown-up's call.
   if (key?.scope !== 'admin' && old.mealKind === 'dining_out' && patch.status !== undefined && patch.status !== old.status) return c.json({ error: 'Only a grown-up can mark an order night ordered or reopen it' }, 403);
   const meal = await buildMeal(c.env.DB, patch, old);

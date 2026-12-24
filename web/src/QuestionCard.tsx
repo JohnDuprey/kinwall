@@ -134,15 +134,16 @@ const onEnter = (go: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
 
 function AnswerSheet({ q, m, onClose, onAnswer }: { q: NonNullable<QuestionsToday['question']>; m: Member | null; onClose: () => void; onAnswer: (m: Member, a: { text: string } | { choice: number }) => Promise<void> }) {
   const [text, setText] = useState('')
-  const [once] = useState(oneAtATime)
+  const [busy, setBusy] = useState(false)
+  const [once] = useState(() => oneAtATime(setBusy))
   if (!m) return null
   const share = () => { if (text.trim()) void once(() => onAnswer(m, { text: text.trim() })) }
   return (
     <Sheet title={t('{name}’s answer', { name: m.name })} variant="dialog" onClose={onClose}
-      actions={q.choices.length ? undefined : <button type="button" className="btn btn-primary" disabled={!text.trim()} onClick={share}>{t('Share')}</button>}>
+      actions={q.choices.length ? undefined : <button type="button" className="btn btn-primary" disabled={busy || !text.trim()} aria-busy={busy} onClick={share}>{busy ? t('Saving…') : t('Share')}</button>}>
       <p className="news-question-text">{q.text}</p>
       {q.choices.length
-        ? <ul className="board-trivia-choices">{q.choices.map((c, i) => <li key={i}><button type="button" onClick={() => void once(() => onAnswer(m, { choice: i }))}>{c}</button></li>)}</ul>
+        ? <ul className="board-trivia-choices">{q.choices.map((c, i) => <li key={i}><button type="button" disabled={busy} onClick={() => void once(() => onAnswer(m, { choice: i }))}>{c}</button></li>)}</ul>
         : <div className="field"><label htmlFor="question-answer">{t('Your answer')}</label><input id="question-answer" type="text" maxLength={100} value={text} onChange={e => setText(e.target.value)} onKeyDown={onEnter(share)} autoFocus /></div>}
     </Sheet>
   )
@@ -153,13 +154,14 @@ function SuggestSheet({ parent, me, family, onClose, onDone, fail }: { parent: b
   const [who, setWho] = useState<string | null>(me)
   const needsWho = !parent && !me
   const ready = text.trim().length >= 3 && !(needsWho && !who)
-  const [once] = useState(oneAtATime)
+  const [busy, setBusy] = useState(false)
+  const [once] = useState(() => oneAtATime(setBusy))
   const send = () => void once(async () => {
     try { onDone((await api.addQuestion(text.trim(), who ?? undefined)).status) } catch (e) { fail(e, t('Could not send the question')) }
   })
   return (
     <Sheet title={parent ? t('Add a question') : t('Suggest a question')} variant="dialog" onClose={onClose}
-      actions={<button type="button" className="btn btn-primary" disabled={!ready} onClick={send}>{parent ? t('Add') : t('Send')}</button>}>
+      actions={<button type="button" className="btn btn-primary" disabled={busy || !ready} aria-busy={busy} onClick={send}>{busy ? (parent ? t('Adding…') : t('Sending…')) : parent ? t('Add') : t('Send')}</button>}>
       {needsWho && (
         <div className="news-who" role="group" aria-label={t('Who’s suggesting it?')}>
           {family.map(m => (

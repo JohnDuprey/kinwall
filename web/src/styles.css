@@ -1716,7 +1716,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 }
 .list-item-check { display: flex; align-items: center; justify-content: center; color: white; padding: 0; }
 .list-item-check.done { background: var(--success); border-color: var(--success); }
-.list-item-body { flex: 1; min-width: 0; cursor: pointer; }
+.list-item-body { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; cursor: pointer; } /* a one-line item still opens from a 44px tap */
 /* Titles wrap to two lines (three in icon-first density), then clip; the item sheet shows them in full. */
 .list-item-title { font-weight: 700; font-size: 0.9375rem; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .list-item-title-row { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }

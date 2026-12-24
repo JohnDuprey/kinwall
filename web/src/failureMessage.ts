@@ -5,9 +5,11 @@ import { msg, t, tm } from './i18n.ts'
  * never "Bad Gateway" or "HTTP 500". The server's own 500s already say this (server/src/redact.ts). */
 export const SERVER_TROUBLE_MESSAGE = msg('Something went wrong. Please try again.')
 export function failureMessage(status: number, message: string | undefined): string {
+  if (status === 401 && message === 'unauthorized') return tm(REFUSED_KEY_MESSAGE) // the API's code word for a key it doesn't know
   const bare = !message || /^HTTP \d+$/.test(message) || BARE.includes(message) || message === SERVER_TROUBLE_MESSAGE
   return status >= 500 && bare ? tm(SERVER_TROUBLE_MESSAGE) : message || `HTTP ${status}`
 }
+const REFUSED_KEY_MESSAGE = msg("That key or sign-in didn't work. Check it and try again.")
 const BARE = ['Internal Server Error', 'Bad Gateway', 'Service Unavailable', 'Gateway Timeout']
 
 /** A screen or section that didn't load (LoadError in a11y.tsx): the same plain words everywhere,

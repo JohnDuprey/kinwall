@@ -20,12 +20,14 @@ export const isSendKey = (e: { key: string; repeat: boolean; nativeEvent: { isCo
   e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing
 
 /** Sends one submission at a time: another press while one is on its way is dropped, and once it's
- * done (sent or failed) the next can go. Keep one per sheet (useState(oneAtATime)). */
-export function oneAtATime() {
+ * done (sent or failed) the next can go. `onBusy` hears when a send starts and ends, for the button.
+ * Keep one per sheet (useState(() => oneAtATime(setBusy))). */
+export function oneAtATime(onBusy?: (busy: boolean) => void) {
   let busy = false
   return async (send: () => Promise<unknown>) => {
     if (busy) return
     busy = true
-    try { await send() } finally { busy = false }
+    onBusy?.(true)
+    try { await send() } finally { busy = false; onBusy?.(false) }
   }
 }

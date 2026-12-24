@@ -44,7 +44,7 @@ export const OurWeekSchema = z
     outings: z.number().int().nullable().openapi({ description: 'Outings visited.' }),
     rewards: z.number().int().nullable().openapi({ description: 'Rewards picked.' }),
     pets: z.array(z.object({ memberId: z.string(), care: z.number().int() })).nullable().openapi({ description: 'Pets and how many times someone looked after them (chores and upkeep for them). Pets are thanked, never ranked.' }),
-    nextWeek: z.object({ events: z.number().int().nullable(), dinners: z.number().int().nullable() }).openapi({ description: 'A look ahead: one-off events and dinners already planned for the coming week.' }),
+    nextWeek: z.object({ events: z.number().int().nullable(), dinners: z.number().int().nullable() }).openapi({ description: 'A look ahead: one-off events and dinners already planned for this week, the one after the recap.' }),
   })
   .openapi('OurWeek');
 export type OurWeek = z.infer<typeof OurWeekSchema>;

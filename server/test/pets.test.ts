@@ -37,6 +37,11 @@ test('pets: identity is separate from human roles and cannot be converted', asyn
   assert.equal((await f.req('PATCH', `/api/members/${f.maya.id}`, { kind: 'pet', petType: 'dog', caregiverIds: [f.alex.id] })).status, 400);
   assert.equal((await f.req('PATCH', `/api/members/${f.pet.id}`, { grownUp: true })).status, 400);
   assert.equal((await f.req('POST', '/api/members', { name: 'Pet', color: '#123456', kind: 'pet', petType: 'dog', caregiverIds: [f.maya.id] })).status, 400);
+  // Every caregiver must be a grown-up, so a kid among them is named as the problem, not "at least one".
+  const withKid = await f.req('POST', '/api/members', { name: 'Pet', color: '#123456', kind: 'pet', petType: 'dog', caregiverIds: [f.alex.id, f.maya.id] });
+  assert.equal(withKid.status, 400);
+  assert.equal(withKid.json.error, 'Only grown-ups in your family can care for a pet.');
+  assert.equal((await f.req('POST', '/api/members', { name: 'Pet', color: '#123456', kind: 'pet', petType: 'dog', caregiverIds: [] })).json.error, 'Choose at least one grown-up in your family to care for this pet.');
   for (const scope of ['display', 'admin', 'app'] as const) assert.equal(await validOwner(f.db, f.pet.id, scope), null);
 });
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { hasLink } from '../src/links.ts';
 
 test('hasLink: links and bare domains', () => {
-  for (const s of ['https://example.com', 'http://x.y', 'www.example.com', 'example.com', 'Go to EXAMPLE.COM now', 'see example.com/quiz', 'bit.ly/abc', 'shop.example.co.uk', 'kids.org.', 'my-site.io?x=1', 'maya.dev/quiz', 'Example.com', 'site.me/x', 'kids.co.uk'])
+  for (const s of ['https://example.com', 'http://x.y', 'www.example.com', 'example.com', 'Go to EXAMPLE.COM now', 'see example.com/quiz', 'bit.ly/abc', 'shop.example.co.uk', 'kids.org.', 'my-site.io?x=1', 'maya.dev/quiz', 'Example.com', 'site.me/x', 'kids.co.uk', 'Maya.me/quiz', 'Kinwall.app/join', 'SITE.ME/X'])
     assert.equal(hasLink(s), true, s);
 });
 
