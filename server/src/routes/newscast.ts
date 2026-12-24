@@ -29,6 +29,7 @@ import { isSingleEmoji } from '../emoji.ts';
 import { todayInTz } from './members.ts';
 import { parseFeatures, parseIds, readFeatures } from './settings.ts';
 import { msg, requestLang, tm, words, type Lang } from '../i18n.ts';
+import { hasLink } from '../links.ts';
 
 export const newscastRoutes = createRouter();
 
@@ -39,7 +40,6 @@ type Kind = (typeof KINDS)[number];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // A post, or a derived item's stable key (what reactions hang off).
 const ITEM_KEY = /^(post|reward|book|memory):[\w-]{1,64}$|^(chores|photos|drawings|birthday):[\w-]{1,64}:\d{4}-\d{2}-\d{2}$/;
-const LINK = /https?:\/\/|www\./i; // no links in announcements (v1)
 
 const PhotoRefSchema = z.object({ id: z.string(), url: z.string() });
 const ReactionSchema = z.object({ emoji: z.enum(REACTIONS), memberIds: z.array(z.string()).openapi({ description: 'Who reacted, oldest first. Shown as faces, never a count.' }) });
@@ -347,7 +347,7 @@ async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 're
 
 const PostInputSchema = z
   .object({
-    text: z.string().trim().min(1).max(280).refine((t) => !LINK.test(t), "Links can't go in an announcement yet."),
+    text: z.string().trim().min(1).max(280).refine((t) => !hasLink(t), "Links can't go in an announcement yet."),
     emoji: z.string().max(16).refine(isSingleEmoji, 'one emoji').nullable().optional(),
     photoId: z.string().nullable().optional().openapi({ description: 'One family photo (upload it first with POST /api/photos).' }),
     audience: z.enum(['everyone', 'grownups']).default('everyone').openapi({ description: "grownups: only parents' devices see it (a grown-up's post only); no webhook." }),

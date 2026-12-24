@@ -66,6 +66,7 @@ test('question of the day: the same everywhere, people answer, pets can’t, a k
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.answers.map((a: any) => a.memberId), [f.maya.id, f.leo.id]);
   if (!q.question.choices.length) assert.equal((await f.send('PUT', '/api/questions/today/answer', { memberId: f.sam.id, text: 'see www.example.com' })).status, 400, 'no links');
+  if (!q.question.choices.length) assert.equal((await f.send('PUT', '/api/questions/today/answer', { memberId: f.sam.id, text: 'see example.com' })).status, 400, 'no bare domains');
 
   // A wall can't remove answers; Leo's tablet takes back Leo's; a grown-up removes anyone's.
   assert.equal((await f.send('DELETE', `/api/questions/today/answer/${f.maya.id}`, undefined, f.wall)).status, 403);
@@ -130,4 +131,13 @@ test('family trivia asks about dinners on the plan, marked cooked or not (as in 
   const t = (await f.send('GET', '/api/questions/today')).body.trivia;
   assert.equal(t?.kind, 'dinner');
   assert.deepEqual(t.choices.map((c: any) => c.label).sort(), ['Soup', 'Tacos']);
+});
+
+test('no links, bare domains included, in suggested questions and Newscast posts; dotted words are fine', async () => {
+  const f = await setup();
+  assert.equal((await f.send('POST', '/api/questions', { text: 'Who likes example.com best?' })).status, 400);
+  assert.equal((await f.send('POST', '/api/questions', { text: 'Pick one', choices: ['Pizza', 'bit.ly/x'] })).status, 400);
+  assert.equal((await f.send('POST', '/api/questions', { text: 'Is 3.5 stars good for Mr.Smith?' })).body.status, 'approved');
+  assert.equal((await f.send('POST', '/api/newscast/posts', { text: 'Photos at example.com' }, f.leoKey)).status, 400);
+  assert.equal((await f.send('POST', '/api/newscast/posts', { text: 'Dinner at 6.30 with Mr.Smith' }, f.leoKey)).status, 201);
 });

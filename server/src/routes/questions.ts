@@ -22,10 +22,10 @@ import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
 import { BANK, buildTrivia, dayHash } from '../questions.ts';
 import { HOME_DINNER } from '../wrapped.ts';
+import { hasLink } from '../links.ts';
 
 export const questionsRoutes = createRouter();
 
-const LINK = /https?:\/\/|www\./i;
 const KEEP_DAYS = 30;
 const MAX_PENDING = 10;
 const addDays = (date: string, n: number) => {
@@ -178,7 +178,7 @@ questionsRoutes.openapi(
       answer = String(choice);
     } else {
       if (!text) return c.json({ error: stored('error', 'Type an answer.') }, 400);
-      if (LINK.test(text)) return c.json({ error: stored('error', 'Links can’t go in an answer.') }, 400);
+      if (hasLink(text)) return c.json({ error: stored('error', 'Links can’t go in an answer.') }, 400);
       answer = text;
     }
     await c.env.DB.batch([
@@ -230,7 +230,7 @@ questionsRoutes.openapi(
     const { text, choices = [], memberId } = c.req.valid('json');
     const settings = await readSettings(c.env.DB);
     if (!settings.features.newscast || !settings.questionOfTheDay) return c.json({ error: OFF }, 404);
-    if (LINK.test(text) || choices.some((x) => LINK.test(x))) return c.json({ error: stored('error', 'Links can’t go in a question.') }, 400);
+    if (hasLink(text) || choices.some(hasLink)) return c.json({ error: stored('error', 'Links can’t go in a question.') }, 400);
     const grownUp = await isGrownUpDevice(c);
     const key = await requestKey(c);
     const by = grownUp ? memberId ?? null : key?.owner && key.owner !== 'shared' ? key.owner : memberId ?? null;
