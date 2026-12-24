@@ -15,7 +15,8 @@ import { stored } from '../i18n.ts';
 import { ErrorSchema, WrappedSchema } from '../schemas.ts';
 import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
-import { cacheFresh, forSettings, forViewer, longestRun, nightsIn, type Wrapped } from '../wrapped.ts';
+import { localMidnight } from '../recurrence.ts';
+import { cacheFresh, eventDayIn, eventsNear, forSettings, forViewer, longestRun, nightsIn, type Wrapped } from '../wrapped.ts';
 
 export const wrappedRoutes = createRouter();
 
@@ -25,13 +26,15 @@ export const TOP_DINNER_MIN = 3;
 type MemberRow = { id: string; kind: string; grown_up: number; helper: number };
 
 /** Everything for `year`, before it's narrowed to who's looking. `memberId`: one person's year.
- * `today` (the household's day) ends dinners: a dinner on the plan for a day gone by was eaten,
- * whether or not anyone tapped Mark cooked, and one still ahead wasn't. */
-export async function computeWrapped(db: KinwallDb, year: number, memberId: string | null, now: Date, today: string): Promise<Wrapped> {
+ * `today` (the household's day, in `tz`) ends dinners and events: a dinner on the plan for a day
+ * gone by was eaten, whether or not anyone tapped Mark cooked, and one still ahead wasn't; an
+ * event still ahead hasn't happened yet. */
+export async function computeWrapped(db: KinwallDb, year: number, memberId: string | null, now: Date, today: string, tz: string): Promise<Wrapped> {
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const eaten = today < to ? today : to;
   const homeDinner = "m.slot = 'dinner' AND m.meal_kind != 'dining_out'";
+  const near = eventsNear(from, eaten);
   const who = memberId ? ' AND member_id = ?' : '';
   const b = (...args: unknown[]) => (memberId ? [...args, memberId] : args);
   const [membersRes, choresRes, daysRes, topChoreRes, mealsRes, homeDinnersRes, newRes, favRes, booksRes, rewardsRes, freeRes, tripsRes, outingsRes, eventsRes, petChoresRes, petUpkeepRes, homeRes, checkInsRes, flavorRes, bestNewRes, kitsRes, takeoutRes] = await db.batch<unknown>([
@@ -53,7 +56,7 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
     db.prepare(`SELECT COALESCE(SUM(minutes), 0) AS n FROM routine_bonus_grants WHERE revoked_at IS NULL AND date BETWEEN ? AND ?${who}`).bind(...b(from, to)),
     db.prepare('SELECT data FROM trips'),
     db.prepare(`SELECT COUNT(*) AS n FROM outings WHERE last_visited_on BETWEEN ? AND ?${memberId ? " AND (member_ids IS NULL OR member_ids = '[]' OR EXISTS (SELECT 1 FROM json_each(outings.member_ids) WHERE value = ?))" : ''}`).bind(...b(from, to)),
-    db.prepare("SELECT substr(start, 1, 10) AS day, COUNT(*) AS n FROM events WHERE (rrule IS NULL OR rrule = '') AND start >= ? AND start < ? GROUP BY day").bind(from, `${year + 1}-01-01`),
+    db.prepare("SELECT start, end, all_day FROM events WHERE (rrule IS NULL OR rrule = '') AND start < ? AND end > ?").bind(near.before, near.after),
     db.prepare("SELECT c.pet_ids, COUNT(*) AS n FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.status = 'approved' AND cc.date BETWEEN ? AND ? AND c.pet_ids != '[]' GROUP BY c.pet_ids").bind(from, to),
     db.prepare("SELECT pet_ids, COUNT(*) AS n FROM upkeep_log WHERE done_on BETWEEN ? AND ? AND pet_ids != '[]' GROUP BY pet_ids").bind(from, to),
     db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(cost_cents), 0) AS cents FROM upkeep_log WHERE done_on BETWEEN ? AND ?${who}`).bind(...b(from, to)),
@@ -68,7 +71,7 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
       ) GROUP BY lower(name) ORDER BY n DESC, last DESC LIMIT 1`).bind(from, eaten, from, eaten),
     // The best-rated main dish added this year: the family's average stars.
     db.prepare(`SELECT r.id, r.name, AVG(rr.stars) AS stars FROM recipes r JOIN recipe_ratings rr ON rr.recipe_id = r.id
-      WHERE r.created_at >= ? AND r.created_at < ? AND r.course IS NULL GROUP BY r.id ORDER BY stars DESC, COUNT(*) DESC, r.created_at DESC LIMIT 1`).bind(from, `${year + 1}-01-01`),
+      WHERE r.created_at >= ? AND r.created_at < ? AND r.course IS NULL GROUP BY r.id ORDER BY stars DESC, COUNT(*) DESC, r.created_at DESC LIMIT 1`).bind(localMidnight(from, tz).toISOString(), localMidnight(`${year + 1}-01-01`, tz).toISOString()),
     db.prepare(`SELECT COUNT(*) AS n FROM meals m WHERE ${homeDinner} AND m.date BETWEEN ? AND ? AND m.recipe_id IN (SELECT recipe_id FROM meal_kits)`).bind(from, eaten),
     db.prepare("SELECT COUNT(*) AS n FROM meals m WHERE m.slot = 'dinner' AND m.meal_kind = 'dining_out' AND m.date BETWEEN ? AND ?").bind(from, eaten),
   ]);
@@ -141,12 +144,17 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
 
   let calendar: Wrapped['calendar'] = null;
   if (!memberId) {
-    const days = rows<{ day: string; n: number }>(eventsRes);
+    // Each event once, on its household day (the first of its days this year), up to today.
+    const perDay = new Map<string, number>();
+    for (const e of rows<{ start: string; end: string; all_day: number }>(eventsRes)) {
+      const day = eventDayIn({ start: e.start, end: e.end, allDay: !!e.all_day }, tz, from, eaten);
+      if (day) perDay.set(day, (perDay.get(day) ?? 0) + 1);
+    }
     const months = Array.from({ length: 12 }, () => 0);
     let busiest: { date: string; events: number } | null = null;
-    for (const d of days) {
-      months[Number(d.day.slice(5, 7)) - 1] += Number(d.n);
-      if (!busiest || Number(d.n) > busiest.events) busiest = { date: d.day, events: Number(d.n) };
+    for (const [day, n] of [...perDay].sort(([a], [b]) => a.localeCompare(b))) {
+      months[Number(day.slice(5, 7)) - 1] += n;
+      if (!busiest || n > busiest.events) busiest = { date: day, events: n };
     }
     const events = months.reduce((s, x) => s + x, 0);
     if (events) calendar = { events, months, busiestDay: busiest };
@@ -218,7 +226,7 @@ wrappedRoutes.openapi(
       try { w = JSON.parse(cached.data) as Wrapped; } catch { w = null; }
     }
     if (!w) {
-      w = await computeWrapped(db, year, memberId, now, today);
+      w = await computeWrapped(db, year, memberId, now, today, tz);
       await db.prepare('INSERT INTO wrapped_cache (year, scope, data, computed_at) VALUES (?, ?, ?, ?) ON CONFLICT(year, scope) DO UPDATE SET data = excluded.data, computed_at = excluded.computed_at')
         .bind(year, scope, JSON.stringify(w), w.computedAt).run();
     }

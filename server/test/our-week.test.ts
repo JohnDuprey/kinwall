@@ -1,6 +1,6 @@
 // Our week (routes/our-week.ts): last full week's family counts in member order (never ranked),
 // pets thanked, feature switches respected, and the optional weekly push to grown-ups only.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -116,4 +116,25 @@ test('our week push: once, on the first day of the week, only to grown-ups who t
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("our week: days are the household's, not UTC's", async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-23T15:00:00Z') }); // Wed Dec 23, New York
+  t.after(() => mock.timers.reset());
+  const f = await setup();
+  await f.send('PATCH', '/api/settings', { timezone: 'America/New_York' });
+  const cal = (await f.send('GET', '/api/calendars')).body.find((c: { kind: string }) => c.kind === 'local') ?? (await f.send('POST', '/api/calendars', { name: 'Family', kind: 'local' })).body;
+  const ev = (start: string, end: string, allDay = 0) => f.sql("INSERT INTO events (id, calendar_id, title, start, end, all_day, updated_at) VALUES (?, ?, 'Busy', ?, ?, ?, '')", crypto.randomUUID(), cal.id, start, end, allDay);
+  await ev('2026-12-27T01:30:00Z', '2026-12-27T02:30:00Z'); // Sat Dec 26, 8:30 PM: next week
+  await ev('2026-12-20T02:00:00Z', '2026-12-20T03:00:00Z'); // Sat Dec 19, 9 PM: this week, not next
+  await ev('2026-12-18', '2026-12-22', 1); // a long weekend running into next week
+  await ev('2026-12-27', '2026-12-28', 1); // the week after
+  const photo = (at: string) => f.sql("INSERT INTO photos (id, mime, width, height, bytes, data, created_at, family) VALUES (?, 'image/webp', 1, 1, 1, x'00', ?, 1)", crypto.randomUUID(), at);
+  await photo('2026-12-16T17:00:00Z');
+  await photo('2026-12-20T02:00:00Z'); // Sat Dec 19, 9 PM: last week
+  await photo('2026-12-13T03:00:00Z'); // Sat Dec 12, 10 PM: the week before
+  const w = (await f.send('GET', '/api/our-week')).body;
+  assert.deepEqual([w.from, w.to], ['2026-12-13', '2026-12-19']);
+  assert.equal(w.nextWeek.events, 2);
+  assert.equal(w.pictures, 2);
 });

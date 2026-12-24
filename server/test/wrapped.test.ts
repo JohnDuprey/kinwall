@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import type { Env } from '../src/env.ts';
-import { cacheFresh, forSettings, forViewer, longestRun, nightsIn, wrappedYear, type Wrapped } from '../src/wrapped.ts';
+import { cacheFresh, eventDayIn, forSettings, forViewer, longestRun, nightsIn, wrappedYear, type Wrapped } from '../src/wrapped.ts';
 
 const MIGRATIONS = path.join(import.meta.dirname, '..', 'migrations');
 const ADMIN = 'kw_test_admin';
@@ -101,7 +101,7 @@ test('wrapped: the family year counts chores, streaks, dinners, books, rewards, 
     JSON.stringify({ title: 'Grown-ups away', startDate: '2026-08-01', endDate: '2026-08-03', audience: 'grownups' }));
   await features({ trips: true });
   const cal = (await req('/api/calendars')).json.find((c: { kind: string }) => c.kind === 'local') ?? (await req('/api/calendars', 'POST', { name: 'Family', kind: 'local' })).json;
-  for (const [id, start] of [['e1', '2026-10-18T09:00:00'], ['e2', '2026-10-18T15:00:00'], ['e3', '2026-03-02T10:00:00']]) await sql("INSERT INTO events (id, calendar_id, title, start, end, all_day, updated_at) VALUES (?, ?, 'Busy', ?, ?, 0, '')", id, cal.id, start, start);
+  for (const [id, start] of [['e1', '2026-10-18T09:00:00Z'], ['e2', '2026-10-18T15:00:00Z'], ['e3', '2026-03-02T10:00:00Z']]) await sql("INSERT INTO events (id, calendar_id, title, start, end, all_day, updated_at) VALUES (?, ?, 'Busy', ?, ?, 0, '')", id, cal.id, start, start);
   await sql("INSERT INTO upkeep_log (id, title, done_on, member_id, cost_cents, pet_ids, created_at) VALUES ('u1', 'Vet visit', '2026-05-01', ?, 12000, ?, ''), ('u2', 'Furnace filter', '2026-09-01', ?, 2000, '[]', '')", alex.id, JSON.stringify([mochi.id]), alex.id);
 
   const r = await req('/api/wrapped/2026');
@@ -209,4 +209,50 @@ test('wrapped: pets have no year of their own; off means 404; years ahead are re
   assert.equal((await req('/api/wrapped/2026')).json.chores, null, 'a feature turned off leaves its part out');
   assert.equal((await req('/api/settings', 'PATCH', { wrappedEnabled: false })).json.wrappedEnabled, false);
   assert.equal((await req('/api/wrapped/2026')).status, 404);
+});
+
+test('eventDayIn: the household day an event counts on, east and west of UTC, over DST and year edges', () => {
+  const timed = (start: string, end = start) => ({ start, end, allDay: false });
+  const allDay = (start: string, end: string) => ({ start, end, allDay: true });
+  const year = (tz: string, e: { start: string; end: string; allDay: boolean }) => eventDayIn(e, tz, '2026-01-01', '2026-12-31');
+  // West of UTC: an evening event is still that day, not the next UTC day.
+  assert.equal(eventDayIn(timed('2026-12-06T01:30:00Z'), 'America/New_York', '2026-12-01', '2026-12-31'), '2026-12-05');
+  assert.equal(year('America/New_York', timed('2027-01-01T02:00:00Z')), '2026-12-31', "New Year's Eve at 9 PM is this year");
+  assert.equal(year('America/New_York', timed('2026-01-01T02:00:00Z')), null, "last New Year's Eve is last year");
+  // East of UTC: the morning is already the next day.
+  assert.equal(year('Pacific/Auckland', timed('2026-12-31T19:00:00Z')), null, 'Jan 1 2027 in Auckland');
+  assert.equal(year('Pacific/Auckland', timed('2025-12-31T12:00:00Z')), '2026-01-01');
+  assert.equal(eventDayIn(timed('2026-07-04T22:30:00Z'), 'Asia/Tokyo', '2026-07-05', '2026-07-05'), '2026-07-05');
+  // Daylight saving: late on the night the clocks change is still that day.
+  assert.equal(year('America/Los_Angeles', timed('2026-03-09T06:30:00Z')), '2026-03-08'); // 11:30 PM PDT
+  assert.equal(year('America/Los_Angeles', timed('2026-11-02T07:30:00Z')), '2026-11-01'); // 11:30 PM PST
+  assert.equal(year('Europe/London', timed('2026-03-28T23:30:00Z')), '2026-03-28'); // before the clocks go forward
+  assert.equal(year('Europe/London', timed('2026-03-29T23:30:00Z')), '2026-03-30'); // 12:30 AM BST
+  // All-day events keep their dates in any zone; the end date is exclusive.
+  assert.equal(year('Pacific/Auckland', allDay('2026-12-31', '2027-01-01')), '2026-12-31');
+  assert.equal(year('America/Los_Angeles', allDay('2027-01-01', '2027-01-02')), null);
+  // An event over several days counts once, on its first day inside the range.
+  assert.equal(year('America/New_York', allDay('2025-12-30', '2026-01-03')), '2026-01-01');
+  assert.equal(eventDayIn(allDay('2026-12-18', '2026-12-21'), 'UTC', '2026-12-20', '2026-12-26'), '2026-12-20');
+  assert.equal(eventDayIn(allDay('2026-12-18', '2026-12-20'), 'UTC', '2026-12-20', '2026-12-26'), null, 'ended the day before');
+  assert.equal(eventDayIn(timed('2026-12-20T02:00:00Z', '2026-12-21T15:00:00Z'), 'America/New_York', '2026-12-20', '2026-12-26'), '2026-12-20', 'a timed event running into the range');
+  assert.equal(eventDayIn(timed('2026-12-19T23:00:00Z', '2026-12-20T05:00:00Z'), 'America/New_York', '2026-12-20', '2026-12-26'), null, 'ends at midnight: not in the range');
+});
+
+test('wrapped: events by the household day, up to today (evenings west of UTC, year edges, multi-day)', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { req, sql } = await setup(); // Los Angeles, Dec 27 2026
+  const cal = (await req('/api/calendars')).json.find((c: { kind: string }) => c.kind === 'local') ?? (await req('/api/calendars', 'POST', { name: 'Family', kind: 'local' })).json;
+  const ev = (id: string, start: string, end: string, allDay = 0) => sql("INSERT INTO events (id, calendar_id, title, start, end, all_day, updated_at) VALUES (?, ?, 'Busy', ?, ?, ?, '')", id, cal.id, start, end, allDay);
+  // Three on Dec 5 between 8:30 and 9:30 PM in Los Angeles (Dec 6 in UTC), one on Dec 6 at noon.
+  for (const [i, s] of ['2026-12-06T04:30:00Z', '2026-12-06T05:00:00Z', '2026-12-06T05:30:00Z'].entries()) await ev(`d${i}`, s, s);
+  await ev('noon', '2026-12-06T20:00:00Z', '2026-12-06T21:00:00Z');
+  await ev('nye-last', '2026-01-01T05:00:00Z', '2026-01-01T06:00:00Z'); // Dec 31 2025, 9 PM: last year
+  await ev('trip', '2025-12-30', '2026-01-03', 1); // all-day across New Year: counted once, in January
+  await ev('today', '2026-12-27T17:00:00Z', '2026-12-27T18:00:00Z');
+  await ev('ahead', '2026-12-30T17:00:00Z', '2026-12-30T18:00:00Z'); // still ahead: not yet
+  const w = (await req('/api/wrapped/2026')).json;
+  assert.deepEqual(w.calendar, { events: 6, months: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5], busiestDay: { date: '2026-12-05', events: 3 } });
+  const last = (await req('/api/wrapped/2025')).json;
+  assert.deepEqual(last.calendar, { events: 2, months: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2], busiestDay: { date: '2025-12-30', events: 1 } });
 });

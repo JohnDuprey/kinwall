@@ -10,7 +10,7 @@ import { goalProgressFor } from '../chore-goals.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import { hostTimezone } from '../env.ts';
-import { zonedTimeToUtc } from '../recurrence.ts';
+import { localMidnight } from '../recurrence.ts';
 import { readMealKits } from '../meal-kits.ts';
 import { BoardSchema, ErrorSchema, SnapshotSchema } from '../schemas.ts';
 import { readMeals } from '../meals.ts';
@@ -44,11 +44,6 @@ export function birthdayIn(birthday: string, year: number): string {
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   return `${year}-${md === '02-29' && !leap ? '02-28' : md}`;
 }
-
-const localMidnight = (date: string, tz: string) => {
-  const [y, mo, d] = date.split('-').map(Number);
-  return zonedTimeToUtc({ y, mo: mo - 1, d, h: 0, mi: 0, s: 0 }, tz);
-};
 
 type Birthday = Snapshot['birthdays'][number];
 
