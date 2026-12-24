@@ -41,6 +41,8 @@ The file contains ICS feed URLs, which can be secret. Treat it like a password.
 * **Merge by ID**: importing the same file twice changes nothing more (idempotent). Items already here with the same ID are updated. Nothing else is deleted.
 * **Recipe tags** come with their recipe assignments, including tags you have created but haven't used yet. When merging, a tag with the same name (ignoring case and extra spaces) reuses the tag already here. If a recipe in the file has a tag list, that list replaces its assignments. Older exports without a tag list keep the recipe's current tags.
 * **Settings** go through the normal settings validation. Keys this version doesn't know are ignored.
+* **Questions of the day** come back only if they'd be accepted when added in the app (3 to 120 characters, two to four choices or none, no links). Any other question is skipped, and the rest of the file still comes in.
+* **The holiday countdown** in the file replaces the one here as a whole: its days, title, first day, papers and opening rules. Days or settings the countdown's own setup wouldn't take are skipped. A file without countdown days, such as an older export, leaves the countdown here as it is.
 * **Local calendars** come back complete.
 * **ICS calendars** come back connected if their URL is in the file and passes the [private-address check](../calendars/private-feeds.md).
 * **Google, Outlook and CalDAV calendars** come back as placeholders that keep their settings and tags. [Reconnect](../calendars/reconnecting-after-import.md) each one once.

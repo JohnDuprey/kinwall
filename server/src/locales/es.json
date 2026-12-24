@@ -927,7 +927,6 @@
   "error|Pet details belong to a pet.": "Los datos de mascota corresponden a una mascota.",
   "error|Pet not found.": "No se encontró la mascota.",
   "error|Pets cannot act as people in an import.": "Las mascotas no pueden actuar como personas en una importación.",
-  "error|The holiday countdown's first day in the file isn't a real date.": "El primer día de la cuenta atrás de las fiestas en el archivo no es una fecha real.",
   "error|Pets do not use people’s settings.": "Las mascotas no usan los ajustes de personas.",
   "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Las preguntas del check-in están desactivadas para esta persona (Ajustes → Familia → Check-ins)",
   "error|Only a grown-up's device can hide a memory.": "Solo el dispositivo de un adulto puede ocultar un recuerdo.",

@@ -217,6 +217,8 @@ const QuestionInput = z.object({
   choices: z.array(z.string().trim().min(1).max(40)).max(4).optional().refine((x) => !x || x.length === 0 || x.length >= 2, 'Give two to four choices, or none.'),
   memberId: z.string().optional().openapi({ description: 'Who is suggesting it (a wall screen must say; a person’s own device is them).' }),
 });
+/** What POST /api/questions accepts (length, two to four choices or none, no links); an import checks each question with it. */
+export const questionAllowed = (text: string, choices: string[]) => QuestionInput.safeParse({ text, choices }).success && !hasLink(text) && !choices.some(hasLink);
 
 questionsRoutes.openapi(
   createRoute({

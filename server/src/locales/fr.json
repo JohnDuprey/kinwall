@@ -1179,7 +1179,6 @@
   "error|Pet details belong to a pet.": "Les détails d’un animal concernent un animal.",
   "error|Pet not found.": "Animal introuvable.",
   "error|Pets cannot act as people in an import.": "Les animaux ne peuvent pas agir comme des personnes dans une importation.",
-  "error|The holiday countdown's first day in the file isn't a real date.": "Le premier jour du compte à rebours des fêtes dans le fichier n’est pas une vraie date.",
   "error|Pets do not use people’s settings.": "Les animaux n’utilisent pas les réglages des personnes.",
   "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Ses questions du bilan sont désactivées (Paramètres → Famille → Bilans)",
   "error|Only a grown-up's device can hide a memory.": "Seul l’appareil d’un adulte peut masquer un souvenir.",

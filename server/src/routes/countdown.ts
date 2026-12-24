@@ -41,7 +41,7 @@ export const GRACE_DAYS = 7;
 const json = <T extends z.ZodTypeAny>(schema: T, description = 'ok') => ({ description, content: { 'application/json': { schema } } });
 const err = (description: string) => json(ErrorSchema, description);
 
-const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
+export const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const CountdownDaySchema = z
@@ -115,6 +115,24 @@ type DayRow = { day: number; kind: 'points' | 'gift'; points: number; title: str
 
 /** The countdown's own settings rows (export carries them with its days). */
 export const COUNTDOWN_KEYS = ['countdownTitle', 'countdownStart', 'countdownStyles', 'countdownStyleOrder', 'countdownNeedsOk', 'countdownAfterChores', 'countdownOpensAt'] as const;
+
+/** What PUT /api/countdown would store for each settings row; an import keeps only rows that pass. */
+const SETTING_OK: Record<(typeof COUNTDOWN_KEYS)[number], (v: string) => boolean> = {
+  countdownTitle: (v) => v.trim().length <= 60,
+  countdownStart: (v) => v === '' || isDay(v),
+  countdownStyles: (v) => v.split(',').every((x) => (STYLES as readonly string[]).includes(x)),
+  countdownStyleOrder: (v) => v === 'rotate' || v === 'random',
+  countdownNeedsOk: (v) => v === '' || v === '1',
+  countdownAfterChores: (v) => v === '' || v === '1',
+  countdownOpensAt: (v) => v === '' || TIME.test(v),
+};
+export const countdownSettingAllowed = (key: string, value: unknown): key is (typeof COUNTDOWN_KEYS)[number] =>
+  typeof value === 'string' && Object.hasOwn(SETTING_OK, key) && SETTING_OK[key as (typeof COUNTDOWN_KEYS)[number]](value);
+/** A day as PUT /api/countdown takes it (points 0-500, a gift has a name), numbered 1 to MAX_DAYS. */
+export const countdownDayAllowed = (d: { day?: unknown; kind?: unknown; title?: unknown; imageUrl?: unknown }) => {
+  const r = CountdownDaySchema.safeParse(d);
+  return r.success && Number.isInteger(d.day) && (d.day as number) >= 1 && (d.day as number) <= MAX_DAYS && (r.data.kind !== 'gift' || !!r.data.title);
+};
 
 async function readConfig(db: KinwallDb) {
   const { results } = await db.prepare(`SELECT key, value FROM settings WHERE key IN (${COUNTDOWN_KEYS.map(() => '?').join(', ')})`).bind(...COUNTDOWN_KEYS).all<{ key: string; value: string }>();

@@ -426,6 +426,68 @@ test('export + import: the family’s own questions and the holiday countdown’
   const fresh = makeApp();
   assert.equal((await importFile(fresh, older)).status, 200);
   assert.deepEqual([(await exported(fresh)).familyQuestions, (await exported(fresh)).countdownDays, (await exported(fresh)).countdownSettings], [[], [], {}]);
-  // A first day that isn't a date is refused, like the countdown's own setup refuses it.
-  for (const countdownStart of ['soon', '2026-13-45', '2026-02-30']) assert.equal((await importFile(makeApp(), { ...file, countdownSettings: { countdownStart } })).status, 400, countdownStart);
+});
+
+const countdownOf = async (request: ReturnType<typeof makeApp>) => (await (await request('/api/countdown')).json()) as any;
+const putCountdown = (request: ReturnType<typeof makeApp>, days: number, extra: Record<string, unknown> = {}) =>
+  request('/api/countdown', { method: 'PUT', body: JSON.stringify({ title: 'Old countdown', start: '2026-12-01', days: Array.from({ length: days }, () => ({ kind: 'points', points: 1 })), gate: { needsOk: false, afterChores: true, opensAt: '18:00' }, ...extra }) });
+
+test('import: a file with a countdown replaces the countdown here as a whole; a file without one leaves it alone', async () => {
+  const file = {
+    ...(await exported(makeApp())),
+    countdownDays: Array.from({ length: 12 }, (_, i) => ({ day: i + 1, kind: 'points', points: 2, title: null, imageUrl: null, message: null })),
+    countdownSettings: { countdownTitle: 'Advent', countdownStart: '2026-12-13' },
+  };
+  const target = makeApp();
+  assert.equal((await putCountdown(target, 24)).status, 200);
+  assert.equal((await importFile(target, file)).status, 200);
+  const now = await countdownOf(target);
+  // Days 13 to 24 and the old gate (not in the file) are gone: the file's countdown, nothing else.
+  assert.deepEqual([now.title, now.start, now.days.length, now.gate], ['Advent', '2026-12-13', 12, { needsOk: false, afterChores: false, opensAt: null }]);
+
+  const kept = makeApp();
+  assert.equal((await putCountdown(kept, 24)).status, 200);
+  const before = await countdownOf(kept);
+  const older = { ...file };
+  delete (older as any).countdownDays;
+  delete (older as any).countdownSettings;
+  assert.equal((await importFile(kept, older)).status, 200);
+  assert.equal((await importFile(kept, { ...file, countdownDays: [], countdownSettings: {} })).status, 200); // a newer file with no countdown
+  assert.deepEqual(await countdownOf(kept), before);
+});
+
+test('import: questions, countdown days and countdown settings outside the usual limits are skipped, and the rest of the file still comes in', async () => {
+  const base = await exported(makeApp());
+  const q = (id: string, over: Record<string, unknown> = {}) => ({ id, text: 'What is your favorite dinosaur?', choices: [], status: 'approved', suggestedBy: null, askedOn: null, createdAt: '2026-12-01T10:00:00.000Z', ...over });
+  const file = {
+    ...base,
+    familyQuestions: [
+      q('ok', { choices: ['T. rex', 'Triceratops'], askedOn: '2026-12-20' }),
+      q('long', { text: 'x'.repeat(121) }), q('short', { text: 'Hi' }), q('one-choice', { choices: ['Only'] }), q('five', { choices: ['a', 'b', 'c', 'd', 'e'] }),
+      q('long-choice', { choices: ['y'.repeat(41), 'ok'] }), q('link', { text: 'Take the quiz at Maya.me/quiz' }), q('link-choice', { choices: ['example.com', 'No'] }),
+      q('asked', { askedOn: '2026-13-01' }), q('created', { createdAt: 'yesterday' }), q('status', { status: 'maybe' }), { id: 'shape', text: 42 },
+    ],
+    countdownDays: [
+      { day: 1, kind: 'points', points: 5, title: null, imageUrl: null, message: null },
+      { day: 2, kind: 'gift', points: 0, title: null, imageUrl: null, message: null }, // a gift needs a name
+      { day: 3, kind: 'points', points: 900, title: null, imageUrl: null, message: null },
+      { day: 40, kind: 'points', points: 1, title: null, imageUrl: null, message: null },
+      { day: 4, kind: 'points', points: 1, title: null, imageUrl: null, message: 'z'.repeat(201) },
+    ],
+    countdownSettings: { countdownTitle: 't'.repeat(61), countdownStart: '2026-02-30', countdownStyles: 'snow,glitter', countdownStyleOrder: 'sideways', countdownNeedsOk: 'yes', countdownAfterChores: '1', countdownOpensAt: '25:00', countdownColor: 'red' },
+  };
+  const target = makeApp();
+  const res = await importFile(target, file);
+  assert.equal(res.status, 200, await res.clone().text());
+  const after = await exported(target);
+  assert.deepEqual(after.familyQuestions.map((x: any) => x.id), ['ok']);
+  assert.deepEqual(after.countdownDays.map((d: any) => d.day), [1]);
+  assert.deepEqual(after.countdownSettings, { countdownAfterChores: '1' });
+  for (const countdownStart of ['soon', '2026-13-45', '2026-02-30']) {
+    const r = await importFile(makeApp(), { ...file, familyQuestions: [], countdownSettings: { countdownStart } });
+    assert.equal(r.status, 200, countdownStart);
+  }
+  const good = makeApp();
+  assert.equal((await importFile(good, { ...file, countdownSettings: { countdownTitle: 'Advent', countdownStart: '2026-12-01', countdownStyles: 'snow,stars', countdownStyleOrder: 'random', countdownNeedsOk: '1', countdownOpensAt: '07:30' } })).status, 200);
+  assert.deepEqual((await exported(good)).countdownSettings, { countdownNeedsOk: '1', countdownOpensAt: '07:30', countdownStart: '2026-12-01', countdownStyleOrder: 'random', countdownStyles: 'snow,stars', countdownTitle: 'Advent' });
 });
