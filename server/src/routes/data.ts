@@ -178,6 +178,8 @@ const ExportSchema = z
         itemsRev: z.number().optional(), // computed, and older exports predate it
         lastDoneAt: z.string().nullable().default(null), // older exports predate who-did-what (0078)
         lastDoneBy: ActorSchema.nullable().default(null),
+        startsOn: z.iso.date().nullable().default(null), // older exports predate occasions (0189)
+        endsOn: z.iso.date().nullable().default(null),
         items: z.array(
           // Older exports predate event links, priority, steps and aisles.
           ListItemSchema.omit({ meals: true }).extend({
@@ -345,9 +347,9 @@ dataRoutes.openapi(
       db.prepare('SELECT calendar_id, series_id, category_id FROM event_series_category_overrides ORDER BY calendar_id, series_id'),
       db.prepare('SELECT id, title, emoji, member_id, points, rrule, due_date, due_time, active, sort, created_at, list_id, plugin_id, plugin_minutes, needs_approval, approve_timed_play, archived, library_id, timer_minutes, repeat_goal, group_id, category, ongoing, source_id, school_subject_id, school_kind, school_minutes, school_days_off, eligible_member_ids, pet_ids FROM chores ORDER BY sort, created_at'),
       db.prepare('SELECT id, chore_id, date, member_id, completed_at, points_awarded, status FROM chore_completions ORDER BY date'),
-      db.prepare('SELECT id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, is_default, sort, archived, created_at, last_done_at, last_done_by, last_done_by_label FROM lists ORDER BY sort, created_at'),
+      db.prepare('SELECT id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, is_default, sort, archived, created_at, last_done_at, last_done_by, last_done_by_label, starts_on, ends_on FROM lists ORDER BY sort, created_at'),
       db.prepare(
-        'SELECT id, list_id, title, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, got_on, event_id, priority, done, done_at, done_by, done_by_label, added_by, added_by_label, sort, created_at, updated_at FROM list_items ORDER BY sort, created_at',
+        'SELECT id, list_id, title, notes, quantity, store, category, aisle, member_id, for_member_ids, on_sale, due_date, got_on, event_id, priority, done, done_at, done_by, done_by_label, added_by, added_by_label, from_list_id, had_at, sort, created_at, updated_at FROM list_items ORDER BY sort, created_at',
       ),
       db.prepare('SELECT id, item_id, title, done, done_at, sort, created_at, added_by, added_by_label, done_by, done_by_label FROM list_item_steps ORDER BY sort, created_at'),
       db.prepare('SELECT list_id, kind, name, sort FROM list_groups ORDER BY sort'),
@@ -1173,6 +1175,8 @@ dataRoutes.openapi(
           last_done_at: l.lastDoneAt,
           last_done_by: l.lastDoneBy?.memberId ?? null,
           last_done_by_label: l.lastDoneBy?.label ?? null,
+          starts_on: l.kind === 'todo' && l.purpose === 'pantry' && l.startsOn && l.endsOn ? l.startsOn : null,
+          ends_on: l.kind === 'todo' && l.purpose === 'pantry' && l.startsOn && l.endsOn ? l.endsOn : null,
         })),
         { ...keepCreated, expr: { last_done_by: memberRef('last_done_by') } },
       ),
@@ -1195,6 +1199,8 @@ dataRoutes.openapi(
           on_sale: i.onSale ? 1 : 0,
           due_date: i.dueDate,
           got_on: i.gotOn ?? null,
+          from_list_id: i.fromListId ?? null,
+          had_at: i.hadAt ?? null,
           event_id: i.eventId,
           priority: i.priority,
           done: i.done ? 1 : 0,

@@ -802,6 +802,8 @@ export const ListSchema = z
     itemsRev: z.number().openapi({ description: "Goes up whenever this list's items or their steps change. Sync clients compare it to skip refetching an unchanged list's detail." }),
     lastDoneAt: z.string().nullable().openapi({ description: 'Reusable lists: when it was last reset with something checked (Reset, or its chore done). Null until then.' }),
     lastDoneBy: ActorSchema.nullable().openapi({ description: 'Reusable lists: who last did it (whoever reset it, or did its chore). Null when unknown.' }),
+    startsOn: z.string().nullable().openapi({ description: "Occasions (a pantry list holding food set aside for a holiday, a party or a trip): its first day, YYYY-MM-DD in the household's calendar. Null on every other list." }),
+    endsOn: z.string().nullable().openapi({ description: "Occasions: its last day, roughly (YYYY-MM-DD, household). On it a grown-up's phone gets one reminder while food is left; the day after, the app asks what to do with the leftovers (POST /api/lists/{id}/leftovers). Null on every other list." }),
   })
   .openapi('List');
 
@@ -818,6 +820,8 @@ export const ListInputSchema = z
     sortBy: ListSortBySchema.optional(),
     keepChecked: z.boolean().optional().openapi({ description: KeepCheckedDoc }),
     catalog: ListCatalogSchema.optional(),
+    startsOn: z.iso.date().nullable().optional().openapi({ description: 'Pantry lists: makes it an occasion from this day (YYYY-MM-DD, household). Send endsOn with it; null (both) makes it a plain pantry list. Not on a kid\'s own device.' }),
+    endsOn: z.iso.date().nullable().optional().openapi({ description: 'Occasions: its last day, on or after startsOn (the same day for one party).' }),
   })
   .openapi('ListInput');
 
@@ -837,6 +841,8 @@ export const ListPatchSchema = z
     sort: z.number().optional(),
     archived: z.boolean().optional(),
     isDefault: z.boolean().optional().openapi({ description: "true makes this shopping list its type's default (the previous one stops being it); false clears it. Parent devices only." }),
+    startsOn: z.iso.date().nullable().optional().openapi({ description: 'Pantry lists: makes it an occasion from this day (YYYY-MM-DD, household). With endsOn, or either alone to move one end; null (both) makes it a plain pantry list. Parent devices only.' }),
+    endsOn: z.iso.date().nullable().optional().openapi({ description: 'Occasions: its last day, on or after startsOn (the same day for one party).' }),
   })
   .openapi('ListPatch');
 
@@ -874,6 +880,8 @@ export const ListItemSchema = z
     onSale: z.boolean().openapi({ description: 'On sale this trip (shopping lists). Cleared when the item is checked off.' }),
     dueDate: z.string().nullable().openapi({ description: 'YYYY-MM-DD. On a pantry list (purpose pantry), the use-by (or best-by) date: before today (household timezone) it counts as overdue, i.e. expired.' }),
     gotOn: z.iso.date().nullable().optional().openapi({ description: 'YYYY-MM-DD food was bought or received (pantry lists). null when unknown; omitted by older exports.' }),
+    fromListId: z.string().nullable().optional().openapi({ description: 'On an occasion: the pantry list it was set aside from, where it goes back as a leftover. Null elsewhere.' }),
+    hadAt: z.string().nullable().optional().openapi({ description: 'When food on an occasion was first tasted (Had one or used up). Null while untouched.' }),
     eventId: z.string().nullable(), // linked calendar event (series id for a recurring local event)
     priority: ListItemPrioritySchema, // open urgent/high items sort first, low last (see ListSortBySchema)
     done: z.boolean(),
@@ -994,6 +1002,23 @@ export const PantryStockedSchema = z
     skipped: z.array(z.string()).openapi({ description: 'Titles left out because the same food is already open on that list.' }),
   })
   .openapi('PantryStocked');
+export const PantryRecentQuerySchema = z.object({
+  days: z.string().regex(/^\d{1,2}$/, 'a whole number of days').transform(Number).refine((n) => n >= 1 && n <= 60, 'between 1 and 60').optional()
+    .openapi({ type: 'integer', description: 'Food got on within this many days, today included. Default 14, 1 to 60.' }),
+});
+export const PantryReceiptSchema = z
+  .object({
+    gotOn: z.string().openapi({ description: 'YYYY-MM-DD the food was got on.' }),
+    addedBy: ActorSchema.nullable().openapi({ description: 'Who put it on the pantry list: a member, or a device or app by its name (a store sync\'s key). Null when unknown.' }),
+    items: z.array(PantryItemSchema.extend({ fromListId: z.string().nullable().openapi({ description: 'Set aside for an occasion (listId is the occasion): the pantry list it came from.' }) })),
+  })
+  .openapi('PantryReceipt');
+export const PantryRecentSchema = z
+  .object({
+    today: z.string(),
+    receipts: z.array(PantryReceiptSchema).openapi({ description: 'Open food on unarchived pantry lists (occasions too) got on in the last `days`, one receipt per day and who added it, newest first; items A-Z.' }),
+  })
+  .openapi('PantryRecent');
 export const PantryExpiringSchema = z
   .object({
     today: z.string().openapi({ description: "The household's today, YYYY-MM-DD." }),
@@ -1148,6 +1173,23 @@ export const ListItemMoveSchema = z
   .object({ itemIds: z.array(z.string()).min(1).max(1000), toListId: z.string().min(1).openapi({ description: 'Another list of the same type.' }) })
   .openapi('ListItemMove');
 
+export const HadOneSchema = z
+  .object({ quantity: z.string().max(200).nullable().openapi({ description: "The quantity this device showed when someone tapped Had one. When the item's quantity is no longer that (another device just counted one), nothing changes and the item comes back as it is now." }) })
+  .openapi('HadOne');
+export const LeftoversSchema = z
+  .object({
+    gone: z.array(z.string()).max(1000).openapi({ description: 'Items eaten or thrown out: ticked (used up).' }),
+    keep: z.array(z.string()).max(1000).openapi({ description: 'Items still good: back to the pantry list each came from (fromListId), or the first pantry list when that one is gone or archived.' }),
+  })
+  .openapi('Leftovers');
+export const LeftoversDoneSchema = z
+  .object({
+    gone: z.number().int().openapi({ description: 'How many were ticked now (ones already done or not on the occasion any more are skipped, so a retry is safe).' }),
+    kept: z.number().int().openapi({ description: 'How many went back to a pantry list now.' }),
+    archived: z.boolean().openapi({ description: 'The occasion is archived: nothing is left open on it.' }),
+  })
+  .openapi('LeftoversDone');
+
 export const ListReorderSchema = z.object({ itemIds: z.array(z.string()).max(1000) }).openapi('ListReorder');
 
 export const ListOrderSchema = z
@@ -1251,6 +1293,7 @@ export const PushSubscriptionPrefsSchema = z
     schoolReminders: z.boolean().default(true).openapi({ description: "School: before the bus and a grown-up's drop-off or pickup, on school days, and on a kid's own device the question about tomorrow's lunch." }),
     outingReminders: z.boolean().default(true).openapi({ description: 'Outings: heads-ups for ⭐ outings, ticket dates and last chances.' }),
     upkeepReminders: z.boolean().default(true).openapi({ description: 'Home upkeep: jobs coming up, due and late, and warranties ending.' }),
+    occasionReminders: z.boolean().default(true).openapi({ description: "Set-aside food: on an occasion's last day, one reminder of what's left. Grown-ups' full-access devices only." }),
     weeklyRecap: z.boolean().optional().openapi({ description: "Our week: a short recap of the family's last week, once a week on its first day at 9:00. Grown-ups' full-access devices only; off by default." }),
     medicationNames: z.boolean().openapi({ description: 'Medicine names and doses in medication reminders on this device (off: "Time for Leo\'s medicine" only; push text shows on lock screens).' }),
   })

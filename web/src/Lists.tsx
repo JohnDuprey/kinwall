@@ -40,6 +40,8 @@ import { useBackClose } from './backStack.ts'
 import { DAY, formatDate, intlLocale, t, tn, msg, tm } from './i18n.ts'
 import { TaskSyncAlert, TaskSyncField, TaskSyncLine, useTaskLink } from './TaskApps.tsx'
 import { everyoneWord, showsFor } from './family.ts'
+import { countable, isOccasion, occasionPhase, toUseSoon, untouchedFirst } from './occasion.ts'
+import { HadOneButton, JustPutAwaySheet, OccasionChips, OccasionDateFields, OccasionLeftoversSheet } from './Occasions.tsx'
 
 // The list types in the edit sheet, each with its icon (Groceries first among the shopping ones).
 const TYPE_ICON: Record<ListType, typeof CartIcon> = { todo: CheckIcon, groceries: BasketIcon, shopping: CartIcon, pantry: JarIcon, reusable: RepeatIcon }
@@ -163,11 +165,17 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
   const keepChecked = keepTouched ?? (existing && kind === existing.kind ? existing.keepChecked : kind !== 'todo')
   const [isDefault, setDefault] = useState(!!existing?.isDefault)
   const [restock, setRestock] = useState(!!existing?.restock) // pantry lists: used-up food goes on the grocery list
+  // Pantry lists: food set aside for an occasion, with rough dates (occasion.ts).
+  const [occasion, setOccasion] = useState(!!existing?.startsOn)
+  const [from, setFrom] = useState(existing?.startsOn ?? todayKey())
+  const [until, setUntil] = useState(existing?.endsOn ?? todayKey())
+  const datesOk = !occasion || type !== 'pantry' || (!!from && !!until && until >= from)
   const defaultable = !!existing && (type === 'groceries' || type === 'shopping') && type === listType(existing) // a type change clears it on the server
 
   const submit = async () => {
-    if (!name.trim() || !isSingleEmoji(emoji)) return
-    const body = { name: name.trim(), ...typeFields(type), ...(type === 'pantry' ? { restock } : {}), emoji, color, memberIds, ...(keepTouched !== null ? { keepChecked } : {}), ...(defaultable && isDefault !== !!existing?.isDefault ? { isDefault } : {}) }
+    if (!name.trim() || !isSingleEmoji(emoji) || !datesOk) return
+    const dates = type === 'pantry' && occasion ? { startsOn: from, endsOn: until } : { startsOn: null, endsOn: null }
+    const body = { name: name.trim(), ...typeFields(type), ...(type === 'pantry' ? { restock, ...dates } : {}), emoji, color, memberIds, ...(keepTouched !== null ? { keepChecked } : {}), ...(defaultable && isDefault !== !!existing?.isDefault ? { isDefault } : {}) }
     try {
       if (existing) { await api.updateList(existing.id, body); onSaved() }
       else onSaved(await api.createList(body)) // opened next
@@ -190,7 +198,7 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
     <Sheet title={existing ? t('Edit list') : t('New list')} onClose={onClose} dirty="auto"
       actions={
         <>
-          <button className="btn btn-primary" onClick={submit} disabled={!name.trim() || !isSingleEmoji(emoji)}>{existing ? t('Save') : t('Add list')}</button>
+          <button className="btn btn-primary" onClick={submit} disabled={!name.trim() || !isSingleEmoji(emoji) || !datesOk}>{existing ? t('Save') : t('Add list')}</button>
         </>
       }>
       <div className="field">
@@ -216,6 +224,12 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
         <div className="field">
           <Switch checked={restock} onChange={() => setRestock(!restock)} label={t('Add used-up food to the grocery list')} id="list-restock" hint={t('Checking something off adds it to your default Groceries list, unless it’s already there. Untick it by mistake and it comes back off.')} />
 
+        </div>
+      )}
+      {type === 'pantry' && (
+        <div className="field">
+          <Switch checked={occasion} onChange={() => setOccasion(!occasion)} label={t('For an occasion')} id="list-occasion" hint={t('Food set aside for a holiday, a party or a trip, so nobody eats it first.')} />
+          {occasion && <OccasionDateFields from={from} until={until} onFrom={setFrom} onUntil={setUntil} />}
         </div>
       )}
       {defaultable && (
@@ -321,8 +335,9 @@ function SaleField({ id, on, onChange }: { id: string; on: boolean; onChange: (o
   )
 }
 
-function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisleOrder, trip, siblingIds, upcoming, byId, moveTargets, kept = [], readOnly, onClose, onSaved }: {
+function ItemEditSheet({ listId, item, kind, occasion, manual, members, suggestions, aisleOrder, trip, siblingIds, upcoming, byId, moveTargets, kept = [], readOnly, onClose, onSaved }: {
   listId: string; item: ListItem; kind: ItemKind; manual: boolean; members: Member[]
+  occasion?: boolean // food set aside for an occasion: a grown-up to ask first (the item's assignee)
   kept?: string[] // pantry lists: where food can be kept (Fridge, Freezer, the family's own)
   readOnly?: boolean // a kid's device, someone else's item: shown, not changed (the server refuses it too)
   moveTargets: List[] // the other lists of this type: "Move to…" (hidden when there are none)
@@ -376,7 +391,7 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
       ...(kind === 'shopping' && !trip ? { aisle: aisle.trim() || null } : {}),
       ...(kind === 'shopping' && trip && aisle.trim() !== initialAisle ? { aisle: aisle.trim() || null, aisleStore: trip } : {}),
       // Assignees on to-do and reusable lists (a routine has each person's jobs); due dates are to-do only.
-      ...(kind !== 'shopping' && !pantry ? { memberId } : {}),
+      ...((kind !== 'shopping' && !pantry) || occasion ? { memberId } : {}),
       ...(showFor ? { forMemberIds: forIds } : {}),
       ...(showDue ? { dueDate: dueDate || null } : {}),
       ...(eventId !== item.eventId ? { eventId } : {}), // only when changed: a link to a since-deleted event still saves
@@ -487,6 +502,16 @@ function ItemEditSheet({ listId, item, kind, manual, members, suggestions, aisle
         {/* Food at home: how much, until when, and where it is. */}
         {quantityAndPlace}
         {dueField}
+        {occasion && <div className="field">
+          <label>{t('Ask first')}</label>
+          <div className="chip-row">
+            <button className={`chip ${memberId === null ? 'active' : ''}`} aria-pressed={memberId === null} onClick={() => setMemberId(null)}>{t('Anyone can have it')}</button>
+            {members.filter(m => m.grownUp || m.id === memberId).map(m => (
+              <button key={m.id} className={`chip ${memberId === m.id ? 'active' : ''}`} aria-pressed={memberId === m.id} style={{ ['--chip-color' as string]: m.color }} onClick={() => setMemberId(m.id)}><ChipFace m={m} /> {m.name}</button>
+            ))}
+          </div>
+          <p className="field-hint">{t('Kids see who to ask, and can’t tick it off themselves.')}</p>
+        </div>}
         <ValuePicker id="item-kept" label={t('Where it’s kept')} value={category} options={kept} newLabel={t('Somewhere else…')} placeholder={t('e.g. Garage freezer')} onChange={setCategory} noneLabel={t('Not set')} />
       </>}
       {kind !== 'shopping' && !pantry && assignField /* a to-do's: who and when come first */}
@@ -829,8 +854,11 @@ function ListViewSheet({ list, stores, store, onStore, onGroupBy, onSortBy, onRe
   )
 }
 
-function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle, from, readOnly, onDelete }: {
+function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle, from, readOnly, onDelete, hadOne, askFirst, untouched }: {
   item: ListItem; kind: ItemKind; groupBy: ListGroupBy; members: Member[]; event?: EventInstance; onToggle: () => void; onOpen: () => void
+  hadOne?: React.ReactNode // an occasion's countable food: the Had one button
+  askFirst?: Member // an occasion's food someone asked to be asked about first
+  untouched?: boolean
   onDelete?: () => void // parent devices: swipe the row left to delete (SwipeRow)
   readOnly?: boolean // a kid's device, someone else's item: the tick shows but doesn't change
   handle?: React.ReactNode
@@ -879,11 +907,14 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
         {(showStore || showAisle || showCategory) && (
           <div className="list-item-meta">{[showStore ? item.store : null, showAisle ? item.aisle : null, showCategory ? item.category : null].filter(Boolean).join(' · ')}</div>
         )}
+        {askFirst && <div className="list-item-meta list-item-ask"><span aria-hidden="true">🙋 </span>{t('Ask {name} first', { name: askFirst.name })}</div>}
+        {untouched && <div className="list-item-meta">{t('Nobody’s had any yet')}</div>}
         {!!item.meals?.length && <div className="list-item-meta list-item-meals"><span aria-hidden="true">🍽️ </span>{t('For {meals}', { meals: item.meals.join(', ') })}</div>}
         {event && <div className="list-item-meta" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><CalendarIcon width={12} height={12} style={{ flexShrink: 0 }} />{eventLabel(event)}</div>}
       </div>
       {item.onSale && <div className="list-item-chip list-item-sale"><span aria-hidden="true">🏷️ </span>{t('Sale')}</div>}
       {item.quantity && <div className="list-item-chip">{item.quantity}</div>}
+      {!item.done && hadOne}
       {assignee && <Face m={assignee} className="member-avatar-sm" role="img" aria-label={t('For {name}', { name: assignee.name })} />}
       {handle}
     </div>
@@ -1776,6 +1807,8 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const [reorderGroups, setReorderGroups] = useState(false)
   const [viewing, setViewing] = useState(false) // the View sheet: group, sort, show store
   const [cataloging, setCataloging] = useState(false) // the list type's catalog
+  const [puttingAway, setPuttingAway] = useState(false) // a pantry's Just put away: set food aside for an occasion
+  const [finishing, setFinishing] = useState(false) // an occasion that's over: put what's left back
   const [showDone, setShowDone] = useState(false)
   const [selectedStore, setSelectedStore] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -2127,18 +2160,30 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const openItem = (item: ListItem) => setEditItem(detail.items.find(i => i.id === item.id) ?? item)
   // The other list's items on a combined trip: that list's owners aren't loaded here, so just the item's own.
   const mine = (i: ListItem) => canChangeItem(i, !i.listId || i.listId === listId ? list : { memberIds: [] }, kid)
+  // An occasion (occasion.ts): Had one on countable food, who to ask first, and food to use soon first.
+  const today = settings.timezone ? todayKeyInTz(settings.timezone) : todayKey()
+  const occasion = isOccasion(list)
+  const phase = occasion ? occasionPhase(list.startsOn, list.endsOn, today) : null
+  const occ = (i: ListItem) => !occasion ? {} : {
+    untouched: !i.done && !i.hadAt,
+    askFirst: i.memberId ? members.find(m => m.id === i.memberId) : undefined,
+    hadOne: mine(i) && countable(i.quantity) ? <HadOneButton listId={listId} item={i} onDone={() => load()} /> : undefined,
+  }
   const delFor = (i: ListItem) => (parentDevice && (!i.listId || i.listId === listId) ? () => swipeDelete(i) : undefined) // swipe to delete: parent devices, this list's items
   const stores = [...new Set(items.map(i => i.store).filter((v): v is string => !!v))].sort()
   const filtered = selectedStore ? items.filter(i => i.store === selectedStore || i.store === null) : items
   // Keep checked in place: ticked items stay put, crossed off, and the order doesn't move under you.
   const keep = list.keepChecked
-  const cmp = compareItems(list.sortBy, todayKey(), { keepChecked: keep, aisleOrder, eventDue: eventDueMap(byId) })
+  const baseCmp = compareItems(list.sortBy, todayKey(), { keepChecked: keep, aisleOrder, eventDue: eventDueMap(byId) })
+  const cmp = (a: ListItem, b: ListItem) => (occasion && !keep && list.sortBy !== 'manual' ? untouchedFirst(a, b) : 0) || baseCmp(a, b)
   const openItems = keep ? filtered : filtered.filter(i => !i.done)
   const doneItems = keep ? [] : filtered.filter(i => i.done)
   const checked = filtered.filter(i => i.done && mine(i)) // a kid's device checks out only what it may change
   const groupKind = list.groupBy === 'aisle' ? 'store' : list.groupBy // aisle groups follow the store order
   const groupNamesForOrder = groups.filter(g => g.kind === groupKind).sort((a, b) => a.sort - b.sort).map(g => g.name)
-  const groupedOpen = groupItems(openItems, list.groupBy, groupNamesForOrder, list.sortBy, cmp, aisleOrder, itemKind(list) === 'pantry')
+  const grouped = groupItems(occasion ? openItems.filter(i => !toUseSoon(i, today)) : openItems, list.groupBy, groupNamesForOrder, list.sortBy, cmp, aisleOrder, itemKind(list) === 'pantry')
+  const soon = occasion && list.groupBy !== 'none' ? openItems.filter(i => toUseSoon(i, today)).sort(cmp) : []
+  const groupedOpen = soon.length ? [{ name: t('Use soon'), items: soon }, ...grouped] : grouped
   const manual = list.sortBy === 'manual'
   const reorderable = list.groupBy === 'store' || list.groupBy === 'category'
   const reorderableNames = reorderable ? [...new Set(items.map(i => (list.groupBy === 'store' ? i.store : i.category)).filter((v): v is string => !!v))] : []
@@ -2221,7 +2266,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
 
   const siblingIds = items.slice().sort((a, b) => a.sort - b.sort).map(i => i.id)
   const editSheet = editItem && (
-    <ItemEditSheet listId={listId} item={editItem} kind={itemKind(list)} kept={itemKind(list) === 'pantry' ? keptOptions(items) : undefined} readOnly={!mine(editItem)} manual={manual} members={members} suggestions={suggestions} aisleOrder={aisleOrder} trip={tripAt} siblingIds={siblingIds} upcoming={upcoming} byId={byId}
+    <ItemEditSheet listId={listId} item={editItem} kind={itemKind(list)} occasion={occasion && !kid} kept={itemKind(list) === 'pantry' ? keptOptions(items) : undefined} readOnly={!mine(editItem)} manual={manual} members={members} suggestions={suggestions} aisleOrder={aisleOrder} trip={tripAt} siblingIds={siblingIds} upcoming={upcoming} byId={byId}
       moveTargets={lists.filter(l => !l.archived && l.id !== listId && listType(l) === listType(list))}
       onClose={() => { setEditItem(null); load() }} onSaved={() => { setEditItem(null); load() }} />
   )
@@ -2322,6 +2367,20 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
         {parentDevice && <button className="btn btn-secondary" onClick={() => setEditList(true)} aria-label={t('Edit list {name}', { name: list.name })}>{t('Edit')}</button>} {/* a list's settings, archive and delete are for parent devices; View stays */}
       </div>
       {taskLink && <TaskSyncAlert link={taskLink} />}
+      {occasion && <div className="occasion-head">
+        <OccasionChips list={list} items={detail.items} today={today} />
+        {phase?.phase === 'over' && openItems.some(i => !i.done) ? (
+          <div className="occasion-over" role="status">
+            <span>{tn(openItems.length, '{name} is over. {n} thing is left.', '{name} is over. {n} things are left.', { name: list.name })}</span>
+            {!kid && <button className="btn btn-primary" onClick={() => setFinishing(true)} aria-haspopup="dialog">{t('Put leftovers back')}</button>}
+          </div>
+        ) : phase?.phase !== 'over' && <p className="field-hint">{t('Help yourself! Tap the circle when it’s gone.')}</p>}
+      </div>}
+      {itemKind(list) === 'pantry' && !occasion && !kid && (
+        <div className="list-actions">
+          <button className="btn btn-secondary list-put-away-btn" onClick={() => setPuttingAway(true)} aria-haspopup="dialog"><span aria-hidden="true">🧾</span>{t('Just put away')}</button>
+        </div>
+      )}
 
       {list.kind !== 'shopping' && !isPhone && (
         <div className="list-add-bar">
@@ -2396,7 +2455,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
             <div className="empty-card"><span className="emoji">✨</span>{t('All done!')}</div>
           ) : (
             <DragList items={openItems.slice().sort(cmp)} onReorder={reorderWithin} fixed={!manual}
-              renderRow={(item, handle) => <ItemRow item={item} kind={itemKind(list)} groupBy={list.groupBy} members={members} event={item.eventId ? byId.get(item.eventId) : undefined} onToggle={() => toggle(item)} onOpen={() => openItem(item)} handle={handle} readOnly={!mine(item)} onDelete={delFor(item)} />} />
+              renderRow={(item, handle) => <ItemRow item={item} kind={itemKind(list)} groupBy={list.groupBy} members={members} event={item.eventId ? byId.get(item.eventId) : undefined} onToggle={() => toggle(item)} onOpen={() => openItem(item)} handle={handle} readOnly={!mine(item)} onDelete={delFor(item)} {...occ(item)} />} />
           )
         ) : groupedOpen.length === 0 ? (
           <div className="empty-card"><span className="emoji">✨</span>{t('All done!')}</div>
@@ -2405,7 +2464,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
             <div key={g.name} className="list-group">
               <h3 className="list-group-title" style={{ margin: 0 }}>{g.name}</h3>
               <DragList items={g.items} onReorder={reorderWithin} fixed={!manual}
-                renderRow={(item, handle) => <ItemRow item={item} kind={itemKind(list)} groupBy={list.groupBy} members={members} event={item.eventId ? byId.get(item.eventId) : undefined} onToggle={() => toggle(item)} onOpen={() => openItem(item)} handle={handle} readOnly={!mine(item)} onDelete={delFor(item)} />} />
+                renderRow={(item, handle) => <ItemRow item={item} kind={itemKind(list)} groupBy={list.groupBy} members={members} event={item.eventId ? byId.get(item.eventId) : undefined} onToggle={() => toggle(item)} onOpen={() => openItem(item)} handle={handle} readOnly={!mine(item)} onDelete={delFor(item)} {...occ(item)} />} />
             </div>
           ))
         )}
@@ -2419,7 +2478,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
               <button className="link-btn" onClick={() => startCheckout(doneItems.filter(mine), list.kind)}>{list.kind === 'reusable' ? t('Reset list') : itemKind(list) === 'pantry' ? t('Clear used up') : t('Clear checked')}</button>
             </div>
             {showDone && doneItems.slice().sort((a, b) => a.sort - b.sort).map(item => (
-              <ItemRow key={item.id} item={item} kind={itemKind(list)} groupBy={list.groupBy} members={members} event={item.eventId ? byId.get(item.eventId) : undefined} onToggle={() => toggle(item)} onOpen={() => openItem(item)} readOnly={!mine(item)} onDelete={delFor(item)} />
+              <ItemRow key={item.id} item={item} kind={itemKind(list)} groupBy={list.groupBy} members={members} event={item.eventId ? byId.get(item.eventId) : undefined} onToggle={() => toggle(item)} onOpen={() => openItem(item)} readOnly={!mine(item)} onDelete={delFor(item)} {...occ(item)} />
             ))}
           </div>
         )}
@@ -2442,6 +2501,8 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       </div>}
       {!shopping && storeSheet}
       {leftoversSheet}
+      {puttingAway && <JustPutAwaySheet lists={lists} today={today} onClose={() => setPuttingAway(false)} onDone={o => { setPuttingAway(false); load(); location.hash = `#/lists/${encodeURIComponent(o.id)}` }} />}
+      {finishing && <OccasionLeftoversSheet list={list} items={detail.items} lists={lists} today={today} canExtend={parentDevice} onClose={() => setFinishing(false)} onDone={() => { setFinishing(false); load() }} />}
       {stocking && <PantryOfferSheet items={stocking} pantries={pantries} onClose={closeStocking} />}
       {checkout && !stocking && ( // the pantry offer first; Undo's time starts once it closes
         <div className="toast list-undo-toast" role="status">

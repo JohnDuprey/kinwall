@@ -3,12 +3,12 @@ import { createRoute } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
-import { ErrorSchema, PantryExpiringSchema, PantryQuerySchema, PantryStockSchema, PantryStockedSchema, PantrySuggestionsQuerySchema, PantrySuggestionsSchema } from '../schemas.ts';
+import { ErrorSchema, PantryExpiringSchema, PantryQuerySchema, PantryRecentQuerySchema, PantryRecentSchema, PantryStockSchema, PantryStockedSchema, PantrySuggestionsQuerySchema, PantrySuggestionsSchema } from '../schemas.ts';
 import { actorOf } from '../auth.ts';
 import { emit } from '../bus.ts';
 import { itemKey } from '../item-memory.ts';
-import { expiringWithin, pantrySuggestions, readPantry } from '../pantry.ts';
-import { householdToday, listItemInsert, toItemApi, type ListItemRow } from './lists.ts';
+import { expiringWithin, expiryStatus, pantrySuggestions, readPantry, type PantryItem } from '../pantry.ts';
+import { actorApi, householdToday, listItemInsert, toItemApi, type ListItemRow } from './lists.ts';
 
 export const pantryRoutes = createRouter();
 const DEFAULT_DAYS = 7;
@@ -125,5 +125,40 @@ pantryRoutes.openapi(
       emit(c, 'list.changed', { id: listId });
     }
     return c.json({ added: rows.map((r) => toItemApi(r)), skipped }, 200);
+  },
+);
+
+pantryRoutes.openapi(
+  createRoute({
+    method: 'get',
+    path: '/api/pantry/recent',
+    tags: ['Lists'],
+    summary: "Just put away: open food on the pantry lists (occasions too) got on in the last `days` (default 14), one receipt per day and who added it (a grocery order a store sync added, or what someone put away), newest first. For ticking several and setting them aside for an occasion (POST /api/lists/{id}/items/move).",
+    security: [{ Bearer: [] }],
+    request: { query: PantryRecentQuerySchema },
+    responses: { 200: { description: 'receipts', content: { 'application/json': { schema: PantryRecentSchema } } }, 400: errors[400] },
+  }),
+  async (c) => {
+    const { days = 14 } = c.req.valid('query');
+    const db = c.env.DB;
+    const today = await householdToday(db);
+    const since = new Date(`${today}T12:00:00Z`);
+    since.setUTCDate(since.getUTCDate() - (days - 1));
+    const { results } = await db.prepare(
+      `SELECT li.id, li.list_id, l.name AS list_name, li.title, li.quantity, li.category, li.due_date, li.got_on, li.added_by, li.added_by_label, li.from_list_id
+         FROM list_items li JOIN lists l ON l.id = li.list_id
+        WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND li.done = 0 AND li.got_on >= ?1 AND li.got_on <= ?2
+        ORDER BY li.got_on DESC, li.title COLLATE NOCASE`,
+    ).bind(since.toISOString().slice(0, 10), today).all<{ id: string; list_id: string; list_name: string; title: string; quantity: string | null; category: string | null; due_date: string | null; got_on: string; added_by: string | null; added_by_label: string | null; from_list_id: string | null }>();
+    const receipts: { gotOn: string; addedBy: { memberId: string } | { label: string } | null; items: (Omit<PantryItem, 'status'> & { status: PantryItem['status']; fromListId: string | null })[] }[] = [];
+    const byKey = new Map<string, (typeof receipts)[number]>();
+    for (const r of results) {
+      const key = `${r.got_on}|${r.added_by ? `m:${r.added_by}` : r.added_by_label ? `l:${r.added_by_label}` : ''}`;
+      let receipt = byKey.get(key);
+      if (!receipt) { receipt = { gotOn: r.got_on, addedBy: actorApi(r.added_by, r.added_by_label), items: [] }; byKey.set(key, receipt); receipts.push(receipt); }
+      const when = expiryStatus(r.due_date, today);
+      receipt.items.push({ id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, quantity: r.quantity, kept: r.category, useBy: r.due_date, gotOn: r.got_on, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null, fromListId: r.from_list_id });
+    }
+    return c.json({ today, receipts }, 200);
   },
 );

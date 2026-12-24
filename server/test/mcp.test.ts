@@ -179,6 +179,7 @@ test('mcp: tools/list returns the tools', async () => {
     'get_outing',
     'get_pet_care',
     'get_points',
+    'get_recent_pantry',
     'get_recipe',
     'get_restaurant',
     'get_school_day',
@@ -748,6 +749,11 @@ test('mcp: every tool declares an output schema, and real results pass it', asyn
   await call('add_list_items', { listName: 'pantry', items: [{ title: 'Milk', dueDate: today }] });
   await call('get_expiring_food');
   await call('suggest_meals_from_pantry');
+  const party = (await call('create_list', { name: 'Holiday treats', kind: 'pantry', startsOn: today, endsOn: today })).list;
+  assert.equal(party.endsOn, today);
+  assert.equal((await call('update_list', { list: 'Holiday treats', endsOn: '2099-01-01' })).list.endsOn, '2099-01-01');
+  await call('add_list_items', { listName: 'pantry', items: [{ title: 'Eggnog', gotOn: today }] });
+  assert.ok((await call('get_recent_pantry', { days: 3 })).receipts[0].items.some((i: any) => i.title === 'Eggnog'));
   await call('list_lists');
   await call('send_notification', { title: 'Hi', body: 'Dinner' });
   await call('set_night_screen', { on: true });

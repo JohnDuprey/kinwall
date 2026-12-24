@@ -376,7 +376,7 @@ const STRIP_GROUPS: [StripGroup, RegExp][] = [
   ['meals', /^meal-kits$/],
   ['family', /^polls$/],
   ['travel', /^(trip|away)$/],
-  ['home', /^(due|upkeep|groceries|shopping)$/],
+  ['home', /^(due|upkeep|groceries|shopping)$|^occasion:/],
 ]
 /** The chips by group, each group where its most pressing chip was (the strip's ranking), chips in order. */
 export function stripGroups<T extends { key: string }>(items: T[]): { group: StripGroup; items: T[] }[] {

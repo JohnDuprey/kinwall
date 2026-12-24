@@ -69,6 +69,7 @@ export const DEFAULT_PUSH_PREFS = {
   outingReminders: true, // Outings: heads-ups for ⭐ outings, ticket dates, last chance (notify.ts runOutings)
   upkeepReminders: true, // Home upkeep: jobs coming up, due and late, warranties ending (notify.ts runUpkeep)
   medicationNames: false, // medicine names in medication reminders on this device (push text shows on lock screens)
+  occasionReminders: true, // Set-aside food: an occasion's last day, grown-ups' full-access devices (notify.ts runOccasionReminders)
   weeklyRecap: false, // Our week: once a week, a grown-up's full-access device only (notify.ts runWeeklyRecap)
 };
 
@@ -746,7 +747,7 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
   // One snapshot per tick, loaded only when an unsent target needs it. Calendar membership,
   // goal progress and recurrence expansion do not depend on the recipient or their language.
   const load = async () => {
-    const [eventsRes, openRes, choresRes, linkedRes, dueRes, mealsRes, calendarsRes] = await db.batch<unknown>([
+    const [eventsRes, openRes, choresRes, linkedRes, dueRes, mealsRes, calendarsRes, occasionsRes] = await db.batch<unknown>([
       ...eventRowsStmts(db, ENABLED, [], dayStart, dayEnd),
       db.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1`),
       // Urgent/important items first (so they make the top 3) and marked.
@@ -755,6 +756,9 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
       db.prepare(`SELECT title, priority, member_id FROM list_items WHERE done = 0 AND due_date = ? AND list_id NOT IN (SELECT id FROM lists WHERE purpose = 'pantry') ORDER BY ${priorityRankSql()}, sort, created_at`).bind(today),
       db.prepare(`SELECT COALESCE(meal_slot, slot) AS slot, title FROM meals WHERE date = ? ORDER BY ${SLOT_ORDER}, planned_time, created_at`).bind(today),
       db.prepare('SELECT id, member_ids FROM calendars WHERE enabled = 1'),
+      // Occasions on today (pantry.ts occasionPhase) with food left: a line each.
+      db.prepare(`SELECT l.name, l.emoji, l.ends_on, COUNT(li.id) AS n FROM lists l JOIN list_items li ON li.list_id = l.id AND li.done = 0
+        WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND l.starts_on <= ?1 AND l.ends_on >= ?1 GROUP BY l.id ORDER BY l.ends_on, l.sort`).bind(today),
     ]);
     const events = eventRowsFrom([eventsRes, openRes]);
     const calendarMembers = new Map((calendarsRes.results as { id: string; member_ids: string }[]).map(cal => [cal.id, parseMemberIds(cal.member_ids)]));
@@ -782,7 +786,7 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
     const noSchool = await schoolworkOff(db, today, today, choresRes.results as ChoreRow[]);
     const away=await loadAway(db,today,today);
     const chores = (choresRes.results as ChoreRow[]).filter(row => dueOnDate(row, today, tz) && !goalStates.get(row.id)?.full && !noSchool(row, today)).map(r=>effectiveChore(r,today,away));
-    return { events: visibleEvents, linked, chores, meals: mealsRes.results as { slot: string; title: string }[], due: dueRes.results as { title: string; priority: string; member_id: string | null }[] };
+    return { events: visibleEvents, linked, chores, meals: mealsRes.results as { slot: string; title: string }[], due: dueRes.results as { title: string; priority: string; member_id: string | null }[], occasions: occasionsRes.results as { name: string; emoji: string | null; ends_on: string; n: number }[] };
   };
   let data: Awaited<ReturnType<typeof load>> | undefined;
   const fam = await familyLang(db);
@@ -812,6 +816,11 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
     // List items due today (any list), for this device's members like the chore nudge.
     const due = features.lists ? data.due.filter(r => match(r.member_id ? [r.member_id] : [])) : [];
     if (due.length) body += `\n${t('Due today: {list}', { list: top3(due.map(mark)) })}`;
+    const lang = sub ? sub.lang : fam;
+    if (features.lists) for (const o of data.occasions) {
+      const day = new Intl.DateTimeFormat(LOCALES[lang], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${o.ends_on}T12:00:00Z`));
+      body += `\n${o.emoji ?? '🍪'} ${tn(o.n, '{name}: {n} thing left, last day {day}', '{name}: {n} things left, last day {day}', { name: o.name, day })}`;
+    }
     if (sub) await sendToSub(env, db, sub, { title: t('Today'), body, url: '/' });
     else await recordNotification(db, { kind: 'summary', title: t('Today'), body, url: '/', source: 'system', at: now });
     await markSent(db, key, now);
@@ -1553,6 +1562,41 @@ async function runTaskLinkReconnect(env: Env, db: KinwallDb, now: Date): Promise
   for (const sub of parents) await sendToSub(env, db, sub, payload);
 }
 
+// Occasions (pantry.ts occasionPhase): on an occasion's last day (its ends_on), from OCCASION_AT
+// (household) on, one reminder of the food still left, to grown-ups' full-access devices with
+// "Food set aside" on, and in the bell for the grown-ups. Claimed by setting lists.reminded_on to
+// the latest reminded ends_on in one UPDATE, so a restart, second tick or earlier date can't send it twice, and a later ends_on
+// (the range made longer) gets one more on its own last day. Held through night hours.
+export const OCCASION_AT = '10:00';
+async function runOccasionReminders(env: Env, db: KinwallDb, now: Date, tz: string): Promise<void> {
+  if (new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now) < OCCASION_AT) return;
+  const today = todayInTz(tz, now);
+  const { results } = await db.prepare(
+    `SELECT l.id, l.name, l.emoji, l.ends_on FROM lists l
+      WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND l.starts_on <= ?1 AND l.ends_on = ?1 AND (l.reminded_on IS NULL OR l.reminded_on < l.ends_on)
+        AND EXISTS (SELECT 1 FROM list_items WHERE list_id = l.id AND done = 0)`,
+  ).bind(today).all<{ id: string; name: string; emoji: string | null; ends_on: string }>();
+  if (!results.length) return;
+  const grownUps = (await db.prepare(`SELECT id FROM members WHERE ${FAMILY_GROWN_UP_SQL}`).all<{ id: string }>()).results.map((m) => m.id);
+  const subs = (await loadSubs(db, `${PARENT_SUBS} AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0))`)).filter((s) => subPrefs(s).occasionReminders);
+  for (const o of results) {
+    const claimed = await db.prepare(`UPDATE lists SET reminded_on = ends_on WHERE id = ? AND ends_on = ? AND archived = 0
+      AND (reminded_on IS NULL OR reminded_on < ends_on)
+      AND EXISTS (SELECT 1 FROM list_items WHERE list_id = lists.id AND done = 0)`).bind(o.id, o.ends_on).run();
+    if (!claimed.meta.changes) continue;
+    const left = (await db.prepare('SELECT title FROM list_items WHERE list_id = ? AND done = 0 ORDER BY due_date IS NULL, due_date, title COLLATE NOCASE').bind(o.id).all<{ title: string }>()).results.map((r) => r.title);
+    if (!left.length) continue;
+    const url = `/#/lists/${encodeURIComponent(o.id)}`;
+    const text = perLang((lang) => {
+      const { t, tn } = words(lang);
+      const list = left.slice(0, 3).join(', ') + (left.length > 3 ? ` ${t('+{n} more', { n: left.length - 3 })}` : '');
+      return { title: `${o.emoji ?? '🍪'} ${t('Last day for {name}', { name: o.name })}`, body: tn(left.length, '{n} thing left: {list}', '{n} things left: {list}', { list }) };
+    });
+    await recordNotification(db, { kind: 'list', ...text(await familyLang(db)), url, memberIds: grownUps, source: 'system', at: now });
+    for (const sub of subs) await sendToSub(env, db, sub, (lang) => ({ ...text(lang), url, tag: `occasion:${o.id}:${o.ends_on}` }));
+  }
+}
+
 // Our week (routes/our-week.ts): one push a week, on the first day of the household's week at
 // 9:00, to grown-ups' full-access devices that turned it on. Never kids' devices or wall screens,
 // and nothing in the feed (Newscast shows the recap itself). Skipped when the week was empty.
@@ -1647,6 +1691,7 @@ export async function runNotifications(env: Env, now: Date, _execCtx?: WaitCtx):
   if (features.school) await part('school travel', () => runSchoolTravel(env, env.DB, now, tz, h12)); // not held: the bus comes at its time
   if (features.school && features.meals && !hold) await part('school lunch', () => runSchoolLunch(env, env.DB, now, tz)); // held at night
   if (features.outings && !hold) await part('outing reminders', () => runOutings(env, env.DB, now, tz, h12)); // held at night: sent once it's over
+  if (features.lists && !hold) await part('occasion reminders', () => runOccasionReminders(env, env.DB, now, tz)); // held at night too
   if (features.upkeep && !hold) await part('home upkeep', () => runUpkeep(env, env.DB, now, tz, _execCtx)); // held at night too
   if (!hold) await part('calendar reconnect', () => runCalendarReconnect(env, env.DB, now)); // held at night: the Board's banner shows it meanwhile
   if (!hold) await part('to-do list reconnect', () => runTaskLinkReconnect(env, env.DB, now)); // held at night too: the list shows its warning meanwhile

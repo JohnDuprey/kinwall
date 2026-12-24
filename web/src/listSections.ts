@@ -52,8 +52,8 @@ export function boardListTiles<T extends Typed & { openCount: number }>(lists: T
 
 /** On a kid's own device (`kid`: its owner; null anywhere else), the items it may tick, edit or delete:
  * theirs, nobody's, or any on a list that's theirs. The server's rule (routes/lists.ts itemOwnerBlock). */
-export const canChangeItem = (item: { memberId: string | null }, list: { memberIds: string[] }, kid: string | null) =>
-  !kid || !item.memberId || item.memberId === kid || list.memberIds.includes(kid)
+export const canChangeItem = (item: { memberId: string | null }, list: { memberIds: string[]; startsOn?: string | null; endsOn?: string | null }, kid: string | null) =>
+  !kid || !item.memberId || item.memberId === kid || (!(list.startsOn && list.endsOn) && list.memberIds.includes(kid))
 
 /** A list grouped by aisle (Lists.tsx groupItems): "store\0aisle"; with no aisle known (no store
  * picked yet), its department as a store-less group, so a new Groceries list shows Dairy, Produce, …

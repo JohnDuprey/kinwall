@@ -134,3 +134,23 @@ export async function pantrySuggestions(db: KinwallDb, today: string, opts: { da
   const used = new Set(suggestions.flatMap((s) => s.uses.map((u) => u.id)));
   return { today, days: opts.days, expiring, suggestions, unmatched: expiring.filter((i) => !used.has(i.id)) };
 }
+
+// Occasions (docs/using/lists.md "Set aside for an occasion"): a pantry list with a rough date range
+// (lists.starts_on / ends_on, 0189) holding food bought for a holiday, a party or a trip.
+
+export type OccasionPhase = 'soon' | 'on' | 'over';
+/** Where today (YYYY-MM-DD, household) falls in an occasion's range, and days to its last day (0 on
+ * it, negative after); null for a list without dates. */
+export function occasionPhase(startsOn: string | null | undefined, endsOn: string | null | undefined, today: string): { phase: OccasionPhase; daysLeft: number } | null {
+  if (!startsOn || !endsOn || !DATE.test(startsOn) || !DATE.test(endsOn)) return null;
+  const daysLeft = Math.round(dayNumber(endsOn) - dayNumber(today));
+  return { phase: today < startsOn ? 'soon' : daysLeft >= 0 ? 'on' : 'over', daysLeft };
+}
+
+/** "Had one": a whole number (or "x3") counts down by one; the last one, no quantity, or a quantity
+ * that isn't a count ("1 lb", "2 boxes") ticks the item instead. */
+export function countDown(quantity: string | null | undefined): { quantity: string } | { done: true } {
+  const m = quantity?.trim().match(/^(x\s*)?(\d{1,6})$/i);
+  const n = m ? Number(m[2]) : 0;
+  return n > 1 ? { quantity: `${m![1] ?? ''}${n - 1}` } : { done: true };
+}

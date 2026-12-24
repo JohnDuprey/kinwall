@@ -23,7 +23,7 @@ import type { PasskeyAuthenticator } from './webauthn.ts'
 import type { BasicChoices, ReadyInput, MealKitDetail, Meal, MealInput, OrderItem, ParsedMenuItem, Recipe, RecipeTag, RecipeType, RecipeImport, RecipeInput, RecipePreviewResult, RecipeShare, Restaurant, RestaurantInput, ShoppingProjection } from './meal-types.ts'
 import type { SchoolGrade, SchoolRecords, SchoolKid, SchoolKidInput, SchoolDays, SchoolLog, SchoolLunch, SchoolLogInput, SchoolSubject, SchoolSummary } from './types.ts'
 import type { UpkeepArea, UpkeepDoneInput, UpkeepEntry, UpkeepFile, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
-import type { Outing, OutingCategory, OutingFeed, OutingFeedInput, OutingIdeas, OutingInput, OutingPile, Poll, PollInput, ChoreSuggestion, ChoreSuggestionAnswer, ChoreSuggestionInput, TaskAccount, TaskAppList, TaskLink, PantrySuggestions } from './types.ts'
+import type { Outing, OutingCategory, OutingFeed, OutingFeedInput, OutingIdeas, OutingInput, OutingPile, Poll, PollInput, ChoreSuggestion, ChoreSuggestionAnswer, ChoreSuggestionInput, TaskAccount, TaskAppList, TaskLink, PantrySuggestions, PantryReceipt } from './types.ts'
 import type { ActivityInput, AwayInput, CareInput, AwayPeriod, AwayReview, CalendarPublish, DateChangePreview, LegInput, LinkInput, LinkPreview, StayGroupInput, StayOptionInput, StopInput, Trip, TripInput, TripLinkRef, TripSummary } from './trip-types.ts'
 import type { Countdown, CountdownDayInput, CountdownGate, CountdownLock, CountdownOpened, CountdownWaiting, HolidayShop, StyleOrder, WrapStyle } from './countdown.ts'
 import type { Contact, ContactCategory, ContactInput, ImportPreviewEntry } from './contact-types.ts'
@@ -981,6 +981,9 @@ export const api = {
   stockPantry: (listId: string, items: { title: string; quantity: string | null }[]) => MOCK ? mock.stockPantry(listId, items)
     : post<{ added: ListItem[]; skipped: string[] }>('api/pantry/stock', { listId, items }),
   // Food to use soon on pantry lists, and the family's recipes that use it up (best first).
+  getPantryRecent: (days = 14) => MOCK ? mock.getPantryRecent(days) : get<{ today: string; receipts: PantryReceipt[] }>('api/pantry/recent' + qs({ days: String(days) })),
+  hadOne: (listId: string, itemId: string, quantity: string | null) => MOCK ? mock.hadOne(listId, itemId, quantity) : post<ListItem>(`api/lists/${listId}/items/${itemId}/had-one`, { quantity }),
+  finishLeftovers: (listId: string, gone: string[], keep: string[]) => MOCK ? mock.finishLeftovers(listId, gone, keep) : post<{ gone: number; kept: number; archived: boolean }>(`api/lists/${listId}/leftovers`, { gone, keep }),
   getPantrySuggestions: (days = 7) => MOCK ? mock.getPantrySuggestions(days) : get<PantrySuggestions>('api/pantry/suggestions' + qs({ days: String(days) })),
   createList: (body: Partial<List>) => MOCK ? mock.createList(body) : post<List>('api/lists', body),
   // Queued changes show on top of what the server (or the offline copy) says.

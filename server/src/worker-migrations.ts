@@ -8,6 +8,7 @@ import m0186 from '../migrations/0186_together_goal.sql';
 import m0185 from '../migrations/0185_family_questions.sql';
 import m0187 from '../migrations/0187_meal_brunch_cooks.sql';
 import m0188 from '../migrations/0188_wrapped_cache_refresh.sql';
+import m0189 from '../migrations/0189_pantry_occasions.sql';
 import m0178 from '../migrations/0178_query_read_sources.sql';
 import m0174 from '../migrations/0174_member_helper.sql';
 import m0175 from '../migrations/0175_oauth_refresh_live_index.sql';
@@ -380,4 +381,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0185_family_questions.sql', sql: m0185 },
   { name: '0187_meal_brunch_cooks.sql', sql: m0187 },
   { name: '0188_wrapped_cache_refresh.sql', sql: m0188 },
+  { name: '0189_pantry_occasions.sql', sql: m0189 },
 ];

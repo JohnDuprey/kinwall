@@ -24,7 +24,7 @@ import { z } from 'zod';
 import { hostTimezone } from './env.ts';
 import { zonedTimeToUtc } from './recurrence.ts';
 import { effectivePublicUrl } from './providers/config.ts';
-import { ChoreGoalSchema, BoardSchema, ChoreDateCountSchema, BookResultSchema, CalendarSchema, LibraryBookSchema, CategorySchema, ContactCategoryInputSchema, ContactCategorySchema, ContactInputSchema, ContactPatchSchema, ContactSchema, ChoreDaySchema, ChoreSchema, EventInstanceSchema, LeaderboardEntrySchema, ListDetailSchema, ListItemSchema, ListSchema, PantryExpiringSchema, PantrySuggestionsSchema, MemberSchema, BirthdayMessageSchema, LanguageSchema, NoteSchema, RememberedItemSchema, StoreAislesSchema, TrackerEntrySchema, TRACKER_KINDS, NotificationSchema, PointsSchema, SettingsSchema, SnapshotSchema, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, TransitionRemindersSchema, MilestoneSchema, MilestoneInputSchema, RewardSchema, RewardInputSchema, RedemptionSchema, RewardLimitSchema, MemberStatsSchema, StatsPeriodSchema, PointAwardSchema, BONUS_MAX, BONUS_NOTE_MAX } from './schemas.ts';
+import { ChoreGoalSchema, BoardSchema, ChoreDateCountSchema, BookResultSchema, CalendarSchema, LibraryBookSchema, CategorySchema, ContactCategoryInputSchema, ContactCategorySchema, ContactInputSchema, ContactPatchSchema, ContactSchema, ChoreDaySchema, ChoreSchema, EventInstanceSchema, LeaderboardEntrySchema, ListDetailSchema, ListItemSchema, ListSchema, PantryExpiringSchema, PantrySuggestionsSchema, PantryRecentSchema, MemberSchema, BirthdayMessageSchema, LanguageSchema, NoteSchema, RememberedItemSchema, StoreAislesSchema, TrackerEntrySchema, TRACKER_KINDS, NotificationSchema, PointsSchema, SettingsSchema, SnapshotSchema, CustomSchemeSchema, MAX_CUSTOM_SCHEMES, TransitionRemindersSchema, MilestoneSchema, MilestoneInputSchema, RewardSchema, RewardInputSchema, RedemptionSchema, RewardLimitSchema, MemberStatsSchema, StatsPeriodSchema, PointAwardSchema, BONUS_MAX, BONUS_NOTE_MAX } from './schemas.ts';
 import type { Env } from './env.ts';
 import { ReadyInputSchema, MealKitDetailSchema, MealKitDoneSchema, RecipeSchema, RecipeTagSchema, RecipeTagIdsSchema, RecipeTypeSchema, RecipeTagNameSchema, RecipeInputSchema, RecipeKindSchema, RecipeImportSchema, RecipeImportResultSchema, RecipePreviewResultSchema, RecipeUrlImportSchema, MealSchema, MealInputSchema, MealPatchSchema, ProjectionSchema, ProjectionApplySchema, ProjectionQuerySchema, MealRangeSchema, RestaurantSchema, RestaurantInputSchema, MealOrderInputSchema } from './meal-schemas.ts';
 import { KUDOS, NewscastItemSchema, NewscastSchema } from './routes/newscast.ts';
@@ -308,7 +308,7 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   list_recipe_tags: { tags: z.array(RecipeTagSchema) }, list_recipe_types: { types: z.array(RecipeTypeSchema) }, create_recipe_type: { type: RecipeTypeSchema }, list_recipes: { recipes: z.array(RecipeSchema) }, get_recipe: { recipe: RecipeSchema }, create_recipe: { recipe: RecipeSchema }, update_recipe: { recipe: RecipeSchema }, rate_recipe: { recipe: RecipeSchema }, favorite_recipe: { recipe: RecipeSchema }, import_recipe: RecipeImportResultSchema.shape, import_recipe_from_url: RecipePreviewResultSchema.shape,
   list_restaurants: { restaurants: z.array(RestaurantSchema) }, get_restaurant: { restaurant: RestaurantSchema }, create_restaurant: { restaurant: RestaurantSchema }, update_restaurant: { restaurant: RestaurantSchema }, import_restaurant: RestaurantImportResultSchema.shape, set_meal_order: { meal: MealSchema }, ask_for_orders: { ok: z.boolean(), sent: z.number() },
   list_meals: { meals: z.array(MealSchema) }, create_meal: { meal: MealSchema }, update_meal: { meal: MealSchema },
-  get_expiring_food: PantryExpiringSchema.shape, suggest_meals_from_pantry: PantrySuggestionsSchema.shape,
+  get_expiring_food: PantryExpiringSchema.shape, suggest_meals_from_pantry: PantrySuggestionsSchema.shape, get_recent_pantry: PantryRecentSchema.shape,
   get_meal_projection: ProjectionSchema.shape, apply_meal_projection: { added: z.number(), itemIds: z.array(z.string()), projection: ProjectionSchema },
   get_household: { settings: SettingsSchema, members: z.array(MemberSchema), calendars: z.array(CalendarSchema) },
   list_events: { events: z.array(EventInstanceSchema) },
@@ -443,7 +443,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   list_rewards: READ, create_reward: WRITE, update_reward: SET, redeem_reward: WRITE, list_reward_requests: READ, approve_reward: SET, decline_reward: SET, mark_reward_given: SET,
   get_free_time: READ, grant_free_time: WRITE, revoke_free_time: SET, use_free_time: WRITE,
   add_member: WRITE, update_member: SET, get_pet_care: READ,
-  get_expiring_food: READ, suggest_meals_from_pantry: READ,
+  get_expiring_food: READ, suggest_meals_from_pantry: READ, get_recent_pantry: READ,
   create_list: WRITE, update_list: SET, add_list_items: WRITE, update_list_item: SET, set_store_aisle_order: SET, list_remembered_items: READ, update_remembered_item: WRITE, set_list_item_done: SET, set_step_done: SET, move_list_items: SET, update_category: SET, add_note: WRITE, update_note: SET,
   create_contact: WRITE, update_contact: SET, create_contact_category: WRITE, update_contact_category: SET,
   send_notification: { ...WRITE, openWorldHint: true },
@@ -1847,16 +1847,18 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         emoji: z.string().optional().describe('A single emoji shown with the list.'),
         members: jsonList(z.array(z.string())).optional().describe('Owner member names or ids. Default: the whole family.'),
         restock: z.boolean().optional().describe('Pantry lists: add food to the grocery list when it\'s checked off (used up). Default false.'),
+        startsOn: z.string().optional().describe('Pantry lists: make it an occasion (food set aside for a holiday, a party or a trip) from this day, YYYY-MM-DD. Send endsOn too.'),
+        endsOn: z.string().optional().describe('Occasions: the last day, roughly (YYYY-MM-DD, on or after startsOn; the same day for one party). Grown-ups get one reminder that day while food is left.'),
       },
     },
-    async ({ name, kind, emoji, members, restock }) => {
+    async ({ name, kind, emoji, members, restock, startsOn, endsOn }) => {
       let memberIds: string[];
       try {
         memberIds = await resolveMemberIds(app, env, auth, members);
       } catch (err) {
         return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
       }
-      const res = await call(app, env, auth, 'POST', '/api/lists', { name, ...listKind(kind ?? 'todo', false), emoji, memberIds, ...(restock !== undefined ? { restock } : {}) });
+      const res = await call(app, env, auth, 'POST', '/api/lists', { name, ...listKind(kind ?? 'todo', false), emoji, memberIds, ...(restock !== undefined ? { restock } : {}), ...(startsOn ? { startsOn } : {}), ...(endsOn ? { endsOn } : {}) });
       if (res.status >= 400) return errorResult(res.json, 'failed to create list');
       const list = res.json as { name: string; kind: string; catalog: string | null; purpose?: string | null };
       return okResult(`Created ${list.purpose ?? list.catalog ?? list.kind} list "${list.name}".`, { list: res.json as Record<string, unknown> });
@@ -2774,6 +2776,23 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
   );
 
   tool(
+    'get_recent_pantry',
+    {
+      title: 'Get food just put away',
+      description: 'What came into the pantry lately, like receipts: open food on the pantry lists (occasions too) got on in the last `days` (default 14), one receipt per day and who added it (a grocery order a store sync added, or what someone put away), newest first. To set some aside for a holiday, a party or a trip, make an occasion with create_list (kind pantry, startsOn, endsOn) or pick one from list_lists (a pantry list with endsOn), then move_list_items from the list each came from. Items already on an occasion show its name as listName.',
+      inputSchema: { days: z.number().int().min(1).max(60).optional().describe('How many days back, today included. Default 14.') },
+    },
+    async ({ days }) => {
+      const res = await call(app, env, auth, 'GET', `/api/pantry/recent${days ? `?days=${days}` : ''}`);
+      if (res.status >= 400) return errorResult(res.json, 'failed to read the pantry');
+      const data = res.json as { receipts: { gotOn: string; addedBy: { label?: string } | null; items: { title: string; listName: string }[] }[] };
+      return okResult(data.receipts.length
+        ? data.receipts.map((r) => `${r.gotOn}${r.addedBy?.label ? ` (${r.addedBy.label})` : ''}: ${r.items.map((i) => `${i.title} [${i.listName}]`).join(', ')}`).join('\n')
+        : 'Nothing was put in the pantry lately.', data as unknown as Record<string, unknown>);
+    },
+  );
+
+  tool(
     'suggest_meals_from_pantry',
     {
       title: 'Suggest meals from the pantry',
@@ -2832,6 +2851,8 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         archived: z.boolean().optional(),
         restock: z.boolean().optional().describe("Pantry lists: true adds food to the family's default Groceries list when it's checked off (used up), unless it's already there; unticking takes it back off. Turned off when the list stops being a pantry list."),
         isDefault: z.boolean().optional().describe("Shopping lists: true makes it the family's default list for its type (Groceries or Shopping), which add_list_items, barcode scans, meal ingredients and the app's widgets and Siri use; the type's previous default stops being it. false clears it. Full access only."),
+        startsOn: z.string().nullable().optional().describe('Pantry lists: an occasion\'s first day (YYYY-MM-DD). null with endsOn null makes it a plain pantry list again. Full access only.'),
+        endsOn: z.string().nullable().optional().describe('Occasions: the last day (YYYY-MM-DD). Moving it later gives one more last-day reminder. Full access only.'),
       },
     },
     async ({ list, members, kind, ...input }) => {

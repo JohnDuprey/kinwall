@@ -11,7 +11,7 @@ import { useBoardMeasure } from './useBoardMeasure.ts'
 import { createPortal } from 'react-dom'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
-import type { Board as BoardData, Milestone, EventInstance, List, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore } from './types.ts'
+import type { Board as BoardData, Milestone, EventInstance, List, ListItem, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore } from './types.ts'
 import { rewardsOn } from './types.ts'
 import { zonedDayKey, zonedParts } from './date.ts'
 import { LoadError } from './a11y.tsx'
@@ -47,6 +47,7 @@ import { Face } from './Face'
 import { ChoreTimerButton } from './ChoreTimer.tsx'
 import { useUpkeepDue } from './Upkeep.tsx'
 import { useTripGlance } from './tripGlance.tsx'
+import { isOccasion, occasionPhase, untouchedFirst } from './occasion.ts'
 import { dueLabel } from './upkeep.ts'
 import RoutineHomeIndicator from './RoutineHomeIndicator.tsx'
 import { useHomeRoutine } from './useHomeRoutine.ts'
@@ -586,6 +587,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const routineRows = useHomeRoutine(f.chores ? routineHomeMembers(members, parentDevice, meMemberId, selectedMemberId, focusMemberId) : [], refreshTick).filter(row => row.state.enabled)
   const rewards = rewardsOn(settings) && !helperDevice // a helper has no points or rewards (family.ts)
   const [lists, setLists] = useState<List[]>([])
+  const [occasionFood, setOccasionFood] = useState<Record<string, ListItem[]>>({})
   const [earlierOpen, setEarlierOpen] = useState(false) // Today's events that are over, in a sheet
   const [readyOpen, setReadyOpen] = useState(false) // the Ready to cook sheet (ReadyToCook.tsx)
   const [doing, setDoing] = useHashParam('gsd') // the Checklist card's list, in Get stuff done (in the link: back after a reload)
@@ -598,6 +600,13 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     if (rewards) api.getRedemptions({ status: 'pending' }).then(r => { if (!canceled) setRedemptions(r) }).catch(() => { /* likewise */ })
     return () => { canceled = true }
   }, [refreshTick, tick, f.lists, rewards])
+  useEffect(() => {
+    let canceled = false
+    const active = f.lists && data ? lists.filter(l => !l.archived && l.openCount > 0 && isOccasion(l) && occasionPhase(l.startsOn, l.endsOn, data.today)?.phase !== 'soon') : []
+    Promise.all(active.map(async l => [l.id, (await api.getList(l.id)).items.filter(i => !i.done)] as const))
+      .then(rows => { if (!canceled) setOccasionFood(Object.fromEntries(rows)) }).catch(() => {})
+    return () => { canceled = true }
+  }, [lists, f.lists, data?.today])
   // Auto: measure the board to decide between full lists and counts.
   const scrollRef = useRef<HTMLDivElement>(null)
   const [big, setBig] = useState(false)
@@ -873,6 +882,18 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     },
     // Who's away and a trip that's close (tripGlance.tsx): after the day's own things.
     ...(todayTiles ? travel : []),
+    // Food set aside for an occasion (Occasions.tsx): what's left while it's on, and leftovers after.
+    ...(todayTiles && f.lists ? lists.flatMap(l => {
+      const p = isOccasion(l) && !l.archived && l.openCount > 0 ? occasionPhase(l.startsOn, l.endsOn, today) : null
+      if (!p || p.phase === 'soon') return []
+      const text = p.phase === 'over' ? t('Leftovers from {name}: {n}', { name: l.name, n: l.openCount }) : tn(l.openCount, '{name}: {n} thing left', '{name}: {n} things left', { name: l.name })
+      const link = (cls: string) => <a className={cls} href={`#/lists/${encodeURIComponent(l.id)}`} aria-label={text}><span aria-hidden="true">{l.emoji || '🎉'}</span><span aria-hidden="true" className={cls === 'board-slot-chip' ? 'board-slot-chip-text' : 'board-slot-row-text'}>{text}</span></a>
+      const food = (occasionFood[l.id] ?? []).slice().sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || untouchedFirst(a, b) || a.title.localeCompare(b.title)).slice(0, 4)
+      return [{ key: `occasion:${l.id}`, chip: link('board-slot-chip'), row: link('board-slot-row'), full: food.length ? <div className="board-slot-due">
+        <a className="board-slot-head board-slot-head-link" href={`#/lists/${encodeURIComponent(l.id)}`}><span aria-hidden="true">{l.emoji || '🎉'}</span>{l.name}<span className="board-slot-row-meta">{t('See all')}</span></a>
+        {food.map(i => <a key={i.id} className="board-slot-row" href={`#/lists/${encodeURIComponent(l.id)}`}><span className="board-slot-row-text">{i.title}</span><span className="board-slot-row-meta">{i.quantity}</span></a>)}
+      </div> : link('board-slot-row') }]
+    }) : []),
     pollHost(shown) === 'today' && pollSlot.item,
     pollHost(shown) === 'today' && lunchSlot.item,
   ].filter(Boolean) as SlotItem[]

@@ -930,6 +930,8 @@ export interface List {
   overdueCount?: number // computed: open items due before today (older servers leave it out)
   lastDoneAt?: string | null // reusable lists: last reset with something ticked, or its chore done (older servers leave it out)
   lastDoneBy?: Actor | null
+  startsOn?: string | null // occasions: a pantry list holding food set aside for a holiday, a party or a trip (YYYY-MM-DD, household); null elsewhere
+  endsOn?: string | null // its last day, roughly
 }
 
 /** GET /api/pantry/*: an open pantry item with how long it keeps (days in the household's calendar). */
@@ -941,6 +943,8 @@ export interface PantryItem {
   useBy: string | null; daysLeft: number | null; status: UseByStatus | null
 }
 export type PantryUse = PantryItem & { ingredient: string }
+/** GET /api/pantry/recent: what was just put away, one receipt per day and who added it. */
+export interface PantryReceipt { gotOn: string; addedBy: Actor | null; items: (PantryItem & { fromListId: string | null })[] }
 /** GET /api/pantry/suggestions: recipes that use up what's expiring, best first. */
 export interface PantrySuggestions {
   today: string; days: number
@@ -965,6 +969,8 @@ export interface ListItem {
   forMemberIds?: string[] // who it's for (a gift, a watch band); [] = everyone. Optional: cached items from before 0108 lack it
   onSale?: boolean // shopping lists; cleared when checked off (0116)
   gotOn?: string | null // YYYY-MM-DD food was bought or received (pantry)
+  fromListId?: string | null // on an occasion: the pantry list it was set aside from (leftovers go back there)
+  hadAt?: string | null // first taste, including a partial quantity
   dueDate: string | null // YYYY-MM-DD
   eventId: string | null // linked calendar event (series id for a recurring local event)
   priority: ListItemPriority // open urgent/high items sort first, low last (see compareItems)
@@ -1160,6 +1166,7 @@ export interface PushSubscriptionPrefs {
   listUpdates: boolean
   schoolReminders?: boolean // School: before the bus and a grown-up's drop-off or pickup (on unless turned off)
   outingReminders?: boolean // Outings: heads-ups for ⭐ outings, ticket dates and last chances (on unless turned off)
+  occasionReminders?: boolean // Set-aside food: one reminder on an occasion's last day, grown-ups' devices only (on unless turned off)
   upkeepReminders?: boolean // Home upkeep: jobs coming up, due and late, warranties ending (on unless turned off)
   medicationNames: boolean // medicine names in medication reminders on this device (off: generic text)
   weeklyRecap?: boolean // Our week: a short recap once a week, grown-ups' full-access devices only (off unless turned on)
