@@ -12,7 +12,7 @@ Tap a pet's face to open **Pet care**. Choosing a pet in the Home filter opens t
 
 A chore's **Care for** choices are separate from **Assign to**. Assign **Feed the cats** to Maya or Leo, then pick both cats under **Care for**. Pick **Just one of them does it** when only one person needs to do the job. It is one task, shown under each cat, with one completion and one award of points to the person who did it.
 
-For breakfast and dinner, make two chores with their own times. A daily chore has one completion for that day. On the pet's care page, choose **Who is doing the care?** before tapping **Done**. A checklist opens the normal chore flow. Parent approval and undo follow the ordinary chore rules. A child's pet-care chore can earn normal points and count toward that child's Free time.
+For breakfast and dinner, make two chores with their own times. A daily chore has one completion for that day. On the pet's care page, choose **Who is doing the care?** before tapping **Done**. A checklist opens the normal chore flow. Parent approval and undo follow the ordinary chore rules: someone's own device shows **Undo** only for care they did, and a wall or parent device for anyone's. A child's pet-care chore can earn normal points and count toward that child's Free time.
 
 **Add care suggestions** offers optional chores for that type of pet. Choose the ones that fit, edit their titles, times and daily or weekly repeats, then **Add selected chores**. They start with zero points and use the person chosen on the care page, or Anyone if nobody is chosen. Added suggestions are not offered again; all ordinary chore settings remain editable in Chores. These are starting points, not instructions about how often or how much to feed or care for a particular animal.
 

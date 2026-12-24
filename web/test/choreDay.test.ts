@@ -1,7 +1,7 @@
 // node --test test/ (npm test). A day of chores: whose points they are, and the order a column reads in.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { choreMemberOrder, choreOrder, earnedText, isLate, pointsEarned, pointsGivenOut, waitsForOk } from '../src/choreDay.ts'
+import { choreMemberOrder, choreOrder, earnedText, isLate, mayUndo, pointsEarned, pointsGivenOut, waitsForOk } from '../src/choreDay.ts'
 
 const done = (points: number, memberId: string | null, completedBy: string | null, completed = true) => ({ points, memberId, completedBy, completed })
 
@@ -49,4 +49,13 @@ test('waitsForOk follows the server: parent devices never, a gone activity alway
 test('manual order takes priority over start times and preserves done chores at the end', () => {
   const c = (title: string, sort: number, dueTime: string | null, completed = false) => ({ title, sort, dueTime, completed })
   assert.deepEqual(choreOrder([c('Early', 2, '08:00'), c('First', 1, null), c('Done', 0, null, true)]).map(x => x.title), ['First', 'Early', 'Done'])
+})
+
+test("mayUndo: someone's own device undoes only completions credited to them, like the server (auth.ts ownerBlock)", () => {
+  const water = { memberId: null, completedBy: 'leo' } // the shared "Fresh water for the pets", done by Leo
+  assert.equal(mayUndo(water, 'maya'), false, "Maya's tablet: Leo's tick isn't hers to undo")
+  assert.equal(mayUndo(water, 'leo'), true, "Leo's tablet")
+  assert.equal(mayUndo(water, null), true, 'a wall or a parent device')
+  assert.equal(mayUndo({ memberId: 'maya', completedBy: null }, 'maya'), true, 'waiting for an OK, hers')
+  assert.equal(mayUndo({ memberId: 'leo', completedBy: null }, 'maya'), false)
 })
