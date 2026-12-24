@@ -1792,8 +1792,9 @@ function ItemAddSheet({ listId, listName, kind, members, suggestions, aisleOrder
   )
 }
 
-function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOrDeleted, onLoaded }: {
+function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOrDeleted, onLoaded, onSetAside }: {
   listId: string; isPhone: boolean; onBack: () => void; onArchivedOrDeleted: () => void; onLoaded: (list: List) => void
+  onSetAside: (list: List) => void
   lists: List[] // the family's lists on this screen: where an item can move
   shopMode: boolean // #/lists/<id>/shop: shopping mode, full screen
 }) {
@@ -2501,7 +2502,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       </div>}
       {!shopping && storeSheet}
       {leftoversSheet}
-      {puttingAway && <JustPutAwaySheet lists={lists} today={today} onClose={() => setPuttingAway(false)} onDone={o => { setPuttingAway(false); load(); location.hash = `#/lists/${encodeURIComponent(o.id)}` }} />}
+      {puttingAway && <JustPutAwaySheet lists={lists} today={today} onClose={() => setPuttingAway(false)} onDone={o => { setPuttingAway(false); onSetAside(o) }} />}
       {finishing && <OccasionLeftoversSheet list={list} items={detail.items} lists={lists} today={today} canExtend={parentDevice} onClose={() => setFinishing(false)} onDone={() => { setFinishing(false); load() }} />}
       {stocking && <PantryOfferSheet items={stocking} pantries={pantries} onClose={closeStocking} />}
       {checkout && !stocking && ( // the pantry offer first; Undo's time starts once it closes
@@ -2713,7 +2714,7 @@ export default function Lists() {
       {!(isPhone && selectedId) && heading(!isPhone && parentDevice && !reordering && <button type="button" className="btn btn-secondary" onClick={() => setReordering(true)}><EditIcon width={18} height={18} aria-hidden="true" /> {t('Edit lists')}</button>)}
       {isPhone ? (
         selectedId ? (
-          <ListDetailPane listId={selectedId} lists={lists} isPhone shopMode={shopId === selectedId} onBack={toOverview} onArchivedOrDeleted={() => { toOverview(); setSelectedId(null); load() }} onLoaded={syncCard} />
+          <ListDetailPane listId={selectedId} lists={lists} isPhone shopMode={shopId === selectedId} onBack={toOverview} onArchivedOrDeleted={() => { toOverview(); setSelectedId(null); load() }} onLoaded={syncCard} onSetAside={o => { load(); openList(o.id) }} />
         ) : (
           <div className="lists-shell lists-shell-phone">{cards}</div>
         )
@@ -2721,7 +2722,7 @@ export default function Lists() {
         <div className="lists-shell">
           {cards}
           {selectedId
-            ? <ListDetailPane listId={selectedId} lists={lists} isPhone={false} shopMode={shopId === selectedId} onBack={toOverview} onArchivedOrDeleted={() => { toOverview(); setSelectedId(null); load() }} onLoaded={syncCard} />
+            ? <ListDetailPane listId={selectedId} lists={lists} isPhone={false} shopMode={shopId === selectedId} onBack={toOverview} onArchivedOrDeleted={() => { toOverview(); setSelectedId(null); load() }} onLoaded={syncCard} onSetAside={o => { load(); openList(o.id) }} />
             : <div className="list-detail list-detail-empty"><div className="empty-card"><span className="emoji">👈</span>{t('Pick a list to open it.')}</div></div>}
         </div>
       )}
