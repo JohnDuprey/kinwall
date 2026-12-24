@@ -12,6 +12,11 @@ export const pointsEarned = (chores: Done[], memberId: string) =>
 export const pointsGivenOut = (chores: Done[]) =>
   chores.reduce((n, c) => n + (!c.memberId && c.completed && c.completedBy ? c.points : 0), 0)
 
+/** Whether this device may undo a done or waiting chore: someone's own device (`owner`; null for a
+ * wall or a parent device) only for a completion credited to them, as the server checks (auth.ts ownerBlock). */
+export const mayUndo = (c: { completedBy: string | null; memberId: string | null }, owner: string | null) =>
+  !owner || (c.completedBy ?? c.memberId) === owner
+
 /** A start time ("HH:MM") that's already gone by `now` ("HH:MM"), for a chore still to do. */
 export const isLate = (dueTime: string | null | undefined, now: string) => !!dueTime && /^\d{2}:\d{2}$/.test(dueTime) && dueTime < now
 

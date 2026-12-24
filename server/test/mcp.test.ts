@@ -1439,3 +1439,27 @@ test('mcp: get_school_day tells how each kid gets to school and home, on half da
   assert.deepEqual((await call({ date: '2030-01-07' }, k.key)).kids.map((x: any) => x.memberId), [leo.id]);
   assert.equal((await raw({ kid: 'maya', date: '2030-01-07' }, k.key)).isError, true);
 });
+
+test("mcp: a pet's points and profile say pets don't earn points, not \"0 points\"", async () => {
+  const env = makeEnv();
+  const { rest, mcp } = makeApp(env);
+  const alex = await (await rest('/api/members', { method: 'POST', body: JSON.stringify({ name: 'Alex', color: '#111111', grownUp: true }) })).json() as any;
+  await rest('/api/members', { method: 'POST', body: JSON.stringify({ name: 'Mochi', color: '#d79954', kind: 'pet', petType: 'cat', caregiverIds: [alex.id] }) });
+  for (const name of ['get_points', 'get_member_profile']) {
+    const body = await (await mcp('tools/call', { name, arguments: { member: 'Mochi' } })).json() as any;
+    assert.equal(body.result.isError, true, name);
+    assert.match(body.result.content[0].text, /Mochi is a pet\. Pets don't earn points/, name);
+  }
+  const person = await (await mcp('tools/call', { name: 'get_points', arguments: { member: 'Alex' } })).json() as any;
+  assert.equal(person.result.isError, undefined);
+});
+
+test('mcp: list_notifications reads every kind in the feed, an Upkeep note too', async () => {
+  const env = makeEnv();
+  const { mcp } = makeApp(env);
+  const { recordNotification } = await import('../src/notify.ts');
+  await recordNotification(env.DB as never, { kind: 'upkeep', title: 'Change the furnace filter', source: 'system' });
+  const body = await (await mcp('tools/call', { name: 'list_notifications', arguments: {} })).json() as any;
+  assert.equal(body.result?.isError, undefined, JSON.stringify(body).slice(0, 300));
+  assert.equal(body.result.structuredContent.notifications[0].kind, 'upkeep');
+});

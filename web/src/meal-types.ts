@@ -110,6 +110,7 @@ export interface Meal extends MealInput {
   id: string
   recipeSnapshot: RecipeSnapshot | null
   calendarEventId: string | null
+  recipePhoto?: boolean // its recipe has a photo (server meals.ts)
   calendarEventStart?: 'meal' | 'cooking' | null // set when Kinwall created the event (it follows the meal); null = an event you linked
   orders?: MealOrder[] // dining out (older servers leave it out)
   createdAt: string

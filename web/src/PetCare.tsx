@@ -6,6 +6,7 @@ import { Choose } from './PickField.tsx'
 import { CheckRow } from './a11y.tsx'
 import Sheet from './Sheet.tsx'
 import { todayKeyInTz } from './date.ts'
+import { mayUndo } from './choreDay.ts'
 import { DAY, formatDate, t } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
 import type { ChoreDay, Member, PetCare as Care, PetStarter } from './types.ts'
@@ -61,7 +62,8 @@ export default function PetCare({ member }: { member: Member }) {
         ? t('Done by {name} at {time}', { name: person(chore.completedBy), time: chore.completedAt ? formatTime(new Date(chore.completedAt), settings.timezone ?? undefined) : t('an unknown time') })
         : chore.pending ? t('Waiting for a grown-up') : chore.dueTime ? t('Due at {time}', { time: formatTime(chore.dueTime) }) : t('Not done yet')}</p></div>
       {chore.checklist && chore.checklist.done < chore.checklist.total ? <a className="btn btn-secondary" href={`#/chores?done=${chore.id}`}>{t('Open chore')}</a>
-        : <button className="btn btn-secondary" disabled={busy || (!chore.completed && !chore.pending && !caregiver)} onClick={() => done(chore)}>{chore.completed || chore.pending ? t('Undo') : t('Done')}</button>}
+        : chore.completed || chore.pending ? mayUndo(chore, parentDevice ? null : meMemberId) && <button className="btn btn-secondary" disabled={busy} onClick={() => done(chore)}>{t('Undo')}</button>
+        : <button className="btn btn-secondary" disabled={busy || !caregiver} onClick={() => done(chore)}>{t('Done')}</button>}
     </div>)}
     {!!care?.jobs.length && <><h3>{t('Upkeep')}</h3>{care.jobs.map(job => <a className="pet-care-row" key={job.id} href={`#/upkeep?job=${job.id}`}><span>{job.title}</span><span>{job.nextDue ? formatDate(new Date(`${job.nextDue}T12:00:00`), DAY) : t('Done')}</span></a>)}</>}
     {!!care?.history.length && <><h3>{t('Care history')}</h3>{care.history.map(entry => <div className="pet-care-row" key={entry.id}><span>{entry.title}</span><span>{t('{date} · {name}', { date: formatDate(new Date(`${entry.doneOn}T12:00:00`), DAY), name: person(entry.memberId) })}</span></div>)}</>}

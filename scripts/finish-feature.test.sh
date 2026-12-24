@@ -31,4 +31,12 @@ new_wt broken landed; echo "gitdir: $tmp/nowhere" > ../broken/.git
 expect broken kept "skip broken: .*git status failed"
 new_wt unlanded
 expect unlanded kept "skip unlanded: has commits not on main"
+new_wt locked landed; git worktree lock --reason "on a USB drive" ../locked
+expect locked kept "skip locked: .*locked"
+# --all goes on past a locked worktree, and the list says why it stays.
+new_wt after landed
+out=$(scripts/finish-feature.sh 2>&1 || true)
+if grep -q "locked: locked" <<< "$out" && ! grep -q "can remove: locked" <<< "$out"; then echo "ok   list: locked"; else echo "FAIL list: $out"; fails=1; fi
+code=0; out=$(scripts/finish-feature.sh --all 2>&1) || code=$?
+if [ $code = 0 ] && [ -d ../locked ] && [ ! -d ../after ] && grep -q "removed after" <<< "$out"; then echo "ok   --all past locked"; else echo "FAIL --all ($code): $out"; fails=1; fi
 exit $fails

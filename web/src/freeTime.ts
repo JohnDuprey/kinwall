@@ -1,5 +1,6 @@
 import type { RoutineState, RoutineStatus } from './routineMode.ts'
 import { formatDate, t, tn } from './i18n.ts'
+import { formatTime } from './timeFormat.ts'
 
 /** Why saved Free time can't start now, or null when it can (or there's none). Mirrors the server's usableNow. */
 export function freeTimeBlocker(s: RoutineState): string | null {
@@ -20,4 +21,12 @@ export function freeTimeHeadline(s: RoutineStatus, clock: (iso: string) => strin
   if (s.reason === 'scheduled') return t('Free time is available')
   if (s.reason === 'bedtime') return t('Free time is finished for today')
   return s.locked ? tn(s.remaining.length, 'One thing left before free time', '{n} things left before free time') : t('Ready for free time!')
+}
+
+/** When today's Free time ends, under the status: the bonus time's end (`clock` formats an ISO time),
+ * else the day's cutoff, stored as 24-hour "HH:MM" and shown in the family's time format. */
+export function freeTimeEnds(state: Pick<RoutineStatus, 'cutoff' | 'effectiveCutoff' | 'bonus'>, clock: (iso: string) => string): string {
+  return state.bonus?.until && state.bonus.grantedMinutesToday > 0
+    ? t('Free time ends at {time}, including bonus time.', { time: clock(state.bonus.until) })
+    : t('Free time ends at {time}, using your family’s timezone.', { time: formatTime(state.effectiveCutoff ?? state.cutoff) })
 }

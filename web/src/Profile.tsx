@@ -16,6 +16,7 @@ import { api, ApiError } from './api.ts'
 import { useApp, usePeople } from './AppContext.tsx'
 import { PictureSheet } from './MemberPicture.tsx'
 import { Segmented } from './a11y.tsx'
+import { SHORT_SCREEN, useMediaQuery } from './useIsPhone.ts'
 import { todayKeyInTz } from './date.ts'
 import { hoursMinutes } from './reading.ts'
 import { useIsPhone } from './useIsPhone.ts'
@@ -135,8 +136,12 @@ function ProfileBody({ member, s }: { member: Member; s: MemberStats }) {
   const books = f.trackersReading && (s.books.shelf.length > 0 || s.books.reading.length > 0 || s.books.finished > 0)
   const stickers = f.chores && settings.stickersEnabled && (s.stickers.placed > 0 || s.stickers.packsOwned > 1)
   const earned = s.badges.filter(b => b.earned).length
+  // A short screen (a Nest Hub, a phone on its side): a kid's Free time comes before the tiles, or it
+  // starts at the bottom edge and half of it is out of sight.
+  const freeTimeFirst = useMediaQuery(SHORT_SCREEN)
   return (
     <>
+      {freeTimeFirst && f.chores && <FreeTimeCard member={member} />}
       <div className="profile-tiles">
         {f.chores && <>
           <Tile label={t('Chores done')} value={s.choresDone.toLocaleString()} note={compareText(s.choresDone, s.previous, s.period, s.joined)} up={!!s.previous && s.choresDone > s.previous.choresDone} />
@@ -148,7 +153,7 @@ function ProfileBody({ member, s }: { member: Member; s: MemberStats }) {
       </div>
       <div className="profile-grid">
         {/* A kid's Free time first: on a small wall screen the Board's strip may have no room for it. */}
-        {f.chores && <FreeTimeCard member={member} />}
+        {!freeTimeFirst && f.chores && <FreeTimeCard member={member} />}
         {/* Their journal and insights lead: the reason most people open a profile. */}
         {f.checkIns && (parentDevice || meMemberId === member.id) && <JournalCard member={member} />}
         {f.checkIns && (parentDevice || meMemberId === member.id) && <InsightsCard member={member} />}

@@ -3,7 +3,7 @@ import { pickSummary } from './pick.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { minutesSinceMidnight } from './date.ts'
 import { formatTime } from './timeFormat.ts'
-import { SLOT_LABEL, mealCooks, statusLabel, todaysMealOrder, mealForMember, mealMinutes, minutesLabel } from './meal-date.ts'
+import { SLOT_LABEL, hasRecipePhoto, mealCooks, statusLabel, todaysMealOrder, mealForMember, mealMinutes, minutesLabel } from './meal-date.ts'
 import type { Meal } from './meal-types.ts'
 import { EaterAvatars } from './MealSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
@@ -32,7 +32,7 @@ export default function TodaysMeals({ now, meals: all }: { now: Date; meals: Mea
         <EaterAvatars ids={meal.eaterIds ?? []} members={members} />
         <span className="snap-meta">{[meal.mealKind === 'dining_out' ? meal.orderType ? tm(ORDER_TYPE_LABEL[meal.orderType]) : t('Eating out') : null, meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length ? ordersLabel(meal) : null, meal.recipeSnapshot?.totalMinutes ? minutesLabel(meal.recipeSnapshot.totalMinutes) : null, cooks.length ? t('Cooking: {who}', { who: pickSummary(cooks.map(c => ({ value: c.id, label: `${c.avatar ?? ''} ${c.name}` })), cooks.map(c => c.id)) }) : null, meal.status !== 'planned' ? statusLabel(meal) : null].filter(Boolean).join(' · ')}</span>
       </span>
-      {meal.mealKind === 'recipe' && meal.recipeId && <RecipePhoto id={meal.recipeId} className="meal-thumb-board" />}
+      {hasRecipePhoto(meal) && <RecipePhoto id={meal.recipeId!} className="meal-thumb-board" />}
     </button></li>
   }
   return <>
