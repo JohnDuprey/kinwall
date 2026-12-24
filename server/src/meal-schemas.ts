@@ -190,6 +190,7 @@ export const MealSchema = z.object({
   servings, assigneeMemberId: z.string().nullable().describe('The first cook (cookIds[0]), for older apps.'),
   cookIds: z.array(z.string()).default([]).describe("Who's cooking (member ids); older exports have only assigneeMemberId."), eaterIds: z.array(z.string()).default([]), notes: text, plannedTime: z.string().nullable(),
   calendarEventId: z.string().nullable(),
+  recipePhoto: z.boolean().optional().describe('Whether its recipe has a photo (GET /api/meals/{id}/image). Read-only.'),
   calendarEventStart: MealEventStartSchema.nullable().default(null).describe('Set when Kinwall created the event (it then follows the meal): when it starts. null for an event you linked yourself, which is never changed.'),
   // An export from before 0104 can say handled, which was the same as prepared.
   status: z.preprocess((v) => (v === 'handled' ? 'prepared' : v), z.enum(['planned', 'prepared'])), sourceUrl: url,
