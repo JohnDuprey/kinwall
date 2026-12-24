@@ -52,7 +52,7 @@ The Board's quote card can show these too: turn on **Our memories** in [Quotes &
 
 ## Our week
 
-For the first four days of a new week, **🗓️ Our week** sits at the top (beside the feed on wide screens) with last week in family counts: chores done, dinners cooked at home, books finished, photos and drawings, outings and rewards picked, a thank-you for the pets who were looked after, and a look at next week (events on the calendar, dinners planned). Weeks start on Sunday or Monday, as set in [General](../settings/general.md).
+For the first four days of a new week, **🗓️ Our week** sits at the top (beside the feed on wide screens) with last week in family counts: chores done, dinners cooked at home (every dinner on the plan counts, marked cooked or not; takeout doesn't), books finished, photos and drawings, outings and rewards picked, a thank-you for the pets who were looked after, and a look at next week (events on the calendar, by the family's own time zone, and dinners planned). Weeks start on Sunday or Monday, as set in [General](../settings/general.md).
 
 It shows family totals only: nobody's own count is shown, so nobody comes first or last. A part with nothing in it, or whose feature is off, is left out; an empty week shows no card. **Got it** puts it away on that screen until next week.
 
@@ -64,7 +64,7 @@ A grown-up's phone can get it once a week too, on the first morning of the week 
 * **Answer** writes a short answer (up to 100 characters, no links) or picks one of the choices. A person's own device answers as them; a wall screen asks **Who's answering?** first. Answers show with each person's avatar, in family order.
 * An answer can be taken back from its person's own device, or removed from a parent's device. A wall screen can't remove answers.
 * **Suggest a question** adds one to the family's questions. From a parent's device it's added right away; from a kid's device or a wall screen it waits for a grown-up's OK, under **Suggested questions** on a parent's device, with **Add it** and **No thanks**. A suggestion approved today comes up on the next day without one, so today's question never changes mid-day. Up to 10 can wait at once.
-* **🧩 Family trivia** asks about the family's own week: who finished a book this month (with Reading on) or what was for dinner on a day this week (with Meals on). Tap a guess to see the answer. No score is kept.
+* **🧩 Family trivia** asks about the family's own week: who finished a book this month (with Reading on) or what was for dinner on a day this week (any dinner on the plan, with Meals on). Tap a guess to see the answer. No score is kept.
 
 It earns no points, sends no notifications, and only people answer (not pets or helpers). Trivia leaves out anyone a parent [left out](#keeping-it-kind) of Newscast. Answers last 30 days.
 

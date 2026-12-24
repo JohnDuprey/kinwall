@@ -491,3 +491,52 @@ test('OAuth personal Watch keys survive refresh but lose access when the phone c
   assert.equal((await t.req('/api/me', {}, watch.key)).status, 401);
   assert.equal((await t.req(`/api/photos/missing/image?key=${media}`, {}, '')).status, 401, 'media tokens also lose the previous owner’s access');
 });
+
+// A widgets or Watch key is never more than the sign-in that made it, whatever the request says:
+// always everyday access, its owner from the parent (a full-access parent's widgets are shared; its
+// Watch is its own person's), never a member or scope named in the body.
+test('device keys: every kind of parent mints at most its own access', async () => {
+  const t = setup();
+  const json = async (r: Response | Promise<Response>) => (await r).json() as Promise<any>;
+  const member = (name: string, extra: Record<string, unknown> = {}) => json(t.req('/api/members', { method: 'POST', body: JSON.stringify({ name, color: '#336699', ...extra }) }, ADMIN_KEY)).then((m) => m.id as string);
+  const alex = await member('Alex', { grownUp: true }), sam = await member('Sam', { grownUp: true, tempCheck: { on: true, sleep: true } }), maya = await member('Maya');
+  const grandma = await member('Grandma', { helper: true, looksAfter: [maya] });
+  const key = async (scope: 'admin' | 'display', patch?: Record<string, unknown>) => {
+    const k = await json(t.req('/api/keys', { method: 'POST', body: JSON.stringify({ name: `k${Math.random()}`, scope }) }, ADMIN_KEY));
+    if (patch) assert.equal((await t.req(`/api/keys/${k.id}`, { method: 'PATCH', body: JSON.stringify(patch) }, ADMIN_KEY)).status, 200, JSON.stringify(patch));
+    return k.key as string;
+  };
+  const parents: [string, string, string | null, string | null][] = [
+    // name, key, widgets owner, Watch owner
+    ['the server admin key', ADMIN_KEY, 'shared', 'shared'],
+    ['a shared full-access key', await key('admin'), 'shared', 'shared'],
+    ["Alex's full-access phone", await key('admin', { kind: 'grownup', owner: alex }), 'shared', alex],
+    ['the app signed in with full access as Alex', (await appSignIn(t, 'admin', alex)).access_token, 'shared', alex],
+    ['the app signed in with full access, shared', (await appSignIn(t, 'admin')).access_token, 'shared', 'shared'],
+    ["the app signed in with everyday access as Maya", (await appSignIn(t, 'display', maya)).access_token, maya, maya],
+    ['the app signed in with everyday access, shared', (await appSignIn(t, 'display')).access_token, 'shared', 'shared'],
+    ["Maya's paired tablet", await key('display', { kind: 'kid', owner: maya }), maya, maya],
+    ["Alex's everyday tablet", await key('display', { kind: 'grownup', owner: alex }), alex, alex],
+    ["Grandma's tablet (a helper)", await key('display', { kind: 'grownup', owner: grandma }), grandma, grandma],
+    ['a wall screen', await key('display', { kind: 'wall' }), 'shared', 'shared'],
+  ];
+  assert.equal((await t.req(`/api/members/${sam}/temp-check`, { method: 'PUT', body: JSON.stringify({ sleep: 'good' }) }, ADMIN_KEY)).status, 200);
+  assert.equal((await json(t.req(`/api/members/${sam}/temp-check`, {}, ADMIN_KEY))).sleep, 'good', 'a full-access parent reads it');
+  for (const [name, parent, widgetsOwner, watchOwner] of parents) {
+    const before = await me(t, parent);
+    for (const [purpose, owner] of [['widgets', widgetsOwner], ['watch', watchOwner]] as const) {
+      // A body that asks for more than it may have: another member, full access, a wall.
+      const res = await t.req('/api/device-keys', { method: 'POST', body: JSON.stringify({ name: `${purpose} from ${name}`, purpose, owner: sam, memberId: sam, scope: 'admin', kind: 'wall' }) }, parent);
+      assert.equal(res.status, 201, name);
+      const minted = (await res.json() as any).key as string;
+      const who = await me(t, minted);
+      assert.deepEqual([who.scope, who.deviceKind, who.owner], ['display', 'widgets', owner], `${purpose} from ${name}`);
+      if (before.scope === 'display') assert.equal(who.owner, before.owner, `${purpose} from ${name}: an everyday parent's own owner`);
+      assert.equal((await t.req('/api/keys', {}, minted)).status, 403, `${purpose} from ${name}: never full access`);
+      assert.equal((await json(t.req(`/api/members/${sam}/temp-check`, {}, minted))).sleep, null, `${purpose} from ${name}: never reads Sam's private answer`);
+    }
+  }
+  // A connected app (an MCP client) can't mint one at all.
+  const mcpTok = await (await exchange(t, await authorize(t, 'admin'))).json() as any;
+  assert.equal((await t.req('/api/device-keys', { method: 'POST', body: JSON.stringify({ name: 'Widgets' }) }, mcpTok.access_token)).status, 403);
+});

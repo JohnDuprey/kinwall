@@ -58,6 +58,12 @@ export function zonedTimeToUtc(p: DateParts, tz: string): Date {
   return new Date(ts);
 }
 
+/** The instant a household day (YYYY-MM-DD) starts in `tz`. */
+export const localMidnight = (date: string, tz: string) => {
+  const [y, mo, d] = date.split('-').map(Number);
+  return zonedTimeToUtc({ y, mo: mo - 1, d, h: 0, mi: 0, s: 0 }, tz);
+};
+
 function floatingDate(p: DateParts): Date {
   // A Date whose UTC getters return the wall-clock time, for use as rrule's own clock.
   return new Date(Date.UTC(p.y, p.mo, p.d, p.h, p.mi, p.s));

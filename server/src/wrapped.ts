@@ -2,6 +2,7 @@
 // row, nights away on a trip, and narrowing a year's numbers to who's looking.
 import type { z } from '@hono/zod-openapi';
 import type { WrappedSchema } from './schemas.ts';
+import { todayInTz } from './routes/members.ts';
 
 export type Wrapped = z.infer<typeof WrappedSchema>;
 
@@ -28,6 +29,28 @@ export function nightsIn(year: number, startDate: string, endDate: string): numb
   const to = Math.min(dayNum(endDate), dayNum(`${year + 1}-01-01`));
   return Math.max(0, Math.round(to - from));
 }
+
+const addDay = (d: string, n: number) => new Date((dayNum(d) + n) * DAY_MS).toISOString().slice(0, 10);
+
+/** The household day (in `tz`) an event counts on within from..to (YYYY-MM-DD, both included): the
+ * first day it covers there, or null when it covers none. An all-day event covers its dates up to
+ * its end (exclusive); a timed one runs from the day it starts to the day it ends. Counting events
+ * by their UTC date instead puts a family's evenings on the next day west of UTC. */
+export function eventDayIn(e: { start: string; end: string; allDay: boolean }, tz: string, from: string, to: string): string | null {
+  const first = e.allDay ? e.start.slice(0, 10) : todayInTz(tz, new Date(e.start));
+  const end = e.allDay ? addDay(e.end.slice(0, 10), -1) : todayInTz(tz, new Date(Math.max(Date.parse(e.start), Date.parse(e.end) - 1)));
+  const last = end < first ? first : end;
+  const day = first < from ? from : first;
+  return day <= to && day <= last ? day : null;
+}
+
+/** Rows (start, end, all_day) of events that may touch from..to in any timezone: a day either side. */
+export const eventsNear = (from: string, to: string) => ({ before: addDay(to, 2), after: addDay(from, -1) });
+
+/** A dinner made at home (meals as m): the dinner slot, not takeout or eating out. One on the plan
+ * for a day gone by was eaten, whether or not anyone tapped Mark cooked; one still ahead wasn't.
+ * Shared by Wrapped, Our week and family trivia. */
+export const HOME_DINNER = "m.slot = 'dinner' AND m.meal_kind != 'dining_out'";
 
 export type Viewer = {
   /** A grown-up's device (full access, or a grown-up's own paired device): may see what things cost. */

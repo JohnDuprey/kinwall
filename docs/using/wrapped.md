@@ -27,7 +27,7 @@ Only what your family uses, so a part whose feature is off is left out:
   Long recipe names stop at two lines.
 * **Books** finished and their pages (Reading), **rewards** picked and **Free time** earned.
 * **Trips and outings**: trips for everyone, their nights and places visited. Grown-ups-only trips never count, and places are never named.
-* **Calendar**: the busiest month and day.
+* **Calendar**: the busiest month and day, counting one-off events up to today on the family's own days (an evening event stays on its day, whatever the time zone).
 * **Pet care**: how often each pet was looked after, as a thank-you. Pets are never ranked.
 * **Around the house**: upkeep jobs done and what they cost. Only on a grown-up's device, never on a wall screen or a kid's device.
 * **Just for you**: how many days a person checked in. Only on their own phone or tablet.

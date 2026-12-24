@@ -1,6 +1,6 @@
 // Our week (routes/our-week.ts): last full week's family counts in member order (never ranked),
 // pets thanked, feature switches respected, and the optional weekly push to grown-ups only.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,7 +59,7 @@ test('our week: family counts, people in member order, pets thanked, this week l
   await f.done('Too late', f.maya.id, new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)); // this week
   await f.meal(from);
   await f.meal(to, 'prepared', 'dining_out'); // eaten out: not cooked at home
-  await f.meal(to, 'planned'); // never made
+  await f.meal(to, 'planned'); // on the plan, not marked cooked: still made (as in Wrapped)
   await f.sql("INSERT INTO tracker_entries (id, kind, member_id, date, title, data, created_at, updated_at) VALUES (?, 'reading', ?, ?, 'Wonder', ?, ?, ?)", crypto.randomUUID(), f.leo.id, from, JSON.stringify({ status: 'finished', finishedOn: to }), `${from}T12:00:00Z`, `${from}T12:00:00Z`);
 
   const wall = await f.device('Kitchen wall', 'wall');
@@ -70,7 +70,7 @@ test('our week: family counts, people in member order, pets thanked, this week l
   assert.equal(w.to, to);
   assert.equal(w.chores.done, 3);
   assert.deepEqual(w.chores.members, [{ memberId: f.maya.id, count: 2 }, { memberId: f.leo.id, count: 1 }], 'member order, not most first');
-  assert.equal(w.dinners, 1);
+  assert.equal(w.dinners, 2);
   assert.deepEqual(w.books, { finished: 1, members: [{ memberId: f.leo.id, count: 1 }] });
   assert.deepEqual(w.pets, [{ memberId: f.dog.id, care: 1 }]);
   assert.equal(w.outings, null);
@@ -116,4 +116,30 @@ test('our week push: once, on the first day of the week, only to grown-ups who t
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("our week: days are the household's, not UTC's; planned dinners count like Wrapped", async (t) => {
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-23T15:00:00Z') }); // Wed Dec 23, New York
+  t.after(() => mock.timers.reset());
+  const f = await setup();
+  await f.send('PATCH', '/api/settings', { timezone: 'America/New_York' });
+  const cal = (await f.send('GET', '/api/calendars')).body.find((c: { kind: string }) => c.kind === 'local') ?? (await f.send('POST', '/api/calendars', { name: 'Family', kind: 'local' })).body;
+  const ev = (start: string, end: string, allDay = 0) => f.sql("INSERT INTO events (id, calendar_id, title, start, end, all_day, updated_at) VALUES (?, ?, 'Busy', ?, ?, ?, '')", crypto.randomUUID(), cal.id, start, end, allDay);
+  await ev('2026-12-27T01:30:00Z', '2026-12-27T02:30:00Z'); // Sat Dec 26, 8:30 PM: next week
+  await ev('2026-12-20T02:00:00Z', '2026-12-20T03:00:00Z'); // Sat Dec 19, 9 PM: this week, not next
+  await ev('2026-12-18', '2026-12-22', 1); // a long weekend running into next week
+  await ev('2026-12-18T23:00:00Z', '2026-12-21T15:00:00Z'); // Fri 6 PM to Mon 10 AM: already running when next week starts
+  await ev('2026-12-18T23:00:00Z', '2026-12-20T05:00:00Z'); // Fri 6 PM to Sat midnight: over before next week
+  await ev('2026-12-27', '2026-12-28', 1); // the week after
+  const photo = (at: string) => f.sql("INSERT INTO photos (id, mime, width, height, bytes, data, created_at, family) VALUES (?, 'image/webp', 1, 1, 1, x'00', ?, 1)", crypto.randomUUID(), at);
+  await photo('2026-12-16T17:00:00Z');
+  await photo('2026-12-20T02:00:00Z'); // Sat Dec 19, 9 PM: last week
+  await photo('2026-12-13T03:00:00Z'); // Sat Dec 12, 10 PM: the week before
+  for (const d of ['2026-12-14', '2026-12-16', '2026-12-18']) await f.meal(d, 'planned'); // never marked cooked
+  await f.meal('2026-12-17', 'planned', 'dining_out'); // takeout isn't cooking
+  const w = (await f.send('GET', '/api/our-week')).body;
+  assert.deepEqual([w.from, w.to], ['2026-12-13', '2026-12-19']);
+  assert.equal(w.nextWeek.events, 3, 'Sat 8:30 PM, and the long weekend and the trip already running');
+  assert.equal(w.pictures, 2);
+  assert.equal(w.dinners, 3);
 });

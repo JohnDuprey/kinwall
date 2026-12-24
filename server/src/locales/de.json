@@ -1154,7 +1154,7 @@
   "error|Only a grown-up's device can hide a memory.": "Nur das Gerät eines Erwachsenen kann eine Erinnerung ausblenden.",
   "{from} to {to}: {phrase}": "{from} an {to}: {phrase}",
   "error|Kudos go to someone else.": "Ein Lob geht an jemand anderen.",
-  "error|Only a grown-up's device can add bonus points.": "Nur das Gerät eines Erwachsenen kann Bonuspunkte hinzufügen.",
+  "error|Bonus points need a grown-up's device with full access.": "Bonuspunkte brauchen das Gerät eines Erwachsenen mit vollem Zugriff.",
   "error|to: member not found": "to: Mitglied nicht gefunden",
   "Thanks for helping!": "Danke fürs Helfen!",
   "That was so kind.": "Das war so lieb.",

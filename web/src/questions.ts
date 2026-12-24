@@ -13,3 +13,19 @@ export const answerText = (q: Q, a: QuestionsToday['answers'][number]) => a.choi
 export function triviaReveal(tr: Trivia, picked: number): string {
   return picked === tr.answer ? t('That’s it! 🎉') : t('Good guess! It was {answer}.', { answer: tr.choices[tr.answer]?.label ?? '' })
 }
+
+/** Enter in a sheet's one text field sends it, like its button: not the repeats of a held Enter,
+ * and not while a keyboard is composing a word. */
+export const isSendKey = (e: { key: string; repeat: boolean; nativeEvent: { isComposing: boolean } }) =>
+  e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing
+
+/** Sends one submission at a time: another press while one is on its way is dropped, and once it's
+ * done (sent or failed) the next can go. Keep one per sheet (useState(oneAtATime)). */
+export function oneAtATime() {
+  let busy = false
+  return async (send: () => Promise<unknown>) => {
+    if (busy) return
+    busy = true
+    try { await send() } finally { busy = false }
+  }
+}

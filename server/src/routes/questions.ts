@@ -21,10 +21,11 @@ import { requestLang, stored, words, type Lang } from '../i18n.ts';
 import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
 import { BANK, buildTrivia, dayHash } from '../questions.ts';
+import { HOME_DINNER } from '../wrapped.ts';
+import { hasLink } from '../links.ts';
 
 export const questionsRoutes = createRouter();
 
-const LINK = /https?:\/\/|www\./i;
 const KEEP_DAYS = 30;
 const MAX_PENDING = 10;
 const addDays = (date: string, n: number) => {
@@ -98,7 +99,7 @@ export async function readToday(db: KinwallDb, now: Date, lang: Lang, grownUp: b
     db.prepare("SELECT id, name FROM members WHERE kind = 'person' AND helper = 0 ORDER BY sort, created_at"),
     db.prepare('SELECT member_id, question_key, answer FROM question_answers WHERE date = ?').bind(today),
     db.prepare("SELECT member_id, title FROM tracker_entries WHERE kind = 'reading' AND member_id IS NOT NULL AND json_extract(data, '$.status') = 'finished' AND json_extract(data, '$.finishedOn') BETWEEN ? AND ? ORDER BY json_extract(data, '$.finishedOn') DESC LIMIT 20").bind(addDays(today, -30), today),
-    db.prepare("SELECT m.date, COALESCE(r.name, m.title) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.slot = 'dinner' AND m.status = 'prepared' AND m.meal_kind != 'dining_out' AND m.date BETWEEN ? AND ? ORDER BY m.date DESC LIMIT 14").bind(addDays(today, -7), addDays(today, -1)),
+    db.prepare(`SELECT m.date, COALESCE(r.name, m.title) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE ${HOME_DINNER} AND m.date BETWEEN ? AND ? ORDER BY m.date DESC LIMIT 14`).bind(addDays(today, -7), addDays(today, -1)),
     db.prepare("SELECT id, text, choices, suggested_by FROM family_questions WHERE status = 'pending' ORDER BY created_at LIMIT ?").bind(MAX_PENDING),
   ]);
   const everyone = peopleRes.results as { id: string; name: string }[];
@@ -177,7 +178,7 @@ questionsRoutes.openapi(
       answer = String(choice);
     } else {
       if (!text) return c.json({ error: stored('error', 'Type an answer.') }, 400);
-      if (LINK.test(text)) return c.json({ error: stored('error', 'Links can’t go in an answer.') }, 400);
+      if (hasLink(text)) return c.json({ error: stored('error', 'Links can’t go in an answer.') }, 400);
       answer = text;
     }
     await c.env.DB.batch([
@@ -229,7 +230,7 @@ questionsRoutes.openapi(
     const { text, choices = [], memberId } = c.req.valid('json');
     const settings = await readSettings(c.env.DB);
     if (!settings.features.newscast || !settings.questionOfTheDay) return c.json({ error: OFF }, 404);
-    if (LINK.test(text) || choices.some((x) => LINK.test(x))) return c.json({ error: stored('error', 'Links can’t go in a question.') }, 400);
+    if (hasLink(text) || choices.some(hasLink)) return c.json({ error: stored('error', 'Links can’t go in a question.') }, 400);
     const grownUp = await isGrownUpDevice(c);
     const key = await requestKey(c);
     const by = grownUp ? memberId ?? null : key?.owner && key.owner !== 'shared' ? key.owner : memberId ?? null;

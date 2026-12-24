@@ -13,6 +13,8 @@ import { stored } from '../i18n.ts';
 import { ErrorSchema } from '../schemas.ts';
 import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
+import { localMidnight } from '../recurrence.ts';
+import { eventDayIn, eventsNear, HOME_DINNER } from '../wrapped.ts';
 
 type Settings = Awaited<ReturnType<typeof readSettings>>;
 
@@ -36,7 +38,7 @@ export const OurWeekSchema = z
     from: z.string().openapi({ description: 'First day of the week (YYYY-MM-DD).' }),
     to: z.string().openapi({ description: 'Last day of the week (YYYY-MM-DD).' }),
     chores: z.object({ done: z.number().int(), members: z.array(CountSchema) }).nullable().openapi({ description: "Approved chores. members: each person's count in the family's member order (never ranked)." }),
-    dinners: z.number().int().nullable().openapi({ description: 'Dinners cooked at home (not eaten out).' }),
+    dinners: z.number().int().nullable().openapi({ description: 'Dinners made at home (not takeout or eating out): every dinner on the plan for the week, marked cooked or not, as in Wrapped.' }),
     books: z.object({ finished: z.number().int(), members: z.array(CountSchema) }).nullable(),
     pictures: z.number().int().nullable().openapi({ description: 'Family photos and drawings added.' }),
     outings: z.number().int().nullable().openapi({ description: 'Outings visited.' }),
@@ -47,24 +49,25 @@ export const OurWeekSchema = z
   .openapi('OurWeek');
 export type OurWeek = z.infer<typeof OurWeekSchema>;
 
-/** The recap for from..to, each part following its feature switch; people a parent left out of
- *  Newscast aren't listed by name (their chores still count toward the family's total). */
-export async function computeWeek(db: KinwallDb, from: string, to: string, settings: Pick<Settings, 'features' | 'rewardsEnabled' | 'newscastNotFeatured'>): Promise<OurWeek> {
+/** The recap for from..to (household days in `tz`), each part following its feature switch; people
+ *  a parent left out of Newscast aren't listed by name (their chores still count toward the family's total). */
+export async function computeWeek(db: KinwallDb, from: string, to: string, tz: string, settings: Pick<Settings, 'features' | 'rewardsEnabled' | 'newscastNotFeatured'>): Promise<OurWeek> {
   const f = settings.features;
   const nextFrom = addDays(to, 1);
   const nextTo = addDays(to, 7);
+  const near = eventsNear(nextFrom, nextTo);
   const [peopleRes, choresRes, dinnersRes, booksRes, picturesRes, outingsRes, rewardsRes, petChoresRes, petUpkeepRes, petsRes, eventsRes, plannedRes] = await db.batch<unknown>([
     db.prepare("SELECT id FROM members WHERE kind = 'person' ORDER BY sort, created_at"),
     db.prepare("SELECT member_id, COUNT(*) AS n FROM chore_completions WHERE status = 'approved' AND date BETWEEN ? AND ? GROUP BY member_id").bind(from, to),
-    db.prepare("SELECT COUNT(*) AS n FROM meals WHERE slot = 'dinner' AND status = 'prepared' AND meal_kind != 'dining_out' AND date BETWEEN ? AND ?").bind(from, to),
+    db.prepare(`SELECT COUNT(*) AS n FROM meals m WHERE ${HOME_DINNER} AND m.date BETWEEN ? AND ?`).bind(from, to),
     db.prepare("SELECT member_id, data FROM tracker_entries WHERE kind = 'reading' AND member_id IS NOT NULL AND json_extract(data, '$.status') = 'finished' AND json_extract(data, '$.finishedOn') BETWEEN ? AND ?").bind(from, to),
-    db.prepare('SELECT COUNT(*) AS n FROM photos WHERE (family = 1 OR drawing = 1) AND created_at >= ? AND created_at < ?').bind(from, nextFrom),
+    db.prepare('SELECT COUNT(*) AS n FROM photos WHERE (family = 1 OR drawing = 1) AND created_at >= ? AND created_at < ?').bind(localMidnight(from, tz).toISOString(), localMidnight(nextFrom, tz).toISOString()),
     db.prepare('SELECT COUNT(*) AS n FROM outings WHERE last_visited_on BETWEEN ? AND ?').bind(from, to),
     db.prepare("SELECT COUNT(*) AS n FROM reward_redemptions WHERE status IN ('approved', 'given') AND date BETWEEN ? AND ?").bind(from, to),
     db.prepare("SELECT c.pet_ids, COUNT(*) AS n FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.status = 'approved' AND cc.date BETWEEN ? AND ? AND c.pet_ids != '[]' GROUP BY c.pet_ids").bind(from, to),
     db.prepare("SELECT pet_ids, COUNT(*) AS n FROM upkeep_log WHERE done_on BETWEEN ? AND ? AND pet_ids != '[]' GROUP BY pet_ids").bind(from, to),
     db.prepare("SELECT id FROM members WHERE kind = 'pet' ORDER BY sort, created_at"),
-    db.prepare("SELECT COUNT(*) AS n FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.enabled = 1 AND (e.rrule IS NULL OR e.rrule = '') AND substr(e.start, 1, 10) BETWEEN ? AND ?").bind(nextFrom, nextTo),
+    db.prepare("SELECT e.start, e.end, e.all_day FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE c.enabled = 1 AND (e.rrule IS NULL OR e.rrule = '') AND e.start < ? AND e.end > ?").bind(near.before, near.after),
     db.prepare("SELECT COUNT(*) AS n FROM meals WHERE slot = 'dinner' AND date BETWEEN ? AND ?").bind(nextFrom, nextTo),
   ]);
   const rows = <T>(r: { results: unknown[] }) => r.results as T[];
@@ -84,6 +87,8 @@ export async function computeWeek(db: KinwallDb, from: string, to: string, setti
     for (const id of idsOf(r.pet_ids)) care.set(id, (care.get(id) ?? 0) + Number(r.n));
   const pets = rows<{ id: string }>(petsRes).filter((p) => care.get(p.id)).map((p) => ({ memberId: p.id, care: care.get(p.id)! }));
 
+  const nextEvents = rows<{ start: string; end: string; all_day: number }>(eventsRes).filter((e) => eventDayIn({ start: e.start, end: e.end, allDay: !!e.all_day }, tz, nextFrom, nextTo)).length;
+
   const on = (x: boolean | undefined, v: number) => (x !== false && v ? v : null);
   return {
     from,
@@ -95,7 +100,7 @@ export async function computeWeek(db: KinwallDb, from: string, to: string, setti
     outings: on(f.outings, n(outingsRes)),
     rewards: f.chores && settings.rewardsEnabled ? on(true, n(rewardsRes)) : null,
     pets: pets.length ? pets : null,
-    nextWeek: { events: on(true, n(eventsRes)), dinners: on(f.meals, n(plannedRes)) },
+    nextWeek: { events: on(true, nextEvents), dinners: on(f.meals, n(plannedRes)) },
   };
 }
 
@@ -104,7 +109,7 @@ export async function lastWeekRecap(db: KinwallDb, now: Date): Promise<OurWeek |
   const [settings, { tz }] = await Promise.all([readSettings(db), household(db)]);
   if (!settings.features.newscast) return null;
   const { from, to } = lastWeek(todayInTz(tz, now), settings.weekStart);
-  return computeWeek(db, from, to, settings);
+  return computeWeek(db, from, to, tz, settings);
 }
 
 ourWeekRoutes.openapi(

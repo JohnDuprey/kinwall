@@ -438,3 +438,26 @@ test('pantry: stocking a big grocery trip keeps every statement under the 100 bo
   assert.equal(byTitle['Food 149'].dueDate, inDays(10));
   assert.equal(byTitle['Food 2'].dueDate, null);
 });
+
+test("pantry: a wall screen and a kid's device read Use it up like the pantry lists themselves", async () => {
+  const { env, json } = fixture();
+  const kitchen = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  await json(`/api/lists/${kitchen.id}/items`, 'POST', [{ title: 'Spinach', dueDate: inDays(1) }]);
+  await json('/api/recipes', 'POST', { name: 'Spinach salad', ingredients: [{ name: 'Spinach' }] });
+  const maya = await json('/api/members', 'POST', { name: 'Maya', color: '#339966' });
+  const wall = await json('/api/keys', 'POST', { name: 'Kitchen wall', scope: 'display' });
+  const kid = await json('/api/keys', 'POST', { name: "Maya's tablet", scope: 'display' });
+  await json(`/api/keys/${kid.id}`, 'PATCH', { kind: 'kid', owner: maya.id });
+  const app = createApp();
+  for (const key of [wall.key, kid.key]) {
+    const get = (p: string) => app.request(p, { headers: { Authorization: `Bearer ${key}` } }, env);
+    const ideas = await get('/api/pantry/suggestions?days=7');
+    assert.equal(ideas.status, 200);
+    assert.deepEqual(((await ideas.json()) as any).suggestions.map((s: any) => s.recipe.name), ['Spinach salad']);
+    assert.equal((await get('/api/pantry/expiring')).status, 200);
+    // Reading only: putting food away stays with a parent's device.
+    const stock = await app.request('/api/pantry/stock', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ listId: kitchen.id, items: [{ title: 'Milk' }] }) }, env);
+    assert.equal(stock.status, 403);
+  }
+  assert.deepEqual((await json(`/api/lists/${kitchen.id}`)).items.map((i: any) => i.title), ['Spinach'], 'nothing was put away');
+});
