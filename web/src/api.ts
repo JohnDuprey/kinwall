@@ -106,7 +106,7 @@ export async function verifyAdminKey(key: string): Promise<void> {
   setAdminKey(key)
   try {
     const me = await api.checkAdminKey()
-    if (me.scope !== 'admin') throw new ApiError(403, t('That key is not admin-scoped'))
+    if (me.scope !== 'admin') throw new ApiError(403, t('That key has everyday access. Use a key with full access.'))
   } catch (e) { clearAdminKey(); throw e }
 }
 
