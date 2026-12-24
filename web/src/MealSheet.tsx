@@ -14,12 +14,13 @@ import MealPlanFacts from './MealPlanFacts.tsx'
 import { MemberPicker } from './MemberPicker.tsx'
 import type { Member } from './types.ts'
 import { t, tm } from './i18n.ts'
-import { MEAL_SLOTS, SLOT_LABEL, SLOT_WORD, isOrderNight, mealDayLabel, minutesLabel, recipeTime, recipeTypeLabel, servingsLabel, startBy, statusLabel, swapCandidates, swapWindow } from './meal-date.ts'
+import { MEAL_SLOTS, mealCooks, SLOT_LABEL, SLOT_WORD, isOrderNight, mealDayLabel, minutesLabel, recipeTime, recipeTypeLabel, servingsLabel, startBy, statusLabel, swapCandidates, swapWindow } from './meal-date.ts'
 import RecipeSelector from './RecipeSelector.tsx'
 import { mainDish } from './recipe-search.ts'
 import type { Meal, MealInput, MealKind, MealSlot, MealStatus, OrderType, Recipe, Restaurant } from './meal-types.ts'
 import type { Me } from './types.ts'
 import PickField, { Choose } from './PickField.tsx'
+import { pickSummary } from './pick.ts'
 import { OrderSheet, OrderSummary, useMealRestaurant } from './Orders.tsx'
 import { ORDER_TYPE_LABEL } from './orders.ts'
 import { Face } from './Face'
@@ -50,7 +51,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
     date: meal?.date ?? initial.date, slot: meal?.slot ?? initial.slot, title: meal?.title ?? initial.recipe?.name ?? initial.restaurant?.name ?? '',
     mealKind: meal?.mealKind ?? (initial.recipe ? 'recipe' : initial.restaurant ? 'dining_out' : 'freeform'), recipeId: meal?.recipeId ?? initial.recipe?.id ?? null,
     restaurantId: meal?.restaurantId ?? initial.restaurant?.id ?? null, orderType: meal?.orderType ?? (initial.restaurant ? 'pickup' : null),
-    servings: meal?.servings ?? initial.recipe?.defaultServings ?? 4, assigneeMemberId: meal?.assigneeMemberId ?? null, eaterIds: meal?.eaterIds ?? [],
+    servings: meal?.servings ?? initial.recipe?.defaultServings ?? 4, cookIds: meal ? mealCooks(meal) : [], eaterIds: meal?.eaterIds ?? [],
     notes: meal?.notes ?? null, plannedTime: meal?.plannedTime ?? null, status: meal?.status ?? 'planned', sourceUrl: meal?.sourceUrl ?? null,
     ...(initial.recipe ? { title: initial.recipe.name, mealKind: 'recipe' as const, recipeId: initial.recipe.id, restaurantId: null }
       : initial.restaurant ? { title: initial.restaurant.name, mealKind: 'dining_out' as const, recipeId: null, restaurantId: initial.restaurant.id, orderType: meal?.orderType ?? 'pickup' as const }
@@ -77,7 +78,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
   }, [admin])
   const restaurant = useMealRestaurant(linkedMeal)
   const ordersChanged = (saved: Meal) => { setLinkedMeal(saved); setDraft(d => ({ ...d, status: saved.status })); onChanged?.() }
-  const assigned = !!meal?.assigneeMemberId && owner === meal.assigneeMemberId
+  const assigned = !!meal && !!owner && mealCooks(meal).includes(owner)
   const canUpdate = admin || assigned
   const selectedRecipe = recipes.find(r => r.id === draft.recipeId)
   const snapshot = draft.mealKind === 'recipe'
@@ -174,18 +175,15 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
             {/* A time field can't show a placeholder, so the usual time sits under it. */}
             <p className="field-hint" id={`${formId}-time-hint`}>{draft.plannedTime ? t('Clear it to use the usual time.') : t('Usual {meal} time: {time}', { meal: tm(SLOT_WORD[draft.slot]), time: formatTime(settings.mealTimes[draft.slot]) })}</p></div>
         </div>
-        {draft.mealKind !== 'dining_out' && <div className="field"><label htmlFor={`${formId}-assignee`}>{t('Cooking')}</label><Choose hideLabel label={t('Cooking')} id={`${formId}-assignee`} value={draft.assigneeMemberId ?? ''} onChange={next => update('assigneeMemberId', next || null)} sheet
-          options={[
-            { value: '', label: t('Nobody yet') },
-            ...members.map(m => ({ value: m.id, label: `${m.avatar} ${m.name}` })),
-          ]} /></div>}
+        {draft.mealKind !== 'dining_out' && <div className="field"><label htmlFor={`${formId}-assignee`}>{t('Cooking')}</label><PickField id={`${formId}-assignee`} label={t('Cooking')} multiple none={t('Nobody yet')} value={draft.cookIds ?? []} onChange={ids => update('cookIds', ids)}
+          options={members.filter(m => m.kind !== 'pet').map(m => ({ value: m.id, label: m.name, lead: <span aria-hidden="true">{m.avatar}</span> }))} /></div>}
         <MemberPicker members={members} selected={draft.eaterIds} label={t('Who’s eating')} noneLabel={everyoneWord(members)} onChange={ids => setDraft(d => ({ ...d, eaterIds: ids, servings: ids.length || d.servings }))} />
         {draft.mealKind === 'dining_out' ? <p className="field-hint meal-eaters-hint">{t('Who’s eating is who gets asked for their order.')}</p>
           : members.length > 0 && draft.servings > 0 && <p className="field-hint meal-eaters-hint">{!draft.eaterIds.length ? (draft.servings === 1 ? t('{servings}: pick who’s eating', { servings: servingsLabel(1) }) : t('{servings}: pick {n} people', { servings: servingsLabel(draft.servings), n: draft.servings })) : draft.eaterIds.length === draft.servings ? t('{n} of {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) }) : t('{n} selected for {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) })}</p>}
         {draft.mealKind === 'dining_out' && !draft.restaurantId && <div className="field"><label htmlFor={`${formId}-url`}>{t('Website (optional)')}</label><input id={`${formId}-url`} type="url" pattern="https?://.*" maxLength={2000} value={draft.sourceUrl ?? ''} onChange={e => update('sourceUrl', e.target.value || null)} /></div>}
       </fieldset> : <>
         <p>{mealDayLabel(draft.date)} · {tm(SLOT_LABEL[draft.slot])}{draft.plannedTime ? ` · ${formatTime(draft.plannedTime)}` : ''}</p>
-        <p>{draft.mealKind === 'dining_out' ? [t('Eating out'), draft.orderType && tm(ORDER_TYPE_LABEL[draft.orderType])].filter(Boolean).join(' · ') : `${servingsLabel(draft.servings)} · ${t('Cooking: {who}', { who: members.find(m => m.id === draft.assigneeMemberId)?.name ?? t('nobody yet') })}`}</p>
+        <p>{draft.mealKind === 'dining_out' ? [t('Eating out'), draft.orderType && tm(ORDER_TYPE_LABEL[draft.orderType])].filter(Boolean).join(' · ') : `${servingsLabel(draft.servings)} · ${t('Cooking: {who}', { who: pickSummary(members.map(m => ({ value: m.id, label: m.name })), draft.cookIds ?? [], t('nobody yet')) })}`}</p>
         {draft.eaterIds.length > 0 && <p className="meal-eaters-row">{t('Eating')} <EaterAvatars ids={draft.eaterIds} members={members} /></p>}
       </>}
       {snapshot && (time || meal?.recipeSnapshot) && <section aria-label={t('Recipe')}>

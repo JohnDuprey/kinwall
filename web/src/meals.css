@@ -100,8 +100,8 @@
 /* The week: day columns with Calendar's day header (.week-header-cell); each meal is a Board event
    row (.snap-row) whose bar is the meal's color, named in the row too. Phones and portrait tablets
    (.meal-agenda) list the days instead, like the Board's Coming up. */
-:root { --slot-breakfast: #C77D02; --slot-lunch: #2B8A4E; --slot-dinner: #7353D1; --slot-snack: #C93A6E; }
-:root[data-theme="dark"] { --slot-breakfast: #F2B84B; --slot-lunch: #5CC08A; --slot-dinner: #A78BFA; --slot-snack: #F59AB0; }
+:root { --slot-breakfast: #C77D02; --slot-brunch: #1D6FB8; --slot-lunch: #2B8A4E; --slot-dinner: #7353D1; --slot-snack: #C93A6E; }
+:root[data-theme="dark"] { --slot-breakfast: #F2B84B; --slot-brunch: #5BC0EB; --slot-lunch: #5CC08A; --slot-dinner: #A78BFA; --slot-snack: #F59AB0; }
 .meal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: start; }
 .meal-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0 6px 8px; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
 .meal-day.today { background: color-mix(in srgb, var(--accent-strong) 7%, var(--card)); }
@@ -113,6 +113,7 @@
 .meal-row .board-when { font-size: 0.75rem; }
 .meal-row .board-bar { background: var(--slot); }
 .meal-breakfast { --slot: var(--slot-breakfast); }
+.meal-brunch { --slot: var(--slot-brunch); }
 .meal-lunch { --slot: var(--slot-lunch); }
 .meal-dinner { --slot: var(--slot-dinner); }
 .meal-snack { --slot: var(--slot-snack); }

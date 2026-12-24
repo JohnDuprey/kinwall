@@ -180,9 +180,9 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import', m
     const made = await createMealEvent(c, meal, input.plan!.calendarId, input.plan!.eventStart ?? 'meal');
     return typeof made === 'string' ? { calendarEventId: made } : { calendarError: made.error };
   };
-  const mine = await db.prepare('SELECT id, date FROM meals WHERE recipe_id = ? AND slot = ? AND date >= ? AND date <= ? ORDER BY date LIMIT 1').bind(recipe.id, slot, date, weekEnd).first<{ id: string; date: string }>();
+  const mine = await db.prepare('SELECT id, date FROM meals WHERE recipe_id = ? AND COALESCE(meal_slot, slot) = ? AND date >= ? AND date <= ? ORDER BY date LIMIT 1').bind(recipe.id, slot, date, weekEnd).first<{ id: string; date: string }>();
   if (mine) return c.json({ ...result, planned: true, mealId: mine.id, reason: `already planned on ${mine.date}`, ...await onCalendar(mine.id) }, 200);
-  const taken = await db.prepare('SELECT title FROM meals WHERE date = ? AND slot = ? LIMIT 1').bind(date, slot).first<{ title: string }>();
+  const taken = await db.prepare('SELECT title FROM meals WHERE date = ? AND COALESCE(meal_slot, slot) = ? LIMIT 1').bind(date, slot).first<{ title: string }>();
   if (taken) return c.json({ ...result, reason: `${slot} on ${date} already has ${taken.title}` }, 200);
   const meal = await buildMeal(db, { date, slot, recipeId: recipe.id, ...(input.plan.servings !== undefined && { servings: input.plan.servings }), ...(input.plan.eaterIds && { eaterIds: input.plan.eaterIds }), sourceUrl: recipe.sourceUrl });
   if (typeof meal === 'string') return c.json({ ...result, reason: meal }, 200);
@@ -315,7 +315,7 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/projection/a
 
 export async function buildMeal(db: KinwallDb, input: z.infer<typeof MealPatchSchema>, old?: Meal): Promise<Meal | string> {
   const now = new Date().toISOString();
-  const meal: Meal = { id: crypto.randomUUID(), date: input.date!, slot: input.slot!, title: '', mealKind: input.recipeId ? 'recipe' : 'freeform', recipeId: null, recipeSnapshot: null, servings: 1, assigneeMemberId: null, eaterIds: [], notes: null, plannedTime: null, calendarEventId: null, calendarEventStart: null, status: 'planned', sourceUrl: null, restaurantId: null, orderType: null, orders: [], createdAt: now, ...old, ...input, updatedAt: now };
+  const meal: Meal = { id: crypto.randomUUID(), date: input.date!, slot: input.slot!, title: '', mealKind: input.recipeId ? 'recipe' : 'freeform', recipeId: null, recipeSnapshot: null, servings: 1, assigneeMemberId: null, cookIds: [], eaterIds: [], notes: null, plannedTime: null, calendarEventId: null, calendarEventStart: null, status: 'planned', sourceUrl: null, restaurantId: null, orderType: null, orders: [], createdAt: now, ...old, ...input, updatedAt: now };
   if (input.readyId) {
     const ready = (await readMealKits(db)).find(k => k.id === input.readyId) ?? (old?.readyId === input.readyId ? await db.prepare('SELECT k.recipe_id AS recipeId, coalesce(r.name,k.title) AS recipeName FROM meal_kits k LEFT JOIN recipes r ON r.id = k.recipe_id WHERE k.id = ?').bind(input.readyId).first<{ recipeId: string | null; recipeName: string }>() : null);
     if (!ready) return stored('error', 'This food has already been used or removed.');
@@ -325,7 +325,13 @@ export async function buildMeal(db: KinwallDb, input: z.infer<typeof MealPatchSc
   } else if (old?.readyId && (input.recipeId !== undefined && input.recipeId !== old.recipeId || input.mealKind !== undefined && input.mealKind !== old.mealKind)) meal.readyId = null;
   if (meal.prepOn && (meal.prepOn >= meal.date || meal.mealKind === 'dining_out')) return stored('error', 'Choose a prep day before the meal.');
   if (input.recipeId && input.mealKind === undefined) meal.mealKind = 'recipe';
-  if (meal.assigneeMemberId && !await db.prepare('SELECT id FROM members WHERE id = ?').bind(meal.assigneeMemberId).first()) return 'assignee not found';
+  // Cooks: cookIds when given; an older app's single assigneeMemberId replaces them. The first cook is the assignee.
+  meal.cookIds = [...new Set(input.cookIds ?? (input.assigneeMemberId !== undefined ? (input.assigneeMemberId ? [input.assigneeMemberId] : []) : old?.cookIds ?? []))];
+  meal.assigneeMemberId = meal.cookIds[0] ?? null;
+  if (input.cookIds !== undefined || input.assigneeMemberId !== undefined) {
+    const known = await db.prepare('SELECT count(*) AS n FROM members WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(meal.cookIds)).first<{ n: number }>();
+    if (known?.n !== meal.cookIds.length) return 'assignee not found';
+  }
   if (input.eaterIds) {
     meal.eaterIds = [...new Set(input.eaterIds)];
     const known = await db.prepare('SELECT count(*) AS n FROM members WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(meal.eaterIds)).first<{ n: number }>();
@@ -385,7 +391,7 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/prep', tags:
   for (const meal of selected) if (meal) emit(c, 'meal.changed', { id: meal.id });
   return c.json({ ok: true }, 200);
 });
-mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals', middleware: [people('body:assigneeMemberId', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Plan a meal and snapshot its recipe (admin)', security: [{ Bearer: [] }], request: { body: body(MealInputSchema) }, responses: { 201: mealResponse, ...errors } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals', middleware: [people('body:assigneeMemberId', 'body:cookIds', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Plan a meal and snapshot its recipe (admin)', security: [{ Bearer: [] }], request: { body: body(MealInputSchema) }, responses: { 201: mealResponse, ...errors } }), async (c) => {
   const meal = await buildMeal(c.env.DB, c.req.valid('json'));
   if (typeof meal === 'string') return c.json({ error: meal }, 400);
   await mealWrite(c.env.DB, meal).run(); emit(c, 'meal.changed', { id: meal.id });
@@ -395,12 +401,12 @@ mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/meals/{id}', tags: 
   const meal = await readMeal(c.env.DB, c.req.valid('param').id);
   return meal ? c.json(meal, 200) : c.json({ error: 'meal not found' }, 404);
 });
-mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', middleware: [people('body:assigneeMemberId', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Edit a meal; assigned members may change only notes/status. A calendar event Kinwall created for it follows the change', security: [{ Bearer: [] }], request: { params, body: body(MealPatchSchema) }, responses: { 200: mealResponse, ...errors, ...providerError } }), async (c) => {
+mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', middleware: [people('body:assigneeMemberId', 'body:cookIds', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Edit a meal; assigned members may change only notes/status. A calendar event Kinwall created for it follows the change', security: [{ Bearer: [] }], request: { params, body: body(MealPatchSchema) }, responses: { 200: mealResponse, ...errors, ...providerError } }), async (c) => {
   const old = await readMeal(c.env.DB, c.req.valid('param').id);
   if (!old) return c.json({ error: 'meal not found' }, 404);
   const patch = c.req.valid('json');
   const key = await resolveKey(c);
-  if (key?.scope !== 'admin' && (!old.assigneeMemberId || key?.owner !== old.assigneeMemberId || Object.keys(patch).some((k) => k !== 'notes' && k !== 'status'))) return c.json({ error: 'Only admins can change the plan; assigned members may update notes and status' }, 403);
+  if (key?.scope !== 'admin' && (!key?.owner || !old.cookIds.includes(key.owner) || Object.keys(patch).some((k) => k !== 'notes' && k !== 'status'))) return c.json({ error: 'Only admins can change the plan; assigned members may update notes and status' }, 403);
   // On an order night the status locks and reopens everyone's orders ("Ordered"), which is a grown-up's call.
   if (key?.scope !== 'admin' && old.mealKind === 'dining_out' && patch.status !== undefined && patch.status !== old.status) return c.json({ error: 'Only a grown-up can mark an order night ordered or reopen it' }, 403);
   const meal = await buildMeal(c.env.DB, patch, old);
@@ -512,7 +518,7 @@ mealsRoutes.openapi(createRoute({ method: 'delete', path: '/api/meals/{id}/order
   return c.json(await readMeal(c.env.DB, id) as Meal, 200);
 });
 const ORDER_HOW = { dine_in: msg('Eating there'), pickup: msg('Pickup'), delivery: msg('Delivery') } as const;
-const SLOT_WORDS: Record<string, string> = { breakfast: msg('breakfast'), lunch: msg('lunch'), dinner: msg('dinner'), snack: msg('snack') };
+const SLOT_WORDS: Record<string, string> = { breakfast: msg('breakfast'), brunch: msg('brunch'), lunch: msg('lunch'), dinner: msg('dinner'), snack: msg('snack') };
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/{id}/ask-orders', tags: ['Meals'], summary: "Ask who's eating (everyone when nobody is picked) and hasn't ordered yet what they want: a bell notification and a push to their devices, opening the order sheet (admin)", security: [{ Bearer: [] }], request: { params },
   responses: { 200: { description: 'how many devices got the push', content: { 'application/json': { schema: z.object({ ok: z.boolean(), sent: z.number() }) } } }, ...errors, 429: { description: 'asked too often this hour', content: { 'application/json': { schema: ErrorSchema } } } } }), async (c) => {
   const meal = await readMeal(c.env.DB, c.req.valid('param').id);
@@ -565,7 +571,7 @@ async function mealEvent(db: KinwallDb, meal: Meal, from: EventStart) {
   return {
     title: `${meal.slot[0].toUpperCase()}${meal.slot.slice(1)} · ${meal.title}`,
     start: new Date(start).toISOString(), end: new Date(end).toISOString(), allDay: false,
-    memberIds: [...new Set([...meal.eaterIds, ...(meal.assigneeMemberId ? [meal.assigneeMemberId] : [])])],
+    memberIds: [...new Set([...meal.eaterIds, ...meal.cookIds])],
   };
 }
 

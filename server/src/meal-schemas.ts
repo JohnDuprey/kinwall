@@ -11,7 +11,7 @@ const minutes = z.number().int().min(0).max(10000).nullable();
 export const RecipeKindSchema = z.enum(['meal', 'side', 'dessert', 'basic']).describe('meal: a main dish (the default), side, dessert, or basic: a component used inside other recipes, like a seasoning blend, sauce or dough. Only main dishes appear in swap and pantry suggestions.');
 const makes = z.string().trim().max(200).nullable().describe('How much it makes, e.g. "about ½ cup" (shown on basics).');
 const eaterIds = z.array(z.string().min(1)).max(100).describe("Who's eating (member ids). Without servings, servings becomes how many.");
-export const MealSlotSchema = z.enum(['breakfast', 'lunch', 'dinner', 'snack']);
+export const MealSlotSchema = z.enum(['breakfast', 'brunch', 'lunch', 'dinner', 'snack']);
 export const IngredientInputSchema = z.object({
   name: z.string().trim().min(1).max(200), quantity: z.number().min(0).max(1000000).nullable().optional(),
   unit: z.string().trim().max(50).nullable().optional(), preparation: text.optional(),
@@ -175,7 +175,8 @@ export const MealInputSchema = z.object({
   readyId: z.string().min(1).nullable().optional(), prepOn: MealDateSchema.nullable().optional(),
   date: MealDateSchema, slot: MealSlotSchema, title: z.string().trim().min(1).max(200).optional(),
   mealKind: z.enum(['recipe', 'freeform', 'dining_out']).optional(), recipeId: z.string().nullable().optional(),
-  servings: servings.optional(), assigneeMemberId: z.string().nullable().optional().describe("Who's cooking."), eaterIds: eaterIds.optional(), notes: text.optional(),
+  servings: servings.optional(), assigneeMemberId: z.string().nullable().optional().describe("Who's cooking, one person (older apps). cookIds replaces it."),
+  cookIds: z.array(z.string().min(1)).max(20).optional().describe("Who's cooking (member ids, one or more; [] for nobody yet). assigneeMemberId becomes the first."), eaterIds: eaterIds.optional(), notes: text.optional(),
   plannedTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
   status: z.enum(['planned', 'prepared']).optional().describe('planned, or prepared (shown as Cooked; for dining out, Ordered, which locks the orders for everyone but parents).'), sourceUrl: url.optional(),
   restaurantId: z.string().nullable().optional().describe('Dining out: the restaurant (from the binder). Without a title, the meal takes its name.'),
@@ -186,7 +187,8 @@ export const MealSchema = z.object({
   readyId: z.string().nullable().optional(), prepOn: MealDateSchema.nullable().optional(),
   id: z.string(), date: MealDateSchema, slot: MealSlotSchema, title: z.string(),
   mealKind: z.enum(['recipe', 'freeform', 'dining_out']), recipeId: z.string().nullable(), recipeSnapshot: RecipeSnapshotSchema.nullable(),
-  servings, assigneeMemberId: z.string().nullable(), eaterIds: z.array(z.string()).default([]), notes: text, plannedTime: z.string().nullable(),
+  servings, assigneeMemberId: z.string().nullable().describe('The first cook (cookIds[0]), for older apps.'),
+  cookIds: z.array(z.string()).default([]).describe("Who's cooking (member ids); older exports have only assigneeMemberId."), eaterIds: z.array(z.string()).default([]), notes: text, plannedTime: z.string().nullable(),
   calendarEventId: z.string().nullable(),
   calendarEventStart: MealEventStartSchema.nullable().default(null).describe('Set when Kinwall created the event (it then follows the meal): when it starts. null for an event you linked yourself, which is never changed.'),
   // An export from before 0104 can say handled, which was the same as prepared.

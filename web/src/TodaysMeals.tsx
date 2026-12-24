@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { pickSummary } from './pick.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { minutesSinceMidnight } from './date.ts'
 import { formatTime } from './timeFormat.ts'
-import { SLOT_LABEL, statusLabel, todaysMealOrder, mealForMember, mealMinutes, minutesLabel } from './meal-date.ts'
+import { SLOT_LABEL, mealCooks, statusLabel, todaysMealOrder, mealForMember, mealMinutes, minutesLabel } from './meal-date.ts'
 import type { Meal } from './meal-types.ts'
 import { EaterAvatars } from './MealSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
@@ -24,12 +25,12 @@ export default function TodaysMeals({ now, meals: all }: { now: Date; meals: Mea
   const { shown, earlier } = todaysMealOrder(meals, settings.mealTimes, minute)
   const next = shown.find(meal => meal.status === 'planned')
   const row = (meal: Meal, past = false) => {
-    const assignee = members.find(member => member.id === meal.assigneeMemberId)
+    const cooks = members.filter(member => mealCooks(meal).includes(member.id))
     return <li key={meal.id}><button type="button" onClick={() => { setEarlierOpen(false); setOpen(meal) }} className={`snap-row today-meal ${meal.id === next?.id ? 'today-meal-next' : past ? 'today-meal-past' : ''}`}>
       <span className="snap-main"><span className="board-when">{tm(SLOT_LABEL[meal.slot])}{meal.plannedTime ? ` · ${formatTime(meal.plannedTime)}` : ''}{meal.id === next?.id ? ` · ${at(meal) >= minute ? tc('meal', 'Next') : tc('meal', 'Now')}` : ''}</span>
         <span className="snap-title">{meal.mealKind === 'dining_out' ? '↗ ' : ''}{meal.title}</span>
         <EaterAvatars ids={meal.eaterIds ?? []} members={members} />
-        <span className="snap-meta">{[meal.mealKind === 'dining_out' ? meal.orderType ? tm(ORDER_TYPE_LABEL[meal.orderType]) : t('Eating out') : null, meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length ? ordersLabel(meal) : null, meal.recipeSnapshot?.totalMinutes ? minutesLabel(meal.recipeSnapshot.totalMinutes) : null, assignee ? t('Cooking: {who}', { who: `${assignee.avatar ?? ''} ${assignee.name}` }) : null, meal.status !== 'planned' ? statusLabel(meal) : null].filter(Boolean).join(' · ')}</span>
+        <span className="snap-meta">{[meal.mealKind === 'dining_out' ? meal.orderType ? tm(ORDER_TYPE_LABEL[meal.orderType]) : t('Eating out') : null, meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length ? ordersLabel(meal) : null, meal.recipeSnapshot?.totalMinutes ? minutesLabel(meal.recipeSnapshot.totalMinutes) : null, cooks.length ? t('Cooking: {who}', { who: pickSummary(cooks.map(c => ({ value: c.id, label: `${c.avatar ?? ''} ${c.name}` })), cooks.map(c => c.id)) }) : null, meal.status !== 'planned' ? statusLabel(meal) : null].filter(Boolean).join(' · ')}</span>
       </span>
       {meal.mealKind === 'recipe' && meal.recipeId && <RecipePhoto id={meal.recipeId} className="meal-thumb-board" />}
     </button></li>

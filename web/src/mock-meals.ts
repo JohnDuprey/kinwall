@@ -2,7 +2,7 @@
 import { kitBalances } from '../../server/src/kit-balances.ts'
 import { mock } from './mock.ts'
 import { dateKey } from './date.ts'
-import { ingredientAmount, mealWeek, MEAL_SLOTS } from './meal-date.ts'
+import { ingredientAmount, mealWeek, DAILY_SLOTS } from './meal-date.ts'
 import { t } from './i18n.ts'
 import { matchBasic } from './recipe-search.ts'
 import { KIT_QUALIFIER, type ReadyKind, type BasicChoices, type Meal, type MealInput, type MenuItem, type OrderItem, type Recipe, type RecipeInput, type RecipeTag, type RecipeType, type Restaurant, type RestaurantInput, type ShoppingProjection } from './meal-types.ts'
@@ -165,14 +165,14 @@ const menu = [
 let meals: Meal[] = menu.flatMap((day, dayIndex) => day.map((key, slotIndex) => {
   const chosen = recipes.find(r => r.id === `demo-${key}`)
   return {
-    id: `demo-meal-${dayIndex}-${MEAL_SLOTS[slotIndex]}`, date: dates[dayIndex], slot: MEAL_SLOTS[slotIndex],
+    id: `demo-meal-${dayIndex}-${DAILY_SLOTS[slotIndex]}`, date: dates[dayIndex], slot: dayIndex === 6 && slotIndex === 0 ? 'brunch' : DAILY_SLOTS[slotIndex], // the week ends with a pancake brunch
     title: chosen?.name ?? (key === 'leftovers' ? 'Leftover taco bowls' : key === 'takeout' ? 'Corner Slice' : 'Lunch at the neighborhood cafe'),
     mealKind: chosen ? 'recipe' : key === 'leftovers' ? 'freeform' : 'dining_out', recipeId: chosen?.id ?? null,
     restaurantId: key === 'takeout' ? 'demo-corner-slice' : null, orderType: key === 'takeout' ? 'pickup' : null, orders: [],
     recipeSnapshot: chosen ? { name: chosen.name, defaultServings: chosen.defaultServings, ingredients: chosen.ingredients.map(i => ({ ...i })) } : null,
-    servings: key === 'tacos' ? 6 : 4, assigneeMemberId: dayIndex % 2 === 0 ? 'm1' : 'm2', eaterIds: slotIndex === 2 && key !== 'tacos' ? ['m1', 'm2', 'm3', 'm4'] : [],
+    servings: key === 'tacos' ? 6 : 4, assigneeMemberId: dayIndex % 2 === 0 ? 'm1' : 'm2', cookIds: key === 'tacos' ? ['m1', 'm3'] : [dayIndex % 2 === 0 ? 'm1' : 'm2'], eaterIds: slotIndex === 2 && key !== 'tacos' ? ['m1', 'm2', 'm3', 'm4'] : [],
     notes: key === 'leftovers' ? 'Use the reserved taco filling and toppings from Tuesday.' : key === 'takeout' ? 'Pizza night! Pick up on the way home from practice.' : key === 'cafe' ? 'Meet after the morning activities; no groceries needed.' : key === 'tacos' ? 'Taco Tuesday! Six servings so there is filling for Wednesday lunch.' : chosen!.preparationNotes,
-    plannedTime: ['07:30', '12:00', '18:00', '15:30'][slotIndex], status: dayIndex === 0 ? 'prepared' : key === 'leftovers' ? 'prepared' : 'planned',
+    plannedTime: dayIndex === 6 && slotIndex === 0 ? '10:30' : ['07:30', '12:00', '18:00', '15:30'][slotIndex], status: dayIndex === 0 ? 'prepared' : key === 'leftovers' ? 'prepared' : 'planned',
     sourceUrl: null, calendarEventId: null, createdAt: stamp, updatedAt: stamp,
   }
 }))
@@ -531,7 +531,7 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       const minutes = (old!.recipeSnapshot?.totalMinutes || settings.defaultEventMinutes || 60) * 60000
       const at = new Date(`${old!.date}T${time}:00`).getTime()
       const [start, end] = body.eventStart === 'cooking' ? [at - minutes, at] : [at, at + minutes]
-      const event = await mock.createEvent({ title: `${old!.slot[0].toUpperCase()}${old!.slot.slice(1)} · ${old!.title}`, calendarId: calendar.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(), allDay: false, memberIds: [...new Set([...old!.eaterIds, ...(old!.assigneeMemberId ? [old!.assigneeMemberId] : [])])] })
+      const event = await mock.createEvent({ title: `${old!.slot[0].toUpperCase()}${old!.slot.slice(1)} · ${old!.title}`, calendarId: calendar.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(), allDay: false, memberIds: [...new Set([...old!.eaterIds, ...(old!.cookIds ?? [])])] })
       old!.calendarEventId = event.id; old!.calendarEventStart = body.eventStart ?? 'meal'
     }
     return { ...old }
@@ -539,6 +539,9 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
   if (method === 'DELETE') { meals = meals.filter(m => m.id !== id); return { ok: true } }
   const input = body as MealInput & { refreshRecipe?: boolean }
   const saved: Meal = { ...meals[0], ...old, ...input, id: old?.id ?? crypto.randomUUID(), readyId: input.readyId === undefined ? old?.readyId ?? null : input.readyId, prepOn: input.prepOn === undefined ? old?.prepOn ?? null : input.prepOn, recipeSnapshot: old?.recipeSnapshot ?? null, calendarEventId: old?.calendarEventId ?? null, createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
+  // The server's rule (routes/meals.ts buildMeal): cookIds, or an older app's single cook, and the first is the assignee.
+  saved.cookIds = input.cookIds ?? (input.assigneeMemberId !== undefined ? (input.assigneeMemberId ? [input.assigneeMemberId] : []) : old?.cookIds ?? [])
+  saved.assigneeMemberId = saved.cookIds[0] ?? null
   if (saved.mealKind === 'recipe' && (!old || saved.recipeId !== old.recipeId || input.refreshRecipe || !saved.recipeSnapshot)) {
     const chosen = recipes.find(r => r.id === saved.recipeId && !r.archived)
     if (!chosen) throw new Error('Recipe not found or archived')

@@ -20,9 +20,10 @@ test('prep by: a meal-time event counts back by the recipe; a cooking event alre
   assert.equal(prepAt('2030-01-01T17:15:00.000Z', 'cooking', 45), '2030-01-01T17:15:00.000Z');
 });
 
-test('prep by: the cook when one is set, else the event\'s people', () => {
-  assert.deepEqual(prepFor({ eventStart: 'meal', minutes: 30, cookId: 'm1' }, ['m1', 'm2']), ['m1']);
-  assert.deepEqual(prepFor({ eventStart: 'meal', minutes: 30, cookId: null }, ['m1', 'm2']), ['m1', 'm2']);
+test('prep by: the cooks when any are set, else the event\'s people', () => {
+  assert.deepEqual(prepFor({ eventStart: 'meal', minutes: 30, cookId: 'm1', cookIds: ['m1'] }, ['m1', 'm2']), ['m1']);
+  assert.deepEqual(prepFor({ eventStart: 'meal', minutes: 30, cookId: 'm1', cookIds: ['m1', 'm3'] }, ['m1', 'm2']), ['m1', 'm3']);
+  assert.deepEqual(prepFor({ eventStart: 'meal', minutes: 30, cookId: null, cookIds: [] }, ['m1', 'm2']), ['m1', 'm2']);
   assert.deepEqual(prepFor(undefined, ['m2']), ['m2']);
 });
 

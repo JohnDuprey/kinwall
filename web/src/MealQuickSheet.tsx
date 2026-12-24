@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
-import { isOrderNight, mealDayLabel, mealRecipe, SLOT_WORD, statusLabel } from './meal-date.ts'
+import { isOrderNight, mealCooks, mealDayLabel, mealRecipe, SLOT_WORD, statusLabel } from './meal-date.ts'
 import { formatTime } from './timeFormat.ts'
 import { OrderNightFacts, OrderSheet, OrderSummary, OrderNightSheet, useMealRestaurant } from './Orders.tsx'
 import { CheckIcon, EditIcon } from './icons.tsx'
@@ -45,7 +45,7 @@ function MealStrip({ meal, recipe, me, onChanged }: { meal: Meal; recipe: Recipe
   const { settings, members, toast } = useApp()
   const [busy, setBusy] = useState(false)
   const time = meal.plannedTime ?? settings.mealTimes[meal.slot]
-  const canMark = me?.scope === 'admin' || (!!me?.owner && me.owner === meal.assigneeMemberId)
+  const canMark = me?.scope === 'admin' || (!!me?.owner && mealCooks(meal).includes(me.owner))
   const mark = async (status: Meal['status']) => {
     setBusy(true)
     try {

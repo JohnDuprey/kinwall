@@ -364,7 +364,7 @@ export const NightLookSchema = z
   .openapi('NightLook');
 
 export const MealTimesSchema = z
-  .object({ breakfast: z.string().regex(HHMM_RE, 'must be HH:MM'), lunch: z.string().regex(HHMM_RE, 'must be HH:MM'), dinner: z.string().regex(HHMM_RE, 'must be HH:MM'), snack: z.string().regex(HHMM_RE, 'must be HH:MM') })
+  .object({ breakfast: z.string().regex(HHMM_RE, 'must be HH:MM'), brunch: z.string().regex(HHMM_RE, 'must be HH:MM'), lunch: z.string().regex(HHMM_RE, 'must be HH:MM'), dinner: z.string().regex(HHMM_RE, 'must be HH:MM'), snack: z.string().regex(HHMM_RE, 'must be HH:MM') })
   .openapi('MealTimes');
 
 export const SettingsSchema = z
@@ -501,7 +501,7 @@ export const SettingsPatchSchema = z
     defaultGroceryStore: z.string().trim().max(60).nullable().optional(), // null clears it
     defaultShoppingStore: z.string().trim().max(60).nullable().optional(),
     mealKitDays: z.number().int().min(1).max(14).optional(),
-    mealTimes: MealTimesSchema.optional(),
+    mealTimes: MealTimesSchema.partial({ brunch: true }).optional(), // older apps don't send brunch: it reads as 10:30
     stepAmounts: z.boolean().optional(),
     aiHealthAccess: z.boolean().optional(), // the family's own devices only: a connected app gets 403
     medications: z.boolean().optional(), // likewise
@@ -619,7 +619,8 @@ export const EventInstanceSchema = z
     linkedItemCount: z.number().optional(), // open list items linked to this event (GET /api/events only)
     noteCount: z.number().optional(), // notes in this event's thread (GET /api/events only)
     prepAt: z.string().nullable().optional().openapi({ description: "A meal's event: when to start prep (the meal time minus the recipe's total or prep time, 30 minutes when it has none). GET /api/events only" }),
-    cookId: z.string().nullable().optional().openapi({ description: "A meal's event: who's cooking, the one its prep countdown is for. GET /api/events only" }),
+    cookId: z.string().nullable().optional().openapi({ description: "A meal's event: the first cook (cookIds[0]). GET /api/events only" }),
+    cookIds: z.array(z.string()).optional().openapi({ description: "A meal's event: who's cooking, the people its prep countdown is for. GET /api/events only" }),
     meal: z.object({
       id: z.string(),
       status: z.enum(['planned', 'prepared']).openapi({ description: 'planned, or prepared (shown as Cooked; Ordered for eating out)' }),

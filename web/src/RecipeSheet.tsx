@@ -158,8 +158,8 @@ function Ratings({ recipe, owner, onRated }: { recipe: Recipe; owner?: string | 
 
 /** Tapping a recipe opens this view; admins get Edit, which swaps in the editor (back to the view on close).
  * `library` is every recipe: where linked basics are found. */
-export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagChanged, typeCatalog, onTypeChanged, admin, owner, onClose, onSaved, onPlan, onRated, onEditMeal, meal, onImport }: {
-  recipe: Recipe | null; library?: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; typeCatalog?: RecipeType[]; onTypeChanged?: RecipeTypeChange; admin: boolean; owner?: string | null; onClose: () => void; onSaved: () => void; onPlan?: (recipe: Recipe) => void; onRated?: () => void
+export default function RecipeSheet({ recipe, name, library = [], tagCatalog, onTagChanged, typeCatalog, onTypeChanged, admin, owner, onClose, onSaved, onPlan, onRated, onEditMeal, meal, onImport }: {
+  recipe: Recipe | null; name?: string /* a new recipe's name to start with (the library's search) */; library?: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; typeCatalog?: RecipeType[]; onTypeChanged?: RecipeTypeChange; admin: boolean; owner?: string | null; onClose: () => void; onSaved: () => void; onPlan?: (recipe: Recipe) => void; onRated?: () => void
   /** Opened from a planned meal: that meal's when, who and status first (MealQuickSheet's MealStrip). */
   meal?: ReactNode
   onImport?: () => void
@@ -178,7 +178,7 @@ export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagCha
   // A linked basic, opened over this recipe; closing it comes back here.
   const [basic, setBasic] = useState<Recipe | null>(null)
   const [reader, setReader] = useState<'read' | 'print' | null>(null)
-  if (editing || !recipe) return <RecipeEditor onImport={onImport} recipe={recipe} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} typeCatalog={typeCatalog} onTypeChanged={onTypeChanged} onClose={recipe ? () => setEditing(false) : onClose} onSaved={onSaved} />
+  if (editing || !recipe) return <RecipeEditor onImport={onImport} recipe={recipe} name={name} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} typeCatalog={typeCatalog} onTypeChanged={onTypeChanged} onClose={recipe ? () => setEditing(false) : onClose} onSaved={onSaved} />
   if (basic) return <RecipeSheet key={basic.id} recipe={library.find(item => item.id === basic.id) ?? basic} library={library} tagCatalog={tagCatalog} onTagChanged={onTagChanged} typeCatalog={typeCatalog} onTypeChanged={onTypeChanged} admin={admin} owner={owner} onClose={() => setBasic(null)} onSaved={onSaved} onRated={onRated}
     onEditMeal={{ label: t('Back to {name}', { name: recipe.name }), open: () => setBasic(null), back: true }} />
   const openBasic = (id: string) => { const found = library.find(r => r.id === id); if (found) setBasic(found) }
@@ -229,12 +229,12 @@ export default function RecipeSheet({ recipe, library = [], tagCatalog, onTagCha
   </>
 }
 
-function RecipeEditor({ recipe, library, tagCatalog, onTagChanged, typeCatalog, onTypeChanged, onClose, onSaved, onImport }: { recipe: Recipe | null; library: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; typeCatalog?: RecipeType[]; onTypeChanged?: RecipeTypeChange; onImport?: () => void; onClose: () => void; onSaved: () => void }) {
+function RecipeEditor({ recipe, name, library, tagCatalog, onTagChanged, typeCatalog, onTypeChanged, onClose, onSaved, onImport }: { recipe: Recipe | null; name?: string; library: Recipe[]; tagCatalog?: RecipeTag[]; onTagChanged?: RecipeTagChange; typeCatalog?: RecipeType[]; onTypeChanged?: RecipeTypeChange; onImport?: () => void; onClose: () => void; onSaved: () => void }) {
   const { toast } = useApp()
   const dialog = useDialog()
   const formId = useId()
   const [draft, setDraft] = useState<RecipeInput>(() => ({
-    name: recipe?.name ?? '', description: recipe?.description ?? null, defaultServings: recipe?.defaultServings ?? 4,
+    name: recipe?.name ?? name ?? '', description: recipe?.description ?? null, defaultServings: recipe?.defaultServings ?? 4,
     instructions: recipe?.instructions ?? null, steps: recipe?.steps ?? null, preparationNotes: recipe?.preparationNotes ?? null,
     sourceUrl: recipe?.sourceUrl ?? null, imageUrl: recipe?.imageUrl ?? null, prepMinutes: recipe?.prepMinutes ?? null, totalMinutes: recipe?.totalMinutes ?? null, archived: recipe?.archived ?? false,
     kind: recipe?.kind ?? 'meal', customTypeId: recipe?.customType?.id ?? null, makes: recipe?.makes ?? null,

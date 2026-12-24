@@ -735,18 +735,21 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     const result = await call(app, env, auth, 'GET', `/api/meals?${new URLSearchParams({ from, to: end })}`);
     return result.status >= 400 ? errorResult(result.json, 'failed to read meals') : okResult('Meal plan', { meals: result.json });
   });
-  tool('create_meal', { title: 'Plan meal', description: 'Full access: plan a recipe, freeform meal, or dining out on a date. Does not create calendar events.', inputSchema: { ...MealInputSchema.shape, member: z.string().nullable().optional().describe('Who is cooking: assignee name (case-insensitive) or id; null leaves unassigned. eaterIds is who is eating. Overrides assigneeMemberId when provided.') } }, async ({ member, ...input }) => {
+  const MEAL_COOKS = z.array(z.string()).max(20).optional().describe('Who is cooking, one or more: names (case-insensitive) or ids; [] for nobody yet. Overrides member and cookIds.');
+  tool('create_meal', { title: 'Plan meal', description: 'Full access: plan a recipe, freeform meal, or dining out on a date. Does not create calendar events.', inputSchema: { ...MealInputSchema.shape, member: z.string().nullable().optional().describe('Who is cooking, one person: name (case-insensitive) or id; null leaves unassigned. eaterIds is who is eating. Overrides assigneeMemberId when provided.'), cooks: MEAL_COOKS } }, async ({ member, cooks, ...input }) => {
     try {
       if (member !== undefined) input.assigneeMemberId = member === null ? null : await resolveMember(app, env, auth, member);
+      if (cooks) input.cookIds = await Promise.all(cooks.map((who) => resolveMember(app, env, auth, who)));
     } catch (err) {
       return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
     }
     const result = await call(app, env, auth, 'POST', '/api/meals', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to plan meal') : okResult('Meal planned', { meal: result.json });
   });
-  tool('update_meal', { title: 'Update meal', description: 'Full access: edit/assign a meal; refreshRecipe explicitly replaces its ingredient snapshot. Assigned devices may update notes/status only. A calendar event Kinwall created for the meal follows its date, slot, time, title, notes and people (eaters and cook), on whichever calendar it is on; a linked event of your own is never changed.', inputSchema: { id: z.string(), ...MealPatchSchema.shape, member: z.string().nullable().optional().describe('Who is cooking: assignee name (case-insensitive) or id; null clears assignment. eaterIds is who is eating. Overrides assigneeMemberId when provided.') } }, async ({ id, member, ...input }) => {
+  tool('update_meal', { title: 'Update meal', description: 'Full access: edit/assign a meal; refreshRecipe explicitly replaces its ingredient snapshot. Assigned devices may update notes/status only. A calendar event Kinwall created for the meal follows its date, slot, time, title, notes and people (eaters and cook), on whichever calendar it is on; a linked event of your own is never changed.', inputSchema: { id: z.string(), ...MealPatchSchema.shape, member: z.string().nullable().optional().describe('Who is cooking: assignee name (case-insensitive) or id; null clears assignment. eaterIds is who is eating. Overrides assigneeMemberId when provided.') , cooks: MEAL_COOKS } }, async ({ id, member, cooks, ...input }) => {
     try {
       if (member !== undefined) input.assigneeMemberId = member === null ? null : await resolveMember(app, env, auth, member);
+      if (cooks) input.cookIds = await Promise.all(cooks.map((who) => resolveMember(app, env, auth, who)));
     } catch (err) {
       return errorResult(null, err instanceof Error ? err.message : 'member lookup failed');
     }

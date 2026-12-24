@@ -37,6 +37,7 @@ import { sha256Hex, type ChangedBy } from './auth.ts';
 import { batteryFor } from './routes/insights.ts';
 import { eveningPending, LAST_NIGHT_UNTIL, lastNightSkipKey, morningAnswered } from './routes/temp-check.ts';
 import { mealLinksQuery, parseMealLinks, prepAt, prepFor } from './prepBy.ts';
+import { SLOT_ORDER } from './meals.ts';
 import { medFollowup, nudge, pickNudge, rememberNudge, stepHint, type NudgeSeen, type NudgeWords } from './nudges.ts';
 import { swiftDate, unixSeconds } from './apns.ts';
 import { nativePushConfigured, sendNativeLiveActivity } from './native-push.ts';
@@ -749,7 +750,7 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
       db.prepare(`SELECT event_id, title, priority FROM list_items WHERE done = 0 AND event_id IS NOT NULL ORDER BY ${priorityRankSql()}, sort, created_at`),
       // Food on a pantry list isn't a to-do: its use-by date stays out of the summary.
       db.prepare(`SELECT title, priority, member_id FROM list_items WHERE done = 0 AND due_date = ? AND list_id NOT IN (SELECT id FROM lists WHERE purpose = 'pantry') ORDER BY ${priorityRankSql()}, sort, created_at`).bind(today),
-      db.prepare("SELECT slot, title FROM meals WHERE date = ? ORDER BY CASE slot WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END, planned_time, created_at").bind(today),
+      db.prepare(`SELECT COALESCE(meal_slot, slot) AS slot, title FROM meals WHERE date = ? ORDER BY ${SLOT_ORDER}, planned_time, created_at`).bind(today),
       db.prepare('SELECT id, member_ids FROM calendars WHERE enabled = 1'),
     ]);
     const events = eventRowsFrom([eventsRes, openRes]);
@@ -802,7 +803,7 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
     const first = todaysTitles.slice(0, 2).join(', ') + (todaysTitles.length > 2 ? '…' : '');
     const counts = [tn(eventCount, '{n} event', '{n} events'), ...(features.chores ? [tn(data.chores.length, '{n} chore', '{n} chores')] : [])];
     let body = `${counts.join(' · ')}${first ? ` — ${first}` : ''}`;
-    const slots: Record<string, string> = { breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), snack: t('Snack') };
+    const slots: Record<string, string> = { breakfast: t('Breakfast'), brunch: t('Brunch'), lunch: t('Lunch'), dinner: t('Dinner'), snack: t('Snack') };
     if (features.meals && data.meals.length) body += `\n${t('Meals: {list}', { list: top3(data.meals.map(m => `${slots[m.slot] ?? m.slot} · ${m.title}`)) })}`;
     if (todo.length) body += `\n${t("To do for today's events:")}\n${todo.join('\n')}`;
     // List items due today (any list), for this device's members like the chore nudge.

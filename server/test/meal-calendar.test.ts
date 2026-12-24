@@ -94,7 +94,7 @@ test('meal calendar: an event on a synced calendar goes through the provider, an
 test('meal calendar: without a choice it is a timed event on a local calendar, at the usual time, as long as the recipe', async () => {
   const { env, json } = fixture();
   await json('/api/settings', 'PATCH', { timezone: 'America/New_York' });
-  assert.deepEqual((await json('/api/settings')).mealTimes, { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' });
+  assert.deepEqual((await json('/api/settings')).mealTimes, { breakfast: '07:30', brunch: '10:30', lunch: '12:00', dinner: '18:00', snack: '15:00' });
   await json('/api/settings', 'PATCH', { mealTimes: { breakfast: '08:00', lunch: '12:30', dinner: '17:30', snack: '15:00' } });
   const g = await google(env);
   try {

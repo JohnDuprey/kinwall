@@ -81,7 +81,7 @@ export interface Settings {
   features: Features // Settings → Features: what the family uses; off = hidden on every screen
   mealKitDays?: number
   stepAmounts?: boolean // recipe steps show each ingredient's amount for the servings picked (off unless turned on)
-  mealTimes: Record<'breakfast' | 'lunch' | 'dinner' | 'snack', string> // HH:MM each meal usually is; a meal without its own time uses it on the calendar
+  mealTimes: Record<'breakfast' | 'brunch' | 'lunch' | 'dinner' | 'snack', string> // HH:MM each meal usually is; a meal without its own time uses it on the calendar
   aiHealthAccess: boolean // false (default): MCP and connected apps can't see or change the Health tracker
   medications: boolean // Medication reminders (off by default; only on with the Health tracker); off hides them everywhere, data kept
   medicationNamesOnWalls: boolean // shared wall screens show medicine names (off: "Meds")
@@ -476,7 +476,8 @@ export interface EventInstance {
   remindBeforeLeave: boolean // reminders count back from leaveAt instead of start
   busy?: boolean // Show as: false = free (never Now/Next, no leave-by or transition warnings); missing = busy
   prepAt?: string | null // a meal's event: when to start prep (server/src/prepBy.ts); GET /api/events only
-  cookId?: string | null // a meal's event: who's cooking, the one the prep countdown is for
+  cookId?: string | null // a meal's event: the first cook
+  cookIds?: string[] // a meal's event: who's cooking, the people the prep countdown is for (older servers: cookId)
   /** The planned meal it's linked to (GET /api/events only), for the calendar's 🍽 marker; meal-date.ts mealEventStatus. */
   meal?: { id: string; status: 'planned' | 'prepared'; mealKind: 'recipe' | 'freeform' | 'dining_out'; restaurantId: string | null; eaterCount: number; orderCount: number } | null
   hidden?: 'event' | 'series' | 'filter' | null // why the family doesn't see it (only with includeHidden, on parents' devices)
@@ -1308,7 +1309,7 @@ export interface MemberStats {
 // binder; votes: the member ids who picked it.
 export interface PollOption { id: string; label: string; recipeId: string | null; restaurantId: string | null; sort: number; votes: string[] }
 export interface Poll {
-  id: string; question: string; date: string | null; slot: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null
+  id: string; question: string; date: string | null; slot: 'breakfast' | 'brunch' | 'lunch' | 'dinner' | 'snack' | null
   status: 'open' | 'closed'; winnerOptionId: string | null; mealId: string | null
   createdBy: string | null; createdAt: string; closedAt: string | null; options: PollOption[]
   tripId?: string | null; stayGroupId?: string | null // a trip's vote on where to stay: it never picks a winner, a grown-up chooses on the trip
