@@ -6,7 +6,7 @@ import { Suspense, lazy, Fragment, useCallback, useEffect, useLayoutEffect, useM
 import { navRailFit } from './navRailFit.ts'
 import { hashPath } from './hashQuery.ts'
 import { encode } from 'uqr'
-import { api, checkKey, clearKey, getKey, onSynced, setAdminKey, setKey, useOffline, usePoll, useSaveState, verifyAdminKey, ApiError, MOCK } from './api.ts'
+import { api, checkKey, clearKey, getKey, OFFLINE_MESSAGE, onSynced, setAdminKey, setKey, useOffline, usePoll, useSaveState, verifyAdminKey, ApiError, MOCK } from './api.ts'
 import { dayStartDue } from './medications.ts'
 import { AppContext, useApp, type ToastAction } from './AppContext.tsx'
 import type { Category, Member, Settings } from './types.ts'
@@ -56,7 +56,7 @@ import { helpersLast, shownIds } from './family.ts'
 import { dateKey } from './date.ts'
 import { nightFieldsFor, nightSources } from './saverSources.ts'
 import { onMinute } from './minuteTick.ts'
-import { lastUpdatedText } from './dataAge.ts'
+import { lastUpdatedText, toastOnceOnline } from './dataAge.ts'
 import { shellIsNewer, shellUrl } from './appUpdate.ts'
 import { clockTimeZone } from './timezone.ts'
 import { Brand } from './Brand.tsx'
@@ -1183,11 +1183,13 @@ function OfflineIcon({ now }: { now: Date }) {
  * buttons can't be tapped again mid-save (no double submits on a slow connection). */
 function SaveIndicator() {
   const state = useSaveState()
-  useEffect(() => { document.documentElement.toggleAttribute('data-saving', state === 'saving') }, [state])
+  // Still blocked while a slow save is still on its way ('still'): a second tap would save twice.
+  useEffect(() => { document.documentElement.toggleAttribute('data-saving', state === 'saving' || state === 'still') }, [state])
   // Always mounted: a live region is only read reliably when it exists before its text changes.
   return (
     <div className={state === 'idle' ? 'sr-only' : `save-indicator ${state}`} role="status" aria-live="polite">
       {state === 'saving' ? <><span className="spinner" aria-hidden="true" />{t('Saving…')}</>
+        : state === 'still' ? <><span className="spinner" aria-hidden="true" />{t('Still saving… No need to tap again.')}</>
         : state === 'saved' ? <>✓ {t('Saved')}</>
         : state === 'failed' ? <><span aria-hidden="true">✕</span> {t('Not saved')}</> : null}
     </div>
@@ -1433,6 +1435,8 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', pointer); window.removeEventListener('hashchange', route) }
   }, [])
   useEffect(() => { if (toastMsg) announce(toastMsg.msg, toastMsg.persist) }, [toastMsg])
+  const { offline: isOffline } = useOffline()
+  useEffect(() => { if (!isOffline) setToastMsg(m => toastOnceOnline(m, tm(OFFLINE_MESSAGE))) }, [isOffline])
   useEffect(() => {
     if (!toastMsg || toastMsg.persist || toastHeld || (toastMsg.action && keyboardUser.current)) return
     const id = setTimeout(() => setToastMsg(null), toastMsg.action ? 8000 : 4000)

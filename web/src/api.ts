@@ -174,12 +174,13 @@ function apiUrl(path: string): string {
 let savesInFlight = 0
 let lastSavedAt = 0
 let lastFailedAt = 0
+let savingSince = 0 // when savesInFlight last went from 0 to 1
 const saveListeners = new Set<() => void>()
 const notifySaves = () => saveListeners.forEach(l => l())
 /** `failures: false` for replays of queued changes: one that doesn't go through stays queued (and
  * one the server refuses is reported by onSynced), so it isn't "Not saved". */
 function trackSave<T>(p: Promise<T>, failures = true): Promise<T> {
-  savesInFlight++
+  if (savesInFlight++ === 0) savingSince = Date.now()
   notifySaves()
   return p.then(
     v => { lastSavedAt = Date.now(); return v },
@@ -187,7 +188,7 @@ function trackSave<T>(p: Promise<T>, failures = true): Promise<T> {
   ).finally(() => { savesInFlight--; notifySaves() })
 }
 
-const saveTimes = () => ({ inFlight: savesInFlight, savedAt: lastSavedAt, failedAt: lastFailedAt, now: Date.now() })
+const saveTimes = () => ({ inFlight: savesInFlight, savedAt: lastSavedAt, failedAt: lastFailedAt, now: Date.now(), since: savingSince })
 
 /** 'saving' while any change is in flight, then 'saved' for a moment after a successful one, or
  * 'failed' for a little longer when the last one didn't go through. */

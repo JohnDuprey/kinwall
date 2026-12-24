@@ -1,7 +1,7 @@
 // node --test test/ (npm test). How old the data on an offline screen is (api.ts, App.tsx OfflineIcon).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dataAge, lastUpdatedText } from '../src/dataAge.ts'
+import { dataAge, lastUpdatedText, toastOnceOnline } from '../src/dataAge.ts'
 import { setHour12 } from '../src/timeFormat.ts'
 
 const at = (h: number, m = 0, day = 30) => new Date(2026, 8, day, h, m).getTime() // Sep 2026
@@ -52,4 +52,12 @@ test('lastUpdatedText: the time today, the weekday this week, the date before th
   assert.equal(lastUpdatedText(at(22, 5, 29), now), 'Last updated Tue 10:05 PM')
   assert.equal(lastUpdatedText(at(8, 0, 3), now), 'Last updated Sep 3, 8:00 AM')
   assert.equal(lastUpdatedText(null, now), null)
+})
+
+test("toastOnceOnline: back online, the \"You're offline\" toast goes; any other toast stays", () => {
+  const offline = "You're offline. This will work when you're back online."
+  assert.equal(toastOnceOnline({ msg: offline, persist: true }, offline), null)
+  const saved = { msg: 'Saved: Tacos' }
+  assert.equal(toastOnceOnline(saved, offline), saved)
+  assert.equal(toastOnceOnline(null, offline), null)
 })
