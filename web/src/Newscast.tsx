@@ -235,7 +235,7 @@ function OurWeekCard({ today, refreshTick }: { today: string; refreshTick: numbe
         {w.rewards && <li>{tn(w.rewards, '🎁 {n} reward picked', '🎁 {n} rewards picked')}</li>}
         {pets.length > 0 && <li>{t('🐾 Thanks for looking after {names}.', { names: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(pets) })}</li>}
       </ul>
-      {next.length > 0 && <div className="news-ourweek-next"><b>{t('Next week')}</b>{next.map(x => <div key={x as string}>{x}</div>)}</div>}
+      {next.length > 0 && <div className="news-ourweek-next"><b>{t('This week')}</b>{next.map(x => <div key={x as string}>{x}</div>)}</div>}
       <p className="news-note">{t('Family totals only. No one is ranked here.')}</p>
       <button type="button" className="btn btn-secondary news-ourweek-done" onClick={putAway}>{t('Got it')}</button>
     </section>
