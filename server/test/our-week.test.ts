@@ -59,7 +59,7 @@ test('our week: family counts, people in member order, pets thanked, this week l
   await f.done('Too late', f.maya.id, new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)); // this week
   await f.meal(from);
   await f.meal(to, 'prepared', 'dining_out'); // eaten out: not cooked at home
-  await f.meal(to, 'planned'); // never made
+  await f.meal(to, 'planned'); // on the plan, not marked cooked: still made (as in Wrapped)
   await f.sql("INSERT INTO tracker_entries (id, kind, member_id, date, title, data, created_at, updated_at) VALUES (?, 'reading', ?, ?, 'Wonder', ?, ?, ?)", crypto.randomUUID(), f.leo.id, from, JSON.stringify({ status: 'finished', finishedOn: to }), `${from}T12:00:00Z`, `${from}T12:00:00Z`);
 
   const wall = await f.device('Kitchen wall', 'wall');
@@ -70,7 +70,7 @@ test('our week: family counts, people in member order, pets thanked, this week l
   assert.equal(w.to, to);
   assert.equal(w.chores.done, 3);
   assert.deepEqual(w.chores.members, [{ memberId: f.maya.id, count: 2 }, { memberId: f.leo.id, count: 1 }], 'member order, not most first');
-  assert.equal(w.dinners, 1);
+  assert.equal(w.dinners, 2);
   assert.deepEqual(w.books, { finished: 1, members: [{ memberId: f.leo.id, count: 1 }] });
   assert.deepEqual(w.pets, [{ memberId: f.dog.id, care: 1 }]);
   assert.equal(w.outings, null);
@@ -118,7 +118,7 @@ test('our week push: once, on the first day of the week, only to grown-ups who t
   }
 });
 
-test("our week: days are the household's, not UTC's", async (t) => {
+test("our week: days are the household's, not UTC's; planned dinners count like Wrapped", async (t) => {
   mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-23T15:00:00Z') }); // Wed Dec 23, New York
   t.after(() => mock.timers.reset());
   const f = await setup();
@@ -133,8 +133,11 @@ test("our week: days are the household's, not UTC's", async (t) => {
   await photo('2026-12-16T17:00:00Z');
   await photo('2026-12-20T02:00:00Z'); // Sat Dec 19, 9 PM: last week
   await photo('2026-12-13T03:00:00Z'); // Sat Dec 12, 10 PM: the week before
+  for (const d of ['2026-12-14', '2026-12-16', '2026-12-18']) await f.meal(d, 'planned'); // never marked cooked
+  await f.meal('2026-12-17', 'planned', 'dining_out'); // takeout isn't cooking
   const w = (await f.send('GET', '/api/our-week')).body;
   assert.deepEqual([w.from, w.to], ['2026-12-13', '2026-12-19']);
   assert.equal(w.nextWeek.events, 2);
   assert.equal(w.pictures, 2);
+  assert.equal(w.dinners, 3);
 });

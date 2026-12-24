@@ -47,6 +47,11 @@ export function eventDayIn(e: { start: string; end: string; allDay: boolean }, t
 /** Rows (start, end, all_day) of events that may touch from..to in any timezone: a day either side. */
 export const eventsNear = (from: string, to: string) => ({ before: addDay(to, 2), after: addDay(from, -1) });
 
+/** A dinner made at home (meals as m): the dinner slot, not takeout or eating out. One on the plan
+ * for a day gone by was eaten, whether or not anyone tapped Mark cooked; one still ahead wasn't.
+ * Shared by Wrapped, Our week and family trivia. */
+export const HOME_DINNER = "m.slot = 'dinner' AND m.meal_kind != 'dining_out'";
+
 export type Viewer = {
   /** A grown-up's device (full access, or a grown-up's own paired device): may see what things cost. */
   grownUp: boolean;

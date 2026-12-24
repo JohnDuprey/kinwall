@@ -16,7 +16,7 @@ import { ErrorSchema, WrappedSchema } from '../schemas.ts';
 import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
 import { localMidnight } from '../recurrence.ts';
-import { cacheFresh, eventDayIn, eventsNear, forSettings, forViewer, longestRun, nightsIn, type Wrapped } from '../wrapped.ts';
+import { cacheFresh, eventDayIn, eventsNear, forSettings, forViewer, HOME_DINNER, longestRun, nightsIn, type Wrapped } from '../wrapped.ts';
 
 export const wrappedRoutes = createRouter();
 
@@ -33,7 +33,7 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const eaten = today < to ? today : to;
-  const homeDinner = "m.slot = 'dinner' AND m.meal_kind != 'dining_out'";
+  const homeDinner = HOME_DINNER;
   const near = eventsNear(from, eaten);
   const who = memberId ? ' AND member_id = ?' : '';
   const b = (...args: unknown[]) => (memberId ? [...args, memberId] : args);

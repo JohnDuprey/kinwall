@@ -21,6 +21,7 @@ import { requestLang, stored, words, type Lang } from '../i18n.ts';
 import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
 import { BANK, buildTrivia, dayHash } from '../questions.ts';
+import { HOME_DINNER } from '../wrapped.ts';
 
 export const questionsRoutes = createRouter();
 
@@ -98,7 +99,7 @@ export async function readToday(db: KinwallDb, now: Date, lang: Lang, grownUp: b
     db.prepare("SELECT id, name FROM members WHERE kind = 'person' AND helper = 0 ORDER BY sort, created_at"),
     db.prepare('SELECT member_id, question_key, answer FROM question_answers WHERE date = ?').bind(today),
     db.prepare("SELECT member_id, title FROM tracker_entries WHERE kind = 'reading' AND member_id IS NOT NULL AND json_extract(data, '$.status') = 'finished' AND json_extract(data, '$.finishedOn') BETWEEN ? AND ? ORDER BY json_extract(data, '$.finishedOn') DESC LIMIT 20").bind(addDays(today, -30), today),
-    db.prepare("SELECT m.date, COALESCE(r.name, m.title) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE m.slot = 'dinner' AND m.status = 'prepared' AND m.meal_kind != 'dining_out' AND m.date BETWEEN ? AND ? ORDER BY m.date DESC LIMIT 14").bind(addDays(today, -7), addDays(today, -1)),
+    db.prepare(`SELECT m.date, COALESCE(r.name, m.title) AS title FROM meals m LEFT JOIN recipes r ON r.id = m.recipe_id WHERE ${HOME_DINNER} AND m.date BETWEEN ? AND ? ORDER BY m.date DESC LIMIT 14`).bind(addDays(today, -7), addDays(today, -1)),
     db.prepare("SELECT id, text, choices, suggested_by FROM family_questions WHERE status = 'pending' ORDER BY created_at LIMIT ?").bind(MAX_PENDING),
   ]);
   const everyone = peopleRes.results as { id: string; name: string }[];

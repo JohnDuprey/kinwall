@@ -14,7 +14,7 @@ import { ErrorSchema } from '../schemas.ts';
 import { household, todayInTz } from './members.ts';
 import { readSettings } from './settings.ts';
 import { localMidnight } from '../recurrence.ts';
-import { eventDayIn, eventsNear } from '../wrapped.ts';
+import { eventDayIn, eventsNear, HOME_DINNER } from '../wrapped.ts';
 
 type Settings = Awaited<ReturnType<typeof readSettings>>;
 
@@ -38,7 +38,7 @@ export const OurWeekSchema = z
     from: z.string().openapi({ description: 'First day of the week (YYYY-MM-DD).' }),
     to: z.string().openapi({ description: 'Last day of the week (YYYY-MM-DD).' }),
     chores: z.object({ done: z.number().int(), members: z.array(CountSchema) }).nullable().openapi({ description: "Approved chores. members: each person's count in the family's member order (never ranked)." }),
-    dinners: z.number().int().nullable().openapi({ description: 'Dinners cooked at home (not eaten out).' }),
+    dinners: z.number().int().nullable().openapi({ description: 'Dinners made at home (not takeout or eating out): every dinner on the plan for the week, marked cooked or not, as in Wrapped.' }),
     books: z.object({ finished: z.number().int(), members: z.array(CountSchema) }).nullable(),
     pictures: z.number().int().nullable().openapi({ description: 'Family photos and drawings added.' }),
     outings: z.number().int().nullable().openapi({ description: 'Outings visited.' }),
@@ -59,7 +59,7 @@ export async function computeWeek(db: KinwallDb, from: string, to: string, tz: s
   const [peopleRes, choresRes, dinnersRes, booksRes, picturesRes, outingsRes, rewardsRes, petChoresRes, petUpkeepRes, petsRes, eventsRes, plannedRes] = await db.batch<unknown>([
     db.prepare("SELECT id FROM members WHERE kind = 'person' ORDER BY sort, created_at"),
     db.prepare("SELECT member_id, COUNT(*) AS n FROM chore_completions WHERE status = 'approved' AND date BETWEEN ? AND ? GROUP BY member_id").bind(from, to),
-    db.prepare("SELECT COUNT(*) AS n FROM meals WHERE slot = 'dinner' AND status = 'prepared' AND meal_kind != 'dining_out' AND date BETWEEN ? AND ?").bind(from, to),
+    db.prepare(`SELECT COUNT(*) AS n FROM meals m WHERE ${HOME_DINNER} AND m.date BETWEEN ? AND ?`).bind(from, to),
     db.prepare("SELECT member_id, data FROM tracker_entries WHERE kind = 'reading' AND member_id IS NOT NULL AND json_extract(data, '$.status') = 'finished' AND json_extract(data, '$.finishedOn') BETWEEN ? AND ?").bind(from, to),
     db.prepare('SELECT COUNT(*) AS n FROM photos WHERE (family = 1 OR drawing = 1) AND created_at >= ? AND created_at < ?').bind(localMidnight(from, tz).toISOString(), localMidnight(nextFrom, tz).toISOString()),
     db.prepare('SELECT COUNT(*) AS n FROM outings WHERE last_visited_on BETWEEN ? AND ?').bind(from, to),

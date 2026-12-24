@@ -120,3 +120,14 @@ test('family trivia reads only what Newscast shows and follows the switches', as
   await f.send('PATCH', '/api/settings', { questionOfTheDay: false });
   assert.equal((await f.send('GET', '/api/questions/today')).status, 404, 'both off');
 });
+
+test('family trivia asks about dinners on the plan, marked cooked or not (as in Wrapped)', async () => {
+  const f = await setup();
+  const meal = (date: string, title: string, kind = 'freeform') => f.sql("INSERT INTO meals (id, date, slot, title, meal_kind, servings, status, created_at, updated_at) VALUES (?, ?, 'dinner', ?, ?, 4, 'planned', '', '')", crypto.randomUUID(), date, title, kind);
+  await meal(daysAgo(2), 'Tacos');
+  await meal(daysAgo(3), 'Soup');
+  await meal(daysAgo(4), 'Pizza place', 'dining_out');
+  const t = (await f.send('GET', '/api/questions/today')).body.trivia;
+  assert.equal(t?.kind, 'dinner');
+  assert.deepEqual(t.choices.map((c: any) => c.label).sort(), ['Soup', 'Tacos']);
+});
