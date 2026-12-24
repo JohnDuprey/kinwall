@@ -49,7 +49,7 @@ test('export: seeded household has every section and no credentials', async () =
     const body = JSON.parse(text);
     assert.deepEqual(Object.keys(body), [
       'version', 'exportedAt', 'settings', 'members', 'categories', 'contactCategories', 'contacts', 'calendars', 'events', 'eventMemberOverrides', 'eventCategoryOverrides',
-      'eventTravelOverrides', 'eventSeriesMemberOverrides', 'eventSeriesCategoryOverrides', 'hiddenEvents', 'chores', 'choreLibrary', 'choreDismissals', 'choreCompletions', 'lists', 'notes', 'pointEntries', 'stickerPacks', 'checkIns', 'tempChecks', 'journalEntries', 'medications', 'medicationLog', 'scrapbook', 'rewards', 'rewardRedemptions', 'rewardMilestones', 'trackers', 'mealKits', 'recipes', 'recipeTags', 'recipeTypes', 'meals', 'restaurants', 'weeklyPlans', 'announcements', 'inboxItems', 'polls', 'outings', 'outingCategories', 'trips', 'awayPeriods', 'upkeepAreas', 'upkeepThings', 'upkeepJobs', 'upkeepLog', 'schoolSubjects', 'schoolKids', 'schoolLogs', 'schoolGrades', 'schoolReportCards', 'schoolDayMarks', 'mealShoppingSources', 'itemMemory', 'itemNames', 'libraryBooks', 'itemBarcodes', 'itemTags', 'storeAisles', 'passkeys', 'webhooks', 'taskLinks', 'petStarters',
+      'eventTravelOverrides', 'eventSeriesMemberOverrides', 'eventSeriesCategoryOverrides', 'hiddenEvents', 'chores', 'choreLibrary', 'choreDismissals', 'choreCompletions', 'lists', 'notes', 'pointEntries', 'stickerPacks', 'checkIns', 'tempChecks', 'journalEntries', 'medications', 'medicationLog', 'scrapbook', 'rewards', 'rewardRedemptions', 'rewardMilestones', 'trackers', 'mealKits', 'recipes', 'recipeTags', 'recipeTypes', 'meals', 'restaurants', 'weeklyPlans', 'announcements', 'inboxItems', 'polls', 'outings', 'outingCategories', 'trips', 'awayPeriods', 'upkeepAreas', 'upkeepThings', 'upkeepJobs', 'upkeepLog', 'schoolSubjects', 'schoolKids', 'schoolLogs', 'schoolGrades', 'schoolReportCards', 'schoolDayMarks', 'mealShoppingSources', 'itemMemory', 'itemNames', 'libraryBooks', 'itemBarcodes', 'itemTags', 'storeAisles', 'passkeys', 'webhooks', 'taskLinks', 'petStarters', 'familyQuestions', 'countdownDays', 'countdownSettings',
     ]);
     assert.equal(body.members[0].name, 'Ada');
     assert.equal(body.calendars.length, 2);
@@ -194,7 +194,7 @@ test('import: export -> fresh instance -> import -> export round-trips; a second
   assert.deepEqual(await res.json(), {
     imported: { members: 2, categories: 1, contactCategories: 13, contacts: 0, calendars: 3, events: 2, eventMemberOverrides: 1, eventCategoryOverrides: 1, eventTravelOverrides: 1, eventSeriesMemberOverrides: 1, eventSeriesCategoryOverrides: 1, hiddenEvents: 0, chores: 2, choreCompletions: 1, choreLibrary: 0, lists: 2, listItems: 3, listItemSteps: 3, taskLinks: 1, notes: 2, pointEntries: 2, stickerPacks: 1, checkIns: 0, tempChecks: 0, journalEntries: 0, medications: 0, medicationLog: 0, scrapbook: 2, rewards: 0, rewardRedemptions: 0, trackers: 0, recipes: 0, meals: 0, restaurants: 0, weeklyPlans: 0, announcements: 0, inboxItems: 0, polls: 0, outings: 0, trips: 0, awayPeriods: 0, upkeep: 0, school: 8, mealShoppingSources: 0, itemMemory: 1, storeAisles: 1, itemNames: 2, itemBarcodes: 0, libraryBooks: 0, itemTags: 2 },
     needsReconnect: [{ id: byName('Work').id, kind: 'google', name: 'Work' }], // the ICS feed came back with its url
-    skipped: { passkeys: 1, webhooks: 1, grownUp: [] },
+    skipped: { passkeys: 1, webhooks: 1, grownUp: [], familyQuestions: 0, countdownDays: 0, countdownSettings: 0, countdownKept: false, countdownNeedsStart: false },
   });
   const after = await exported(target);
   const { exportedAt, ...expected } = file;
@@ -384,4 +384,159 @@ test('import: a section bigger than one JSON chunk is split across statements an
   const res = await importFile(request, { version: 1, settings: {}, members: [], categories: [], calendars: [], events: [], chores: [], choreCompletions: [], lists: [list], passkeys: [], webhooks: [] });
   assert.equal(res.status, 200);
   assert.equal((await request.env.DB.prepare('SELECT COUNT(*) AS n FROM list_items').first<{ n: number }>())!.n, 5000);
+});
+
+test('export + import: the family’s own questions and the holiday countdown’s days come back; an older file without them still imports', async () => {
+  const source = makeApp();
+  const maya = await source.post('/api/members', { name: 'Maya', color: '#8338ec' });
+  const db = source.env.DB;
+  await db.prepare("INSERT INTO family_questions (id, text, choices, status, suggested_by, asked_on, created_at) VALUES ('q1', 'What should we name the new fish?', '[]', 'approved', NULL, '2026-12-20', '2026-12-01T10:00:00.000Z'), ('q2', 'Which is the best pizza?', '[\"Cheese\",\"Pepperoni\"]', 'pending', ?, NULL, '2026-12-02T10:00:00.000Z')").bind(maya.id).run();
+  await db.prepare("INSERT INTO countdown_days (day, kind, points, title, image_url, message) VALUES (1, 'points', 5, NULL, NULL, 'Happy December!'), (2, 'gift', 0, 'Puzzle', 'https://example.com/puzzle.png', NULL)").run();
+  await db.prepare("INSERT INTO settings (key, value) VALUES ('countdownTitle', 'Our countdown'), ('countdownStart', '2026-12-01'), ('countdownNeedsOk', '1'), ('countdownOpensAt', '07:30')").run();
+  const file = (await (await source('/api/export')).json()) as any;
+  assert.deepEqual(file.familyQuestions, [
+    { id: 'q1', text: 'What should we name the new fish?', choices: [], status: 'approved', suggestedBy: null, askedOn: '2026-12-20', createdAt: '2026-12-01T10:00:00.000Z' },
+    { id: 'q2', text: 'Which is the best pizza?', choices: ['Cheese', 'Pepperoni'], status: 'pending', suggestedBy: maya.id, askedOn: null, createdAt: '2026-12-02T10:00:00.000Z' },
+  ]);
+  assert.deepEqual(file.countdownDays, [
+    { day: 1, kind: 'points', points: 5, title: null, imageUrl: null, message: 'Happy December!' },
+    { day: 2, kind: 'gift', points: 0, title: 'Puzzle', imageUrl: 'https://example.com/puzzle.png', message: null },
+  ]);
+
+  assert.deepEqual(file.countdownSettings, { countdownTitle: 'Our countdown', countdownStart: '2026-12-01', countdownNeedsOk: '1', countdownOpensAt: '07:30' });
+
+  const target = makeApp();
+  assert.equal((await importFile(target, file)).status, 200);
+  const after = await exported(target);
+  assert.deepEqual([after.familyQuestions, after.countdownDays, after.countdownSettings], [file.familyQuestions, file.countdownDays, file.countdownSettings]);
+  const countdown = (await (await target('/api/countdown')).json()) as any;
+  assert.deepEqual([countdown.title, countdown.start, countdown.gate, countdown.days.length], ['Our countdown', '2026-12-01', { needsOk: true, afterChores: false, opensAt: '07:30' }, 2]);
+  assert.equal((await importFile(target, file)).status, 200); // a second import changes nothing
+  assert.deepEqual(await exported(target), after);
+
+  // A picture address the countdown's setup would refuse comes in without it.
+  const sneaky = makeApp();
+  assert.equal((await importFile(sneaky, { ...file, countdownDays: [{ ...file.countdownDays[1], imageUrl: 'http://192.168.1.1/admin.png' }] })).status, 200);
+  assert.equal((await exported(sneaky)).countdownDays[0].imageUrl, null);
+
+  const older = { ...file };
+  delete older.familyQuestions;
+  delete older.countdownDays;
+  delete older.countdownSettings;
+  const fresh = makeApp();
+  assert.equal((await importFile(fresh, older)).status, 200);
+  assert.deepEqual([(await exported(fresh)).familyQuestions, (await exported(fresh)).countdownDays, (await exported(fresh)).countdownSettings], [[], [], {}]);
+});
+
+const countdownOf = async (request: ReturnType<typeof makeApp>) => (await (await request('/api/countdown')).json()) as any;
+const putCountdown = (request: ReturnType<typeof makeApp>, days: number, extra: Record<string, unknown> = {}) =>
+  request('/api/countdown', { method: 'PUT', body: JSON.stringify({ title: 'Old countdown', start: '2026-12-01', days: Array.from({ length: days }, () => ({ kind: 'points', points: 1 })), gate: { needsOk: false, afterChores: true, opensAt: '18:00' }, ...extra }) });
+
+test('import: a file with a countdown replaces the countdown here as a whole; a file without one leaves it alone', async () => {
+  const file = {
+    ...(await exported(makeApp())),
+    countdownDays: Array.from({ length: 12 }, (_, i) => ({ day: i + 1, kind: 'points', points: 2, title: null, imageUrl: null, message: null })),
+    countdownSettings: { countdownTitle: 'Advent', countdownStart: '2026-12-13' },
+  };
+  const target = makeApp();
+  assert.equal((await putCountdown(target, 24)).status, 200);
+  assert.equal((await importFile(target, file)).status, 200);
+  const now = await countdownOf(target);
+  // Days 13 to 24 and the old gate (not in the file) are gone: the file's countdown, nothing else.
+  assert.deepEqual([now.title, now.start, now.days.length, now.gate], ['Advent', '2026-12-13', 12, { needsOk: false, afterChores: false, opensAt: null }]);
+
+  const kept = makeApp();
+  assert.equal((await putCountdown(kept, 24)).status, 200);
+  const before = await countdownOf(kept);
+  const older = { ...file };
+  delete (older as any).countdownDays;
+  delete (older as any).countdownSettings;
+  assert.equal((await importFile(kept, older)).status, 200);
+  assert.equal((await importFile(kept, { ...file, countdownDays: [], countdownSettings: {} })).status, 200); // a newer file with no countdown
+  assert.deepEqual(await countdownOf(kept), before);
+});
+
+test('import: questions, countdown days and countdown settings outside the usual limits are skipped, and the rest of the file still comes in', async () => {
+  const base = await exported(makeApp());
+  const q = (id: string, over: Record<string, unknown> = {}) => ({ id, text: 'What is your favorite dinosaur?', choices: [], status: 'approved', suggestedBy: null, askedOn: null, createdAt: '2026-12-01T10:00:00.000Z', ...over });
+  const file = {
+    ...base,
+    familyQuestions: [
+      q('ok', { choices: ['T. rex', 'Triceratops'], askedOn: '2026-12-20' }),
+      q('long', { text: 'x'.repeat(121) }), q('short', { text: 'Hi' }), q('one-choice', { choices: ['Only'] }), q('five', { choices: ['a', 'b', 'c', 'd', 'e'] }),
+      q('long-choice', { choices: ['y'.repeat(41), 'ok'] }), q('link', { text: 'Take the quiz at Maya.me/quiz' }), q('link-choice', { choices: ['example.com', 'No'] }),
+      q('asked', { askedOn: '2026-13-01' }), q('created', { createdAt: 'yesterday' }), q('status', { status: 'maybe' }), { id: 'shape', text: 42 },
+    ],
+    countdownDays: [
+      { day: 1, kind: 'points', points: 5, title: null, imageUrl: null, message: null },
+      { day: 2, kind: 'gift', points: 0, title: null, imageUrl: null, message: null }, // a gift needs a name
+      { day: 3, kind: 'points', points: 900, title: null, imageUrl: null, message: null },
+      { day: 40, kind: 'points', points: 1, title: null, imageUrl: null, message: null },
+      { day: 4, kind: 'points', points: 1, title: null, imageUrl: null, message: 'z'.repeat(201) },
+    ],
+    countdownSettings: { countdownTitle: 't'.repeat(61), countdownStart: '2026-02-30', countdownStyles: 'snow,glitter', countdownStyleOrder: 'sideways', countdownNeedsOk: 'yes', countdownAfterChores: '1', countdownOpensAt: '25:00', countdownColor: 'red' },
+  };
+  const target = makeApp();
+  const res = await importFile(target, file);
+  assert.equal(res.status, 200, await res.clone().text());
+  // Counted in the result, so the import summary can say what was left out (an unknown key is just ignored).
+  assert.deepEqual((await res.json() as any).skipped, { passkeys: 0, webhooks: 0, grownUp: [], familyQuestions: 11, countdownDays: 4, countdownSettings: 6, countdownKept: false, countdownNeedsStart: true });
+  const after = await exported(target);
+  assert.deepEqual(after.familyQuestions.map((x: any) => x.id), ['ok']);
+  assert.deepEqual(after.countdownDays.map((d: any) => d.day), [1]);
+  assert.deepEqual(after.countdownSettings, { countdownAfterChores: '1' });
+  // A first day that isn't a real date never quietly turns a countdown off: with no countdown here the result says one is needed...
+  for (const countdownStart of ['soon', '2026-13-45', '2026-02-30']) {
+    const r = await importFile(makeApp(), { ...file, familyQuestions: [], countdownDays: [file.countdownDays[0]], countdownSettings: { countdownStart } });
+    assert.equal(r.status, 200, countdownStart);
+    assert.deepEqual([(await r.json() as any).skipped.countdownNeedsStart], [true], countdownStart);
+  }
+  // ...and a countdown already here is kept as it was.
+  const running = makeApp();
+  assert.equal((await putCountdown(running, 24)).status, 200);
+  const r = await importFile(running, { ...file, familyQuestions: [], countdownDays: [file.countdownDays[0]], countdownSettings: { countdownStart: 'soon' } });
+  assert.deepEqual([(await r.json() as any).skipped.countdownKept, (await countdownOf(running)).start, (await countdownOf(running)).days.length], [true, '2026-12-01', 24]);
+  const good = makeApp();
+  assert.equal((await importFile(good, { ...file, countdownSettings: { countdownTitle: 'Advent', countdownStart: '2026-12-01', countdownStyles: 'snow,stars', countdownStyleOrder: 'random', countdownNeedsOk: '1', countdownOpensAt: '07:30' } })).status, 200);
+  assert.deepEqual((await exported(good)).countdownSettings, { countdownNeedsOk: '1', countdownOpensAt: '07:30', countdownStart: '2026-12-01', countdownStyleOrder: 'random', countdownStyles: 'snow,stars', countdownTitle: 'Advent' });
+});
+
+test('import: a countdown with a bad day never replaces one already here, and comes in renumbered when there is none', async () => {
+  const base = await exported(makeApp());
+  const day = (n: number, over: Record<string, unknown> = {}) => ({ day: n, kind: 'points', points: 1, title: null, imageUrl: null, message: null, ...over });
+  const unnamedGift = day(1, { kind: 'gift', title: '   ' });
+
+  // A single unnamed gift over a 24-day countdown: nothing deleted, the 24 days stay.
+  const target = makeApp();
+  assert.equal((await putCountdown(target, 24)).status, 200);
+  const before = await countdownOf(target);
+  let res = await importFile(target, { ...base, countdownDays: [unnamedGift], countdownSettings: { countdownTitle: 'New' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json() as any).skipped, { passkeys: 0, webhooks: 0, grownUp: [], familyQuestions: 0, countdownDays: 1, countdownSettings: 0, countdownKept: true, countdownNeedsStart: false });
+  assert.deepEqual(await countdownOf(target), before);
+
+  // Days 1 and 2 bad, 3 good, over a countdown: kept as it was.
+  const file = { ...base, countdownDays: [unnamedGift, day(2, { points: 900 }), day(3, { kind: 'gift', title: '  Puzzle  ', message: '  Enjoy!  ' })], countdownSettings: { countdownTitle: '  Advent  ', countdownStart: '2026-12-13' } };
+  res = await importFile(target, file);
+  assert.deepEqual([(await res.json() as any).skipped.countdownKept, (await countdownOf(target)).days.length], [true, 24]);
+
+  // The same file with no countdown here: day 3 comes in as day 1 (so it opens), trimmed.
+  const fresh = makeApp();
+  res = await importFile(fresh, file);
+  assert.deepEqual((await res.json() as any).skipped, { passkeys: 0, webhooks: 0, grownUp: [], familyQuestions: 0, countdownDays: 2, countdownSettings: 0, countdownKept: false, countdownNeedsStart: false });
+  const after = await exported(fresh);
+  assert.deepEqual(after.countdownDays, [{ day: 1, kind: 'gift', points: 1, title: 'Puzzle', imageUrl: null, message: 'Enjoy!' }]);
+  assert.deepEqual(after.countdownSettings, { countdownStart: '2026-12-13', countdownTitle: 'Advent' });
+
+  // Every day bad and no countdown here: nothing is written.
+  const empty = makeApp();
+  res = await importFile(empty, { ...base, countdownDays: [unnamedGift], countdownSettings: { countdownTitle: 'New' } });
+  assert.deepEqual([(await res.json() as any).skipped.countdownDays, (await exported(empty)).countdownDays, (await exported(empty)).countdownSettings], [1, [], {}]);
+});
+
+test('import: a question comes in trimmed, as the app would save it', async () => {
+  const file = { ...(await exported(makeApp())), familyQuestions: [{ id: 'q', text: '  What is your favorite dinosaur?  ', choices: [' T. rex ', 'Triceratops  '], status: 'approved', suggestedBy: null, askedOn: null, createdAt: '2026-12-01T10:00:00.000Z' }] };
+  const target = makeApp();
+  assert.equal((await importFile(target, file)).status, 200);
+  assert.deepEqual((await exported(target)).familyQuestions.map((q: any) => [q.text, q.choices]), [['What is your favorite dinosaur?', ['T. rex', 'Triceratops']]]);
 });

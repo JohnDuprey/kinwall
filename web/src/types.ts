@@ -865,7 +865,10 @@ export interface ImportResult {
     chores: number; choreCompletions: number; lists: number; listItems: number; listItemSteps?: number
   }
   needsReconnect: { id: string; kind: string; name: string }[]
-  skipped: { passkeys: number; webhooks: number; grownUp?: { id: string; name: string }[] } // grownUp: kept as grown-ups (only they can mark themselves a kid)
+  skipped: {
+    passkeys: number; webhooks: number; grownUp?: { id: string; name: string }[] // grownUp: kept as grown-ups (only they can mark themselves a kid)
+    familyQuestions?: number; countdownDays?: number; countdownSettings?: number; countdownKept?: boolean; countdownNeedsStart?: boolean // left out of the file (older servers don't say)
+  }
 }
 
 /** One line of Settings → Access → Security activity (GET /api/security-events). */
