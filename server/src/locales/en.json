@@ -609,6 +609,7 @@
   "error|only an everyday-access key can revoke itself here": "only an everyday-access key can revoke itself here",
   "error|Only family-home stays can be confirmed with family.": "Only family-home stays can be confirmed with family.",
   "error|Only grown-ups can post to grown-ups only.": "Only grown-ups can post to grown-ups only.",
+  "error|Only grown-ups in your family can care for a pet.": "Only grown-ups in your family can care for a pet.",
   "error|Only kids in school can have school time. Add them in School → Set up.": "Only kids in school can have school time. Add them in School → Set up.",
   "error|Only kids who go to a school have school lunch.": "Only kids who go to a school have school lunch.",
   "error|only local calendars take synced events": "only local calendars take synced events",

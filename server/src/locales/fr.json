@@ -533,6 +533,7 @@
   "error|nothing waiting for approval": "rien en attente d’approbation",
   "error|nothing waiting with that id": "rien en attente avec cet identifiant",
   "error|occurrenceStart is needed for one occurrence of a recurring event": "occurrenceStart est requis pour une occurrence d’un événement récurrent",
+  "error|Only grown-ups in your family can care for a pet.": "Seuls les adultes de votre famille peuvent s’occuper d’un animal.",
   "error|Ongoing chores must be for Anyone, without a repeat schedule, goal or activity.": "Les tâches permanentes doivent être pour N’importe qui, sans répétition, objectif ni activité.",
   "error|Only {name} can change this, from their own device.": "Seul {name} peut modifier ceci depuis son appareil.",
   "error|only a basic can be linked to recipes": "seule une préparation de base peut être liée à des recettes",

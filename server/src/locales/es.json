@@ -431,6 +431,7 @@
   "error|Not found": "No encontrado",
   "error|Not waiting any more": "Ya no está pendiente",
   "error|Not waiting for approval": "No está pendiente de aprobación",
+  "error|Only grown-ups in your family can care for a pet.": "Solo las personas adultas de tu familia pueden cuidar de una mascota.",
   "error|Only a dose that is due can be snoozed": "Solo se puede posponer una dosis pendiente",
   "error|Only a grown-up can mark an order night ordered or reopen it": "Solo un adulto puede marcar una noche de pedidos como pedida o reabrirla",
   "error|Only a grown-up can read scheduled and expired announcements.": "Solo un adulto puede leer los anuncios programados y caducados.",
