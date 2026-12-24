@@ -128,6 +128,8 @@ test("our week: days are the household's, not UTC's; planned dinners count like 
   await ev('2026-12-27T01:30:00Z', '2026-12-27T02:30:00Z'); // Sat Dec 26, 8:30 PM: next week
   await ev('2026-12-20T02:00:00Z', '2026-12-20T03:00:00Z'); // Sat Dec 19, 9 PM: this week, not next
   await ev('2026-12-18', '2026-12-22', 1); // a long weekend running into next week
+  await ev('2026-12-18T23:00:00Z', '2026-12-21T15:00:00Z'); // Fri 6 PM to Mon 10 AM: already running when next week starts
+  await ev('2026-12-18T23:00:00Z', '2026-12-20T05:00:00Z'); // Fri 6 PM to Sat midnight: over before next week
   await ev('2026-12-27', '2026-12-28', 1); // the week after
   const photo = (at: string) => f.sql("INSERT INTO photos (id, mime, width, height, bytes, data, created_at, family) VALUES (?, 'image/webp', 1, 1, 1, x'00', ?, 1)", crypto.randomUUID(), at);
   await photo('2026-12-16T17:00:00Z');
@@ -137,7 +139,7 @@ test("our week: days are the household's, not UTC's; planned dinners count like 
   await f.meal('2026-12-17', 'planned', 'dining_out'); // takeout isn't cooking
   const w = (await f.send('GET', '/api/our-week')).body;
   assert.deepEqual([w.from, w.to], ['2026-12-13', '2026-12-19']);
-  assert.equal(w.nextWeek.events, 2);
+  assert.equal(w.nextWeek.events, 3, 'Sat 8:30 PM, and the long weekend and the trip already running');
   assert.equal(w.pictures, 2);
   assert.equal(w.dinners, 3);
 });

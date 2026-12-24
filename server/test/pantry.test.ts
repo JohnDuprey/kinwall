@@ -455,5 +455,9 @@ test("pantry: a wall screen and a kid's device read Use it up like the pantry li
     assert.equal(ideas.status, 200);
     assert.deepEqual(((await ideas.json()) as any).suggestions.map((s: any) => s.recipe.name), ['Spinach salad']);
     assert.equal((await get('/api/pantry/expiring')).status, 200);
+    // Reading only: putting food away stays with a parent's device.
+    const stock = await app.request('/api/pantry/stock', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ listId: kitchen.id, items: [{ title: 'Milk' }] }) }, env);
+    assert.equal(stock.status, 403);
   }
+  assert.deepEqual((await json(`/api/lists/${kitchen.id}`)).items.map((i: any) => i.title), ['Spinach'], 'nothing was put away');
 });
