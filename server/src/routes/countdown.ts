@@ -113,8 +113,11 @@ const OpenedSchema = z
 
 type DayRow = { day: number; kind: 'points' | 'gift'; points: number; title: string | null; image_url: string | null; message: string | null };
 
+/** The countdown's own settings rows (export carries them with its days). */
+export const COUNTDOWN_KEYS = ['countdownTitle', 'countdownStart', 'countdownStyles', 'countdownStyleOrder', 'countdownNeedsOk', 'countdownAfterChores', 'countdownOpensAt'] as const;
+
 async function readConfig(db: KinwallDb) {
-  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key IN ('countdownTitle', 'countdownStart', 'countdownStyles', 'countdownStyleOrder', 'countdownNeedsOk', 'countdownAfterChores', 'countdownOpensAt')").all<{ key: string; value: string }>();
+  const { results } = await db.prepare(`SELECT key, value FROM settings WHERE key IN (${COUNTDOWN_KEYS.map(() => '?').join(', ')})`).bind(...COUNTDOWN_KEYS).all<{ key: string; value: string }>();
   const map = new Map(results.map((r) => [r.key, r.value]));
   const days = (await db.prepare('SELECT day, kind, points, title, image_url, message FROM countdown_days ORDER BY day').all<DayRow>()).results;
   const styles = (map.get('countdownStyles') ?? '').split(',').filter((v): v is WrapStyle => (STYLES as readonly string[]).includes(v));

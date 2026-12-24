@@ -1149,6 +1149,7 @@
   "error|Pet details belong to a pet.": "Haustierangaben gehören zu einem Haustier.",
   "error|Pet not found.": "Haustier nicht gefunden.",
   "error|Pets cannot act as people in an import.": "Haustiere können in einem Import nicht als Personen handeln.",
+  "error|The holiday countdown's first day in the file isn't a real date.": "Der erste Tag des Geschenke-Countdowns in der Datei ist kein echtes Datum.",
   "error|Pets do not use people’s settings.": "Haustiere verwenden keine Personeneinstellungen.",
   "error|Check-in questions are off for them (Settings → Family → Check-ins)": "Die Check-in-Fragen sind für dieses Mitglied aus (Einstellungen → Familie → Check-ins)",
   "error|Only a grown-up's device can hide a memory.": "Nur das Gerät eines Erwachsenen kann eine Erinnerung ausblenden.",

@@ -779,6 +779,7 @@
   "error|The evening check can be changed that evening, or the next morning until they've checked in": "The evening check can be changed that evening, or the next morning until they've checked in",
   "error|The evening goal check is off for them (Settings → Family)": "The evening goal check is off for them (Settings → Family)",
   "error|The family has {n} saved schemes, the most it can keep": "The family has {n} saved schemes, the most it can keep",
+  "error|The holiday countdown's first day in the file isn't a real date.": "The holiday countdown's first day in the file isn't a real date.",
   "error|The holiday shop is closed until the next countdown.": "The holiday shop is closed until the next countdown.",
   "error|The inbox is turned off in Settings → General → Features.": "The inbox is turned off in Settings → General → Features.",
   "error|The last day comes before the first day.": "The last day comes before the first day.",

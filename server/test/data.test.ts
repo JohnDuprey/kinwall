@@ -49,7 +49,7 @@ test('export: seeded household has every section and no credentials', async () =
     const body = JSON.parse(text);
     assert.deepEqual(Object.keys(body), [
       'version', 'exportedAt', 'settings', 'members', 'categories', 'contactCategories', 'contacts', 'calendars', 'events', 'eventMemberOverrides', 'eventCategoryOverrides',
-      'eventTravelOverrides', 'eventSeriesMemberOverrides', 'eventSeriesCategoryOverrides', 'hiddenEvents', 'chores', 'choreLibrary', 'choreDismissals', 'choreCompletions', 'lists', 'notes', 'pointEntries', 'stickerPacks', 'checkIns', 'tempChecks', 'journalEntries', 'medications', 'medicationLog', 'scrapbook', 'rewards', 'rewardRedemptions', 'rewardMilestones', 'trackers', 'mealKits', 'recipes', 'recipeTags', 'recipeTypes', 'meals', 'restaurants', 'weeklyPlans', 'announcements', 'inboxItems', 'polls', 'outings', 'outingCategories', 'trips', 'awayPeriods', 'upkeepAreas', 'upkeepThings', 'upkeepJobs', 'upkeepLog', 'schoolSubjects', 'schoolKids', 'schoolLogs', 'schoolGrades', 'schoolReportCards', 'schoolDayMarks', 'mealShoppingSources', 'itemMemory', 'itemNames', 'libraryBooks', 'itemBarcodes', 'itemTags', 'storeAisles', 'passkeys', 'webhooks', 'taskLinks', 'petStarters',
+      'eventTravelOverrides', 'eventSeriesMemberOverrides', 'eventSeriesCategoryOverrides', 'hiddenEvents', 'chores', 'choreLibrary', 'choreDismissals', 'choreCompletions', 'lists', 'notes', 'pointEntries', 'stickerPacks', 'checkIns', 'tempChecks', 'journalEntries', 'medications', 'medicationLog', 'scrapbook', 'rewards', 'rewardRedemptions', 'rewardMilestones', 'trackers', 'mealKits', 'recipes', 'recipeTags', 'recipeTypes', 'meals', 'restaurants', 'weeklyPlans', 'announcements', 'inboxItems', 'polls', 'outings', 'outingCategories', 'trips', 'awayPeriods', 'upkeepAreas', 'upkeepThings', 'upkeepJobs', 'upkeepLog', 'schoolSubjects', 'schoolKids', 'schoolLogs', 'schoolGrades', 'schoolReportCards', 'schoolDayMarks', 'mealShoppingSources', 'itemMemory', 'itemNames', 'libraryBooks', 'itemBarcodes', 'itemTags', 'storeAisles', 'passkeys', 'webhooks', 'taskLinks', 'petStarters', 'familyQuestions', 'countdownDays', 'countdownSettings',
     ]);
     assert.equal(body.members[0].name, 'Ada');
     assert.equal(body.calendars.length, 2);
@@ -384,4 +384,48 @@ test('import: a section bigger than one JSON chunk is split across statements an
   const res = await importFile(request, { version: 1, settings: {}, members: [], categories: [], calendars: [], events: [], chores: [], choreCompletions: [], lists: [list], passkeys: [], webhooks: [] });
   assert.equal(res.status, 200);
   assert.equal((await request.env.DB.prepare('SELECT COUNT(*) AS n FROM list_items').first<{ n: number }>())!.n, 5000);
+});
+
+test('export + import: the family’s own questions and the holiday countdown’s days come back; an older file without them still imports', async () => {
+  const source = makeApp();
+  const maya = await source.post('/api/members', { name: 'Maya', color: '#8338ec' });
+  const db = source.env.DB;
+  await db.prepare("INSERT INTO family_questions (id, text, choices, status, suggested_by, asked_on, created_at) VALUES ('q1', 'What should we name the new fish?', '[]', 'approved', NULL, '2026-12-20', '2026-12-01T10:00:00.000Z'), ('q2', 'Which is the best pizza?', '[\"Cheese\",\"Pepperoni\"]', 'pending', ?, NULL, '2026-12-02T10:00:00.000Z')").bind(maya.id).run();
+  await db.prepare("INSERT INTO countdown_days (day, kind, points, title, image_url, message) VALUES (1, 'points', 5, NULL, NULL, 'Happy December!'), (2, 'gift', 0, 'Puzzle', 'https://example.com/puzzle.png', NULL)").run();
+  await db.prepare("INSERT INTO settings (key, value) VALUES ('countdownTitle', 'Our countdown'), ('countdownStart', '2026-12-01'), ('countdownNeedsOk', '1'), ('countdownOpensAt', '07:30')").run();
+  const file = (await (await source('/api/export')).json()) as any;
+  assert.deepEqual(file.familyQuestions, [
+    { id: 'q1', text: 'What should we name the new fish?', choices: [], status: 'approved', suggestedBy: null, askedOn: '2026-12-20', createdAt: '2026-12-01T10:00:00.000Z' },
+    { id: 'q2', text: 'Which is the best pizza?', choices: ['Cheese', 'Pepperoni'], status: 'pending', suggestedBy: maya.id, askedOn: null, createdAt: '2026-12-02T10:00:00.000Z' },
+  ]);
+  assert.deepEqual(file.countdownDays, [
+    { day: 1, kind: 'points', points: 5, title: null, imageUrl: null, message: 'Happy December!' },
+    { day: 2, kind: 'gift', points: 0, title: 'Puzzle', imageUrl: 'https://example.com/puzzle.png', message: null },
+  ]);
+
+  assert.deepEqual(file.countdownSettings, { countdownTitle: 'Our countdown', countdownStart: '2026-12-01', countdownNeedsOk: '1', countdownOpensAt: '07:30' });
+
+  const target = makeApp();
+  assert.equal((await importFile(target, file)).status, 200);
+  const after = await exported(target);
+  assert.deepEqual([after.familyQuestions, after.countdownDays, after.countdownSettings], [file.familyQuestions, file.countdownDays, file.countdownSettings]);
+  const countdown = (await (await target('/api/countdown')).json()) as any;
+  assert.deepEqual([countdown.title, countdown.start, countdown.gate, countdown.days.length], ['Our countdown', '2026-12-01', { needsOk: true, afterChores: false, opensAt: '07:30' }, 2]);
+  assert.equal((await importFile(target, file)).status, 200); // a second import changes nothing
+  assert.deepEqual(await exported(target), after);
+
+  // A picture address the countdown's setup would refuse comes in without it.
+  const sneaky = makeApp();
+  assert.equal((await importFile(sneaky, { ...file, countdownDays: [{ ...file.countdownDays[1], imageUrl: 'http://192.168.1.1/admin.png' }] })).status, 200);
+  assert.equal((await exported(sneaky)).countdownDays[0].imageUrl, null);
+
+  const older = { ...file };
+  delete older.familyQuestions;
+  delete older.countdownDays;
+  delete older.countdownSettings;
+  const fresh = makeApp();
+  assert.equal((await importFile(fresh, older)).status, 200);
+  assert.deepEqual([(await exported(fresh)).familyQuestions, (await exported(fresh)).countdownDays, (await exported(fresh)).countdownSettings], [[], [], {}]);
+  // A first day that isn't a date is refused, like the countdown's own setup refuses it.
+  for (const countdownStart of ['soon', '2026-13-45', '2026-02-30']) assert.equal((await importFile(makeApp(), { ...file, countdownSettings: { countdownStart } })).status, 400, countdownStart);
 });
