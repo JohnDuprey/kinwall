@@ -1,4 +1,5 @@
 import { BirthdayCard } from './BirthdayWelcome.tsx'
+import { importLeftOut } from './importSummary.ts'
 import { DeviceKindSelect, SeesFamilySwitch, SendMessageForm } from './settingsControls.tsx'
 import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import RoutineModeSettings from './RoutineModeSettings.tsx'
@@ -3727,8 +3728,8 @@ function YourDataSection({ hostPortalUrl, toast, onImported }: { hostPortalUrl?:
     if (!await dialog.confirm({ title: t('Import this export?'), body: t('Merges {parts} into this family. Existing items with the same ids are updated.', { parts: parts.join(', ') }), confirmLabel: t('Import') })) return
     setImporting(true)
     try {
-      const { imported: i, needsReconnect } = await api.importData(data)
-      const reconnect = needsReconnect.length ? ` ${t('Reconnect these in Calendars (their settings are kept): {calendars}.', { calendars: needsReconnect.map(c => `${c.name} (${c.kind})`).join(', ') })}` : ''
+      const { imported: i, needsReconnect, skipped } = await api.importData(data)
+      const reconnect = [...(needsReconnect.length ? [t('Reconnect these in Calendars (their settings are kept): {calendars}.', { calendars: needsReconnect.map(c => `${c.name} (${c.kind})`).join(', ') })] : []), ...importLeftOut(skipped)].map(x => ` ${x}`).join('')
       toast(`${t('Imported {members}, {events}, {chores}, {lists} ({items}).', { members: tn(i.members, '{n} member', '{n} members'), events: tn(i.events, '{n} event', '{n} events'), chores: tn(i.chores, '{n} chore', '{n} chores'), lists: tn(i.lists, '{n} list', '{n} lists'), items: tn(i.listItems, '{n} item', '{n} items') })}${reconnect}`, true)
       onImported()
     } catch (e) { toast(e instanceof ApiError ? t('Import failed: {error}', { error: e.message }) : t('Could not import'), true) } finally { setImporting(false) }

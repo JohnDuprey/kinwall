@@ -118,7 +118,7 @@ export const COUNTDOWN_KEYS = ['countdownTitle', 'countdownStart', 'countdownSty
 
 /** What PUT /api/countdown would store for each settings row; an import keeps only rows that pass. */
 const SETTING_OK: Record<(typeof COUNTDOWN_KEYS)[number], (v: string) => boolean> = {
-  countdownTitle: (v) => v.trim().length <= 60,
+  countdownTitle: (v) => v.length <= 60,
   countdownStart: (v) => v === '' || isDay(v),
   countdownStyles: (v) => v.split(',').every((x) => (STYLES as readonly string[]).includes(x)),
   countdownStyleOrder: (v) => v === 'rotate' || v === 'random',
@@ -126,13 +126,24 @@ const SETTING_OK: Record<(typeof COUNTDOWN_KEYS)[number], (v: string) => boolean
   countdownAfterChores: (v) => v === '' || v === '1',
   countdownOpensAt: (v) => v === '' || TIME.test(v),
 };
-export const countdownSettingAllowed = (key: string, value: unknown): key is (typeof COUNTDOWN_KEYS)[number] =>
-  typeof value === 'string' && Object.hasOwn(SETTING_OK, key) && SETTING_OK[key as (typeof COUNTDOWN_KEYS)[number]](value);
-/** A day as PUT /api/countdown takes it (points 0-500, a gift has a name), numbered 1 to MAX_DAYS. */
-export const countdownDayAllowed = (d: { day?: unknown; kind?: unknown; title?: unknown; imageUrl?: unknown }) => {
+export const isCountdownKey = (key: string): key is (typeof COUNTDOWN_KEYS)[number] => Object.hasOwn(SETTING_OK, key);
+/** A countdown settings row's value as it would be stored (trimmed), or null when PUT /api/countdown wouldn't take it. */
+export function countdownSettingIn(key: (typeof COUNTDOWN_KEYS)[number], value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  return SETTING_OK[key](v) ? v : null;
+}
+export type CountdownDayIn = { day: number; kind: 'points' | 'gift'; points: number; title: string | null; imageUrl: string | null; message: string | null };
+/** A day as PUT /api/countdown would store it (trimmed; points 0-500, a gift has a name, a public picture address or none),
+ * numbered 1 to MAX_DAYS, or null. */
+export function countdownDayIn(d: unknown): CountdownDayIn | null {
+  if (!d || typeof d !== 'object') return null;
+  const day = (d as { day?: unknown }).day;
   const r = CountdownDaySchema.safeParse(d);
-  return r.success && Number.isInteger(d.day) && (d.day as number) >= 1 && (d.day as number) <= MAX_DAYS && (r.data.kind !== 'gift' || !!r.data.title);
-};
+  if (!r.success || !Number.isInteger(day) || (day as number) < 1 || (day as number) > MAX_DAYS || (r.data.kind === 'gift' && !r.data.title)) return null;
+  const gift = r.data.kind === 'gift';
+  return { day: day as number, kind: r.data.kind, points: r.data.points ?? 0, title: gift ? r.data.title! : null, imageUrl: gift && r.data.imageUrl && isSafeOutboundUrl(r.data.imageUrl) ? r.data.imageUrl : null, message: r.data.message || null };
+}
 
 async function readConfig(db: KinwallDb) {
   const { results } = await db.prepare(`SELECT key, value FROM settings WHERE key IN (${COUNTDOWN_KEYS.map(() => '?').join(', ')})`).bind(...COUNTDOWN_KEYS).all<{ key: string; value: string }>();
