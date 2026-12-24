@@ -39,7 +39,9 @@ import { toRewardApi, toRedemptionApi, type RewardRow, type RedemptionRow } from
 import { parseMemberIds } from '../calendar-members.ts';
 import { RECONNECT_MESSAGE } from '../sync.ts';
 import { decryptConfig, encryptConfig, seal } from '../crypto.ts';
-import { isSafeFeedUrl } from '../outbound.ts';
+import { isSafeFeedUrl, isSafeOutboundUrl } from '../outbound.ts';
+import { COUNTDOWN_KEYS, countdownDayIn, countdownSettingIn, isCountdownKey, isDay, type CountdownDayIn } from './countdown.ts';
+import { questionIn } from './questions.ts';
 import type { CategoryRow } from '../calendar-categories.ts';
 import { grownUpChangeStmts, isAdultBirthday, kidRefusal, noteGrownUpChange, parseTempCheck, parseTransitions } from './members.ts';
 import { journalOwner, privateNow, type PrivacyRow } from '../journal-privacy.ts';
@@ -110,6 +112,11 @@ const ExportSchema = z
     exportedAt: z.string(),
     settings: SettingsSchema,
     petStarters: z.array(z.object({ petId: z.string(), key: z.string(), choreId: z.string().nullable() })).default([]),
+    // The family's own questions of the day, approved and waiting (answers last 30 days, like posts, and stay out).
+    familyQuestions: z.array(z.object({ id: z.string(), text: z.string().max(200), choices: z.array(z.string().max(100)).max(4), status: z.enum(['approved', 'pending']), suggestedBy: z.string().nullable(), askedOn: z.string().nullable(), createdAt: z.string() })).default([]),
+    // The holiday countdown's days and its own settings rows (title, first day, papers, gate); who opened which day stays out.
+    countdownDays: z.array(z.object({ day: z.number().int().min(1).max(31), kind: z.enum(['points', 'gift']), points: z.number().int().min(0).max(500), title: z.string().max(120).nullable(), imageUrl: z.string().max(2000).nullable(), message: z.string().max(200).nullable() })).default([]),
+    countdownSettings: z.partialRecord(z.enum(COUNTDOWN_KEYS), z.string().max(200)).default({}),
     members: z.array(MemberSchema.omit({ picture: true, pointsToday: true, pointsWeek: true, balance: true, rewardGoal: true, todayGoal: true, tempCheck: true, privateJournal: true }).extend({ tempCheck: TempCheckSettingsSchema.optional(), tempCheckFeelings: z.array(z.string()).default([]),  birthday: BirthdaySchema.nullable().default(null), grownUp: z.boolean().optional(), needsApproval: z.boolean().default(false), seesFamily: z.boolean().optional(), helper: z.boolean().default(false), looksAfter: z.array(z.string()).default([]), transitionReminders: TransitionRemindersSchema.optional(), rewardGoalId: z.string().nullable().default(null), language: LanguageSchema.nullable().default(null) })),
     categories: z.array(CategorySchema),
     contactCategories: z.array(ContactCategorySchema),
@@ -516,6 +523,11 @@ dataRoutes.openapi(
         webhooks: (webhooks as WebhookRow[]).map(webhookToApi),
         taskLinks: await exportTaskLinks(db),
         petStarters: (await db.prepare('SELECT member_id AS petId, template_key AS key, chore_id AS choreId FROM pet_starters').all<{ petId: string; key: string; choreId: string | null }>()).results,
+        familyQuestions: (await db.prepare('SELECT id, text, choices, status, suggested_by, asked_on, created_at FROM family_questions ORDER BY created_at, id').all<{ id: string; text: string; choices: string; status: 'approved' | 'pending'; suggested_by: string | null; asked_on: string | null; created_at: string }>()).results
+          .map((q) => ({ id: q.id, text: q.text, choices: JSON.parse(q.choices) as string[], status: q.status, suggestedBy: q.suggested_by, askedOn: q.asked_on, createdAt: q.created_at })),
+        countdownDays: (await db.prepare('SELECT day, kind, points, title, image_url, message FROM countdown_days ORDER BY day').all<{ day: number; kind: 'points' | 'gift'; points: number; title: string | null; image_url: string | null; message: string | null }>()).results
+          .map((d) => ({ day: d.day, kind: d.kind, points: d.points, title: d.title, imageUrl: d.image_url, message: d.message })),
+        countdownSettings: Object.fromEntries((await db.prepare(`SELECT key, value FROM settings WHERE key IN (${COUNTDOWN_KEYS.map(() => '?').join(', ')}) ORDER BY key`).bind(...COUNTDOWN_KEYS).all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value])),
       },
       200,
     );
@@ -526,6 +538,10 @@ dataRoutes.openapi(
 // PATCH /api/settings schema below (unknown keys from other versions are dropped); passkeys and
 // webhooks are only counted. The override sections are additive to version 1, so older files lack them.
 const ImportSchema = ExportSchema.extend({
+  // Checked entry by entry on import (familyQuestionsIn, countdownIn): a bad one is skipped, not the whole restore.
+  familyQuestions: z.array(z.unknown()).default([]),
+  countdownDays: z.array(z.unknown()).default([]),
+  countdownSettings: z.record(z.string(), z.unknown()).default({}),
   version: z.literal(EXPORT_VERSION, { message: `unsupported export version (this Kinwall reads version ${EXPORT_VERSION})` }),
   exportedAt: z.string().optional(),
   settings: z.record(z.string(), z.unknown()),
@@ -644,7 +660,14 @@ const ImportResultSchema = z
     // Synced calendars waiting to be reconnected (imported placeholders, from this or an earlier import).
     needsReconnect: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string() })),
     // grownUp: members the file marks as kids who stay grown-ups (PATCH /api/members/{id} would refuse it).
-    skipped: z.object({ passkeys: z.number(), webhooks: z.number(), grownUp: z.array(z.object({ id: z.string(), name: z.string() })) }),
+    skipped: z.object({
+      passkeys: z.number(), webhooks: z.number(), grownUp: z.array(z.object({ id: z.string(), name: z.string() })),
+      familyQuestions: z.number().openapi({ description: 'questions of the day left out: outside what POST /api/questions accepts, or without real dates' }),
+      countdownDays: z.number().openapi({ description: 'holiday countdown days outside what PUT /api/countdown accepts' }),
+      countdownSettings: z.number().openapi({ description: 'holiday countdown settings outside what PUT /api/countdown accepts' }),
+      countdownKept: z.boolean().openapi({ description: 'the file’s countdown had something left out, so the countdown already here was kept as it was' }),
+      countdownNeedsStart: z.boolean().openapi({ description: 'the countdown came in without its first day (the file’s was not a real date), so it is off until one is set' }),
+    }),
   })
   .openapi('ImportResult');
 
@@ -657,6 +680,47 @@ const CHUNK_BYTES = 512 * 1024;
 
 type Row = Record<string, string | number | null>;
 const memberRef = (col: string) => `(SELECT id FROM members WHERE id = j.value->>'${col}')`; // unknown member -> NULL, not an FK error
+
+type FamilyQuestion = z.infer<typeof ExportSchema.shape.familyQuestions>[number];
+const QuestionEntry = ExportSchema.shape.familyQuestions.unwrap().element;
+const isTimestamp = (v: string) => /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
+/** The file's questions as POST /api/questions would save them (trimmed), with real dates; the rest are skipped. */
+function familyQuestionsIn(entries: unknown[]): FamilyQuestion[] {
+  return entries.flatMap((e) => {
+    const r = QuestionEntry.safeParse(e);
+    const q = r.success && (r.data.askedOn === null || isDay(r.data.askedOn)) && isTimestamp(r.data.createdAt) ? questionIn(r.data.text, r.data.choices) : null;
+    return r.success && q ? [{ ...r.data, ...q }] : [];
+  });
+}
+
+type CountdownSkipped = { countdownDays: number; countdownSettings: number; countdownKept: boolean; countdownNeedsStart: boolean };
+/** The file's holiday countdown, decided as a whole. A file without days leaves the countdown here alone. If any day or
+ * known setting is one PUT /api/countdown wouldn't take, a countdown already here is kept as it was (countdownKept);
+ * with none here, the good days come in, renumbered 1 to n so every one opens. Nothing is deleted unless something
+ * good replaces it. Values are stored trimmed, as the countdown's setup stores them. */
+function countdownIn(db: KinwallDb, days: unknown[], settings: Record<string, unknown>, hasCountdown: boolean): { writes: KinwallStatement[]; skipped: CountdownSkipped } {
+  const skipped: CountdownSkipped = { countdownDays: 0, countdownSettings: 0, countdownKept: false, countdownNeedsStart: false };
+  if (!days.length) return { writes: [], skipped };
+  const seen = new Set<number>();
+  const good = days.map(countdownDayIn).filter((d): d is CountdownDayIn => !!d && !seen.has(d.day) && !!seen.add(d.day)).sort((a, b) => a.day - b.day);
+  const known = Object.entries(settings).filter((e): e is [(typeof COUNTDOWN_KEYS)[number], unknown] => isCountdownKey(e[0])); // a key from a newer version is ignored
+  const values = known.map(([k, v]) => [k, countdownSettingIn(k, v)] as const);
+  const goodSettings = values.filter((e): e is readonly [(typeof COUNTDOWN_KEYS)[number], string] => e[1] !== null);
+  skipped.countdownDays = days.length - good.length;
+  skipped.countdownSettings = values.length - goodSettings.length;
+  if (hasCountdown && (skipped.countdownDays || skipped.countdownSettings)) return { writes: [], skipped: { ...skipped, countdownKept: true } };
+  if (!good.length) return { writes: [], skipped };
+  skipped.countdownNeedsStart = values.some(([k, v]) => k === 'countdownStart' && v === null); // it comes in switched off: the summary says to set a first day
+  return {
+    skipped,
+    writes: [
+      db.prepare('DELETE FROM countdown_days'),
+      db.prepare(`DELETE FROM settings WHERE key IN (${COUNTDOWN_KEYS.map(() => '?').join(', ')})`).bind(...COUNTDOWN_KEYS),
+      ...good.map((d, i) => db.prepare('INSERT INTO countdown_days (day, kind, points, title, image_url, message) VALUES (?, ?, ?, ?, ?, ?)').bind(i + 1, d.kind, d.points, d.title, d.imageUrl, d.message)),
+      ...goodSettings.map(([k, v]) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').bind(k, v)),
+    ],
+  };
+}
 
 // INSERT ... ON CONFLICT DO UPDATE for every row, preserving ids. `keep` columns are set on insert
 // only; `expr` overrides how a column is read from the row; `where` guards the update.
@@ -834,6 +898,8 @@ dataRoutes.openapi(
     const now = Date.now();
     const stamp = (i: number) => new Date(now + i).toISOString();
     const keepCreated = { keep: ['created_at'] };
+    const questionsIn = familyQuestionsIn(body.familyQuestions);
+    const countdown = countdownIn(db, body.countdownDays, body.countdownSettings, !!(await db.prepare('SELECT 1 FROM countdown_days LIMIT 1').first()));
     // Files from before grown-ups: 18+ by a birthday with a year counts as one (as migration 0051).
     const today = new Date().toISOString().slice(0, 10);
     // Who is a grown-up changes who reads a journal: a connected app's import leaves it as it is for
@@ -857,7 +923,7 @@ dataRoutes.openapi(
     const subjectSections = new Set(['members', 'calendars', 'events', 'eventMemberOverrides', 'eventSeriesMemberOverrides', 'contacts', 'medications', 'trackers']);
     const badActor = (value: unknown): boolean => {
       if (!value || typeof value !== 'object') return false;
-      return Object.entries(value).some(([key, v]) => (['memberId', 'memberIds', 'eaterIds', 'cookId', 'cookIds', 'assigneeMemberId', 'doneBy', 'createdBy', 'fromMemberId', 'toMemberId', 'owner'].includes(key) && (Array.isArray(v) ? v : [v]).some(id => typeof id === 'string' && petIds.has(id))) || (typeof v === 'object' && badActor(v)));
+      return Object.entries(value).some(([key, v]) => (['memberId', 'memberIds', 'eaterIds', 'cookId', 'cookIds', 'assigneeMemberId', 'doneBy', 'createdBy', 'fromMemberId', 'toMemberId', 'owner', 'suggestedBy'].includes(key) && (Array.isArray(v) ? v : [v]).some(id => typeof id === 'string' && petIds.has(id))) || (typeof v === 'object' && badActor(v)));
     };
     for (const [section, value] of Object.entries(body)) if (!subjectSections.has(section) && badActor(value)) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
     if (body.contacts.some(contact => contact.selectedMemberIds.some(id => petIds.has(id)))) return c.json({ error: 'Pets cannot act as people in an import.' }, 400);
@@ -1243,6 +1309,8 @@ dataRoutes.openapi(
       ...upserts(db, 'upkeep_areas', 'id', body.upkeepAreas.map((a) => ({ id: a.id, name: a.name, emoji: a.emoji, sort: a.sort, created_at: new Date().toISOString() })), keepCreated),
       ...upserts(db, 'upkeep_things', 'id', body.upkeepThings.map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, area_id: t.areaId, room: t.room, brand: t.brand, model: t.model, serial: t.serial, part_notes: t.partNotes, bought_on: t.boughtOn, price_cents: t.priceCents, warranty_until: t.warrantyUntil, manual_url: t.manualUrl, contact_id: t.contactId, notes: t.notes, archived: t.archived ? 1 : 0, created_at: t.createdAt, updated_at: t.updatedAt })),
         { ...keepCreated, expr: { area_id: "(SELECT id FROM upkeep_areas WHERE id = j.value->>'area_id')", contact_id: "(SELECT id FROM contacts WHERE id = j.value->>'contact_id')" } }),
+      ...upserts(db, 'family_questions', 'id', questionsIn.map((q) => ({ id: q.id, text: q.text, choices: JSON.stringify(q.choices), status: q.status, suggested_by: q.suggestedBy, asked_on: q.askedOn, created_at: q.createdAt })), { ...keepCreated, expr: { suggested_by: memberRef('suggested_by') } }),
+      ...countdown.writes,
       ...upserts(db, 'pet_starters', 'member_id, template_key', body.petStarters.filter(s => petIds.has(s.petId)).map(s => ({ member_id: s.petId, template_key: s.key, chore_id: s.choreId })), { expr: { chore_id: "(SELECT id FROM chores WHERE id = j.value->>'chore_id')" } }),
       ...upserts(db, 'upkeep_jobs', 'id', body.upkeepJobs.map((u) => ({ id: u.id, pet_ids: JSON.stringify(u.petIds ?? []), title: u.title, emoji: u.emoji, thing_id: u.thingId, area_id: u.areaId, repeat_kind: u.repeatKind, every: u.every, unit: u.unit, on_months: JSON.stringify(u.onMonths), on_day: u.onDay, start_on: u.startOn, due_on: u.dueOn, heads_up_days: u.headsUpDays, snoozed_until: u.snoozedUntil, skipped_until: u.skippedUntil, member_id: u.memberId, contact_id: u.contactId, usual_cost_cents: u.usualCostCents, steps: JSON.stringify(u.steps), supplies: JSON.stringify(u.supplies), supplies_list_id: u.suppliesListId, supplies_days: u.suppliesDays, chore_points: u.chorePoints, handed_chore_id: u.handedChoreId, calendar_event_id: u.calendarEventId, wall_visible: u.wallVisible ? 1 : 0, library_key: u.libraryKey, archived: u.archived ? 1 : 0, created_at: u.createdAt, updated_at: u.updatedAt })),
         { ...keepCreated, expr: { thing_id: "(SELECT id FROM upkeep_things WHERE id = j.value->>'thing_id')", area_id: "(SELECT id FROM upkeep_areas WHERE id = j.value->>'area_id')", member_id: memberRef('member_id'), contact_id: "(SELECT id FROM contacts WHERE id = j.value->>'contact_id')", supplies_list_id: "(SELECT id FROM lists WHERE id = j.value->>'supplies_list_id')", calendar_event_id: "(SELECT id FROM events WHERE id = j.value->>'calendar_event_id')", handed_chore_id: "(SELECT id FROM chores WHERE id = j.value->>'handed_chore_id')" } }),
@@ -1377,6 +1445,8 @@ dataRoutes.openapi(
           passkeys: body.passkeys.length,
           webhooks: body.webhooks.length,
           grownUp: keptGrownUp,
+          familyQuestions: body.familyQuestions.length - questionsIn.length,
+          ...countdown.skipped,
         },
       },
       200,
