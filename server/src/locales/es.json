@@ -1016,5 +1016,6 @@
   "Would you rather explore space or the deep sea?": "¿Preferirías explorar el espacio o el mar profundo?",
   "Would you rather have a robot helper or a dragon friend?": "¿Preferirías tener un robot ayudante o un dragón amigo?",
   "Would you rather live in a treehouse or a castle?": "¿Preferirías vivir en una casa en el árbol o en un castillo?",
-  "Would you rather talk to animals or speak every language?": "¿Preferirías hablar con los animales o hablar todos los idiomas?"
+  "Would you rather talk to animals or speak every language?": "¿Preferirías hablar con los animales o hablar todos los idiomas?",
+  "Request refill: {medicine} for {name}": "Solicitar reposición de {medicine} para {name}"
 }

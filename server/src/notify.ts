@@ -268,16 +268,19 @@ export type NotificationSource = 'system' | 'api' | 'mcp';
 // database and its backups don't show the dose schedule. Plain: id, kind, day, url (the member's
 // medicines page), member_ids, source. The feed orders by day, then by rowid (insertion order).
 // `late`: a parent-facing "hasn't been marked yet" note (sealed with the rest; the feed hides it from kids).
-type NoteText = { title: string; body: string | null; at: string; late?: boolean };
+// `refill`: the "Request refill" to-do, which names the medicine: the feed keeps it off walls.
+type NoteText = { title: string; body: string | null; at: string; late?: boolean; refill?: boolean };
+/** How a refill to-do saved before `refill` was sealed with it starts (always English then). */
+export const MED_REFILL = 'Request refill: ';
 async function sealNote(env: EncryptionEnv, id: string, n: NoteText): Promise<NoteText> {
-  return { title: await seal(env, JSON.stringify({ title: n.title, body: n.body, at: n.at, ...(n.late ? { late: true } : {}) }), `${id}:title`), body: null, at: `${n.at.slice(0, 10)}T00:00:00.000Z` };
+  return { title: await seal(env, JSON.stringify({ title: n.title, body: n.body, at: n.at, ...(n.late ? { late: true } : {}), ...(n.refill ? { refill: true } : {}) }), `${id}:title`), body: null, at: `${n.at.slice(0, 10)}T00:00:00.000Z` };
 }
 /** A feed row as read: a medicine note opened. One that won't open throws, never reads as empty.
  * Other kinds, and medicine notes saved before sealing, are read as stored. */
-export async function openNote<T extends { id: string; kind: string } & NoteText>(env: EncryptionEnv, r: T): Promise<T & { late?: boolean }> {
+export async function openNote<T extends { id: string; kind: string } & NoteText>(env: EncryptionEnv, r: T): Promise<T & { late?: boolean; refill?: boolean }> {
   if (r.kind !== 'medication' || !isSealed(r.title)) return r;
   const n = JSON.parse(await unseal(env, r.title, `${r.id}:title`)) as NoteText;
-  return { ...r, title: n.title, body: n.body, at: n.at, late: !!n.late };
+  return { ...r, title: n.title, body: n.body, at: n.at, late: !!n.late, refill: !!n.refill };
 }
 
 /** Seals medicine notes still in plaintext (written before sealing, or by an older server mid-deploy),
@@ -307,12 +310,12 @@ export async function sealMedicationNotes(env: EncryptionEnv & { DB: KinwallDb }
 // note needs the key (`keys`): without it this throws before anything is written, never plaintext.
 export async function recordNotification(
   db: KinwallDb,
-  n: { kind: NotificationKind; title: string; body?: string | null; url?: string | null; memberIds?: string[]; source: NotificationSource; at?: Date; by?: ChangedBy; late?: boolean },
+  n: { kind: NotificationKind; title: string; body?: string | null; url?: string | null; memberIds?: string[]; source: NotificationSource; at?: Date; by?: ChangedBy; late?: boolean; refill?: boolean },
   keys: EncryptionEnv = {},
 ): Promise<void> {
   const id = crypto.randomUUID();
   const text = { title: n.title, body: n.body ?? null, at: (n.at ?? new Date()).toISOString() };
-  const row = n.kind === 'medication' ? await sealNote(keys, id, { ...text, late: n.late }) : text;
+  const row = n.kind === 'medication' ? await sealNote(keys, id, { ...text, late: n.late, refill: n.refill }) : text;
   await db.batch([
     db
       .prepare('INSERT INTO notifications (id, at, kind, title, body, url, member_ids, source, by_key, by_member) VALUES (?,?,?,?,?,?,?,?,?,?)')

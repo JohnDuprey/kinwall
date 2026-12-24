@@ -10,7 +10,8 @@
 //   person's own device; never a shared wall or another member's device (routes/medications.ts gate).
 // - The to-do (POST /api/medications/{id}/refill-request): opens a "Request refill: <medicine> for
 //   <person>" request on the medicine (sealed, at most one open per medicine) and a note in the bell (kind
-//   'medication', sealed, shown to parents and that person's devices); "Done, requested" closes it. Kept
+//   'medication', sealed and flagged `refill`, in the family's language; shown to parents and that
+//   person's devices, never a wall: it names the medicine); "Done, requested" closes it. Kept
 //   in the medicine rather than on a to-do list, because list items are plain text that every screen sees.
 //   A medicine's refill.remindOn day opens one by itself (notify.ts runMedicationReminders).
 // - Refill places from before (medication_refill_contacts, 0109, sealed) become contacts once
@@ -27,7 +28,7 @@ import { recordNotification } from '../notify.ts';
 import { contactFor, fromRow, inputOf, insert, update, type ContactRow } from './contacts.ts';
 import { phoneKey } from '../vcard.ts';
 import { dialToSteps, stepsToDial, stepsToWords, type DialStep } from '../dial-steps.ts';
-import { LOCALES, msg, requestLang, tm, words, type Lang } from '../i18n.ts';
+import { LOCALES, familyLang, msg, requestLang, tm, words, type Lang } from '../i18n.ts';
 import { RefillRequestSchema, PRIVATE, bumpRev, findMed, gate, loadMedications, openMedication, sealMedication, type Medication, type MedRow } from './medications.ts';
 
 export const medicationRefillRoutes = createRouter();
@@ -119,7 +120,9 @@ export async function openRefillRequest(env: Env, id: string, by: string | null,
     const res = await env.DB.prepare('UPDATE medications SET data = ?, updated_at = ? WHERE id = ? AND data = ?').bind(await sealMedication(env, m), now, id, row.data).run();
     if (!res.meta.changes) continue;
     const member = await env.DB.prepare('SELECT name FROM members WHERE id = ?').bind(m.memberId).first<{ name: string }>();
-    await recordNotification(env.DB, { kind: 'medication', title: `Request refill: ${m.name} for ${member?.name ?? 'someone'}`, url: `/#/medications/${m.memberId}`, memberIds: [m.memberId], source: 'system' }, env);
+    const { t } = words(await familyLang(env.DB));
+    const title = t('Request refill: {medicine} for {name}', { medicine: m.name, name: member?.name ?? t('someone') });
+    await recordNotification(env.DB, { kind: 'medication', title, url: `/#/medications/${m.memberId}`, memberIds: [m.memberId], source: 'system', refill: true }, env);
     return m;
   }
   return 'open';

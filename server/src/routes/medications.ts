@@ -326,13 +326,16 @@ export async function gate(c: C) {
   return { settings, who, tz, today: todayInTz(tz) };
 }
 
-/** SQL for the bell's feed (routes/push.ts): which 'medication' rows this caller may see, with its bind values. */
-export async function medicationFeedFilter(c: C): Promise<{ sql: string; binds: string[] }> {
+/** SQL for the bell's feed (routes/push.ts): which 'medication' rows this caller may see, with its bind
+ * values, and whether it's a wall (which never gets the refill to-do: it names the medicine). A person's
+ * own device gets the notes about them by their url (the person's medicines page), not member_ids: a
+ * pet's notes name its caregivers there, and a caregiver's everyday device doesn't see pet medicines. */
+export async function medicationFeedFilter(c: C): Promise<{ sql: string; binds: string[]; wall: boolean }> {
   const settings = await medSettings(c.env.DB);
   const who = settings.medications ? await caller(c, settings) : OFF;
-  if ('error' in who) return { sql: " AND kind != 'medication'", binds: [] };
-  if (who.kind === 'own') return { sql: " AND (kind != 'medication' OR EXISTS (SELECT 1 FROM json_each(member_ids) WHERE value = ?))", binds: [who.memberId] };
-  return { sql: '', binds: [] };
+  if ('error' in who) return { sql: " AND kind != 'medication'", binds: [], wall: false };
+  if (who.kind === 'own') return { sql: " AND (kind != 'medication' OR url = ?)", binds: [`/#/medications/${who.memberId}`], wall: false };
+  return { sql: '', binds: [], wall: who.kind === 'wall' };
 }
 
 const json = <T extends z.ZodTypeAny>(schema: T) => ({ 'application/json': { schema } });

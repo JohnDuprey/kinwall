@@ -30,7 +30,7 @@
   "routes/mcp-oauth.ts": 12,
   "routes/meals.ts": 4,
   "routes/medication-refills.ts": 2,
-  "routes/medications.ts": 5,
+  "routes/medications.ts": 6,
   "routes/oauth.ts": 11,
   "routes/outing-feeds.ts": 2,
   "routes/outings.ts": 2,

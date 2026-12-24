@@ -269,3 +269,37 @@ test('refills: the pharmacy can be a family contact; the card and message use it
   assert.deepEqual(kid.pharmacy, { name: PHARMACY, contactId: null, phone: null, telUri: null, address: null });
   assert.equal(JSON.stringify((await req('/api/medications')).json).includes('Rose City'), false, 'only the id is kept with the medicine');
 });
+
+test("refills: the bell's refill to-do (it names the medicine) is for parents and that person only, never a wall or another person's device, pets too", async (t) => {
+  t.after(() => mock.timers.reset());
+  const { env, db, req, leo, maya, key } = await setup();
+  const sam = (await req('/api/members', 'POST', { name: 'Sam', color: '#FF8FA3', grownUp: true })).json;
+  const pet = (await req('/api/members', 'POST', { name: 'Mochi', color: '#d79954', kind: 'pet', petType: 'cat', caregiverIds: [sam.id] })).json;
+  const petMed = (await req('/api/medications', 'POST', { memberId: pet.id, name: 'zz-hairball-paste', dose: '1 pump', times: ['08:00'] })).json;
+  const leoMed = (await req('/api/medications')).json.find((m: any) => m.memberId === leo.id);
+  for (const m of [leoMed, petMed]) assert.equal((await req(`/api/medications/${m.id}/refill-request`, 'POST', { action: 'open' })).status, 201);
+  // A note written before the to-do was marked as one, by an older server: still plaintext until the sweep.
+  db.prepare("INSERT INTO notifications (id, at, kind, title, body, url, member_ids, source) VALUES ('old', ?, 'medication', ?, NULL, ?, ?, 'system')")
+    .bind(at('06:00').toISOString(), `Request refill: ${MED} for Leo`, `/#/medications/${leo.id}`, JSON.stringify([leo.id])).run();
+  // And a pet's due note, which goes to its caregivers (member_ids) as notify.ts writes it.
+  await runNotifications(env, at('08:02'));
+  const meds = async (k: string) => ((await req('/api/notifications', 'GET', undefined, k)).json as any[]).filter((n) => n.kind === 'medication').map((n) => n.title).sort();
+  assert.deepEqual(await meds(ADMIN), ["Request refill: zz-hairball-paste for Mochi", `Request refill: ${MED} for Leo`, `Request refill: ${MED} for Leo`, "Time for Leo's medicine", "Time for Mochi's medicine"].sort(), 'parent');
+  const wall = await meds(await key());
+  assert.deepEqual(wall, ["Time for Leo's medicine", "Time for Mochi's medicine"], 'wall: due notes only, no medicine names');
+  await req('/api/settings', 'PATCH', { medicationNamesOnWalls: true });
+  assert.deepEqual(await meds(await key()), wall, 'names on walls are for the Take now card, not the to-do');
+  assert.deepEqual(await meds(await key(leo.id)), [`Request refill: ${MED} for Leo`, `Request refill: ${MED} for Leo`, "Time for Leo's medicine"], "Leo's own device");
+  assert.deepEqual(await meds(await key(maya.id)), [], "Maya's device");
+  const samsEveryday = (await createApiKey(db as never, 'k-sam', 'display', { owner: sam.id, deviceKind: 'grownup' })).key;
+  assert.deepEqual(await meds(samsEveryday), [], "a caregiver's everyday device: not the pet's medicines (they're on parent devices)");
+});
+
+test('refills: the to-do is written in the family language', async (t) => {
+  t.after(() => mock.timers.reset());
+  const { env, req, med, raw } = await setup();
+  await req('/api/settings', 'PATCH', { language: 'fr' });
+  await req(`/api/medications/${med.id}/refill-request`, 'POST', { action: 'open' });
+  const note = raw('notifications').find((n) => n.kind === 'medication');
+  assert.equal((await openNote(env, note as any)).title, `Demander le renouvellement de ${MED} pour Leo`);
+});
