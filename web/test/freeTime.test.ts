@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { freeTimeBlocker, freeTimeHeadline } from '../src/freeTime.ts'
+import { freeTimeBlocker, freeTimeEnds, freeTimeHeadline } from '../src/freeTime.ts'
+import { setHour12 } from '../src/timeFormat.ts'
 import type { RoutineState } from '../src/routineMode.ts'
 
 const base = { enabled: true, cutoff: '19:30', allowedWebsitesOnly: false, allowedWebDomains: [], date: '2026-10-22', timezone: 'UTC', locked: false, reason: 'ready', total: 1, remaining: [], validUntil: '2026-10-22T19:30:00Z', checkedAt: '2026-10-22T19:00:00Z' } satisfies RoutineState
@@ -25,4 +26,13 @@ test('Free time says where a child stands, for the Free time page and their prof
   assert.equal(freeTimeHeadline({ ...base, locked: true, reason: 'chores', remaining: [todo] }, clock), 'One thing left before free time')
   assert.equal(freeTimeHeadline({ ...base, locked: true, reason: 'chores', remaining: [todo, { ...todo, id: 'd' }] }, clock), '2 things left before free time')
   assert.equal(freeTimeHeadline(base, clock), 'Ready for free time!')
+})
+
+test("freeTimeEnds: the day's end in the family's time format, not the stored 24-hour clock", () => {
+  setHour12(true)
+  assert.equal(freeTimeEnds({ ...base, effectiveCutoff: '20:00' }, () => ''), 'Free time ends at 8:00 PM, using your family’s timezone.')
+  assert.equal(freeTimeEnds(base, () => ''), 'Free time ends at 7:30 PM, using your family’s timezone.')
+  setHour12(false)
+  assert.equal(freeTimeEnds(base, () => ''), 'Free time ends at 19:30, using your family’s timezone.')
+  assert.equal(freeTimeEnds({ ...base, bonus: { active: true, until: '2026-10-22T20:00:00Z', grantedMinutesToday: 30 } }, () => '8:00 PM'), 'Free time ends at 8:00 PM, including bonus time.')
 })
