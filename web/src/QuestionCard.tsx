@@ -2,7 +2,7 @@
 // question for everyone today: tap your face (a wall) or just answer (your own device). Answers show
 // under it for the day. Trivia reveals kindly and keeps no score. Kids suggest questions for a
 // grown-up to OK; a grown-up's device adds them straight away and sees the suggestions waiting.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type KeyboardEvent } from 'react'
 import { api, ApiError } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
@@ -126,16 +126,22 @@ export function QuestionCard({ refreshTick }: { refreshTick: number }) {
   )
 }
 
+/** Enter in a sheet's one text field sends it, like its button (not while a keyboard is composing a word). */
+const onEnter = (go: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
+  if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); go() }
+}
+
 function AnswerSheet({ q, m, onClose, onAnswer }: { q: NonNullable<QuestionsToday['question']>; m: Member | null; onClose: () => void; onAnswer: (m: Member, a: { text: string } | { choice: number }) => void }) {
   const [text, setText] = useState('')
   if (!m) return null
+  const share = () => { if (text.trim()) onAnswer(m, { text: text.trim() }) }
   return (
     <Sheet title={t('{name}’s answer', { name: m.name })} variant="dialog" onClose={onClose}
-      actions={q.choices.length ? undefined : <button type="button" className="btn btn-primary" disabled={!text.trim()} onClick={() => onAnswer(m, { text: text.trim() })}>{t('Share')}</button>}>
+      actions={q.choices.length ? undefined : <button type="button" className="btn btn-primary" disabled={!text.trim()} onClick={share}>{t('Share')}</button>}>
       <p className="news-question-text">{q.text}</p>
       {q.choices.length
         ? <ul className="board-trivia-choices">{q.choices.map((c, i) => <li key={i}><button type="button" onClick={() => onAnswer(m, { choice: i })}>{c}</button></li>)}</ul>
-        : <div className="field"><label htmlFor="question-answer">{t('Your answer')}</label><input id="question-answer" type="text" maxLength={100} value={text} onChange={e => setText(e.target.value)} autoFocus /></div>}
+        : <div className="field"><label htmlFor="question-answer">{t('Your answer')}</label><input id="question-answer" type="text" maxLength={100} value={text} onChange={e => setText(e.target.value)} onKeyDown={onEnter(share)} autoFocus /></div>}
     </Sheet>
   )
 }
@@ -144,12 +150,13 @@ function SuggestSheet({ parent, me, family, onClose, onDone, fail }: { parent: b
   const [text, setText] = useState('')
   const [who, setWho] = useState<string | null>(me)
   const needsWho = !parent && !me
+  const ready = text.trim().length >= 3 && !(needsWho && !who)
   const send = async () => {
     try { onDone((await api.addQuestion(text.trim(), who ?? undefined)).status) } catch (e) { fail(e, t('Could not send the question')) }
   }
   return (
     <Sheet title={parent ? t('Add a question') : t('Suggest a question')} variant="dialog" onClose={onClose}
-      actions={<button type="button" className="btn btn-primary" disabled={text.trim().length < 3 || (needsWho && !who)} onClick={send}>{parent ? t('Add') : t('Send')}</button>}>
+      actions={<button type="button" className="btn btn-primary" disabled={!ready} onClick={send}>{parent ? t('Add') : t('Send')}</button>}>
       {needsWho && (
         <div className="news-who" role="group" aria-label={t('Who’s suggesting it?')}>
           {family.map(m => (
@@ -159,7 +166,7 @@ function SuggestSheet({ parent, me, family, onClose, onDone, fail }: { parent: b
           ))}
         </div>
       )}
-      <div className="field"><label htmlFor="question-new">{t('Question')}</label><input id="question-new" type="text" maxLength={120} placeholder={t('What is your favorite dinosaur?')} value={text} onChange={e => setText(e.target.value)} /></div>
+      <div className="field"><label htmlFor="question-new">{t('Question')}</label><input id="question-new" type="text" maxLength={120} placeholder={t('What is your favorite dinosaur?')} value={text} onChange={e => setText(e.target.value)} onKeyDown={onEnter(() => { if (ready) void send() })} /></div>
       <p className="news-note">{parent ? t('It comes up on the next day without one.') : t('A grown-up says OK before it’s asked.')}</p>
     </Sheet>
   )
