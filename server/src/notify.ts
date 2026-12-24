@@ -1564,24 +1564,25 @@ async function runTaskLinkReconnect(env: Env, db: KinwallDb, now: Date): Promise
 
 // Occasions (pantry.ts occasionPhase): on an occasion's last day (its ends_on), from OCCASION_AT
 // (household) on, one reminder of the food still left, to grown-ups' full-access devices with
-// "Food set aside" on, and in the bell for the grown-ups. Claimed by setting lists.reminded_on to
-// the latest reminded ends_on in one UPDATE, so a restart, second tick or earlier date can't send it twice, and a later ends_on
-// (the range made longer) gets one more on its own last day. Held through night hours.
+// "Food set aside" on, and in the bell for the grown-ups. A unique occasion_reminders claim for
+// each list and last-day pair survives restarts and date edits. Every new last day can send once,
+// including when a range was shortened and then extended again. Held through night hours.
 export const OCCASION_AT = '10:00';
 async function runOccasionReminders(env: Env, db: KinwallDb, now: Date, tz: string): Promise<void> {
   if (new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now) < OCCASION_AT) return;
   const today = todayInTz(tz, now);
   const { results } = await db.prepare(
     `SELECT l.id, l.name, l.emoji, l.ends_on FROM lists l
-      WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND l.starts_on <= ?1 AND l.ends_on = ?1 AND (l.reminded_on IS NULL OR l.reminded_on < l.ends_on)
+      WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND l.starts_on <= ?1 AND l.ends_on = ?1
+        AND NOT EXISTS (SELECT 1 FROM occasion_reminders WHERE list_id = l.id AND ends_on = l.ends_on)
         AND EXISTS (SELECT 1 FROM list_items WHERE list_id = l.id AND done = 0)`,
   ).bind(today).all<{ id: string; name: string; emoji: string | null; ends_on: string }>();
   if (!results.length) return;
   const grownUps = (await db.prepare(`SELECT id FROM members WHERE ${FAMILY_GROWN_UP_SQL}`).all<{ id: string }>()).results.map((m) => m.id);
   const subs = (await loadSubs(db, `${PARENT_SUBS} AND (k.owner IS NULL OR k.owner NOT IN (SELECT id FROM members WHERE grown_up = 0))`)).filter((s) => subPrefs(s).occasionReminders);
   for (const o of results) {
-    const claimed = await db.prepare(`UPDATE lists SET reminded_on = ends_on WHERE id = ? AND ends_on = ? AND archived = 0
-      AND (reminded_on IS NULL OR reminded_on < ends_on)
+    const claimed = await db.prepare(`INSERT OR IGNORE INTO occasion_reminders (list_id, ends_on)
+      SELECT id, ends_on FROM lists WHERE id = ? AND ends_on = ? AND archived = 0
       AND EXISTS (SELECT 1 FROM list_items WHERE list_id = lists.id AND done = 0)`).bind(o.id, o.ends_on).run();
     if (!claimed.meta.changes) continue;
     const left = (await db.prepare('SELECT title FROM list_items WHERE list_id = ? AND done = 0 ORDER BY due_date IS NULL, due_date, title COLLATE NOCASE').bind(o.id).all<{ title: string }>()).results.map((r) => r.title);

@@ -72,7 +72,6 @@ export type ListRow = {
   last_done_by_label?: string | null;
   starts_on?: string | null; // occasions (0189): a pantry list's first and last day, household calendar
   ends_on?: string | null;
-  reminded_on?: string | null; // the ends_on the last-day reminder went out for (notify.ts)
 };
 
 export type ListItemRow = {

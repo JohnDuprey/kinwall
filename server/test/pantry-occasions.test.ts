@@ -262,6 +262,11 @@ test('the last-day reminder: once, at 10:00 on the last day, to grown-ups only, 
     await f.ok('PATCH', `/api/lists/${party.id}`, { endsOn: '2031-01-01' });
     await runNotifications(f.env, new Date('2031-01-01T13:00:00Z'));
     assert.equal(sent.length, 2);
+    // Extending from that earlier date to a new date still earns one reminder.
+    await f.ok('PATCH', `/api/lists/${party.id}`, { endsOn: '2031-01-02' });
+    await runNotifications(f.env, new Date('2031-01-02T13:00:00Z'));
+    await runNotifications(f.env, new Date('2031-01-02T14:00:00Z'));
+    assert.equal(sent.length, 3);
   } finally {
     globalThis.fetch = realFetch;
   }
