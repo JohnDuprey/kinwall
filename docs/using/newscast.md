@@ -36,7 +36,7 @@ Tap a photo or drawing to see it full size; tap it again, tap **X** or press Esc
 
 **No jumping.** Newscast checks for changes only while it's on screen. When something new arrives, a quiet **New: 2 · Show** line appears at the top; the feed changes when you tap it. Reactions and removals update in place.
 
-**This week, together** (beside the feed on wide screens, below it on phones) shows family totals for the last 7 days: chores done, books finished, photos and drawings, rewards. Totals only; no one is ranked here.
+**This week, together** (beside the feed on wide screens, below it on phones) shows family totals for the last 7 days: chores done, books finished, photos and drawings, rewards. With the [together goal](chores.md#together-goal) on, it also shows how far the family is ("🤝 Together goal 23 of 30"). Totals only; no one is ranked here.
 
 Feature switches apply: with **Chores & points** off there are no chores or rewards, with **Photos** off no photos or drawings, with **Paint** off no drawings, and with **Reading** or **Memories** off no books or memories.
 
@@ -57,6 +57,7 @@ For the first four days of a new week, **🗓️ Our week** sits at the top (bes
 It shows family totals only: nobody's own count is shown, so nobody comes first or last. A part with nothing in it, or whose feature is off, is left out; an empty week shows no card. **Got it** puts it away on that screen until next week.
 
 A grown-up's phone can get it once a week too, on the first morning of the week (9 AM): turn on **Our week** in [Notifications](notifications.md). Kids' devices and wall screens never get it.
+
 ## Question of the day
 
 **💬 Question of the day** (at the top on phones, first beside the feed on wide screens) asks the whole family one question each day, such as "What made you laugh today?" or "Would you rather be a dolphin or an eagle?". Everyone sees the same question all day on every screen; it changes at midnight.

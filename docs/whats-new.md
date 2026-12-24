@@ -7,6 +7,23 @@ The full list of changes in every version is in the [changelog](https://github.c
 * **Kinwall Wrapped**: from December 20, a look back at the family's year, played as a short
   slideshow: chores, dinners, books, trips, pet care and more, with a shareable image and a wall
   screen version. Each person has their own year on their profile. See [Kinwall Wrapped](using/wrapped.md).
+* **Pets** are family members, with a care page, chores and Upkeep jobs that care for them, and
+  medicines with reminders to their grown-up caregivers. Update the phone app and Home Assistant
+  integration before you add one. See [Pets](using/pets.md).
+* **Newscast**: [On this day](using/newscast.md#on-this-day) brings back the family's own memories,
+  photos and books from earlier years, [kudos](using/newscast.md#kudos) say thank you with a kind
+  phrase, [Our week](using/newscast.md#our-week) sums up last week, and a
+  [question of the day](using/newscast.md#question-of-the-day) and family trivia ask everyone the same
+  thing.
+* **Together goal**: one weekly chore goal for the whole family, and each person's own best week.
+  New families start with these instead of the leaderboard; families from before keep theirs. See
+  [Together goal](using/chores.md#together-goal).
+* **Meals**: plan **Brunch**, pick more than one cook, and add your own recipe types (like
+  Breakfast or Soup). Recipe search also finds tags and preparation notes. See [Meals](using/meals.md).
+* **Upkeep**: a receipt link opens that job's **Done** with the cost and day filled in. The phone
+  apps' share sheet sends one from their next version. See [Upkeep](using/upkeep.md#the-upkeep-tab).
+* **Saving**: a change that doesn't save says **✕ Not saved**, and a screen that's offline says when
+  it was last updated.
 * **Free time** is on each kid's profile: where they stand, the chores still to do and when it
   ends. Wall screens show it too, read only, which helps on a small wall screen where Home's
   **Today at a glance** may have no room for it.
