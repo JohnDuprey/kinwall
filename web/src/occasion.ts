@@ -1,7 +1,7 @@
 // Occasions (docs/using/lists.md "Set aside for an occasion"): a pantry list with a rough date range
 // holding food bought for a holiday, a party or a trip. Dates follow server/src/pantry.ts occasionPhase.
-import { expiryStatus } from './pantry.ts'
-import { formatDate, t, tn } from './i18n.ts'
+import { expiryLabel, expiryStatus } from './pantry.ts'
+import { DAY, formatDate, t, tn } from './i18n.ts'
 import type { List, ListItem } from './types.ts'
 
 export type OccasionPhase = 'soon' | 'on' | 'over'
@@ -57,3 +57,26 @@ export const openOccasions = (lists: List[], today: string) =>
 
 /** The pantry lists leftovers can go back to: open ones that aren't occasions, in the family's order. */
 export const homePantries = (lists: List[]) => lists.filter(l => !l.archived && l.kind === 'todo' && l.purpose === 'pantry' && !isOccasion(l))
+
+/** The food an occasion's Board card shows: the four most urgent open ones, soonest use-by first,
+ *  then what nobody's started, then A-Z. */
+export const boardFood = (items: ListItem[]) => items.filter(i => !i.done)
+  .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || untouchedFirst(a, b) || a.title.localeCompare(b.title)).slice(0, 4)
+
+const howMany = (q: string | null) => (countable(q) ? t('{n} left', { n: q!.replace(/\D/g, '') }) : q)
+
+/** Under a food on the Board: where it's kept, how many, then its use-by when it's close or past,
+ *  else that nobody's had any yet ("Fridge · 2 left · ⏳ Use by Sat, Dec 26"). */
+export function foodLine(i: ListItem, today: string): string {
+  const use = expiryLabel(i, today)
+  const when = use && use.status !== 'later' ? use.text : !i.hadAt ? t('Nobody’s had any yet') : null
+  return [i.category, howMany(i.quantity), when].filter(Boolean).join(' · ')
+}
+
+/** Under a leftover: where it's kept, how much and its use-by date, or that it has passed, which is
+ *  why it starts on Gone. */
+export function leftoverLine(i: ListItem, today: string): { text: string; passed: boolean } {
+  const s = expiryStatus(i.dueDate, today), date = s ? formatDate(at(i.dueDate!), DAY) : ''
+  const when = !s ? t('No use-by date') : s.status === 'expired' ? t('⚠ Use by {date} has passed', { date }) : t('Use by {date}', { date })
+  return { text: [i.category, i.quantity, when].filter(Boolean).join(' · '), passed: s?.status === 'expired' }
+}

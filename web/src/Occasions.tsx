@@ -11,7 +11,7 @@ import { actorName } from './addedBy.ts'
 import { formatDate, t, tn } from './i18n.ts'
 import { expiryStatus } from './pantry.ts'
 import { useKeyboard } from './keyboard.ts'
-import { homePantries, isOccasion, occasionDates, occasionPhase, occasionWhen, openOccasions } from './occasion.ts'
+import { homePantries, isOccasion, leftoverLine, occasionDates, occasionPhase, occasionWhen, openOccasions } from './occasion.ts'
 import type { List, ListItem, PantryReceipt } from './types.ts'
 
 const at = (d: string) => new Date(`${d}T12:00:00`)
@@ -189,12 +189,12 @@ export function OccasionLeftoversSheet({ list, items, lists, today, canExtend, o
     <Sheet title={t('Leftovers from {name}', { name: list.name })} onClose={onClose} actions={<>
       <button className="btn btn-primary" disabled={busy || (!homes.length && open.some(i => !gone.includes(i.id)))} onClick={done}>{t('Done')}</button>
     </>}>
-      <p className="field-hint">{t('What’s still here goes back to the pantry. Mark anything that’s gone.')}</p>
-      {!homes.length && <p className="field-hint">{t('Make a pantry list first to keep the food that’s left.')}</p>}
+      <p className="field-hint occasion-intro">{t('What’s still here goes back to the pantry. Mark anything that’s gone.')}</p>
+      {!homes.length && <p className="field-hint occasion-intro">{t('Make a pantry list first to keep the food that’s left.')}</p>}
       {open.map(i => {
-        const back = home(i)
+        const back = home(i), line = leftoverLine(i, today)
         return <div key={i.id} className="field occasion-leftover">
-          <label id={`left-${i.id}`}>{[i.title, i.quantity].filter(Boolean).join(' · ')}</label>
+          <label id={`left-${i.id}`}>{i.title}<small className={line.passed ? 'snap-overdue' : undefined}>{line.text}</small></label>
           <Choose<'gone' | 'keep'> hideLabel aria-labelledby={`left-${i.id}`} label={i.title} value={gone.includes(i.id) ? 'gone' : 'keep'} onChange={v => setGone(g => (v === 'gone' ? [...g, i.id] : g.filter(x => x !== i.id)))}
             options={[{ value: 'gone' as const, label: t('Gone') }, { value: 'keep' as const, label: back ? t('Keep in {list}', { list: back.name }) : t('Keep it') }]} />
         </div>
