@@ -1240,5 +1240,11 @@
   "Would you rather have a robot helper or a dragon friend?": "Hättest du lieber einen Roboterhelfer oder einen Drachenfreund?",
   "Would you rather live in a treehouse or a castle?": "Würdest du lieber in einem Baumhaus oder einem Schloss wohnen?",
   "Would you rather talk to animals or speak every language?": "Würdest du lieber mit Tieren sprechen oder jede Sprache können?",
-  "Request refill: {medicine} for {name}": "Nachschub anfragen: {medicine} für {name}"
+  "Request refill: {medicine} for {name}": "Nachschub anfragen: {medicine} für {name}",
+  "error|A recipe type with that name already exists.": "Eine Rezeptart mit diesem Namen gibt es schon.",
+  "error|Recipe type not found.": "Rezeptart nicht gefunden.",
+  "error|That recipe type is no longer available.": "Diese Rezeptart gibt es nicht mehr.",
+  "error|That year hasn’t happened yet.": "Dieses Jahr ist noch nicht da.",
+  "error|There is no year in review for that.": "Dafür gibt es keinen Jahresrückblick.",
+  "error|This device can only show its own year.": "Dieses Gerät kann nur sein eigenes Jahr zeigen."
 }
