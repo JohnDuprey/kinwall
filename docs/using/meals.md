@@ -398,7 +398,7 @@ Some amounts don't scale, and Kinwall shows them as they are with **Check amount
 
 ![Use it up below the week: compact food chips and Ideas open recipe suggestions with Plan it](../screenshots/ipad-use-it-up.png)
 
-When something on a [Pantry list](lists.md#pantry) has a use-by date in the next 7 days (or already past), the week planner shows **🥫 Use it up** below the week:
+When something on a [Pantry list](lists.md#pantry) has a use-by date in the next 7 days (or already past), the week planner shows **🥫 Use it up** below the week, on every screen (**Plan it** only on a parent's device):
 
 * A compact, single row shows what to use this week, soonest first. Chips that do not fit are counted in **+N**; tap it to see all the food. On phones, the row scrolls sideways. For example: "Spinach (today)", "Chicken breast (tomorrow)", "Greek yogurt (Tue)". Past dates appear as **today** in the strip; the Ideas sheet keeps the **⚠ expired** warning and count so you can check food before cooking.
 * **Ideas** shows a recipe count and opens a sheet with all the food and your recipes that use it up, best first, each with what it uses ("Uses Spinach (today), Chicken breast (tomorrow)") and what you'd still need ("Needs Garlic", or "You have everything").
