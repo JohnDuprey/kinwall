@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Kinwall Wrapped: its seasons and the slides a year becomes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bannerSeason, buildSlides, shareLines, summaryStats, wrappedYear } from '../src/wrapped.ts'
+import { bannerSeason, buildSlides, shareBlock, shareLines, summaryStats, wrappedYear } from '../src/wrapped.ts'
 import { mockWrapped } from '../src/mock-wrapped.ts'
 
 const family = [
@@ -82,4 +82,15 @@ test('shareLines: a long value wraps to at most two lines and shrinks to fit', (
   assert.ok(fit.lines.every(l => measure(l, fit.size) <= 400), JSON.stringify(fit))
   assert.equal(fit.lines.join(' '), 'Cheesy Tex-Mex Ramen Skillet with 2x Bacon')
   assert.deepEqual(shareLines(measure, '1,284', 96, 400), { lines: ['1,284'], size: 96 })
+})
+
+test('shareBlock: a long dinner name takes more lines to stay big, within the tile', () => {
+  const measure = (text: string, size: number) => text.length * size * 0.5
+  const name = 'Grandma’s slow-roasted tomato and basil soup with grilled cheese' // 63 characters
+  const fit = shareBlock(measure, name, 52, 364, 116) // the story image's tile
+  assert.ok(fit.size >= 30, JSON.stringify(fit)) // two lines alone would be about 22px
+  assert.ok(fit.lines.length * fit.size * 1.1 <= 116, JSON.stringify(fit))
+  assert.ok(fit.lines.every(l => measure(l, fit.size) <= 364), JSON.stringify(fit))
+  assert.equal(fit.lines.join(' '), name)
+  assert.deepEqual(shareBlock(measure, 'Tacos', 52, 364, 116), { lines: ['Tacos'], size: 52 })
 })

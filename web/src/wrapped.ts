@@ -61,6 +61,18 @@ export function shareLines(measure: (text: string, size: number) => number, text
   return { lines: lines.length > maxLines ? [...lines.slice(0, maxLines - 1), lines.slice(maxLines - 1).join(' ')] : lines, size: floor }
 }
 
+/** shareLines for a tile `height` tall: a long name takes up to `maxLines` lines (1.1 line height) at
+ * the biggest size that fits, rather than two tiny ones. */
+export function shareBlock(measure: (text: string, size: number) => number, text: string, size: number, max: number, height: number, maxLines = 4) {
+  let best = shareLines(measure, text, size, max)
+  for (let n = 3; n <= maxLines; n++) {
+    const v = shareLines(measure, text, Math.min(size, Math.floor(height / (n * 1.1))), max, n)
+    const fits = v.lines.length <= n && v.lines.every(l => measure(l, v.size) <= max)
+    if (fits && v.size > best.size) best = v
+  }
+  return best
+}
+
 const num = (n: number) => n.toLocaleString(intlLocale())
 const day = (d: string) => formatDate(new Date(`${d}T12:00:00`), { month: 'long', day: 'numeric' })
 
