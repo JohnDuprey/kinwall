@@ -24,5 +24,5 @@ test('the make option is a quiet text button, not a filled one', () => {
 
 test('typing in a sheet opened from the edit sheet does not count as changing the event', () => {
   const sheet = readFileSync(new URL('../src/Sheet.tsx', import.meta.url), 'utf8')
-  assert.match(sheet, /onInput=\{dirty === 'auto' && !typed \? e => \{ if \(e\.currentTarget\.contains\(e\.target as Node\)\) setTyped\(true\) \}/)
+  assert.match(sheet, /const onInput = \(e: FormEvent<HTMLDivElement>\) => \{\n    if \(!e\.currentTarget\.contains\(e\.target as Node\)\) return\n    if \(dirty === 'auto' && !typed\) setTyped\(true\)/)
 })

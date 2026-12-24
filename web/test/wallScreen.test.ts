@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Which devices act as a wall screen, and when the night screen shows.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deviceKindHint, deviceKindOf, deviceKindSaid, deviceKindValue, IDLE_CEILING_MS, idleWaits, idleWaitsForTyping, isNight, isWallScreen, remindersHeld, widgetParent, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, WAKE_MS } from '../src/wallScreen.ts'
+import { deviceKindHint, deviceKindOf, deviceKindSaid, deviceKindValue, IDLE_CEILING_MS, idleWaits, idleWaitsForTyping, isNight, isSharedWall, isWallScreen, remindersHeld, widgetParent, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, WAKE_MS } from '../src/wallScreen.ts'
 
 test('isWallScreen: paired displays always are; other devices only with the switch on', () => {
   assert.equal(isWallScreen('display', {}), true)
@@ -121,6 +121,18 @@ test('idleWaits: unsaved changes in an open sheet hold the idle reset like typin
   assert.equal(idleWaits({ wall: true, idleFor: two, typing: true, unsaved: false }), true)
   assert.equal(idleWaits({ wall: true, idleFor: IDLE_CEILING_MS, typing: false, unsaved: true }), false, 'a wall lets go after 10 minutes')
   assert.equal(idleWaits({ wall: false, idleFor: 60 * 60 * 1000, typing: false, unsaved: true }), true, 'a personal device never loses it')
+})
+
+test("isSharedWall: only the family's own wall has the 10-minute ceiling, never a kid's or a grown-up's own device", () => {
+  assert.equal(isSharedWall('display', null, {}), true, 'a paired wall (owner not set yet, or paired before owners)')
+  assert.equal(isSharedWall('display', 'shared', {}), true, 'a paired wall')
+  assert.equal(isSharedWall('display', 'leo', {}), false, "Leo's tablet")
+  assert.equal(isSharedWall('display', 'alex', {}), false, "Alex's everyday device")
+  assert.equal(isSharedWall('admin', 'alex', {}), false, "a parent's phone")
+  assert.equal(isSharedWall('admin', null, { wallScreen: true }), true, 'a full-access device used as a wall screen')
+  assert.equal(isSharedWall('display', 'leo', { cast: true }), true, 'a cast screen is on the wall')
+  // Before: every paired device counted as a wall here (isWallScreen), so Leo's tablet dropped his text at 10 minutes.
+  assert.equal(isWallScreen('display', {}), true, "isWallScreen still says a kid's tablet looks like a wall (night screen, polling)")
 })
 
 test("deviceKindSaid: a role change says what the device is now", () => {

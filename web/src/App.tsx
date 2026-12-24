@@ -28,7 +28,7 @@ import { SHORT_LANDSCAPE, WIDE_BOTTOM_BAR, useIsPhone, useMediaQuery, usePhoneHe
 import { useNavMode, type NavMode } from './useNavMode.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance, useTheme, type LockedView } from './useTheme.ts'
 import { lockedOut, meSlot, navBadgeCount, restingHash } from './calendarViews.ts'
-import { deviceKindHint, idleWaits, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
+import { deviceKindHint, idleWaits, isSharedWall, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
 import { pickAfterIdle } from './actingAs.ts'
 import { PIN_RE, pinWaitMs, pressPinKey } from './quietPin.ts'
 import { inkFor } from './color.ts'
@@ -1379,12 +1379,14 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
 
   // idle reset: 2 min of no touch/pointer/keyboard activity -> back to Home's Board (or a locked display's calendar view), close sheets.
   // Not while someone is in a text field or a sheet has unsaved changes: a slow typist, a
-  // screen-reader user reading a form or someone who stepped away mid-event mustn't lose it; a wall
-  // screen waits only 10 minutes for that, then lets go of the field (wallScreen.ts idleWaits).
+  // screen-reader user reading a form or someone who stepped away mid-event mustn't lose it; the
+  // family's wall waits only 10 minutes for that, then lets go of the field (wallScreen.ts idleWaits).
   // Tabbing, typing and wheel-scrolling all count as activity.
   // It's for the wall: on by default for wall screens and kids' devices, off for a parent's
   // phone or computer (Settings → This device can change either).
   const idleReset = device.idleReset ?? wallDefaultsOn(parentDevice, device)
+  // The 10-minute ceiling is for the family's own wall only: a kid's tablet or a grown-up's own device keeps typed text.
+  const sharedWall = isSharedWall(scope, owner, device)
   const lockView = device.lockView
   // Wall screens and kids' devices stay on; a parent's phone locks as usual unless its own switch says otherwise.
   const keepOn = device.keepAwake ?? wallDefaultsOn(parentDevice, device)
@@ -1399,7 +1401,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       timer = setTimeout(() => {
         const field = document.activeElement
         const typing = field instanceof HTMLElement && field.matches('input:not([type="checkbox"]), textarea, select, [contenteditable]')
-        if (idleWaits({ wall, idleFor: Date.now() - last, typing, unsaved: unsavedSheets.size > 0 })) { reset(); return }
+        if (idleWaits({ wall: sharedWall, idleFor: Date.now() - last, typing, unsaved: unsavedSheets.size > 0 })) { reset(); return }
         if (typing) field.blur() // the on-screen keyboard goes too
         // Never out of an open activity (Paint, the sticker book, an added game): a kid mid-picture
         // pauses, and taps inside an added activity's frame never reach this window anyway.
@@ -1418,7 +1420,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     const events = ['pointerdown', 'touchstart', 'keydown', 'focusin', 'wheel']
     events.forEach(ev => window.addEventListener(ev, activity, { passive: true }))
     return () => { clearTimeout(timer); events.forEach(ev => window.removeEventListener(ev, activity)) }
-  }, [idleReset, lockView, wall])
+  }, [idleReset, lockView, sharedWall])
 
   // A toast with an action ("Event added · View") waits while it's hovered or focused, and for a
   // keyboard user it stays until the screen changes, so Tab can still reach its button.

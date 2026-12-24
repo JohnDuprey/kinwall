@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { XIcon } from './icons.tsx'
 import { reducedMotion } from './a11y.tsx'
 import { useKeyboard } from './keyboard.ts'
-import { sheetHistory, unsavedChanges, unsavedSheets } from './sheetHistory.ts'
+import { editsText, sheetHistory, unsavedChanges, unsavedSheets } from './sheetHistory.ts'
 import { useDialogMaybe } from './dialog.tsx'
 import { useBackClose } from './backStack.ts'
 import { t } from './i18n.ts'
@@ -38,6 +38,8 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   onCloseRef.current = onClose
   const [typed, setTyped] = useState(false)
   const changed = unsavedChanges(dirty, typed)
+  // Text typed in any sheet, dirty prop or not: the idle reset keeps it (below); only `dirty` asks.
+  const [wrote, setWrote] = useState(false)
   const dialog = useDialogMaybe() // null for the dialogs themselves' provider-less uses
   const asking = useRef(false)
   // The user asked to close (✕, Escape, backdrop, swipe, Back). Unsaved changes ask first.
@@ -71,12 +73,20 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
     sheetHistory.opened(token, () => onBackRef.current())
     return () => sheetHistory.closed(token, () => onGoneRef.current?.())
   }, [token])
-  // The idle reset (App.tsx) closes sheets without asking: it waits while this one has unsaved changes.
+  // The idle reset (App.tsx) closes sheets without asking: it waits while this one has unsaved
+  // changes or typed text, and an untouched sheet still closes.
+  const holds = changed || wrote
   useEffect(() => {
-    if (!changed) return
+    if (!holds) return
     unsavedSheets.add(token)
     return () => { unsavedSheets.delete(token) }
-  }, [changed, token])
+  }, [holds, token])
+  // Not a sheet opened from this one: React bubbles its typing through the portal.
+  const onInput = (e: FormEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.target as Node)) return
+    if (dirty === 'auto' && !typed) setTyped(true)
+    if (!wrote && editsText(e.target as HTMLElement)) setWrote(true)
+  }
 
   // Dialog basics: focus moves in on open and back on close, Escape closes, Tab wraps inside.
   useEffect(() => {
@@ -174,7 +184,7 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   return createPortal(
     <div className={`sheet-backdrop ${variant === 'dialog' ? 'sheet-backdrop-dialog' : ''}`} ref={backdropRef} onClick={onBackdrop}>
       <div className={`sheet ${variant ? `sheet-${variant}` : ''} ${className ?? ''}`} ref={sheetRef} role={role} aria-modal="true" aria-labelledby={titleId} aria-describedby={describedBy}
-        tabIndex={-1} onClick={e => e.stopPropagation()} onInput={dirty === 'auto' && !typed ? e => { if (e.currentTarget.contains(e.target as Node)) setTyped(true) } : undefined /* not a sheet opened from this one: React bubbles its typing through the portal */}
+        tabIndex={-1} onClick={e => e.stopPropagation()} onInput={(dirty === 'auto' && !typed) || !wrote ? onInput : undefined}
         style={keyboard ? { paddingBottom: 8, maxHeight: 'calc(100% - var(--safe-t))', borderRadius: '20px 20px 0 0' } : undefined}>
         <div className={`sheet-drag ${dismissable ? '' : 'no-drag'}`} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
           <div className="sheet-grabber" />
