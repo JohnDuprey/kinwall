@@ -429,7 +429,7 @@ newscastRoutes.openapi(
     if (!to) return c.json({ error: 'to: member not found' }, 400);
     const paused = parseIds((await db.prepare("SELECT value FROM settings WHERE key = 'newscastPostingPaused'").first<{ value: string }>())?.value);
     if (paused.includes(who.id)) return c.json({ error: `${who.name} is taking a break from posting for now. A parent can turn it back on in Settings.` }, 403);
-    if (body.points && (await requestKey(c))?.scope !== 'admin') return c.json({ error: "Only a grown-up's device can add bonus points." }, 403);
+    if (body.points && (await requestKey(c))?.scope !== 'admin') return c.json({ error: "Bonus points need a grown-up's device with full access." }, 403);
     if (body.points && !features.chores) return c.json({ error: 'Chores and points are turned off' }, 403);
     const lang = await requestLang(c);
     const kudo = KUDOS[body.kudo];

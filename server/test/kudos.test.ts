@@ -33,7 +33,7 @@ async function setup() {
   const pet = (await send('POST', '/api/members', { name: 'Mochi', color: '#d79954', avatar: '🐈', kind: 'pet', petType: 'cat', caregiverIds: [alex.id] })).body;
   const sql = (q: string, ...binds: unknown[]) => env.DB.prepare(q).bind(...binds).all();
   return {
-    send, sql, alex, maya, leo, pet,
+    send, sql, device, alex, maya, leo, pet,
     leoKey: await device("Leo's tablet", 'display', 'kid', leo.id),
     wallKey: await device('Kitchen wall', 'display', 'wall'),
     alexKey: await device("Alex's phone", 'admin', 'grownup', alex.id),
@@ -70,6 +70,10 @@ test("bonus points: only from a grown-up's device, into the points ledger, with 
   const s = await setup();
   assert.equal((await s.send('POST', '/api/newscast/kudos', { to: s.maya.id, kudo: 'teamwork', points: 10 }, s.leoKey)).status, 403);
   assert.equal((await s.send('POST', '/api/newscast/kudos', { to: s.maya.id, kudo: 'teamwork', points: 10, memberId: s.leo.id }, s.wallKey)).status, 403);
+  // A grown-up's everyday phone is a grown-up's device, so say what it's missing: full access.
+  const everyday = await s.send('POST', '/api/newscast/kudos', { to: s.maya.id, kudo: 'teamwork', points: 10 }, await s.device("Alex's everyday phone", 'display', 'grownup', s.alex.id));
+  assert.equal(everyday.status, 403);
+  assert.equal(everyday.body.error, "Bonus points need a grown-up's device with full access.");
   const r = await s.send('POST', '/api/newscast/kudos', { to: s.maya.id, kudo: 'teamwork', points: 10 }, s.alexKey);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.post.kudos.points, 10);
