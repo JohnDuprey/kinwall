@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/app.ts';
@@ -8,6 +8,9 @@ import { todayIn } from '../src/routes/lists.ts';
 import { runNotifications } from '../src/notify.ts';
 import type { PantryItem } from '../src/pantry.ts';
 import type { Env } from '../src/env.ts';
+
+// Keep the shared relative-date fixtures stable when the suite crosses midnight.
+mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-24T12:00:00Z') });
 
 function fixture() {
   const db = openDb(':memory:');

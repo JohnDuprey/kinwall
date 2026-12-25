@@ -14,6 +14,34 @@ import { runNotifications } from '../src/notify.ts';
 const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 const ADMIN_KEY = 'fc_test_admin_key';
 
+test('occasion reminders respect household time and quiet hours for two grown-ups', async () => {
+  const f = await setup();
+  const alex = await f.ok('POST', '/api/members', { name: 'Alex', color: '#336699', grownUp: true });
+  await f.ok('PATCH', '/api/settings', { timezone: 'America/New_York', quietFrom: '09:00', quietTo: '11:00' });
+  for (const member of [alex, f.sam]) {
+    const key = await f.ok('POST', '/api/keys', { name: member.name, scope: 'admin' });
+    await f.ok('PATCH', `/api/keys/${key.id}`, { owner: member.id });
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+    const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
+    await f.ok('POST', '/api/push/subscriptions', { subscription: { endpoint: `https://fcm.googleapis.com/fcm/send/${member.id}`, keys: { p256dh: b64(raw), auth: b64(crypto.getRandomValues(new Uint8Array(16))) } }, deviceName: member.name, prefs: { eventReminders: false } }, key.key);
+  }
+  const party = await f.ok('POST', '/api/lists', { name: 'Holiday treats', kind: 'todo', purpose: 'pantry', startsOn: '2031-01-01', endsOn: '2031-01-01' });
+  await f.ok('POST', `/api/lists/${party.id}/items`, [{ title: 'Crackers' }]);
+  const original = globalThis.fetch, sent: string[] = [];
+  globalThis.fetch = (async (url: unknown) => { sent.push(String(url)); return new Response('', { status: 201 }); }) as typeof fetch;
+  try {
+    await runNotifications(f.env, new Date('2031-01-01T14:59:00Z'));
+    assert.equal(sent.length, 0, 'before 10 AM household time');
+    await runNotifications(f.env, new Date('2031-01-01T15:00:00Z'));
+    assert.equal(sent.length, 0, '10 AM is still quiet hours');
+    await runNotifications(f.env, new Date('2031-01-01T16:00:00Z'));
+    assert.equal(sent.length, 2, 'one push for each grown-up after quiet hours');
+    await runNotifications(f.env, new Date('2031-01-01T17:00:00Z'));
+    assert.equal(sent.length, 2, 'no repeat');
+  } finally { globalThis.fetch = original; }
+});
+
 async function setup() {
   const db = openDb(':memory:');
   applyMigrations(db, MIGRATIONS_DIR);
