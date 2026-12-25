@@ -12,6 +12,7 @@ export function useDeviceIdentity(enabled: boolean) {
     if (!enabled) { setMe(null); return }
     let live = true
     let pending = false
+    let refreshAgain = false
     let queued = false
     let delay = 30_000
     let retry: ReturnType<typeof setTimeout> | undefined
@@ -29,10 +30,15 @@ export function useDeviceIdentity(enabled: boolean) {
           delay = Math.min(delay * 2, 5 * 60_000)
         }
       }
-      finally { pending = false }
+      finally {
+        pending = false
+        if (live && refreshAgain) { refreshAgain = false; schedule() }
+      }
     }
     const schedule = () => {
-      if (!live || pending || queued) return
+      if (!live) return
+      if (pending) { refreshAgain = true; return }
+      if (queued) return
       clearTimeout(retry)
       queued = true
       // A data poll can also freshen cached settings/members a moment later. Include those

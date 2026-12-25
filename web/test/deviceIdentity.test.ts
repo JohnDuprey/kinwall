@@ -69,7 +69,7 @@ test('identity failures retry with backoff and coincident refreshes share the in
   const { createRoot } = await import('react-dom/client')
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
-  let calls = 0, finish: (me: any) => void, fail = true
+  let calls = 0, finish: (me: any) => void, fail = true, current: any
   const { useDeviceIdentity } = loadComponent('../../src/deviceIdentity.ts', {
     './api.ts': { api: { meStrict: async () => {
       calls++
@@ -78,7 +78,7 @@ test('identity failures retry with backoff and coincident refreshes share the in
     } } },
   })
   function Device({ revision = 0 }: { revision?: number }) {
-    const { refresh } = useDeviceIdentity(true)
+    const { me, refresh } = useDeviceIdentity(true); current = me
     useEffect(refresh, [revision, refresh])
     return null
   }
@@ -105,10 +105,13 @@ test('identity failures retry with backoff and coincident refreshes share the in
     assert.equal(calls, 3, 'a revision change does not restart an in-flight request')
     await act(async () => finish({ scope: 'display', owner: 'maya' }))
     await act(async () => t.mock.timers.tick(10 * 60_000))
-    assert.equal(calls, 3, 'success cancels the pending retry')
+    assert.equal(calls, 4, 'a refresh requested in flight runs once after completion')
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
     await act(async () => document.dispatchEvent(new Event('visibilitychange')))
-    assert.equal(calls, 3, 'hiding the page does not refresh identity')
+    await act(async () => finish({ scope: 'display', owner: 'shared' }))
+    assert.equal(current.owner, 'shared', 'the trailing request applies the new owner')
+    await act(async () => t.mock.timers.tick(10 * 60_000))
+    assert.equal(calls, 4, 'exactly one trailing request; no idle polling resumes')
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'))
@@ -116,7 +119,7 @@ test('identity failures retry with backoff and coincident refreshes share the in
       root.render(createElement(Device, { revision: 3 }))
     })
     await act(async () => t.mock.timers.tick(200))
-    assert.equal(calls, 4, 'visible, online and reloadCore share one new request')
+    assert.equal(calls, 5, 'visible, online and reloadCore share one new request')
     await act(async () => finish({ scope: 'display', owner: 'shared' }))
   } finally {
     await act(async () => root.unmount()); dom.window.close(); t.mock.timers.reset()
