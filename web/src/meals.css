@@ -222,6 +222,13 @@
 .recipe-import-warnings li { margin: 4px 0; }
 .recipe-import-updates { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--card-soft); color: var(--text); font-weight: 700; }
 .recipe-import-updates p { margin: 0; }
+/* An import's recipe view: whether it's saved yet, then the details to save it with, below the recipe. */
+.recipe-import-status { margin: 0 0 8px; color: var(--text-dim); font-weight: 700; }
+.recipe-import-save { margin-top: 24px; padding-top: 4px; border-top: 1px solid var(--border); }
+.recipe-import-save > h3 { margin: 16px 0 8px; }
+/* Close stays small so Save to my Kinwall gets the room (and stays on one line on most phones). */
+.sheet:has(.recipe-import-save) .sheet-actions .btn-secondary { flex: 0 1 auto; }
+.sheet:has(.recipe-import-save) .sheet-actions .btn-primary { flex: 1 1 auto; }
 .today-meal { text-decoration: none; color: inherit; border-radius: 10px; }
 .today-meal-next { background: var(--card-soft); border-left: 3px solid var(--accent); }
 .today-meal-past { opacity: 0.6; } /* already eaten: quieter, Next stands out */

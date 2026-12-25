@@ -20,6 +20,7 @@ import { detectRecipeKind, parseRecipeHtml, parseRecipeText, previewWarnings, ty
 import { withShares } from './recipe-share.ts';
 import { readMealKits, type KitRow } from '../meal-kits.ts';
 import { checkRate } from '../ratelimit.ts';
+import { bytesToBase64 } from '../crypto.ts';
 import { familyLang, msg, perLang, requestLang, stored, tm, words } from '../i18n.ts';
 import { FAMILY_SQL } from '../family.ts';
 
@@ -202,8 +203,19 @@ export function saveWebRecipe(c: Ctx, recipe: RecipePreview & { name: string }, 
 const unprocessable = { 422: { description: 'no recipe found', content: { 'application/json': { schema: ErrorSchema } } } };
 const previewResponse = { description: 'what was read (and, with save, the saved recipe)', content: { 'application/json': { schema: RecipePreviewResultSchema } } };
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
+export const PREVIEW_PHOTO_BYTES = 1.5 * 1024 * 1024;
+export const PREVIEW_PHOTOS_PER_MINUTE = 30;
+/** A parent's preview shows the page's own photo before saving: fetched once with the same checks as
+ * a saved recipe's photo (public https, redirects re-checked, JPEG/PNG/WebP/GIF by magic bytes), only
+ * the address the recipe page names, and sent back inline (img-src already allows data:), so there's
+ * no image route to abuse. Over the size or rate limit, or on any failure, there's simply no photo. */
+async function previewPhoto(c: Ctx, url: string): Promise<string | undefined> {
+  if (!(await checkRate(c.env.DB, 'recipes:preview-photo', PREVIEW_PHOTOS_PER_MINUTE, 60_000))) return undefined;
+  const r = await fetchRecipeImage(c.env, url, 'recipe image', PREVIEW_PHOTO_BYTES);
+  return 'error' in r ? undefined : `data:${r.type};base64,${bytesToBase64(r.image)}`;
+}
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import-url', tags: ['Meals'], summary: 'Read a recipe from a web page (its schema.org Recipe data) to preview, or with save: true also save it; importing the same page again updates it (admin)', security: [{ Bearer: [] }], request: { body: body(RecipeUrlImportSchema) }, responses: { 200: previewResponse, ...errors, ...unprocessable, 502: { description: 'the page could not be fetched', content: { 'application/json': { schema: ErrorSchema } } } } }), async (c) => {
-  const { url, save, kind, customTypeId } = c.req.valid('json');
+  const { url, save, kind, customTypeId, photo } = c.req.valid('json');
   // https only (an http:// link is tried as https), unless a self-hoster allows private addresses.
   const page = await fetchRecipePage(c.env, c.env.ALLOW_PRIVATE_FEED_URLS === '1' ? url : url.replace(/^http:/i, 'https:'));
   if ('error' in page) return c.json({ error: `${upper(page.error)}.` }, page.status);
@@ -217,7 +229,8 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/import-url
     // Updating a recipe: show the type the family has, not the page's guess.
     if (updates && kind === undefined && customTypeId === undefined) { recipe.kind = updates.type; recipe.customTypeId = updates.type_id; }
     else if (customTypeId !== undefined) recipe.customTypeId = customTypeId;
-    return c.json({ recipe, warnings, ...(updates && { updates: { id: updates.id, name: updates.name } }) }, 200);
+    const image = photo && recipe.imageUrl ? await previewPhoto(c, recipe.imageUrl) : undefined;
+    return c.json({ recipe, warnings, ...(updates && { updates: { id: updates.id, name: updates.name } }), ...(image && { photo: image }) }, 200);
   }
   if (!recipe.name) return c.json({ error: 'This recipe has no name. Preview it, name it, then save.' }, 422);
   const saved = await saveWebRecipe(c, recipe, kind, customTypeId);

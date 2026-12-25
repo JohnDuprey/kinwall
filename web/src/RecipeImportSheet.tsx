@@ -3,11 +3,13 @@ import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { RecipeTagField, type RecipeTagChange } from './RecipeTags.tsx'
-import { httpsHref, ingredientAmount, recipeTime, sharedFrom, urlHost } from './meal-date.ts'
+import { httpsHref, importSources, previewIngredients, recipeTime, servingsLabel, urlHost } from './meal-date.ts'
+import { IngredientList, StepCards } from './RecipeSheet.tsx'
+import { safeImageSrc } from './photos.ts'
 import type { Recipe, RecipePreview, RecipePreviewResult, RecipeTag, RecipeType } from './meal-types.ts'
 import { RecipeTypeField, type RecipeTypeChange } from './RecipeTypes.tsx'
 import type { TypeChoice } from './recipe-search.ts'
-import { t, tn } from './i18n.ts'
+import { t } from './i18n.ts'
 
 const previewType = (r: RecipePreview): TypeChoice => ({ kind: r.kind ?? 'meal', customTypeId: r.customTypeId ?? null })
 const sameType = (a: TypeChoice, b: TypeChoice) => a.kind === b.kind && a.customTypeId === b.customTypeId
@@ -32,6 +34,8 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   // A shared link is read straight away (see the effect below), so the sheet opens busy.
   const [busy, setBusy] = useState(admin && !!link)
   const [error, setError] = useState('')
+  // The details to save it with (name, type, tags, servings) start folded: the defaults are fine to save as is.
+  const [details, setDetails] = useState(false)
   const failed = (e: unknown) => setError(e instanceof Error ? e.message : t('Something went wrong.'))
   const show = (result: RecipePreviewResult) => { setPreview(result); setTagIds(undefined); setName(result.recipe.name); setKind(previewType(result.recipe)); setServings(result.recipe.servings ?? 4) }
   const run = async (action: () => Promise<void>) => {
@@ -47,7 +51,7 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   // asNew: keep the recipe this page's address already belongs to and add another one.
   const save = (asNew = false) => run(async () => {
     const r = preview!.recipe
-    if (!name.trim()) throw new Error(t('Give the recipe a name.'))
+    if (!name.trim()) { setDetails(true); throw new Error(t('Give the recipe a name.')) }
     // Updating a recipe already imported from this page keeps its type unless the person changed it here.
     const keepsKind = !!preview!.updates && !asNew && sameType(kind, previewType(r))
     const common = { tagIds, name: name.trim(), description: r.description, prepMinutes: r.prepMinutes, totalMinutes: r.totalMinutes, steps: r.steps,
@@ -79,39 +83,45 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   const updates = preview?.updates
   const initialTags = library.find(recipe => recipe.id === updates?.id)?.tags
   const time = r && recipeTime(r)
-  // A recipe another Kinwall shared keeps its own source (a cooking site): say whose page it is too.
-  const from = link && r && sharedFrom(link, r.sourceUrl)
-  // One sheet throughout (link or text, then the preview), so it doesn't slide in again at each stage.
+  const { from, source } = importSources(link, r?.sourceUrl)
+  const photo = preview?.photo && safeImageSrc(preview.photo)
+  const ingredients = r && { defaultServings: r.servings ?? 4, ingredients: previewIngredients(r) }
+  // One sheet throughout (link or text, then the recipe), so it doesn't slide in again at each stage.
   // Keyed buttons: React must not reuse the Back button as the submit button mid-click (the click
-  // would then submit the form and read the recipe again).
-  return <Sheet title={r ? t('Check the recipe') : t('Import a recipe')} onClose={onClose} dismissable={!busy} dirty={!!r && (tagIds !== undefined || !sameType(kind, previewType(r)))} actions={r ? <>
-    <button key="back" type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setPreview(null); setError('') }}>{t('Back')}</button>
-    <button key="save" type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>{busy ? t('Saving…') : updates ? t('Save') : t('Add recipe')}</button>
+  // would then submit the form and read the recipe again). Opened from a link, there's no form to go
+  // back to that the person filled in: Close instead.
+  return <Sheet title={r ? r.name || t('Check the recipe') : t('Import a recipe')} className={r ? 'recipe-sheet' : undefined} onClose={onClose} dismissable={!busy} dirty={!!r && (tagIds !== undefined || !sameType(kind, previewType(r)))} actions={r ? <>
+    {initialUrl
+      ? <button key="close" type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{t('Close')}</button>
+      : <button key="back" type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setPreview(null); setError('') }}>{t('Back')}</button>}
+    <button key="save" type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>{busy ? t('Saving…') : updates ? t('Update my recipe') : t('Save to my Kinwall')}</button>
   </> : <button key="read" className="btn btn-primary" type="submit" form={id} disabled={busy}>{busy ? t('Reading…') : mode === 'url' ? t('Get recipe') : t('Read recipe')}</button>}>
     {r ? <>
-      {updates && <div className="recipe-import-updates" role="status">
-        <p>{t('This updates your recipe “{name}”.', { name: updates.name })}</p>
-        <button type="button" className="link-btn" disabled={busy} onClick={() => void save(true)}>{t('Save as a new recipe')}</button>
-      </div>}
-      <fieldset className="meal-fieldset" disabled={busy}>
-        <div className="field"><label htmlFor={`${id}-name`}>{t('Name')}</label><input id={`${id}-name`} type="text" required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></div>
-        <RecipeTypeField id={`${id}-kind`} value={kind} onChange={setKind} types={typeCatalog} onTypesChange={onTypeChanged} />
-        <RecipeTagField recipe={{ ...r, name, kind: kind.kind, customType: typeCatalog.find(type => type.id === kind.customTypeId), id: updates?.id }} library={library} catalog={tagCatalog} initial={initialTags} value={tagIds ?? initialTags?.map(tag => tag.id) ?? []}
-          onChange={setTagIds} onCatalogChange={onTagChanged} />
-        <div className="field"><label htmlFor={`${id}-servings`}>{t('Servings')}</label><input id={`${id}-servings`} type="number" min="1" max="10000" step="any" value={servings || ''} onChange={e => setServings(Number(e.target.value))} /></div>
-      </fieldset>
+      {photo && <img className="recipe-hero" src={photo} alt={r.name} decoding="async" onError={e => { e.currentTarget.hidden = true }} />}
+      <p className="recipe-import-status">{updates ? t('Already in your recipes as “{name}”', { name: updates.name }) : t('Not saved yet')}</p>
       {from && <p className="field-hint recipe-import-host">{t('From {address}', { address: from })}</p>}
-      {(time || r.sourceUrl) && <p className="recipe-time">{[time && `⏱ ${time}`, r.sourceUrl && urlHost(r.sourceUrl)].filter(Boolean).join(' · ')}</p>}
+      {(time || source || r.servings) && <p className="recipe-time">{[time && `⏱ ${time}`, r.servings && servingsLabel(r.servings), source].filter(Boolean).join(' · ')}</p>}
       {r.description && <p>{r.description}</p>}
-      {r.imageUrl && <p className="field-hint">{t('The photo appears after saving.')}</p>}
       {preview.warnings.length > 0 && <ul className="recipe-import-warnings" role="status">{preview.warnings.map(w => <li key={w}>{w}</li>)}</ul>}
-      {/* Opened from a shared link, the person hasn't seen the recipe yet: show it all. */}
-      <details className="meal-projection-item" open={!!initialUrl}><summary>{tn(r.ingredients.length, '{n} ingredient', '{n} ingredients')}</summary>
-        <ul className="meal-ingredients">{r.ingredients.map((i, n) => <li key={n}><strong>{i.name}</strong>{i.quantity !== null && <> — {ingredientAmount(i.quantity, i.unit, null)}</>}</li>)}</ul>
-      </details>
-      <details className="meal-projection-item" open={!!initialUrl}><summary>{tn(r.steps.length, '{n} step', '{n} steps')}</summary>
-        <ol className="recipe-steps">{r.steps.map((s, n) => <li key={n}>{s.title && <strong>{s.title}: </strong>}{s.text || s.bullets.join(' ')}</li>)}</ol>
-      </details>
+      {r.ingredients.length > 0 && <><h3>{t('Ingredients')}</h3><IngredientList recipe={ingredients!} servings={ingredients!.defaultServings} /></>}
+      {r.steps.length > 0 && <StepCards recipe={ingredients!} steps={r.steps} servings={ingredients!.defaultServings} />}
+      <section className="recipe-import-save" aria-labelledby={`${id}-save`}>
+        <h3 id={`${id}-save`}>{updates ? t('Update my recipe') : t('Save to my Kinwall')}</h3>
+        {updates && <div className="recipe-import-updates" role="status">
+          <p>{t('This updates your recipe “{name}”.', { name: updates.name })}</p>
+          <button type="button" className="link-btn" disabled={busy} onClick={() => void save(true)}>{t('Save as a new recipe')}</button>
+        </div>}
+        <details className="settings-disclosure" open={details || !r.name} onToggle={e => setDetails(e.currentTarget.open)}>
+          <summary>{t('Edit details')}</summary>
+          <fieldset className="meal-fieldset" disabled={busy}>
+            <div className="field"><label htmlFor={`${id}-name`}>{t('Name')}</label><input id={`${id}-name`} type="text" required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></div>
+            <RecipeTypeField id={`${id}-kind`} value={kind} onChange={setKind} types={typeCatalog} onTypesChange={onTypeChanged} />
+            <RecipeTagField recipe={{ ...r, name, kind: kind.kind, customType: typeCatalog.find(type => type.id === kind.customTypeId), id: updates?.id }} library={library} catalog={tagCatalog} initial={initialTags} value={tagIds ?? initialTags?.map(tag => tag.id) ?? []}
+              onChange={setTagIds} onCatalogChange={onTagChanged} />
+            <div className="field"><label htmlFor={`${id}-servings`}>{t('Servings')}</label><input id={`${id}-servings`} type="number" min="1" max="10000" step="any" value={servings || ''} onChange={e => setServings(Number(e.target.value))} /></div>
+          </fieldset>
+        </details>
+      </section>
       {errorLine}
     </> : <form id={id} onSubmit={e => { e.preventDefault(); if (mode === 'url') getRecipe(); else if (text.trim()) void read(() => api.previewRecipeText(text, link)); else setError(t('Paste the recipe first.')) }}>
       <fieldset className="meal-fieldset" disabled={busy}>

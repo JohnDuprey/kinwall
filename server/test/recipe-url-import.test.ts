@@ -143,7 +143,13 @@ const routes: Record<string, { type: string; body: string | Buffer; status?: num
   '/plain': { type: 'text/html', body: '<html><body><h1>Just a blog post</h1></body></html>' },
   '/data.json': { type: 'application/json', body: JSON.stringify(plain) },
   '/huge': { type: 'text/html', body: Buffer.alloc(3 * 1024 * 1024 + 10, 'a') },
+  '/pic.png': { type: 'image/png', body: Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(32)]) },
+  '/pic-moved': { type: 'image/png', body: '', status: 302, location: '/pic.png' },
+  '/pic.svg': { type: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>' },
+  '/fake.png': { type: 'image/png', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
+  '/big.png': { type: 'image/png', body: Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(1.5 * 1024 * 1024)]) },
 };
+for (const pic of ['pic-moved', 'pic.svg', 'fake.png', 'big.png', 'missing.png']) routes[`/with-${pic}`] = { type: 'text/html', body: page({ ...plain, image: `/${pic}` }) };
 const server = createServer((req, res) => {
   const r = routes[req.url ?? ''];
   if (!r) { res.writeHead(404).end(); return; }
@@ -198,6 +204,39 @@ test('import-url: pages without recipe data, non-HTML, oversize and private addr
     const refused = await strict('/api/recipes/import-url', { url });
     assert.equal(refused.status, 400, url);
     assert.match(refused.json.error, /public https address/);
+  }
+});
+
+test('import-url: photo: true sends the page\'s own photo inline, checked like a saved photo', async () => {
+  const post = fixture();
+  const withPhoto = await post('/api/recipes/import-url', { url: `${base}/with-pic-moved`, photo: true });
+  assert.equal(withPhoto.status, 200, JSON.stringify(withPhoto.json));
+  assert.match(withPhoto.json.photo, /^data:image\/png;base64,iVBORw0KGgo/); // followed the redirect, sniffed as PNG
+  // Not asked for (MCP, the share sheet, older apps): no photo.
+  assert.equal((await post('/api/recipes/import-url', { url: `${base}/with-pic-moved` })).json.photo, undefined);
+  // SVG, bytes that aren't an image, over 1.5 MB, or missing: the preview still works, just without a photo.
+  for (const pic of ['pic.svg', 'fake.png', 'big.png', 'missing.png']) {
+    const r = await post('/api/recipes/import-url', { url: `${base}/with-${pic}`, photo: true });
+    assert.deepEqual([r.status, r.json.recipe.name, r.json.photo], [200, 'Weeknight Chili', undefined], pic);
+  }
+  // Saving never inlines it.
+  assert.equal((await post('/api/recipes/import-url', { url: `${base}/with-pic-moved`, photo: true, save: true })).json.photo, undefined);
+});
+
+test('import-url: preview photos are rate limited, then the preview comes without one', async () => {
+  const post = fixture();
+  const { PREVIEW_PHOTOS_PER_MINUTE } = await import('../src/routes/meals.ts');
+  for (let i = 0; i < PREVIEW_PHOTOS_PER_MINUTE; i++) assert.ok((await post('/api/recipes/import-url', { url: `${base}/with-pic-moved`, photo: true })).json.photo, `photo ${i + 1}`);
+  const over = await post('/api/recipes/import-url', { url: `${base}/with-pic-moved`, photo: true });
+  assert.deepEqual([over.status, over.json.photo], [200, undefined]);
+});
+
+test('import-url: a private photo address is refused even when the page is public', async () => {
+  // The page is reachable only because this test server is local; the photo rule is the strict one.
+  const { fetchRecipeImage } = await import('../src/outbound.ts');
+  for (const url of [`${base}/pic.png`, 'https://127.0.0.1/pic.png', 'https://192.168.1.10/pic.png', 'http://example.com/pic.png']) {
+    const r = await fetchRecipeImage({} as Env, url, 'recipe image', 1024);
+    assert.ok('error' in r && r.status === 400, url);
   }
 });
 

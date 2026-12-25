@@ -76,7 +76,7 @@ export function IngredientList({ recipe, servings, onBasic, makeIt }: { recipe: 
 
 /** The steps (structured, or typed ones split the way cooking mode splits them) as numbered cards to cook along with: tapping one marks it done (only while this
  * view is open), Reset clears them. A step's photo sits beside it when there's room, above it when not. */
-function StepCards({ recipe, steps, servings }: { recipe: Recipe; steps: RecipeStep[]; servings: number }) {
+export function StepCards({ recipe, steps, servings }: { recipe: Pick<Recipe, 'defaultServings' | 'ingredients'> & Partial<Pick<Recipe, 'id' | 'updatedAt'>>; steps: RecipeStep[]; servings: number }) {
   const amounts = useStepAmounts(recipe, steps, servings)
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
   const toggle = (i: number) => setDone(d => { const next = new Set(d); if (!next.delete(i)) next.add(i); return next })
@@ -88,7 +88,8 @@ function StepCards({ recipe, steps, servings }: { recipe: Recipe; steps: RecipeS
         <div role="button" tabIndex={0} aria-pressed={done.has(i)} className="recipe-step"
           onClick={() => toggle(i)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(i) } }}>
           <span className="recipe-step-num"><span className="sr-only">{t('Step {n}', { n: i + 1 })}</span><span aria-hidden="true">{done.has(i) ? <CheckIcon width={18} height={18} /> : i + 1}</span></span>
-          {step.imageUrl && <RecipePhoto id={recipe.id} step={{ n: i + 1, v: recipe.updatedAt }} className="recipe-step-photo" />}
+          {/* Step photos come through the saved recipe's own route; an import preview has none yet. */}
+          {step.imageUrl && recipe.id && <RecipePhoto id={recipe.id} step={{ n: i + 1, v: recipe.updatedAt ?? '' }} className="recipe-step-photo" />}
           <div className="recipe-step-body">
             {step.title && <h4 className="recipe-step-title">{step.title}</h4>}
             {step.text && <p><StepText text={step.text} pieces={amounts?.[i].text} /></p>}
