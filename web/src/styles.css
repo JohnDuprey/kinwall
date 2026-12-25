@@ -4276,6 +4276,10 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .news-side > .news-thank { margin: 0 0 12px; }
 .news-kudo-step { margin: 16px 0 8px; font-size: 1rem; }
 .news-kudo-step:first-child { margin-top: 0; }
+.recipe-share-step { margin: 20px 0 8px; font-size: 1rem; }
+.recipe-share-step:first-child { margin-top: 0; }
+.recipe-send-btn { flex: none; align-self: flex-start; margin-top: 12px; }
+.recipe-send { display: flex; flex-direction: column; }
 .news-kudos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .news-kudos .chip { min-height: 44px; }
 .news-kudo-points { margin-top: 6px; }

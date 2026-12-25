@@ -332,7 +332,8 @@ newscastRoutes.openapi(
 
 /** Who is posting or reacting: a person's own device is always them (asking for anyone else is
  * refused); a wall screen or an unclaimed sign-in says who. */
-async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 'reacts'): Promise<(Member & { helper?: number }) | { status: 400 | 403; error: string }> {
+/** Who's acting: a person's own device always acts as them; a wall screen (or a shared full-access key) must say. */
+export async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 'reacts' | 'sends'): Promise<(Member & { helper?: number }) | { status: 400 | 403; error: string }> {
   const own = await ownDevice(c);
   const db = c.env.DB;
   if (own && asked && asked !== own) {
@@ -340,7 +341,7 @@ async function actingMember(c: C, asked: string | undefined, verb: 'posts' | 're
     return { status: 403, error: `This device ${verb} as ${ownName ?? 'its owner'}.` };
   }
   const id = asked ?? own;
-  if (!id) return { status: 400, error: verb === 'posts' ? "Pick who's posting." : "Pick who's reacting." };
+  if (!id) return { status: 400, error: verb === 'posts' ? "Pick who's posting." : verb === 'sends' ? "Pick who's sending." : "Pick who's reacting." };
   const m = await db.prepare('SELECT id, name, grown_up, helper, birthday FROM members WHERE id = ?').bind(id).first<Member & { helper: number }>();
   return m ?? { status: 400, error: 'memberId: member not found' };
 }

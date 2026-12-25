@@ -18,6 +18,7 @@ On the device that should get notifications, go to **Settings → General → No
 | **Home upkeep** | on | [Upkeep](upkeep.md#reminders) jobs coming up, due today and late, and warranties about to end. |
 | **Our week** | off | Once a week, on the first morning of the household's week (9 AM), a short recap of last week: chores done, dinners cooked at home, books finished, photos and drawings, outings. Only on a grown-up's full-access device, never kids' devices or wall screens, and only while Newscast is on. See [Our week](newscast.md#our-week). |
 | **Food set aside** | on | On the last day of an [occasion](lists.md#set-aside-for-an-occasion), what's still left to eat. Grown-ups' devices only, shown while Lists is on. |
+| **Recipes sent to you** | on | When someone in the family [sends you a recipe](meals.md#sharing-a-recipe). On your own device only (a device set to you). Shown while Meals is on. |
 | **List updates** | off | "List updated — *Groceries* has new items". At most one per list every 10 minutes. |
 | **Which family members?** | Everyone | Only events and chores for these people. A device following nobody gets everything. A kid's own device doesn't have this: it follows only that kid (and everything for the whole family), and says so. |
 

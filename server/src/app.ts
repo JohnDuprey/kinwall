@@ -42,6 +42,7 @@ import { recipeTagRoutes } from './routes/recipe-tags.ts';
 import { recipeTypeRoutes } from './routes/recipe-types.ts';
 import { restaurantRoutes } from './routes/restaurants.ts';
 import { recipeShareRoutes } from './routes/recipe-share.ts';
+import { recipeSendRoutes } from './routes/recipe-send.ts';
 import { leaderboardRoutes } from './routes/leaderboard.ts';
 import { listsRoutes } from './routes/lists.ts';
 import { pantryRoutes } from './routes/pantry.ts';
@@ -233,6 +234,7 @@ export function createApp() {
   app.route('/', choreSuggestionsRoutes);
   app.route('/', choreLibraryRoutes);
   app.route('/', recipeShareRoutes); // before mealsRoutes; /r/* is public (the token is the credential)
+  app.route('/', recipeSendRoutes);
   app.route('/', mealsRoutes);
   app.route('/', recipeTagRoutes);
   app.route('/', recipeTypeRoutes);

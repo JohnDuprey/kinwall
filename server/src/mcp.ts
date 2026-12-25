@@ -384,6 +384,7 @@ const TOOL_OUTPUT: Record<string, z.ZodRawShape> = {
   create_contact_category: { category: ContactCategorySchema },
   update_contact_category: { category: ContactCategorySchema },
   send_notification: { result: z.object({ ok: z.boolean(), sent: z.number() }) },
+  send_recipe: { to: z.array(z.string()) },
   set_night_screen: NightScreenSchema.shape,
   list_notifications: { notifications: z.array(NotificationSchema) },
   get_weekly_plan: WeeklyPlanningSchema.shape, save_weekly_plan_draft: WeeklyPlanningSchema.shape, apply_weekly_plan: WeeklyPlanningSchema.shape,
@@ -447,6 +448,7 @@ const TOOL_HINTS: Record<string, { readOnlyHint: boolean; destructiveHint: boole
   create_list: WRITE, update_list: SET, add_list_items: WRITE, update_list_item: SET, set_store_aisle_order: SET, list_remembered_items: READ, update_remembered_item: WRITE, set_list_item_done: SET, set_step_done: SET, move_list_items: SET, update_category: SET, add_note: WRITE, update_note: SET,
   create_contact: WRITE, update_contact: SET, create_contact_category: WRITE, update_contact_category: SET,
   send_notification: { ...WRITE, openWorldHint: true },
+  send_recipe: WRITE,
   set_night_screen: SET,
   delete_event: { ...WRITE, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   delete_list: DELETE, delete_list_item: DELETE, delete_list_step: DELETE, delete_note: DELETE, delete_chore: DELETE,
@@ -688,6 +690,15 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     try { member = await resolveMember(app, env, auth, memberId); } catch (err) { return errorResult(null, err instanceof Error ? err.message : 'member lookup failed'); }
     const result = await call(app, env, auth, 'PUT', `/api/recipes/${encodeURIComponent(recipeId)}/favorite`, { memberId: member, favorite });
     return result.status >= 400 ? errorResult(result.json, 'failed to save the favorite') : okResult(favorite ? 'Marked as a favorite' : 'Favorite removed', { recipe: result.json });
+  });
+  tool('send_recipe', { title: 'Send recipe to family', description: "Send a recipe to people in the family: a note in their bell and a push on their own devices (\"Alex shared a recipe: Tuesday Tacos\"), opening the recipe. No reply thread. memberId says who's sending (required unless this is that person's own device).", inputSchema: { recipeId: z.string(), to: z.array(z.string()).default([]).describe('Member names (case-insensitive) or ids; empty: everyone but the sender. Never pets.'), note: z.string().max(140).optional().describe('A short note, no links.'), memberId: z.string().optional().describe("Who's sending: a member name or id.") } }, async ({ recipeId, to, note, memberId }) => {
+    let ids: string[], from: string | undefined;
+    try {
+      ids = await Promise.all(to.map((m) => resolveMember(app, env, auth, m)));
+      from = memberId ? await resolveMember(app, env, auth, memberId) : undefined;
+    } catch (err) { return errorResult(null, err instanceof Error ? err.message : 'member lookup failed'); }
+    const result = await call(app, env, auth, 'POST', `/api/recipes/${encodeURIComponent(recipeId)}/send`, { to: ids, ...(note && { note }), ...(from && { memberId: from }) });
+    return result.status >= 400 ? errorResult(result.json, 'failed to send the recipe') : okResult('Sent', result.json as Record<string, unknown>);
   });
   // The restaurant binder: a restaurant by id or exact name (case-insensitive), archived ones included.
   const findRestaurant = async (ref: string) => {

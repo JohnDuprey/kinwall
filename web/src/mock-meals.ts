@@ -453,6 +453,14 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       recipes = recipes.map(r => r.id === id ? { ...r, share } : r)
       return share ? { ...share, token: `Demo_${old!.id}` } : { ok: true }
     }
+    if (action === 'send') { // a note in the demo's bell, as the server would (to everyone but the sender when no one's picked)
+      const people = (await mock.getMembers()).filter(m => m.kind !== 'pet' && !m.helper)
+      const from = people.find(m => m.id === body.memberId) ?? people[0]
+      const to = (body.to?.length ? body.to : people.map(m => m.id)).filter((m: string) => m !== from?.id)
+      if (!to.length) throw new Error('Pick someone to send it to.')
+      await mock.sendNotification({ title: `${from?.name ?? 'Someone'} shared a recipe: ${old!.name}`, body: body.note ?? '', memberIds: to, url: `/#/meals?recipe=${id}` })
+      return { to }
+    }
     if (action === 'link-uses') {
       const basics = recipes.filter(r => r.kind === 'basic' && (!r.archived || r.id === id))
       let linked = 0

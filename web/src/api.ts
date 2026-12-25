@@ -472,6 +472,7 @@ export const api = {
   /** The recipe's link, made family-only the first time; `public` and `readable` change who it opens for. */
   shareRecipe: (id: string, change?: { public?: boolean; readable?: boolean; newPreview?: boolean }) => post<RecipeShare & { token: string }>(`api/recipes/${encodeURIComponent(id)}/share`, change),
   /** Which of the family's recipes a /r/ link opens (what follows /r/). Rejects for any other link. */
+  sendRecipe: (id: string, body: { to: string[]; note?: string; memberId?: string }) => post<{ to: string[] }>('api/recipes/' + encodeURIComponent(id) + '/send', body),
   findSharedRecipe: (link: string) => post<{ recipeId: string }>('api/recipe-shares/find', { link }),
   unshareRecipe: (id: string) => del(`api/recipes/${encodeURIComponent(id)}/share`),
   // null clears the member's rating.

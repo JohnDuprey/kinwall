@@ -258,6 +258,7 @@ test('mcp: tools/list returns the tools', async () => {
     'save_weekly_plan_draft',
     'search_books',
     'send_notification',
+    'send_recipe',
     'set_chore_dismissed',
     'set_color_scheme',
     'set_countdown',
@@ -866,6 +867,8 @@ test('mcp: meal planning recipes, weekly retrieval, assignment, and reviewed sho
   assert.deepEqual((await call('list_recipes', { favoriteOf: 'AVA' })).recipes.map((r: any) => r.id), [recipe.id]);
   assert.deepEqual((await call('favorite_recipe', { recipeId: recipe.id, memberId: 'Ava', favorite: false })).recipe.favoritedBy, []);
   assert.deepEqual((await call('list_recipes', { favoriteOf: 'Ava' })).recipes, []);
+  const leo = (await call('add_member', { name: 'Leo', color: '#00aa00' })).member;
+  assert.deepEqual((await call('send_recipe', { recipeId: recipe.id, memberId: 'ava', to: ['LEO'], note: 'Tonight?' })).to, [leo.id]);
   const meal = (await call('create_meal', { date: '2026-09-21', slot: 'dinner', recipeId: recipe.id, servings: 4, member: 'aV' })).meal;
   assert.equal(meal.assigneeMemberId, member.id);
   assert.equal(meal.calendarEventId, null);

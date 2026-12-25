@@ -71,6 +71,7 @@ export const DEFAULT_PUSH_PREFS = {
   medicationNames: false, // medicine names in medication reminders on this device (push text shows on lock screens)
   occasionReminders: true, // Set-aside food: an occasion's last day, grown-ups' full-access devices (notify.ts runOccasionReminders)
   weeklyRecap: false, // Our week: once a week, a grown-up's full-access device only (notify.ts runWeeklyRecap)
+  sharedRecipes: true, // A recipe someone in the family sent this person (routes/recipe-send.ts)
 };
 
 const LOOKBACK_MS = 10 * 60 * 1000; // a missed tick still fires once
@@ -126,7 +127,7 @@ function timeInWindow(hm: string, tz: string, windowStart: Date, now: Date): boo
   return false;
 }
 
-type PushSubRow = {
+export type PushSubRow = {
   id: string;
   api_key_id: string | null;
   endpoint: string;
