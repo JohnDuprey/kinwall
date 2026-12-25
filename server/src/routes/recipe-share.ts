@@ -225,11 +225,11 @@ form{display:grid;gap:8px;margin-top:8px}label{font-weight:700}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;padding:10px 20px;font:inherit;font-weight:800;color:var(--ink);background:var(--accent);border:0;border-radius:999px;cursor:pointer}
 aside{margin-top:32px}aside h2{margin-top:0}.hint{color:var(--dim);font-size:.9rem;margin:0}footer{color:var(--dim);font-size:.9rem;margin-top:32px;text-align:center}footer a{color:inherit}
 .desc,ol.steps p{white-space:pre-line}
-.app-link{display:none;margin:12px 0 0}.app-link a{display:inline-flex;align-items:center;min-height:44px;color:var(--dim);font-weight:600}
-@media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){.app-link{display:block}}
+.app-link{display:none;margin:12px 0 0}.app-link a:not(.btn),.get a,.mine:not([hidden])~.app-link .btn{display:inline-flex;align-items:center;width:auto;min-height:44px;padding:0;color:var(--dim);background:none;font-weight:600}.app-link .btn{width:100%;text-align:center}#noapp p{margin:8px 0 0}.get{display:flex;flex-wrap:wrap;gap:0 20px}
+@media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){.app-link{display:block}.desk{display:none}}
 .mine{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--card);border:2px solid var(--accent);border-radius:20px}.mine[hidden]{display:none}.mine p{flex:1 1 260px;margin:0}.mine .btn{flex:none}
 @media (hover:hover) and (pointer:fine){button:hover,.btn:hover{filter:brightness(1.12)}}
-@media print{:root{--bg:#fff;--card:#fff;--text:#000;--dim:#444;--border:#ccc}body{font-size:12pt}main{max-width:none;padding:0}aside,.mine{display:none}.hero{max-height:240px;width:auto;max-width:100%}.step-img{max-width:200px}ul.ing li,ol.steps>li{break-inside:avoid}}`;
+@media print{:root{--bg:#fff;--card:#fff;--text:#000;--dim:#444;--border:#ccc}body{font-size:12pt}main{max-width:none;padding:0}aside,.mine,.app-link,#noapp{display:none}.hero{max-height:240px;width:auto;max-width:100%}.step-img{max-width:200px}ul.ing li,ol.steps>li{break-inside:avoid}}`;
 
 function page(nonce: string, title: string, body: string, head = '', lang: Lang = 'en'): string {
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style nonce="${nonce}">${CSS}</style>${head}</head><body><main>${body}<footer>Shared from <a href="https://kinwall.family" rel="noopener">Kinwall</a></footer></main></body></html>`;
@@ -247,21 +247,30 @@ function send(c: Ctx, html: string, nonce: string, status: 200 | 404 | 429, stor
 /** One page and status for a family-only, stopped, archived-by-name or unknown link: nothing about
  * the recipe (no name, photo or preview tags), so neither outsiders nor link previews learn it exists.
  * Someone signed in to this family on this device goes on to the recipe (FAMILY_JS). */
-const missing = (c: Ctx, nonce: string, code: string, lang: Lang) => send(c, page(nonce, 'Kinwall', familyOnly(lang, code), familyHead(nonce), lang), nonce, 404);
-function familyOnly(lang: Lang, code: string, top?: string) {
+const missing = (c: Ctx, nonce: string, code: string, lang: Lang) => send(c, page(nonce, 'Kinwall', familyOnly(lang, code, shareUrl(c, code)), familyHead(nonce, smartBanner(shareUrl(c, code))), lang), nonce, 404);
+/** On phones the app comes first and the browser is a small second choice; computers sign in. */
+function familyOnly(lang: Lang, code: string, self: string, top?: string) {
   const { t } = words(lang);
+  const web = `/#/r/${encodeURIComponent(code)}`;
   return `<div data-code="${esc(code)}" id="link">${top ?? `<h1>${esc(t('Open this in Kinwall'))}</h1>`}<p>${esc(t("This link opens for the family who shared it. If that's your family, sign in to Kinwall to see it."))}</p>`
-    + `<p><a class="btn" href="/#/r/${esc(encodeURIComponent(code))}">${esc(t('Sign in to Kinwall'))}</a></p>${appLink(lang, `/r/${encodeURIComponent(code)}`)}<p class="hint">${esc(t('Not your family? Ask whoever sent it to turn on sharing with anyone who has the link.'))}</p></div>`;
+    + `${el('p', { class: 'desk' }, el('a', { class: 'btn', href: web }, esc(t('Sign in to Kinwall'))))}${appLink(lang, self)}${el('p', { class: 'app-link' }, el('a', { href: web }, esc(t('Continue in the browser'))))}<p class="hint">${esc(t('Not your family? Ask whoever sent it to turn on sharing with anyone who has the link.'))}</p></div>`;
 }
 const metaTags = (rows: string[][]) => rows.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('');
 const familyHead = (nonce: string, tags = '') => `${tags}<script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${FAMILY_JS}${APP_JS}})</script>`;
-/** Phones only (CSS): a quiet link to open this page in the Kinwall app, which shows the recipe when it's
- * signed in to this family and comes back here otherwise. The page can't know whether the app is there,
- * so it's never followed by itself, and when nothing opens a hint says why. */
+/** The app's link for a page here (kinwall-mobile src/links.ts schemeLink): the recipe in the app when
+ * it's signed in to this family, else this page in the browser. */
+const appUrl = (page: string) => 'kinwall://open?link=' + encodeURIComponent(page);
+/** iPhone and iPad Safari: Apple's own banner, opening the same link. The argument is percent-encoded,
+ * so no comma in it can end it early. */
+const smartBanner = (page: string) => metaTags([['name', 'apple-itunes-app', ['app-id=6825375031', 'app-argument=' + appUrl(page)].join(', ')]]);
+/** Phones only (CSS): a button to open this page in the Kinwall app. The page can't know whether the app
+ * is there, so it's never followed by itself, and when nothing opens a hint says where to get it. */
 function appLink(lang: Lang, page: string) {
   const { t } = words(lang);
-  return el('p', { class: 'app-link' }, el('a', { id: 'app', href: 'kinwall://open?link=' + encodeURIComponent(page) }, esc(t('Open in the Kinwall app'))))
-    + el('p', { class: 'hint', id: 'noapp', hidden: true }, esc(t("Nothing opened? The Kinwall app isn't on this phone, or it needs an update.")));
+  return el('p', { class: 'app-link' }, el('a', { id: 'app', class: 'btn', href: appUrl(page) }, esc(t('Open in the Kinwall app'))))
+    + el('div', { class: 'hint', id: 'noapp', hidden: true }, el('p', {}, esc(t("Nothing opened? The Kinwall app isn't on this phone, or it needs an update.")))
+      + el('p', { class: 'get' }, el('a', { href: 'https://apps.apple.com/us/app/kinwall/id6825375031' }, esc(t('Download on the App Store')))
+        + el('a', { href: 'https://docs.kinwall.family/getting-started/apps#android-closed-test' }, esc(t('Android: join the closed test')))));
 }
 /** An element with escaped attributes (true: present without a value) around `inner`, which is already HTML. */
 const el = (name: string, attrs: Record<string, string | true>, inner: string) =>
@@ -284,7 +293,7 @@ function previewPage(c: Ctx, nonce: string, lang: Lang, r: Recipe, code: string,
     ['name', 'twitter:card', hero ? 'summary_large_image' : 'summary'],
   ];
   const top = (hero ? `<img class=hero alt="" src="${esc(img)}">` : '') + `<h1>${esc(r.name)}</h1>`;
-  return send(c, page(nonce, r.name, familyOnly(lang, code, top), familyHead(nonce, metaTags(tags)), lang), nonce, 200, false);
+  return send(c, page(nonce, r.name, familyOnly(lang, code, self, top), familyHead(nonce, metaTags(tags) + smartBanner(self)), lang), nonce, 200, false);
 }
 
 // Signed in to this family on this device (the app's key in this origin's storage): which of our
@@ -349,10 +358,7 @@ recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags:
     steps.length && `<h2>Steps</h2><ol class="steps" role="list">${steps.map((s, i) => `<li>${s.title ? `<h3>${esc(s.title)}</h3>` : ''}${photo(r.steps?.[i]?.imageUrl) ? `<img class="step-img" src="/r/${at}/steps/${i + 1}/image" alt="Step ${i + 1}" loading="lazy">` : ''}${s.text ? `<p>${esc(s.text)}</p>` : ''}${s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>`,
     source && `<p class="src">Source: <a href="${esc(source)}" rel="noopener noreferrer nofollow">${esc(new URL(source).hostname.replace(/^www\./, ''))}</a></p>`,
   ].filter(Boolean).join('');
-  const aside = [
-    `<h2>Save to my Kinwall</h2><form id="save" data-url="${esc(self)}"><label for="addr">Your Kinwall address</label><div class="row"><input id="addr" type="text" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="yourfamily.kinwall.family" required><button type="submit">Save recipe</button></div><p class="hint">Opens your Kinwall to import this recipe. Remembered on this device.</p></form>`,
-    appLink(lang, self),
-  ].join('');
+  const aside = `<h2>Save to my Kinwall</h2><form id="save" data-url="${esc(self)}"><label for="addr">Your Kinwall address</label><div class="row"><input id="addr" type="text" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="yourfamily.kinwall.family" required><button type="submit">Save recipe</button></div><p class="hint">Opens your Kinwall to import this recipe. Remembered on this device.</p></form>`;
   // Link previews (iMessage, Discord, Slack…): the photo goes through this link like the page's own.
   const summary = r.description ? (r.description.length > 200 ? `${r.description.slice(0, 199)}…` : r.description) : meta;
   const preview = [
@@ -361,11 +367,11 @@ recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags:
     ...(hero ? [['property', 'og:image', `${self}/image`]] : []),
     ['name', 'twitter:card', hero ? 'summary_large_image' : 'summary'],
   ];
-  const head = `${metaTags(preview)}<script type="application/ld+json">${jsonScript(ld)}</script><script type="application/json" id="kinwall-recipe">${jsonScript(kinwallData(r, self))}</script><script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${SAVE_JS}${FAMILY_JS}${APP_JS}})</script>`;
+  const head = `${metaTags(preview)}${smartBanner(self)}<script type="application/ld+json">${jsonScript(ld)}</script><script type="application/json" id="kinwall-recipe">${jsonScript(kinwallData(r, self))}</script><script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${SAVE_JS}${FAMILY_JS}${APP_JS}})</script>`;
   // Hidden until FAMILY_JS finds this is one of the family's own recipes.
   const { t } = words(lang);
   const mine = `<div class="mine" id="mine" hidden><p><strong>${esc(t("This is in your family's Kinwall."))}</strong> ${esc(t('Open it there for your notes, plans and cook mode. Below is what others see.'))}</p><a class="btn" href="/">${esc(t('Open in Kinwall'))}</a></div>`;
-  return send(c, page(nonce, r.name, `<div id="link" data-code="${esc(shared.code)}" hidden></div>${mine}<article>${body}</article><aside>${aside}</aside>`, head), nonce, 200);
+  return send(c, page(nonce, r.name, `<div id="link" data-code="${esc(shared.code)}" hidden></div>${mine}${appLink(lang, self)}<article>${body}</article><aside>${aside}</aside>`, head), nonce, 200);
 });
 
 // Photos: only this recipe's own stored imageUrl (or a step's), fetched like /api/recipes/{id}/image.
