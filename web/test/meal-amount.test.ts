@@ -43,6 +43,14 @@ test('isPdfUrl / urlHost', () => {
   assert.equal(urlHost('https://www.hellofresh.com/recipes/x'), 'hellofresh.com')
 })
 
+test('sharedFrom: another family\'s page for a recipe from elsewhere names that family', async () => {
+  const { sharedFrom } = await import('../src/meal-date.ts')
+  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', 'https://www.seriouseats.com/tacos'), 'another.kinwall.family')
+  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', 'https://another.kinwall.family/r/tacos'), null, 'their own recipe: the source line says it')
+  assert.equal(sharedFrom('https://www.hellofresh.com/recipes/x', 'https://hellofresh.com/recipes/x'), null)
+  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', null), 'another.kinwall.family')
+})
+
 test('recipeTime / startBy', async () => {
   const { recipeTime, startBy } = await import('../src/meal-date.ts')
   assert.equal(recipeTime({ prepMinutes: 10, totalMinutes: 35 }), '35 min · 10 min prep')
@@ -63,4 +71,13 @@ test('mealForMember: eaters, the cook, and meals with nobody picked', async () =
   assert.equal(mealForMember(meal(['a', 'b']), 'c'), false)
   assert.equal(mealForMember(meal(['a'], 'c'), 'c'), true)
   assert.equal(mealForMember(meal([]), 'c'), true)
+})
+
+test('httpsHref: only an https page becomes a link', async () => {
+  const { httpsHref } = await import('../src/meal-date.ts')
+  assert.equal(httpsHref('https://another.kinwall.family/r/tacos'), 'https://another.kinwall.family/r/tacos')
+  assert.equal(httpsHref('javascript:alert(1)'), undefined)
+  assert.equal(httpsHref('http://example.com/'), undefined)
+  assert.equal(httpsHref('not a url'), undefined)
+  assert.equal(httpsHref(undefined), undefined)
 })

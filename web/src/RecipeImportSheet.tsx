@@ -3,7 +3,7 @@ import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { RecipeTagField, type RecipeTagChange } from './RecipeTags.tsx'
-import { ingredientAmount, recipeTime, urlHost } from './meal-date.ts'
+import { httpsHref, ingredientAmount, recipeTime, sharedFrom, urlHost } from './meal-date.ts'
 import type { Recipe, RecipePreview, RecipePreviewResult, RecipeTag, RecipeType } from './meal-types.ts'
 import { RecipeTypeField, type RecipeTypeChange } from './RecipeTypes.tsx'
 import type { TypeChoice } from './recipe-search.ts'
@@ -60,7 +60,12 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
     toast(preview!.updates && !asNew ? t('Updated: {name}', { name: saved.name }) : t('Saved: {name}', { name: saved.name })); onSaved(saved)
   })
 
-  if (!admin) return <Sheet title={t('Import a recipe')} variant="dialog" onClose={onClose} actions={<button className="btn btn-primary" onClick={onClose}>{t('OK')}</button>}>
+  // A kid's or wall device can't add it, but can still read the page it came from.
+  const pageHref = httpsHref(initialUrl.trim())
+  if (!admin) return <Sheet title={t('Import a recipe')} variant="dialog" onClose={onClose} actions={<>
+    {pageHref && <a key="see" className="btn btn-secondary" href={pageHref} target="_blank" rel="noopener noreferrer">{t('See the recipe')}</a>}
+    <button key="ok" className="btn btn-primary" onClick={onClose}>{t('OK')}</button>
+  </>}>
     <p>{t('Ask a grown-up to import this recipe. Recipes are added from a parent’s phone or computer.')}</p>
     {initialUrl && <p className="field-hint recipe-import-host">{urlHost(initialUrl)}</p>}
   </Sheet>
@@ -74,6 +79,8 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   const updates = preview?.updates
   const initialTags = library.find(recipe => recipe.id === updates?.id)?.tags
   const time = r && recipeTime(r)
+  // A recipe another Kinwall shared keeps its own source (a cooking site): say whose page it is too.
+  const from = link && r && sharedFrom(link, r.sourceUrl)
   // One sheet throughout (link or text, then the preview), so it doesn't slide in again at each stage.
   // Keyed buttons: React must not reuse the Back button as the submit button mid-click (the click
   // would then submit the form and read the recipe again).
@@ -93,14 +100,16 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
           onChange={setTagIds} onCatalogChange={onTagChanged} />
         <div className="field"><label htmlFor={`${id}-servings`}>{t('Servings')}</label><input id={`${id}-servings`} type="number" min="1" max="10000" step="any" value={servings || ''} onChange={e => setServings(Number(e.target.value))} /></div>
       </fieldset>
+      {from && <p className="field-hint recipe-import-host">{t('From {address}', { address: from })}</p>}
       {(time || r.sourceUrl) && <p className="recipe-time">{[time && `⏱ ${time}`, r.sourceUrl && urlHost(r.sourceUrl)].filter(Boolean).join(' · ')}</p>}
       {r.description && <p>{r.description}</p>}
       {r.imageUrl && <p className="field-hint">{t('The photo appears after saving.')}</p>}
       {preview.warnings.length > 0 && <ul className="recipe-import-warnings" role="status">{preview.warnings.map(w => <li key={w}>{w}</li>)}</ul>}
-      <details className="meal-projection-item"><summary>{tn(r.ingredients.length, '{n} ingredient', '{n} ingredients')}</summary>
+      {/* Opened from a shared link, the person hasn't seen the recipe yet: show it all. */}
+      <details className="meal-projection-item" open={!!initialUrl}><summary>{tn(r.ingredients.length, '{n} ingredient', '{n} ingredients')}</summary>
         <ul className="meal-ingredients">{r.ingredients.map((i, n) => <li key={n}><strong>{i.name}</strong>{i.quantity !== null && <> — {ingredientAmount(i.quantity, i.unit, null)}</>}</li>)}</ul>
       </details>
-      <details className="meal-projection-item"><summary>{tn(r.steps.length, '{n} step', '{n} steps')}</summary>
+      <details className="meal-projection-item" open={!!initialUrl}><summary>{tn(r.steps.length, '{n} step', '{n} steps')}</summary>
         <ol className="recipe-steps">{r.steps.map((s, n) => <li key={n}>{s.title && <strong>{s.title}: </strong>}{s.text || s.bullets.join(' ')}</li>)}</ol>
       </details>
       {errorLine}
