@@ -1289,5 +1289,8 @@
   "Nothing opened? The Kinwall app isn't on this phone, or it needs an update.": "Rien ne s’est ouvert ? L’app Kinwall n’est pas sur ce téléphone, ou elle doit être mise à jour.",
   "{name} shared a recipe: {recipe}": "{name} a partagé une recette : {recipe}",
   "error|Pick someone to send it to.": "Choisis à qui l’envoyer.",
-  "error|Pick who's sending.": "Choisis qui envoie."
+  "error|Pick who's sending.": "Choisis qui envoie.",
+  "Continue in the browser": "Continuer dans le navigateur",
+  "Download on the App Store": "Télécharger dans l’App Store",
+  "Android: join the closed test": "Android : rejoindre le test fermé"
 }

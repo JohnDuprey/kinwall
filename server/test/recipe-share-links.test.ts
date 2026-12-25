@@ -55,7 +55,7 @@ test('links: readable by default, family-only until made public; old public link
   assert.equal(priv.status, 404);
   assert.equal(none.status, 404);
   assert.equal(badToken.status, 404);
-  const neutral = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|href="kinwall:[^"]*"/g, '');
+  const neutral = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|href="kinwall:[^"]*"|app-argument=[^"]*/g, '');
   assert.equal(neutral(priv.html), neutral(none.html), 'private and unknown links look the same');
   assert.equal(neutral(priv.html), neutral(badToken.html));
   for (const leak of ['Kofta', 'og:', 'ld+json', '/image']) assert.ok(!priv.html.includes(leak), leak);
@@ -223,7 +223,7 @@ test('previews: a family-only link with its code shows only the name and photo; 
       assert.equal(a.status, unknown.status, label);
       const norm = (h: Headers) => [...h].filter(([k]) => k !== 'content-security-policy' && k !== 'content-length').map(([k, v]) => `${k}: ${v}`).join('\n');
       assert.equal(norm(a.headers), norm(unknown.headers), label);
-      const body = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|href="kinwall:[^"]*"/g, '');
+      const body = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|href="kinwall:[^"]*"|app-argument=[^"]*/g, '');
       assert.equal(body(a.html), body(unknown.html), label);
     };
     same(await fetchAs('/r/baked-kofta-tacos', PREVIEWERS[0]), 'no code');
@@ -260,15 +260,38 @@ async function createAppRequest(f: ReturnType<typeof family>, path: string, ua: 
   return { status: res.status, headers: res.headers, html: await res.text() };
 }
 
-test('app link: phones get a quiet kinwall:// link on every /r/ page, never followed by itself', async () => {
+test('app link: on phones the app is the first choice on every /r/ page, never followed by itself', async () => {
   const f = family();
   const r = await f.recipe('Tacos');
+  const share = await f.json(`/api/recipes/${r.id}/share`, 'POST');
+  const preview = (await f.request(new URL(share.url).pathname + new URL(share.url).search, 'GET', undefined, '')).text();
+  const familyOnlyPages = [await preview, (await f.page('not-a-link')).html];
   await f.json(`/api/recipes/${r.id}/share`, 'POST', { public: true });
-  for (const html of [(await f.page('tacos')).html, (await f.page('not-a-link')).html]) {
-    assert.match(html, /<p class="app-link"><a id="app" href="kinwall:\/\/open\?link=[^"]+">Open in the Kinwall app<\/a><\/p>/);
+  const pub = (await f.page('tacos')).html;
+  for (const html of [...familyOnlyPages, pub]) {
+    assert.match(html, /<p class="app-link"><a id="app" class="btn" href="kinwall:\/\/open\?link=https%3A%2F%2Fourfamily\.kinwall\.test%2Fr%2F[^"]+">Open in the Kinwall app<\/a><\/p>/);
     assert.match(html, /\.app-link\{display:none[^}]*\}/, 'hidden unless the media query below says phone');
-    assert.match(html, /@media \(pointer:coarse\) and \(max-width:700px\)[^{]*\{\.app-link\{display:block\}\}/);
-    assert.match(html, /<p class="hint" id="noapp" hidden>/, 'a hint when nothing opens');
+    assert.match(html, /@media \(pointer:coarse\) and \(max-width:700px\)[^{]*\{\.app-link\{display:block\}\.desk\{display:none\}\}/);
+    // Nothing opened: where to get it, and that an old one may need an update.
+    assert.match(html, /<div class="hint" id="noapp" hidden><p>Nothing opened\? The Kinwall app isn&#39;t on this phone, or it needs an update\.<\/p><p class="get"><a href="https:\/\/apps\.apple\.com\/us\/app\/kinwall\/id6825375031"[^>]*>Download on the App Store<\/a><a href="https:\/\/docs\.kinwall\.family\/getting-started\/apps#android-closed-test"[^>]*>Android: join the closed test<\/a><\/p><\/div>/);
+    // iPhone: Apple's own banner, opening the same link in the app.
+    assert.match(html, /<meta name="apple-itunes-app" content="app-id=6825375031, app-argument=kinwall:\/\/open\?link=https%3A%2F%2Fourfamily\.kinwall\.test%2Fr%2F[^",]+">/);
     assert.doesNotMatch(html, /location\.(href|replace)\s*=\s*['"]kinwall:|location\.assign\(['"]kinwall:/, 'only a tap opens it');
   }
+  // Family-only: on phones the browser is a small second choice; computers keep signing in first.
+  for (const html of familyOnlyPages) {
+    assert.match(html, /<p class="desk"><a class="btn" href="\/#\/r\/[^"]+">Sign in to Kinwall<\/a><\/p><p class="app-link"><a id="app"[^]*<p class="app-link"><a href="\/#\/r\/[^"]+">Continue in the browser<\/a><\/p>/);
+  }
+  // Public: the app button sits above the recipe, under the family's banner, and the save form stays.
+  assert.ok(pub.indexOf('id="app"') < pub.indexOf('<article>') && pub.indexOf('id="mine"') < pub.indexOf('id="app"'));
+  assert.match(pub, /\.mine:not\(\[hidden\]\)~\.app-link \.btn\{[^}]*background:none/, "beside the family's banner it's a quiet link, not a second button");
+  assert.match(pub, /<h2>Save to my Kinwall<\/h2>/);
+});
+
+test('app link: the banner argument is encoded, and commas never break it', async () => {
+  const f = family();
+  const html = (await f.request('/r/a,b%22c', 'GET', undefined, '')).text();
+  const meta = /<meta name="apple-itunes-app" content="([^"]*)">/.exec(await html)![1];
+  assert.equal(meta, 'app-id=6825375031, app-argument=kinwall://open?link=https%3A%2F%2Fourfamily.kinwall.test%2Fr%2Fa%252Cb%2522c');
+  assert.equal(meta.split(',').length, 2);
 });
