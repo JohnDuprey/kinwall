@@ -364,6 +364,11 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
   const id = rawId ? decodeURIComponent(rawId) : undefined
   const method = options.method ?? 'GET'
   const body = options.body ? JSON.parse(String(options.body)) : {}
+  if (resource === 'recipe-shares') { // POST api/recipe-shares/find: the demo's own links
+    const found = recipes.find(r => r.share && decodeURIComponent(new URL(r.share.url).pathname.slice(3)) === body.link)
+    if (!found) throw new Error('not found')
+    return { recipeId: found.id }
+  }
   if (resource === 'meal-kits') {
     if (method === 'GET') return mockMealKits()
     if (mock.demoKid()) throw new Error('A grown-up must do that.')
@@ -441,10 +446,12 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
       return old ? result[0] : result
     }
     if (action === 'share') {
-      // The demo's links go nowhere: there's no server to show the page.
-      const share = method === 'DELETE' ? null : old!.share ?? { url: `${location.origin}/r/demo-${old!.id}`, createdAt: new Date().toISOString() }
+      // The demo's links go nowhere: there's no server to show the page. Like the server: readable, family-only first.
+      const before = old!.share ?? { url: '', createdAt: new Date().toISOString(), public: false, readable: true }
+      const next = method === 'DELETE' ? null : { ...before, public: body.public ?? before.public, readable: body.readable ?? before.readable }
+      const share = next && { ...next, url: `${location.origin}/r/${next.readable ? old!.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'recipe' : `Demo_${old!.id}`}${next.public ? '' : `?p=Demo${body.newPreview ? Date.now() : ''}`}` }
       recipes = recipes.map(r => r.id === id ? { ...r, share } : r)
-      return share ? { ...share, token: `demo-${old!.id}` } : { ok: true }
+      return share ? { ...share, token: `Demo_${old!.id}` } : { ok: true }
     }
     if (action === 'link-uses') {
       const basics = recipes.filter(r => r.kind === 'basic' && (!r.archived || r.id === id))

@@ -47,7 +47,9 @@ export interface RecipeInput {
 }
 export interface RecipeRating { average: number | null; count: number; byMember: Record<string, number> /* member id -> 1-5 stars */ }
 /** A recipe's public link (/r/{token}); parents' devices only. */
-export interface RecipeShare { url: string; createdAt: string }
+/** A recipe's link: `public` opens it for anyone, else only for people signed in to the family;
+ * `readable` makes it the recipe's name, else the hard-to-guess code. */
+export interface RecipeShare { url: string; createdAt: string; public: boolean; readable: boolean }
 export interface Recipe extends Omit<RecipeInput, 'ingredients' | 'tagIds' | 'customTypeId'> {
   customType?: RecipeType | null
   kits?: MealKit[]

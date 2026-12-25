@@ -331,7 +331,7 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
     const { mockWeeklyPlanningRequest } = await import('./mock-weekly-planning.ts')
     return mockWeeklyPlanningRequest(path, opts) as Promise<T>
   }
-  if (MOCK && /^api\/(meal-kits|meals|recipes|recipe-tags|recipe-types|restaurants)([/?]|$)/.test(path)) {
+  if (MOCK && /^api\/(meal-kits|meals|recipes|recipe-shares|recipe-tags|recipe-types|restaurants)([/?]|$)/.test(path)) {
     const { mockMealRequest } = await import('./mock-meals.ts')
     return mockMealRequest(path, opts) as Promise<T>
   }
@@ -469,7 +469,10 @@ export const api = {
   // A basic: link it to the other recipes' unlinked lines that name it.
   linkBasicUses: (id: string) => post<{ linked: number }>(`api/recipes/${encodeURIComponent(id)}/link-uses`),
   // A recipe's public link: made once (asking again returns the same one), and turned off.
-  shareRecipe: (id: string) => post<RecipeShare & { token: string }>(`api/recipes/${encodeURIComponent(id)}/share`),
+  /** The recipe's link, made family-only the first time; `public` and `readable` change who it opens for. */
+  shareRecipe: (id: string, change?: { public?: boolean; readable?: boolean; newPreview?: boolean }) => post<RecipeShare & { token: string }>(`api/recipes/${encodeURIComponent(id)}/share`, change),
+  /** Which of the family's recipes a /r/ link opens (what follows /r/). Rejects for any other link. */
+  findSharedRecipe: (link: string) => post<{ recipeId: string }>('api/recipe-shares/find', { link }),
   unshareRecipe: (id: string) => del(`api/recipes/${encodeURIComponent(id)}/share`),
   // null clears the member's rating.
   rateRecipe: (id: string, memberId: string, stars: number | null) => put<Recipe>(`api/recipes/${encodeURIComponent(id)}/rating`, { memberId, stars }),

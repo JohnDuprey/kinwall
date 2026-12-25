@@ -1246,5 +1246,16 @@
   "error|That recipe type is no longer available.": "Diese Rezeptart gibt es nicht mehr.",
   "error|That year hasn’t happened yet.": "Dieses Jahr ist noch nicht da.",
   "error|There is no year in review for that.": "Dafür gibt es keinen Jahresrückblick.",
-  "error|This device can only show its own year.": "Dieses Gerät kann nur sein eigenes Jahr zeigen."
+  "error|This device can only show its own year.": "Dieses Gerät kann nur sein eigenes Jahr zeigen.",
+  "A recipe from our family's Kinwall": "Ein Rezept aus dem Kinwall unserer Familie",
+  "error|Send { public?, readable?, newPreview? } or no body": "Sende { public?, readable?, newPreview? } oder nichts",
+  "Not your family? Ask whoever sent it to turn on sharing with anyone who has the link.": "Nicht deine Familie? Bitte die Person, die ihn geschickt hat, das Teilen mit allen mit dem Link einzuschalten.",
+  "Open in Kinwall": "In Kinwall öffnen",
+  "Open it there for your notes, plans and cook mode. Below is what others see.": "Öffne es dort für eure Notizen, Pläne und den Kochmodus. Darunter siehst du, was andere sehen.",
+  "Open this in Kinwall": "In Kinwall öffnen",
+  "Sign in to Kinwall": "Bei Kinwall anmelden",
+  "This is in your family's Kinwall.": "Das ist im Kinwall deiner Familie.",
+  "This link opens for the family who shared it. If that's your family, sign in to Kinwall to see it.": "Dieser Link öffnet sich für die Familie, die ihn geteilt hat. Wenn das deine Familie ist, melde dich bei Kinwall an.",
+  "Open in the Kinwall app": "In der Kinwall-App öffnen",
+  "Nothing opened? The Kinwall app isn't on this phone, or it needs an update.": "Nichts passiert? Die Kinwall-App ist nicht auf diesem Handy oder braucht ein Update."
 }

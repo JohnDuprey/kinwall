@@ -13,6 +13,9 @@ import { castScreen, screenParam, withoutScreenParam } from './cast.ts'
 import { watchKeyboard } from './keyboard.ts'
 import { watchIsland } from './safeArea.ts'
 import { setLang, startLang, t } from './i18n.ts'
+import { ROUTES } from './shareLink.ts'
+// Before the first render: the Kinwall phone app reads this to know #/r/ is here (shareLink.ts).
+document.documentElement.dataset.routes = ROUTES
 markNativeApp()
 window.addEventListener('kinwallnative', markNativeApp)
 window.addEventListener(IMPORT_CONTACTS_EVENT, e => { receiveSharedContacts((e as CustomEvent).detail) })

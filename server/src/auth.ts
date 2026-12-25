@@ -219,6 +219,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   { method: 'GET', pattern: /^\/api\/(recipes|meals)\/[^/]+\/source\.pdf$/ }, // the recipe card viewer
   { method: 'GET', pattern: /^\/api\/(recipes|meals)\/[^/]+\/image$/ }, // recipe photos
   { method: 'GET', pattern: /^\/api\/recipes\/[^/]+\/steps\/\d+\/image$/ }, // recipe step photos
+  { method: 'POST', pattern: /^\/api\/recipe-shares\/find$/ }, // which of our recipes a /r/ link is (a family link opens on any of the family's screens)
   { method: 'GET', pattern: /^\/api\/meals(\/(?!projection$)[^/]+)?$/ }, // not the shopping projection (admin)
   { method: 'PATCH', pattern: /^\/api\/meals\/[^/]+$/ }, // route restricts assigned devices to notes/status
   { method: 'GET', pattern: /^\/api\/restaurants(\/[^/]+)?$/ }, // the restaurant binder, read-only (parents edit it)

@@ -122,7 +122,7 @@ test('tagged recipe reimport and public sharing keep household labels private', 
   assert.deepEqual((await json(`${recipeUrl}/${recipeId}`)).tags, [dinner]);
   assert.equal((await json(`${recipeUrl}/import`, 'POST', input)).recipeId, recipeId);
   assert.deepEqual((await json(`${recipeUrl}/${recipeId}`)).tags, [dinner]);
-  const share = await json(`${recipeUrl}/${recipeId}/share`, 'POST');
+  const share = await json(`${recipeUrl}/${recipeId}/share`, 'POST', { public: true });
   const page = await request(`/r/${share.token}`, 'GET', undefined, '');
   assert.equal(page.status, 200);
   assert.doesNotMatch(await page.text(), /Weeknight meals/);

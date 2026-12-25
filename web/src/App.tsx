@@ -6,6 +6,7 @@ import { Suspense, lazy, Fragment, useCallback, useEffect, useLayoutEffect, useM
 import { navRailFit } from './navRailFit.ts'
 import { hashPath } from './hashQuery.ts'
 import { encode } from 'uqr'
+import { inAppShareHash, shareCodeOfHash } from './shareLink.ts'
 import { api, checkKey, clearKey, getKey, OFFLINE_MESSAGE, onSynced, setAdminKey, setKey, useOffline, usePoll, useSaveState, verifyAdminKey, ApiError, MOCK } from './api.ts'
 import { dayStartDue } from './medications.ts'
 import { AppContext, useApp, type ToastAction } from './AppContext.tsx'
@@ -249,6 +250,34 @@ function useHashTab() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
   return tab
+}
+
+/** Recipe links in the app (shareLink.ts): #/r/{code} opens that recipe when it's one of the family's,
+ * else the page everyone sees (it says when a link isn't shared). A tap on one of this server's /r/
+ * links inside the app goes the same way instead of to the public page. Signed out, the sign-in shows
+ * and #/r/ waits for it. */
+function useShareLinks(hasKey: boolean) {
+  useEffect(() => {
+    if (!hasKey) return
+    const open = () => {
+      const code = shareCodeOfHash(location.hash)
+      if (code === null) return
+      api.findSharedRecipe(code).then(
+        r => location.replace(`#/meals?recipe=${encodeURIComponent(r.recipeId)}`),
+        () => { if (!MOCK) location.replace(`/r/${encodeURIComponent(code)}`) },
+      )
+    }
+    const tap = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = e.target instanceof Element ? e.target.closest('a[href]') : null
+      const hash = a instanceof HTMLAnchorElement ? inAppShareHash(a.href, location.origin) : null
+      if (hash) { e.preventDefault(); location.hash = hash }
+    }
+    open()
+    window.addEventListener('hashchange', open)
+    document.addEventListener('click', tap)
+    return () => { window.removeEventListener('hashchange', open); document.removeEventListener('click', tap) }
+  }, [hasKey])
 }
 
 /** A new build deployed while this tab stayed open (sw.js caches nothing, so a reload is all it
@@ -1274,6 +1303,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const { mode: navMode } = useNavMode()
   const isPhone = useIsPhone()
   const updateAvailable = useUpdateAvailable(hasKey, scope)
+  useShareLinks(hasKey)
   const device = useDeviceAppearance()
   const wall = isWallScreen(scope, device)
   // A parent's own phone (not a wall screen or a kid's device) runs compact by default (density.ts).
