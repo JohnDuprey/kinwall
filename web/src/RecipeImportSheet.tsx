@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
@@ -36,6 +36,10 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   const [error, setError] = useState('')
   // The details to save it with (name, type, tags, servings) start folded: the defaults are fine to save as is.
   const [details, setDetails] = useState(false)
+  // Saving without a name: Edit details opens and the name field gets focus, with its own error.
+  const [nameMissing, setNameMissing] = useState(0)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
   const failed = (e: unknown) => setError(e instanceof Error ? e.message : t('Something went wrong.'))
   const show = (result: RecipePreviewResult) => { setPreview(result); setTagIds(undefined); setName(result.recipe.name); setKind(previewType(result.recipe)); setServings(result.recipe.servings ?? 4) }
   const run = async (action: () => Promise<void>) => {
@@ -49,20 +53,28 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- only the link the sheet opened with
 
   // asNew: keep the recipe this page's address already belongs to and add another one.
-  const save = (asNew = false) => run(async () => {
-    const r = preview!.recipe
-    if (!name.trim()) { setDetails(true); throw new Error(t('Give the recipe a name.')) }
-    // Updating a recipe already imported from this page keeps its type unless the person changed it here.
-    const keepsKind = !!preview!.updates && !asNew && sameType(kind, previewType(r))
-    const common = { tagIds, name: name.trim(), description: r.description, prepMinutes: r.prepMinutes, totalMinutes: r.totalMinutes, steps: r.steps,
-      ...(!keepsKind && kind), ...(r.makes !== undefined && { makes: r.makes }) }
-    // From a page: keyed by its address, so importing it again updates this recipe.
-    const saved = r.sourceUrl && !asNew
-      ? await api.getRecipe((await api.importRecipe({ ...common, source: 'web', externalId: r.sourceUrl, sourceUrl: r.sourceUrl, ...(r.imageUrl && { imageUrl: r.imageUrl }), servings, ingredients: r.ingredients.map(i => i.qualifier !== undefined ? i : i.text) })).recipeId)
-      : await api.createRecipe({ ...common, instructions: null, preparationNotes: null, sourceUrl: r.sourceUrl, ...(r.imageUrl && { imageUrl: r.imageUrl }), defaultServings: servings, archived: false,
-        ingredients: r.ingredients.map(({ name, quantity, unit, qualifier, preparation, category }, sort) => ({ name, quantity, unit, preparation: preparation ?? null, qualifier: qualifier ?? null, category: category ?? null, sort })) })
-    toast(preview!.updates && !asNew ? t('Updated: {name}', { name: saved.name }) : t('Saved: {name}', { name: saved.name })); onSaved(saved)
-  })
+  const save = (asNew = false) => {
+    if (!name.trim()) { setDetails(true); setError(''); setNameMissing(n => n + 1); return }
+    return run(async () => {
+      const r = preview!.recipe
+      // Updating a recipe already imported from this page keeps its type unless the person changed it here.
+      const keepsKind = !!preview!.updates && !asNew && sameType(kind, previewType(r))
+      const common = { tagIds, name: name.trim(), description: r.description, prepMinutes: r.prepMinutes, totalMinutes: r.totalMinutes, steps: r.steps,
+        ...(!keepsKind && kind), ...(r.makes !== undefined && { makes: r.makes }) }
+      // From a page: keyed by its address, so importing it again updates this recipe.
+      const saved = r.sourceUrl && !asNew
+        ? await api.getRecipe((await api.importRecipe({ ...common, source: 'web', externalId: r.sourceUrl, sourceUrl: r.sourceUrl, ...(r.imageUrl && { imageUrl: r.imageUrl }), servings, ingredients: r.ingredients.map(i => i.qualifier !== undefined ? i : i.text) })).recipeId)
+        : await api.createRecipe({ ...common, instructions: null, preparationNotes: null, sourceUrl: r.sourceUrl, ...(r.imageUrl && { imageUrl: r.imageUrl }), defaultServings: servings, archived: false,
+          ingredients: r.ingredients.map(({ name, quantity, unit, qualifier, preparation, category }, sort) => ({ name, quantity, unit, preparation: preparation ?? null, qualifier: qualifier ?? null, category: category ?? null, sort })) })
+      toast(preview!.updates && !asNew ? t('Updated: {name}', { name: saved.name }) : t('Saved: {name}', { name: saved.name })); onSaved(saved)
+    })
+  }
+  // After the details open (this render), so the field exists to focus.
+  useEffect(() => { if (nameMissing) nameRef.current?.focus() }, [nameMissing])
+  // The error line sits after a long recipe, and Save is pinned to the bottom: bring it into view
+  // wherever the person had scrolled to (role="alert" announces it either way). A jump, not a smooth
+  // scroll: an error should be seen at once.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'center' }) }, [error])
 
   // A kid's or wall device can't add it, but can still read the page it came from.
   const pageHref = httpsHref(initialUrl.trim())
@@ -77,7 +89,7 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   const fallback = mode === 'url'
     ? <button type="button" className="link-btn" onClick={() => { setMode('text'); setError('') }}>{t('Paste the recipe text instead')}</button>
     : <button type="button" className="link-btn" onClick={() => { setMode('url'); setError('') }}>{t('Use a link instead')}</button>
-  const errorLine = error && <p className="field-error" role="alert">{error}</p>
+  const errorLine = error && <p ref={errorRef} className="field-error" role="alert">{error}</p>
 
   const r = preview?.recipe
   const updates = preview?.updates
@@ -114,7 +126,9 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
         <details className="settings-disclosure" open={details || !r.name} onToggle={e => setDetails(e.currentTarget.open)}>
           <summary>{t('Edit details')}</summary>
           <fieldset className="meal-fieldset" disabled={busy}>
-            <div className="field"><label htmlFor={`${id}-name`}>{t('Name')}</label><input id={`${id}-name`} type="text" required maxLength={200} value={name} onChange={e => setName(e.target.value)} /></div>
+            <div className="field"><label htmlFor={`${id}-name`}>{t('Name')}</label><input ref={nameRef} id={`${id}-name`} type="text" required maxLength={200} value={name} onChange={e => { setName(e.target.value); setNameMissing(0) }}
+              aria-invalid={nameMissing > 0 && !name.trim() || undefined} aria-describedby={nameMissing && !name.trim() ? `${id}-name-error` : undefined} />
+              {nameMissing > 0 && !name.trim() && <p className="field-error" id={`${id}-name-error`} role="alert">{t('Give the recipe a name.')}</p>}</div>
             <RecipeTypeField id={`${id}-kind`} value={kind} onChange={setKind} types={typeCatalog} onTypesChange={onTypeChanged} />
             <RecipeTagField recipe={{ ...r, name, kind: kind.kind, customType: typeCatalog.find(type => type.id === kind.customTypeId), id: updates?.id }} library={library} catalog={tagCatalog} initial={initialTags} value={tagIds ?? initialTags?.map(tag => tag.id) ?? []}
               onChange={setTagIds} onCatalogChange={onTagChanged} />
