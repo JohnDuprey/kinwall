@@ -149,6 +149,7 @@ export const RecipeUrlImportSchema = z.object({
   customTypeId: customTypeId.optional(),
   url: z.string().trim().url().max(2000).describe('A recipe page (https). Read from its schema.org Recipe data.'),
   save: z.boolean().optional().describe('Also save it (source "web", keyed by the page address: importing it again updates the same recipe). Default: preview only.'),
+  photo: z.boolean().optional().describe('Preview only: also return the page\'s photo inline as `photo` (a data: image), so it can be shown before saving.'),
 }).strict().openapi('RecipeUrlImport');
 export const RecipeTextParseSchema = z.object({
   text: z.string().min(1).max(100000).describe('The recipe as text: a name, an "Ingredients" heading over one ingredient per line, then a "Directions" (or Instructions, Method, Steps) heading over the steps.'),
@@ -158,6 +159,7 @@ export const RecipePreviewResultSchema = z.object({
   recipe: RecipePreviewSchema, warnings: z.array(z.string()),
   recipeId: z.string().optional().describe('With save: the saved recipe.'), created: z.boolean().optional(),
   updates: z.object({ id: z.string(), name: z.string() }).optional().describe('Preview only: the recipe already imported from this address, which saving replaces.'),
+  photo: z.string().optional().describe('Preview with photo: true: the recipe\'s photo as a data: image (JPEG, PNG, WebP or GIF, at most 1.5 MB). Left out when there is none or it could not be fetched.'),
 }).openapi('RecipePreviewResult');
 export const RecipeSnapshotSchema = z.object({ name: z.string(), defaultServings: servings, prepMinutes: minutes.optional(), totalMinutes: minutes.optional(), ingredients: z.array(IngredientSchema) }).openapi('RecipeSnapshot');
 // Order nights: a dining_out meal from a restaurant in the binder, and each person's order.

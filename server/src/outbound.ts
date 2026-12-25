@@ -219,8 +219,8 @@ export function sniffImage(b: Uint8Array): string | null {
 }
 
 // A recipe's photo (its imageUrl), or a book cover: 8 MB, JPEG/PNG/WebP/GIF by header and by magic bytes.
-export async function fetchRecipeImage(env: FeedEnv, raw: string, what = 'recipe image'): Promise<{ image: Uint8Array<ArrayBuffer>; type: string; etag: string | null } | { error: string; status: 400 | 502 }> {
-  const r = await fetchRecordUrl(env, raw, what, { Accept: 'image/webp,image/jpeg,image/png,image/gif' }, MAX_RECIPE_IMAGE_BYTES, (t) => /^image\/(jpeg|png|webp|gif)$/.test(t) || t === 'application/octet-stream');
+export async function fetchRecipeImage(env: FeedEnv, raw: string, what = 'recipe image', max = MAX_RECIPE_IMAGE_BYTES): Promise<{ image: Uint8Array<ArrayBuffer>; type: string; etag: string | null } | { error: string; status: 400 | 502 }> {
+  const r = await fetchRecordUrl(env, raw, what, { Accept: 'image/webp,image/jpeg,image/png,image/gif' }, max, (t) => /^image\/(jpeg|png|webp|gif)$/.test(t) || t === 'application/octet-stream');
   if ('error' in r) return r;
   const type = sniffImage(r.bytes);
   if (!type) return { error: `${what} is not a JPEG, PNG, WebP or GIF`, status: 502 };

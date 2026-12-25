@@ -76,7 +76,8 @@ export interface RecipePreview {
   customTypeId?: string | null // a page already saved: that recipe's own type
 }
 // updates: the recipe already imported from this address, which saving replaces.
-export interface RecipePreviewResult { recipe: RecipePreview; warnings: string[]; updates?: { id: string; name: string } }
+// photo: the page's photo as a data: image, when asked for (previewRecipeUrl) and it could be fetched.
+export interface RecipePreviewResult { recipe: RecipePreview; warnings: string[]; updates?: { id: string; name: string }; photo?: string }
 /** POST /api/recipes/import: upserts by source + externalId (a web recipe is keyed by its address). */
 export interface RecipeImport {
   kit?: { receivedOn: string; quantity?: number; servings?: number; provider?: string }

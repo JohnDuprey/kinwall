@@ -1,6 +1,6 @@
 import { addDays, startOfWeek } from 'date-fns'
 import { dateKey } from './date.ts'
-import type { MealKind, MealSlot, MealStatus, RecipeKind } from './meal-types.ts'
+import type { MealKind, MealSlot, MealStatus, RecipeIngredient, RecipeKind, RecipePreview } from './meal-types.ts'
 import { asShown, showsFor, type Shown } from './family.ts'
 import { ordersInLabel } from './orders.ts'
 import { typeValue } from './recipe-search.ts'
@@ -99,11 +99,13 @@ export function isPdfUrl(url: string): boolean {
 export function urlHost(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' }
 }
-/** The address a recipe was read from, when it isn't its source's (another family's shared Kinwall
- * page for a recipe from a cooking site): "another.kinwall.family". Null when they're the same site. */
-export function sharedFrom(link: string, sourceUrl: string | null | undefined): string | null {
-  const host = urlHost(link)
-  return host && host !== urlHost(sourceUrl ?? '') ? host : null
+/** Where an import came from, for its recipe view: `from` is the page that was read (another family's
+ * Kinwall, or the cooking site pasted) and `source` the recipe's own source when that's another site
+ * (a recipe the other family imported from a cooking site). */
+export function importSources(link: string | undefined, sourceUrl: string | null | undefined): { from: string | null; source: string | null } {
+  const from = link ? urlHost(link) || null : null
+  const source = sourceUrl ? urlHost(sourceUrl) || null : null
+  return { from, source: source === from ? null : source }
 }
 /** The link re-built from its parsed parts when it's https, so only a web page ever becomes a link's href. */
 export function httpsHref(link: string | undefined): string | undefined {
@@ -111,6 +113,11 @@ export function httpsHref(link: string | undefined): string | undefined {
     const u = new URL(link ?? '')
     return u.protocol === 'https:' ? `https://${u.host}${u.pathname}${u.search}${u.hash}` : undefined
   } catch { return undefined }
+}
+/** An import preview's ingredients in the shape the recipe view lists them (IngredientList), amounts as written. */
+export function previewIngredients(r: Pick<RecipePreview, 'ingredients'>): RecipeIngredient[] {
+  return r.ingredients.map((i, n) => ({ id: String(n), name: i.name || i.text, quantity: i.quantity, unit: i.unit, qualifier: i.qualifier ?? null, preparation: i.preparation ?? null,
+    category: i.category ?? null, sort: n, normalizedName: '', scalable: false }))
 }
 type Times = { prepMinutes?: number | null; totalMinutes?: number | null } | null | undefined
 export const minutesLabel = (m: number) => m >= 60 ? (m % 60 ? t('{h} hr {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} hr', { h: m / 60 })) : t('{n} min', { n: m })

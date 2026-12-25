@@ -43,12 +43,13 @@ test('isPdfUrl / urlHost', () => {
   assert.equal(urlHost('https://www.hellofresh.com/recipes/x'), 'hellofresh.com')
 })
 
-test('sharedFrom: another family\'s page for a recipe from elsewhere names that family', async () => {
-  const { sharedFrom } = await import('../src/meal-date.ts')
-  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', 'https://www.seriouseats.com/tacos'), 'another.kinwall.family')
-  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', 'https://another.kinwall.family/r/tacos'), null, 'their own recipe: the source line says it')
-  assert.equal(sharedFrom('https://www.hellofresh.com/recipes/x', 'https://hellofresh.com/recipes/x'), null)
-  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', null), 'another.kinwall.family')
+test('importSources: the page read, then the recipe\'s own source only when it\'s another site', async () => {
+  const { importSources } = await import('../src/meal-date.ts')
+  assert.deepEqual(importSources('https://another.kinwall.family/r/tacos', 'https://www.seriouseats.com/tacos'), { from: 'another.kinwall.family', source: 'seriouseats.com' })
+  assert.deepEqual(importSources('https://another.kinwall.family/r/tacos', 'https://another.kinwall.family/r/tacos'), { from: 'another.kinwall.family', source: null }, 'their own recipe')
+  assert.deepEqual(importSources('https://www.hellofresh.com/recipes/x', 'https://hellofresh.com/recipes/x'), { from: 'hellofresh.com', source: null })
+  assert.deepEqual(importSources(undefined, 'https://example.com/toast'), { from: null, source: 'example.com' }, 'pasted text')
+  assert.deepEqual(importSources('https://another.kinwall.family/r/tacos', null), { from: 'another.kinwall.family', source: null })
 })
 
 test('recipeTime / startBy', async () => {
@@ -80,4 +81,16 @@ test('httpsHref: only an https page becomes a link', async () => {
   assert.equal(httpsHref('http://example.com/'), undefined)
   assert.equal(httpsHref('not a url'), undefined)
   assert.equal(httpsHref(undefined), undefined)
+})
+
+test('previewIngredients: an import preview lists like a saved recipe, amounts as written', async () => {
+  const { previewIngredients } = await import('../src/meal-date.ts')
+  const rows = previewIngredients({ ingredients: [
+    { text: '2 cups flour', name: 'flour', quantity: 2, unit: 'cups' },
+    { text: 'Salt', name: '', quantity: null, unit: null, qualifier: 'to taste', preparation: 'fine' },
+  ] })
+  assert.deepEqual(rows.map(r => [r.id, r.name, r.quantity, r.unit, r.qualifier, r.preparation, r.scalable]), [
+    ['0', 'flour', 2, 'cups', null, null, false],
+    ['1', 'Salt', null, null, 'to taste', 'fine', false], // no parsed name: the line as written
+  ])
 })

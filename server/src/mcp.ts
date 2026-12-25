@@ -671,7 +671,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     },
   );
 
-  tool('import_recipe_from_url', { title: 'Import recipe from a link', description: 'Full access: read a recipe from a web page (its schema.org Recipe data: name, photo, servings, times, ingredients, steps). The type is detected from category, keywords, then name (Kinwall share data keeps its type); an explicit kind wins. Without save it only previews; save: true also saves it, keyed by the page address so importing the same page again updates that recipe. A page without recipe data fails: then ask for the recipe text and use create_recipe.', inputSchema: RecipeUrlImportSchema.shape }, async (input) => {
+  tool('import_recipe_from_url', { title: 'Import recipe from a link', description: 'Full access: read a recipe from a web page (its schema.org Recipe data: name, photo, servings, times, ingredients, steps). The type is detected from category, keywords, then name (Kinwall share data keeps its type); an explicit kind wins. Without save it only previews; save: true also saves it, keyed by the page address so importing the same page again updates that recipe. A page without recipe data fails: then ask for the recipe text and use create_recipe.', inputSchema: RecipeUrlImportSchema.omit({ photo: true }).shape }, async (input) => {
     const result = await call(app, env, auth, 'POST', '/api/recipes/import-url', input);
     return result.status >= 400 ? errorResult(result.json, 'failed to read the recipe page') : okResult(input.save ? 'Recipe imported' : 'Recipe preview (not saved)', result.json as Record<string, unknown>);
   });

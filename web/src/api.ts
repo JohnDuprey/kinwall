@@ -461,7 +461,7 @@ export const api = {
   createRecipe: (body: RecipeInput) => post<Recipe>('api/recipes', body),
   getRecipe: (id: string) => get<Recipe>(`api/recipes/${encodeURIComponent(id)}`),
   // Read a recipe page (or pasted text) into a preview; nothing is saved until importRecipe.
-  previewRecipeUrl: (url: string) => post<RecipePreviewResult>('api/recipes/import-url', { url }),
+  previewRecipeUrl: (url: string) => post<RecipePreviewResult>('api/recipes/import-url', { url, photo: true }),
   previewRecipeText: (text: string, url?: string) => post<RecipePreviewResult>('api/recipes/parse-text', { text, ...(url && { url }) }),
   importRecipe: (body: RecipeImport) => post<{ recipeId: string; created: boolean }>('api/recipes/import', body),
   updateRecipe: (id: string, body: Partial<RecipeInput>) => patch<Recipe>(`api/recipes/${encodeURIComponent(id)}`, body),
