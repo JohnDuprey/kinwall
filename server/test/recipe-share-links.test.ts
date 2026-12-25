@@ -227,7 +227,7 @@ test('previews: a family-only link with its code shows only the name and photo; 
       assert.equal(body(a.html), body(unknown.html), label);
     };
     same(await fetchAs('/r/baked-kofta-tacos', PREVIEWERS[0]), 'no code');
-    same(await fetchAs(`/r/baked-kofta-tacos?p=${p.slice(0, -1)}x`, PREVIEWERS[0]), 'wrong code');
+    same(await fetchAs(`/r/baked-kofta-tacos?p=${p.slice(0, -1)}${p.endsWith('x') ? 'y' : 'x'}`, PREVIEWERS[0]), 'wrong code');
     same(await fetchAs(`/r/baked-kofta-tacos?p=${share.token}`, PREVIEWERS[0]), 'the token is not a preview code');
     // The photo needs the code too; step photos never come through a preview.
     assert.equal((await f.request(`/r/baked-kofta-tacos/image?p=${p}`, 'GET', undefined, '')).status, 200);
