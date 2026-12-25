@@ -150,14 +150,25 @@
 .recipe-card .kit-tag { max-width: calc(100% - 6px); white-space: normal; }
 .recipe-card > strong { font-size: 1.0625rem; font-weight: 700; } /* a button's 13px otherwise: the name is what you scan for */
 .recipe-card p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 4px 0 0; font-size: 0.875rem; color: var(--text-dim); white-space: pre-wrap; }
-.recipe-view-actions, .recipe-reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
-.recipe-view-actions .btn, .recipe-reader-actions .btn { flex: none; min-height: 44px; gap: 6px; }
+.recipe-view-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.recipe-view-actions .btn { flex: none; min-height: 44px; gap: 6px; }
 .sheet .sheet-body .recipe-view-actions > button.btn { padding-inline: 12px; }
 :root[data-native]:not([data-native-print]) .recipe-print-btn { display: none; } /* an app that can't print */
 .sheet-full:has(.recipe-reader) { background: var(--bg); }
 .sheet-full:has(.recipe-reader) .sheet-body { background: var(--bg); }
-.recipe-reader { max-width: 760px; margin: 0 auto; padding: 12px 16px 48px; font-size: 1.0625rem; line-height: 1.55; overflow-wrap: anywhere; }
-.recipe-reader-actions { justify-content: flex-end; margin: 0 0 16px; }
+.recipe-reader { max-width: 760px; margin: 0 auto; padding: 12px 16px calc(48px + var(--safe-b)); font-size: 1.0625rem; line-height: 1.55; overflow-wrap: anywhere; }
+/* The recipe scrolls to the bottom edge; the home indicator's room is padding at its end,
+   not a strip the sheet keeps empty. No footer here to keep clear of it. */
+.sheet.recipe-reader-sheet { padding-bottom: 0; }
+/* Print beside the close button, clear of it. Phones show only the printer (its word stays as the
+   name for screen readers), so a long word or large text never squeezes the title. */
+.recipe-reader-sheet .sheet-title { min-width: 0; overflow-wrap: anywhere; }
+.recipe-reader-sheet .sheet-header-action { margin: 0 12px 0 auto; padding-inline-start: 12px; }
+.recipe-reader-sheet .recipe-print-btn { flex: none; min-height: 44px; min-width: 44px; gap: 6px; }
+@media (max-width: 599px) {
+  .recipe-reader-sheet .recipe-print-btn { padding: 0; width: 44px; }
+  .recipe-print-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 .recipe-reader h1 { font-size: 1.9rem; line-height: 1.2; margin: 12px 0; }
 .recipe-reader h2 { font-size: 1.25rem; margin: 32px 0 12px; }
 .recipe-reader h3 { font-size: 1rem; margin: 0 0 4px; }
@@ -180,7 +191,7 @@
   body:has(.recipe-reader) > :not(.sheet-backdrop:has(.recipe-reader)) { display: none !important; }
   .sheet-backdrop:has(.recipe-reader) { position: static !important; display: block; height: auto !important; background: #fff; --bg: #fff; --bg-alt: #fff; --card: #fff; --text: #000; --text-dim: #444; --border: #ccc; --accent: #000; --accent-ink: #fff; }
   .sheet-full:has(.recipe-reader), .sheet-full:has(.recipe-reader) .sheet-body { display: block; height: auto; max-height: none !important; overflow: visible; padding: 0; box-shadow: none; }
-  .sheet-full:has(.recipe-reader) .sheet-drag, .recipe-reader-actions { display: none; }
+  .sheet-full:has(.recipe-reader) .sheet-drag { display: none; }
   .recipe-reader { max-width: none; margin: 0; padding: 0; font: 12pt/1.5 system-ui, sans-serif; }
   .recipe-reader-hero { max-height: 240px; width: auto; max-width: 100%; }
   .recipe-reader-step-photo { max-width: 200px; max-height: 180px; object-fit: contain; }
