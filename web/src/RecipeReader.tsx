@@ -44,9 +44,10 @@ export default function RecipeReader({ recipe, servings, printOnOpen = false, on
     return () => { canceled = true; clearTimeout(timer); window.removeEventListener('afterprint', done) }
   }, [printing, printOnOpen])
   const time = recipeTime(shown)
-  return <Sheet title={t('Recipe')} variant="full" onClose={onClose}>
+  // Print beside the close button (meals.css: icon only on phones, the word kept as its name).
+  return <Sheet title={t('Recipe')} variant="full" className="recipe-reader-sheet" onClose={onClose}
+    headerAction={<button type="button" className="btn btn-secondary recipe-print-btn" aria-busy={printing} onClick={() => setPrinting(true)}><PrinterIcon width={20} height={20} /> <span className="recipe-print-word">{t('Print')}</span></button>}>
     <div className="recipe-reader" ref={root}>
-      <div className="recipe-reader-actions"><button type="button" className="btn btn-secondary recipe-print-btn" aria-busy={printing} onClick={() => setPrinting(true)}><PrinterIcon width={20} height={20} /> {t('Print')}</button></div>
       <article>
         {shown.imageUrl && <RecipePhoto id={shown.id} className="recipe-reader-hero" alt={shown.name} loading="eager" />}
         <h1>{shown.name}</h1>

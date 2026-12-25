@@ -176,7 +176,8 @@ needed. Family ratings, planned meals, tags and preparation notes stay out of th
 with **Close**, Escape or Back to return to the recipe sheet.
 
 **Print** near the top of the recipe sheet opens the reader and the print dialog. You can also print
-from inside the reader. Only the recipe prints, in black on white with its photos, without app
+from inside the reader with the printer button beside **Close** (on a phone it shows just the
+printer). Only the recipe prints, in black on white with its photos, without app
 buttons or navigation. In the iPhone, iPad and Android apps, Print shows once the app can print
 (its next version); the reader stays open behind the print sheet, so close it when you're done.
 
