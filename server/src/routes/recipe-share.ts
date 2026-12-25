@@ -5,7 +5,7 @@
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
-import { requestKey } from '../auth.ts';
+import { requestKey, timingSafeEqual } from '../auth.ts';
 import { checkRate, clientIp } from '../ratelimit.ts';
 import { fetchRecipeImage } from '../outbound.ts';
 import { readRecipes } from '../meals.ts';
@@ -13,62 +13,158 @@ import { germanUnitFor } from '../recipe-units.ts';
 import { ErrorSchema } from '../schemas.ts';
 import { KIT_QUALIFIER, type Recipe } from '../meal-schemas.ts';
 import type { Env } from '../env.ts';
+import { requestLang, words, type Lang } from '../i18n.ts';
 
 type Ctx = Context<{ Bindings: Env }>;
-type ShareRow = { recipe_id: string; token: string; created_at: string };
+type ShareRow = { recipe_id: string; token: string; created_at: string; public: number; readable: number; slug: string | null; preview: string | null };
 
 export const recipeShareRoutes = createRouter();
 
 // Behind a TLS-terminating proxy the request says http://; PUBLIC_URL (hosted: the family's own
 // https address) knows better.
 const origin = (c: Ctx) => (c.env.PUBLIC_URL ? new URL(c.env.PUBLIC_URL).origin : new URL(c.req.url).origin);
-const shareUrl = (c: Ctx, token: string) => `${origin(c)}/r/${token}`;
+const shareUrl = (c: Ctx, code: string) => `${origin(c)}/r/${encodeURIComponent(code)}`;
+/** What the link is now: the recipe's name, or the token (chosen, or a link from before names that hasn't been opened since). */
+const codeOf = (s: ShareRow) => (s.readable && s.slug) || s.token;
+/** A family-only link carries its preview code (?p=), so a texted link shows the recipe's name and photo. */
+const shareOf = (c: Ctx, s: ShareRow) => ({ url: `${shareUrl(c, codeOf(s))}${!s.public && s.preview ? `?p=${s.preview}` : ''}`, createdAt: s.created_at, public: !!s.public, readable: !!s.readable });
 
-/** Adds `share` ({ url, createdAt } or null) to recipes for admin keys; other keys get them as they are. */
+/** Adds `share` ({ url, createdAt, public, readable } or null) to recipes for admin keys; other keys get them as they are. */
 export async function withShares(c: Ctx, recipes: Recipe[]): Promise<Recipe[]> {
   if (!recipes.length || (await requestKey(c))?.scope !== 'admin') return recipes;
-  const { results } = await c.env.DB.prepare('SELECT recipe_id, token, created_at FROM recipe_shares WHERE recipe_id IN (SELECT value FROM json_each(?))')
+  const { results } = await c.env.DB.prepare('SELECT * FROM recipe_shares WHERE recipe_id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify(recipes.map(recipe => recipe.id))).all<ShareRow>();
   const by = new Map(results.map((r) => [r.recipe_id, r]));
   return recipes.map((r) => {
     const s = by.get(r.id);
-    return { ...r, share: s ? { url: shareUrl(c, s.token), createdAt: s.created_at } : null };
+    return { ...r, share: s ? shareOf(c, s) : null };
   });
 }
 
+/** 192 random bits, base64url. Never all lowercase, so a token never equals a readable name (slugBase lowercases). */
 function newToken(): string {
-  let bin = '';
-  for (const b of crypto.getRandomValues(new Uint8Array(24))) bin += String.fromCharCode(b); // 192 bits
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  for (;;) {
+    let bin = '';
+    for (const b of crypto.getRandomValues(new Uint8Array(24))) bin += String.fromCharCode(b);
+    const token = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (/[A-Z_]/.test(token)) return token;
+  }
+}
+
+const SLUG_MAX = 60;
+const FOLD: Record<string, string> = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ł: 'l', þ: 'th', ð: 'd', ı: 'i' };
+/** A recipe name as a link: "Crème Brûlée & Tea" → "creme-brulee-tea". Accents come off Latin letters only;
+ * other scripts stay as they are (a browser shows them, and copies them %-encoded). Emoji and punctuation go,
+ * long names stop at a word near 60 characters, and a name with nothing left is "recipe". */
+export function slugBase(name: string): string {
+  const s = name.normalize('NFKD').replace(/([a-z])\p{M}+/giu, '$1').normalize('NFC').toLowerCase()
+    .replace(/[ßæœøđłþðı]/g, (ch) => FOLD[ch]).replace(/['’‘`]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  const chars = [...s];
+  if (chars.length <= SLUG_MAX) return s || 'recipe';
+  const cut = chars.slice(0, SLUG_MAX).join('');
+  const at = cut.lastIndexOf('-');
+  return (at >= 20 ? cut.slice(0, at) : cut).replace(/-+$/, '');
+}
+
+/** The recipe's readable name: one it already has for this name ("tacos" or "tacos-2"), else the first
+ * free one. A name is the recipe's for good (recipe_share_slugs), so it never opens another recipe. */
+async function claimSlug(c: Ctx, recipeId: string, name: string): Promise<string> {
+  const base = slugBase(name);
+  const db = c.env.DB;
+  for (;;) {
+    // base has only letters, marks, digits and hyphens, so it is safe in a GLOB.
+    const { results } = await db.prepare("SELECT slug, recipe_id FROM recipe_share_slugs WHERE slug = ?1 OR slug GLOB ?1 || '-[0-9]*' UNION ALL SELECT token, NULL FROM recipe_shares WHERE token = ?1")
+      .bind(base).all<{ slug: string; recipe_id: string | null }>();
+    const mine = results.find((r) => r.recipe_id === recipeId && (r.slug === base || /^-\d+$/.test(r.slug.slice(base.length))));
+    if (mine) return mine.slug;
+    const taken = new Set(results.map((r) => r.slug));
+    let slug = base;
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+    const made = await db.prepare('INSERT INTO recipe_share_slugs (slug, recipe_id, created_at) VALUES (?, ?, ?) ON CONFLICT(slug) DO NOTHING').bind(slug, recipeId, new Date().toISOString()).run();
+    if (made.meta.changes) return slug; // else someone took it in between: look again
+  }
 }
 
 const params = z.object({ id: z.string() });
 const notFound = { 404: { description: 'recipe (or share) not found', content: { 'application/json': { schema: ErrorSchema } } } };
-const ShareSchema = z.object({ url: z.string(), token: z.string(), createdAt: z.string() }).openapi('RecipeShare');
+const ShareSchema = z.object({
+  url: z.string().openapi({ description: "The link: /r/{the recipe's name}, or /r/{token} when readable is false" }),
+  token: z.string().openapi({ description: 'The hard-to-guess code; /r/{token} opens the recipe while the link is shared' }),
+  createdAt: z.string(),
+  public: z.boolean().openapi({ description: 'Anyone with the link can see the recipe. Off: it opens only for people signed in to this family' }),
+  readable: z.boolean().openapi({ description: "The link is the recipe's name. Off: only the token opens it for people outside the family" }),
+}).openapi('RecipeShare');
+const ShareInputSchema = z.object({
+  public: z.boolean().optional().openapi({ description: 'Turn "anyone with the link can see it" on or off. New links start off' }),
+  readable: z.boolean().optional().openapi({ description: "true (default): a link from the recipe's name; false: the hard-to-guess link" }),
+  newPreview: z.boolean().optional().openapi({ description: "true: a new preview code (?p=) for the family-only link. Links sent before still open for the family, without the name and photo in a message" }),
+}).openapi('RecipeShareInput');
 
-recipeShareRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/{id}/share', tags: ['Meals'], summary: "Make a public link to this recipe (just the recipe: no family, ratings, meals or notes), or get the one it already has (admin)", security: [{ Bearer: [] }], request: { params },
-  responses: { 200: { description: 'the link', content: { 'application/json': { schema: ShareSchema } } }, ...notFound } }), async (c) => {
+recipeShareRoutes.openapi(createRoute({ method: 'post', path: '/api/recipes/{id}/share', tags: ['Meals'], summary: "Get this recipe's link, making one if it has none (family-only until public is on), and with an optional body { public?, readable?, newPreview? } change who it opens for or replace its preview code (admin). A public link shows just the recipe: no family, ratings, meals or notes", security: [{ Bearer: [] }],
+  // The body is optional and read by hand: older apps post with none (or an empty one). Documented in the summary.
+  request: { params },
+  responses: { 200: { description: 'the link', content: { 'application/json': { schema: ShareSchema } } }, 400: { description: 'a body that is not { public?, readable?, newPreview? }', content: { 'application/json': { schema: ErrorSchema } } }, ...notFound } }), async (c) => {
   const { id } = c.req.valid('param');
+  const text = await c.req.text();
+  let raw: unknown = {};
+  try { if (text.trim()) raw = JSON.parse(text); } catch { raw = null; }
+  const parsed = ShareInputSchema.safeParse(raw);
+  if (!parsed.success) return c.json({ error: 'Send { public?, readable?, newPreview? } or no body' }, 400);
+  const body = parsed.data;
   const db = c.env.DB;
-  if (!await db.prepare('SELECT id FROM recipes WHERE id = ?').bind(id).first()) return c.json({ error: 'recipe not found' }, 404);
-  await db.prepare('INSERT INTO recipe_shares (recipe_id, token, created_at) VALUES (?, ?, ?) ON CONFLICT(recipe_id) DO NOTHING').bind(id, newToken(), new Date().toISOString()).run();
-  const row = (await db.prepare('SELECT recipe_id, token, created_at FROM recipe_shares WHERE recipe_id = ?').bind(id).first<ShareRow>())!;
-  return c.json({ url: shareUrl(c, row.token), token: row.token, createdAt: row.created_at }, 200);
+  const recipe = await db.prepare('SELECT id, name FROM recipes WHERE id = ?').bind(id).first<{ id: string; name: string }>();
+  if (!recipe) return c.json({ error: 'recipe not found' }, 404);
+  await db.prepare('INSERT INTO recipe_shares (recipe_id, token, created_at, public) VALUES (?, ?, ?, 0) ON CONFLICT(recipe_id) DO NOTHING').bind(id, newToken(), new Date().toISOString()).run();
+  const row = (await db.prepare('SELECT * FROM recipe_shares WHERE recipe_id = ?').bind(id).first<ShareRow>())!;
+  const next: ShareRow = { ...row, public: body.public === undefined ? row.public : +body.public, readable: body.readable === undefined ? row.readable : +body.readable };
+  // A readable link gets the recipe's name now; turning names back on after a rename takes the new name.
+  if (next.readable && (!row.slug || body.readable)) next.slug = await claimSlug(c, id, recipe.name);
+  if (!row.preview || body.newPreview) next.preview = newToken();
+  if (next.public !== row.public || next.readable !== row.readable || next.slug !== row.slug || next.preview !== row.preview) {
+    await db.prepare('UPDATE recipe_shares SET public = ?, readable = ?, slug = ?, preview = ? WHERE recipe_id = ?').bind(next.public, next.readable, next.slug, next.preview, id).run();
+  }
+  return c.json({ ...shareOf(c, next), token: next.token }, 200);
 });
 
-recipeShareRoutes.openapi(createRoute({ method: 'delete', path: '/api/recipes/{id}/share', tags: ['Meals'], summary: "Stop sharing this recipe: its link stops working (admin)", security: [{ Bearer: [] }], request: { params },
+recipeShareRoutes.openapi(createRoute({ method: 'delete', path: '/api/recipes/{id}/share', tags: ['Meals'], summary: "Stop sharing this recipe: its links stop working for everyone, the family's too (admin). To keep it in the family, POST public: false instead", security: [{ Bearer: [] }], request: { params },
   responses: { 200: { description: 'ok', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } }, ...notFound } }), async (c) => {
   const result = await c.env.DB.prepare('DELETE FROM recipe_shares WHERE recipe_id = ?').bind(c.req.valid('param').id).run();
   return result.meta.changes ? c.json({ ok: true }, 200) : c.json({ error: 'recipe is not shared' }, 404);
 });
 
-// ---- The public side: /r/{token}. No key; the token is the credential. ----
+// Codes in /r/{code}: a token, or a name in any script. Anything else is not found, without a lookup.
+const CODE = /^[\p{L}\p{M}\p{N}_-]{1,200}$/u;
+/** The share a link names: its token, or any name its recipe was given (while the recipe has a link). */
+async function findShare(c: Ctx, code: string): Promise<{ row: ShareRow; byName: boolean } | null> {
+  if (!CODE.test(code)) return null;
+  const db = c.env.DB;
+  const byToken = await db.prepare('SELECT * FROM recipe_shares WHERE token = ?').bind(code).first<ShareRow>();
+  if (byToken) return { row: byToken, byName: false };
+  const byName = await db.prepare('SELECT r.* FROM recipe_share_slugs s JOIN recipe_shares r ON r.recipe_id = s.recipe_id WHERE s.slug = ?').bind(code.normalize('NFC').toLowerCase()).first<ShareRow>();
+  return byName ? { row: byName, byName: true } : null;
+}
 
-const TOKEN = /^[A-Za-z0-9_-]{20,64}$/;
-async function sharedRecipe(c: Ctx, token: string): Promise<Recipe | null> {
-  if (!TOKEN.test(token)) return null;
-  const row = await c.env.DB.prepare('SELECT recipe_id FROM recipe_shares WHERE token = ?').bind(token).first<{ recipe_id: string }>();
-  return row ? (await readRecipes(c.env.DB, { id: row.recipe_id, archived: true }))[0] ?? null : null;
+// ---- The family's side: which of our recipes a link is (the public page asks, and the app's #/r/). ----
+recipeShareRoutes.openapi(createRoute({ method: 'post', path: '/api/recipe-shares/find', tags: ['Meals'], summary: "Which of this family's recipes a /r/ link opens, for anyone signed in to the family (wall screens and kids' devices too), shared publicly or not", security: [{ Bearer: [] }],
+  request: { body: { content: { 'application/json': { schema: z.object({ link: z.string().max(400).openapi({ description: 'What follows /r/ in the link' }) }) } } } },
+  responses: { 200: { description: 'the recipe', content: { 'application/json': { schema: z.object({ recipeId: z.string() }) } } }, 404: { description: 'not one of our links (or stopped)', content: { 'application/json': { schema: ErrorSchema } } } } }), async (c) => {
+  const found = await findShare(c, c.req.valid('json').link);
+  return found ? c.json({ recipeId: found.row.recipe_id }, 200) : c.json({ error: 'not found' }, 404);
+});
+
+// ---- The public side: /r/{code}. No key; a public link is the credential. ----
+
+/** The recipe a link shows to anyone: a public link's whole recipe (by name only while names are on and
+ * the recipe isn't archived), or with `preview` (the ?p= code) a family-only link's name and photo, when
+ * the code is its current one and the recipe isn't archived; `previewOnly` says that's all it may show. */
+async function sharedRecipe(c: Ctx, code: string, preview?: string): Promise<{ recipe: Recipe; code: string; previewOnly: boolean } | null> {
+  const found = await findShare(c, code);
+  if (!found || (found.byName && !found.row.readable)) return null;
+  const previewOnly = !found.row.public;
+  if (previewOnly && !(preview && found.row.preview && timingSafeEqual(preview, found.row.preview))) return null;
+  const recipe = (await readRecipes(c.env.DB, { id: found.row.recipe_id, archived: !found.byName && !previewOnly }))[0];
+  return recipe ? { recipe, code: codeOf(found.row), previewOnly } : null;
 }
 // ponytail: fixed window per address in D1 (one write per request); a KV/cache limiter if views get heavy.
 const limited = async (c: Ctx) => !await checkRate(c.env.DB, `share:${clientIp(c) ?? 'direct'}`, 120, 60_000);
@@ -126,22 +222,60 @@ ol.steps h3{margin:6px 0 4px}ol.steps p{margin:4px 0}ol.steps ul{margin:4px 0;pa
 a{color:inherit;text-underline-offset:3px}.src{margin:24px 0 0;overflow-wrap:anywhere}
 form{display:grid;gap:8px;margin-top:8px}label{font-weight:700}
 .row{display:flex;gap:8px;flex-wrap:wrap}input{flex:1 1 220px;min-height:48px;padding:10px 14px;font:inherit;color:var(--text);background:var(--bg);border:2px solid var(--border);border-radius:14px}
-button{min-height:48px;padding:10px 20px;font:inherit;font-weight:800;color:var(--ink);background:var(--accent);border:0;border-radius:999px;cursor:pointer}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;padding:10px 20px;font:inherit;font-weight:800;color:var(--ink);background:var(--accent);border:0;border-radius:999px;cursor:pointer}
 aside{margin-top:32px}aside h2{margin-top:0}.hint{color:var(--dim);font-size:.9rem;margin:0}footer{color:var(--dim);font-size:.9rem;margin-top:32px;text-align:center}footer a{color:inherit}
 .desc,ol.steps p{white-space:pre-line}
-@media print{:root{--bg:#fff;--card:#fff;--text:#000;--dim:#444;--border:#ccc}body{font-size:12pt}main{max-width:none;padding:0}aside{display:none}.hero{max-height:240px;width:auto;max-width:100%}.step-img{max-width:200px}ul.ing li,ol.steps>li{break-inside:avoid}}`;
+.mine{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--card);border:2px solid var(--accent);border-radius:20px}.mine[hidden]{display:none}.mine p{flex:1 1 260px;margin:0}.mine .btn{flex:none}
+@media (hover:hover) and (pointer:fine){button:hover,.btn:hover{filter:brightness(1.12)}}
+@media print{:root{--bg:#fff;--card:#fff;--text:#000;--dim:#444;--border:#ccc}body{font-size:12pt}main{max-width:none;padding:0}aside,.mine{display:none}.hero{max-height:240px;width:auto;max-width:100%}.step-img{max-width:200px}ul.ing li,ol.steps>li{break-inside:avoid}}`;
 
-function page(nonce: string, title: string, body: string, head = ''): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style nonce="${nonce}">${CSS}</style>${head}</head><body><main>${body}<footer>Shared from <a href="https://kinwall.family" rel="noopener">Kinwall</a></footer></main></body></html>`;
+function page(nonce: string, title: string, body: string, head = '', lang: Lang = 'en'): string {
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style nonce="${nonce}">${CSS}</style>${head}</head><body><main>${body}<footer>Shared from <a href="https://kinwall.family" rel="noopener">Kinwall</a></footer></main></body></html>`;
 }
-function send(c: Ctx, html: string, nonce: string, status: 200 | 404 | 429) {
+function send(c: Ctx, html: string, nonce: string, status: 200 | 404 | 429, store = true) {
   return c.html(html, status, {
-    'Content-Security-Policy': `default-src 'none'; img-src 'self'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-    'Cache-Control': 'private, max-age=60',
+    // connect-src: the family check below (FAMILY_JS) asks this server, never anywhere else.
+    'Content-Security-Policy': `default-src 'none'; img-src 'self'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    // Never shared caches, and rechecked on every open, so turning a link off is felt at once.
+    // A preview (?p=) is never stored anywhere, so it can't be served to a request without its code.
+    'Cache-Control': store ? 'private,max-age=0' : 'private,no-store',
     'X-Robots-Tag': 'noindex',
   });
 }
-const missing = (c: Ctx, nonce: string) => send(c, page(nonce, 'Recipe not found', "<h1>This recipe isn't shared</h1><p>The link may have been turned off, or it was copied wrong.</p>"), nonce, 404);
+/** One page and status for a family-only, stopped, archived-by-name or unknown link: nothing about
+ * the recipe (no name, photo or preview tags), so neither outsiders nor link previews learn it exists.
+ * Someone signed in to this family on this device goes on to the recipe (FAMILY_JS). */
+const missing = (c: Ctx, nonce: string, code: string, lang: Lang) => send(c, page(nonce, 'Kinwall', familyOnly(lang, code), familyHead(nonce), lang), nonce, 404);
+function familyOnly(lang: Lang, code: string, top?: string) {
+  const { t } = words(lang);
+  return `<div data-code="${esc(code)}" id="link">${top ?? `<h1>${esc(t('Open this in Kinwall'))}</h1>`}<p>${esc(t("This link opens for the family who shared it. If that's your family, sign in to Kinwall to see it."))}</p>`
+    + `<p><a class="btn" href="/#/r/${esc(encodeURIComponent(code))}">${esc(t('Sign in to Kinwall'))}</a></p><p class="hint">${esc(t('Not your family? Ask whoever sent it to turn on sharing with anyone who has the link.'))}</p></div>`;
+}
+const metaTags = (rows: string[][]) => rows.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('');
+const familyHead = (nonce: string, tags = '') => `${tags}<script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${FAMILY_JS}})</script>`;
+/** A family-only link with its preview code: the same page, with only the name and photo (the owner's
+ * choice, so a texted link isn't a blank card). No ingredients, steps, description, people or family. */
+function previewPage(c: Ctx, nonce: string, lang: Lang, r: Recipe, code: string, preview: string, hero: boolean) {
+  const { t } = words(lang);
+  const self = shareUrl(c, code); // canonical: never with the code
+  const img = `/r/${encodeURIComponent(code)}/image?p=${encodeURIComponent(preview)}`;
+  const tags = [
+    ['property', 'og:type', 'website'], ['property', 'og:site_name', 'Kinwall'], ['property', 'og:title', r.name],
+    ['property', 'og:description', t("A recipe from our family's Kinwall")], ['property', 'og:url', self],
+    ...(hero ? [['property', 'og:image', `${origin(c)}${img}`]] : []),
+    ['name', 'twitter:card', hero ? 'summary_large_image' : 'summary'],
+  ];
+  const top = (hero ? `<img class=hero alt="" src="${esc(img)}">` : '') + `<h1>${esc(r.name)}</h1>`;
+  return send(c, page(nonce, r.name, familyOnly(lang, code, top), familyHead(nonce, metaTags(tags)), lang), nonce, 200, false);
+}
+
+// Signed in to this family on this device (the app's key in this origin's storage): which of our
+// recipes this is. A public page then shows the banner; a family-only one goes straight to the recipe.
+// Done here in the browser, so the page itself is the same for everyone and nothing personal is cached.
+const FAMILY_JS = `(function(){var el=document.getElementById('link'),k;try{k=localStorage.getItem('kinwall.apiKey')}catch(e){}if(!el||!k)return;
+fetch('/api/recipe-shares/find',{method:'POST',headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify({link:el.dataset.code})})
+.then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.recipeId)return;var to='/#/meals?recipe='+encodeURIComponent(d.recipeId),b=document.getElementById('mine');
+if(!b){location.replace(to);return}b.querySelector('a').href=to;b.hidden=false}).catch(function(){})})();`;
 
 // "Save to my Kinwall": remembers the family's address on this device and opens its import sheet with this page.
 const SAVE_JS = `(function(){var f=document.getElementById('save'),i=document.getElementById('addr'),k='kinwall-address';try{i.value=localStorage.getItem(k)||''}catch(e){}
@@ -152,14 +286,21 @@ i.addEventListener('input',function(){i.setCustomValidity('')})})();`;
 
 const tokenParam = z.object({ token: z.string() });
 const htmlResponse = (description: string) => ({ description, content: { 'text/html': { schema: z.string() } } });
-recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags: ['Meals'], summary: 'A shared recipe as a web page with schema.org Recipe data (public, no key: the link is the credential)', request: { params: tokenParam },
-  responses: { 200: htmlResponse('the recipe page'), 404: htmlResponse('not shared (unknown or stopped link)'), 429: htmlResponse('too many requests') } }), async (c) => {
+const previewQuery = z.object({ p: z.string().max(100).optional().openapi({ description: "A family-only link's preview code: its name and photo only" }) });
+recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags: ['Meals'], summary: "A shared recipe as a web page with schema.org Recipe data (public, no key: the link is the credential). A family-only link shows a sign-in page, with the recipe's name and photo when ?p= is its preview code", request: { params: tokenParam, query: previewQuery },
+  responses: { 200: htmlResponse('the recipe page'), 404: htmlResponse('one sign-in page for every link not open to anyone'), 429: htmlResponse('too many requests') } }), async (c) => {
   const nonce = crypto.randomUUID().replace(/-/g, '');
   if (await limited(c)) return send(c, page(nonce, 'Slow down', '<h1>Too many requests</h1><p>Try again in a minute.</p>'), nonce, 429);
   const { token } = c.req.valid('param');
-  const r = await sharedRecipe(c, token);
-  if (!r) return missing(c, nonce);
-  const self = shareUrl(c, token);
+  const { p } = c.req.valid('query');
+  const shared = await sharedRecipe(c, token, p);
+  const lang = await requestLang(c);
+  if (!shared) return missing(c, nonce, token, lang);
+  const r = shared.recipe;
+  if (shared.previewOnly) return previewPage(c, nonce, lang, r, shared.code, p!, !!r.imageUrl && /^https:\/\//i.test(r.imageUrl));
+  // The link as it is now (the recipe's name, or its token), whichever way the visitor came in.
+  const self = shareUrl(c, shared.code);
+  const at = esc(encodeURIComponent(shared.code));
   const steps = shownSteps(r);
   const source = web(r.sourceUrl);
   // Only photos the image routes can fetch (https; http too when a self-hoster allows it), so the page
@@ -182,12 +323,12 @@ recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags:
   };
   const meta = [r.kind === 'basic' && r.makes ? `Makes ${r.makes}` : `Serves ${qty(r.defaultServings)}`, r.prepMinutes && `Prep ${minutes(r.prepMinutes)}`, r.totalMinutes && `Total ${minutes(r.totalMinutes)}`].filter(Boolean).join(' · ');
   const body = [
-    hero && `<img class="hero" src="/r/${esc(token)}/image" alt="${esc(r.name)}">`,
+    hero && `<img class="hero" src="/r/${at}/image" alt="${esc(r.name)}">`,
     `<h1>${esc(r.name)}</h1>`,
     r.description && `<p class="desc">${esc(r.description)}</p>`,
     `<p class="facts">${esc(meta)}</p>`,
     r.ingredients.length && `<h2>Ingredients</h2><ul class="ing">${r.ingredients.map((i) => `<li>${esc(shownLine(i))}</li>`).join('')}</ul>`,
-    steps.length && `<h2>Steps</h2><ol class="steps" role="list">${steps.map((s, i) => `<li>${s.title ? `<h3>${esc(s.title)}</h3>` : ''}${photo(r.steps?.[i]?.imageUrl) ? `<img class="step-img" src="/r/${esc(token)}/steps/${i + 1}/image" alt="Step ${i + 1}" loading="lazy">` : ''}${s.text ? `<p>${esc(s.text)}</p>` : ''}${s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>`,
+    steps.length && `<h2>Steps</h2><ol class="steps" role="list">${steps.map((s, i) => `<li>${s.title ? `<h3>${esc(s.title)}</h3>` : ''}${photo(r.steps?.[i]?.imageUrl) ? `<img class="step-img" src="/r/${at}/steps/${i + 1}/image" alt="Step ${i + 1}" loading="lazy">` : ''}${s.text ? `<p>${esc(s.text)}</p>` : ''}${s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ol>`,
     source && `<p class="src">Source: <a href="${esc(source)}" rel="noopener noreferrer nofollow">${esc(new URL(source).hostname.replace(/^www\./, ''))}</a></p>`,
   ].filter(Boolean).join('');
   const aside = [
@@ -200,23 +341,26 @@ recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags:
     ['property', 'og:description', summary], ['property', 'og:url', self],
     ...(hero ? [['property', 'og:image', `${self}/image`]] : []),
     ['name', 'twitter:card', hero ? 'summary_large_image' : 'summary'],
-  ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('');
-  const head = `${preview}<script type="application/ld+json">${jsonScript(ld)}</script><script type="application/json" id="kinwall-recipe">${jsonScript(kinwallData(r, self))}</script><script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${SAVE_JS}})</script>`;
-  return send(c, page(nonce, r.name, `<article>${body}</article><aside>${aside}</aside>`, head), nonce, 200);
+  ];
+  const head = `${metaTags(preview)}<script type="application/ld+json">${jsonScript(ld)}</script><script type="application/json" id="kinwall-recipe">${jsonScript(kinwallData(r, self))}</script><script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${SAVE_JS}${FAMILY_JS}})</script>`;
+  // Hidden until FAMILY_JS finds this is one of the family's own recipes.
+  const { t } = words(lang);
+  const mine = `<div class="mine" id="mine" hidden><p><strong>${esc(t("This is in your family's Kinwall."))}</strong> ${esc(t('Open it there for your notes, plans and cook mode. Below is what others see.'))}</p><a class="btn" href="/">${esc(t('Open in Kinwall'))}</a></div>`;
+  return send(c, page(nonce, r.name, `<div id="link" data-code="${esc(shared.code)}" hidden></div>${mine}<article>${body}</article><aside>${aside}</aside>`, head), nonce, 200);
 });
 
 // Photos: only this recipe's own stored imageUrl (or a step's), fetched like /api/recipes/{id}/image.
 const imageResponses = { 200: { description: 'the image', content: { 'image/*': { schema: z.string().openapi({ format: 'binary' }) } } }, 404: { description: 'not shared, or no photo', content: { 'application/json': { schema: ErrorSchema } } }, 429: { description: 'too many requests', content: { 'application/json': { schema: ErrorSchema } } }, 502: { description: 'the image could not be fetched', content: { 'application/json': { schema: ErrorSchema } } } };
-async function image(c: Ctx, token: string, pick: (r: Recipe) => string | null | undefined) {
+async function image(c: Ctx, token: string, pick: (r: Recipe) => string | null | undefined, preview?: string) {
   if (await limited(c)) return c.json({ error: 'too many requests' }, 429);
-  const r = await sharedRecipe(c, token);
-  const url = r && pick(r);
+  const shared = await sharedRecipe(c, token, preview);
+  const url = shared && pick(shared.recipe);
   if (!url) return c.json({ error: 'not found' }, 404);
   const result = await fetchRecipeImage(c.env, url);
   if ('error' in result) return c.json({ error: result.error }, 502);
-  return c.body(result.image, 200, { 'Content-Type': result.type, 'Cache-Control': 'private, max-age=300', 'Content-Security-Policy': "default-src 'none'", 'X-Robots-Tag': 'noindex' });
+  return c.body(result.image, 200, { 'Content-Type': result.type, 'Cache-Control': shared.previewOnly ? 'private,no-store' : 'private, max-age=300', 'Content-Security-Policy': "default-src 'none'", 'X-Robots-Tag': 'noindex' });
 }
-recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}/image', tags: ['Meals'], summary: "A shared recipe's photo (public)", request: { params: tokenParam }, responses: imageResponses }),
-  (c) => image(c, c.req.valid('param').token, (r) => r.imageUrl));
-recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}/steps/{n}/image', tags: ['Meals'], summary: "A shared recipe step's photo (steps number from 1; public)", request: { params: tokenParam.extend({ n: z.coerce.number().int().min(1).max(100) }) }, responses: imageResponses }),
+recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}/image', tags: ['Meals'], summary: "A shared recipe's photo (public; a family-only link's with its ?p= preview code)", request: { params: tokenParam, query: previewQuery }, responses: imageResponses }),
+  (c) => image(c, c.req.valid('param').token, (r) => r.imageUrl, c.req.valid('query').p));
+recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}/steps/{n}/image', tags: ['Meals'], summary: "A shared recipe step's photo (steps number from 1; public links only)", request: { params: tokenParam.extend({ n: z.coerce.number().int().min(1).max(100) }) }, responses: imageResponses }),
   (c) => { const { token, n } = c.req.valid('param'); return image(c, token, (r) => r.steps?.[n - 1]?.imageUrl); });

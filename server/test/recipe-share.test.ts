@@ -32,18 +32,19 @@ async function sharedRecipe() {
   const recipe = await f.json('/api/recipes', 'POST', tacos);
   await f.json(`/api/recipes/${recipe.id}/rating`, 'PUT', { memberId: alex.id, stars: 5 });
   await f.json('/api/meals', 'POST', { date: '2026-10-06', slot: 'dinner', recipeId: recipe.id, notes: 'Grandma visiting', eaterIds: [alex.id] });
-  const share = await f.json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await f.json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   return { ...f, recipe, share, alex };
 }
 
 test('recipe share: admin creates (idempotent) and revokes; the recipe carries it for admins only', async () => {
   const { json, request, recipe, share } = await sharedRecipe();
   assert.match(share.token, /^[A-Za-z0-9_-]{22,}$/, 'base64url, at least 128 bits');
-  assert.equal(share.url, `https://ourfamily.kinwall.test/r/${share.token}`);
+  assert.equal(share.url, 'https://ourfamily.kinwall.test/r/tuesday-tacos');
   assert.ok(share.createdAt);
   assert.deepEqual(await json(`/api/recipes/${recipe.id}/share`, 'POST'), share, 'creating again returns the active link');
-  assert.deepEqual((await json(`/api/recipes/${recipe.id}`)).share, { url: share.url, createdAt: share.createdAt });
-  assert.deepEqual((await json('/api/recipes')).find((r: any) => r.id === recipe.id).share, { url: share.url, createdAt: share.createdAt });
+  const shown = { url: share.url, createdAt: share.createdAt, public: true, readable: true };
+  assert.deepEqual((await json(`/api/recipes/${recipe.id}`)).share, shown);
+  assert.deepEqual((await json('/api/recipes')).find((r: any) => r.id === recipe.id).share, shown);
 
   const display = await json('/api/keys', 'POST', { name: 'wall', scope: 'display' });
   assert.equal((await json(`/api/recipes/${recipe.id}`, 'GET', undefined, display.key)).share, undefined, 'a wall screen never sees the link');
@@ -91,7 +92,7 @@ test('recipe share: the page round-trips through the link importer', async () =>
   assert.deepEqual(parsed.steps.map((s) => s.text), tacos.steps.map((s) => s.text));
 
   // The page's own photos go through this link; the data carries the originals, so a copy keeps them.
-  assert.deepEqual([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1]), [`/r/${share.token}/image`, `/r/${share.token}/steps/1/image`]);
+  assert.deepEqual([...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1]), [`/r/tuesday-tacos/image`, `/r/tuesday-tacos/steps/1/image`], "through the link as it is now");
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]);
   assert.equal(ld.image, tacos.imageUrl);
   assert.deepEqual(ld.recipeInstructions.map((s: any) => s.image), [tacos.steps[0].imageUrl, undefined, undefined]);
@@ -115,7 +116,7 @@ test('recipe share: link previews (iMessage, Discord, Slack) get a title, descri
   // No photo or description: a text card that still says what it is.
   const f = fixture();
   const plain = await f.json('/api/recipes', 'POST', { name: 'Toast', defaultServings: 2, ingredients: [{ name: 'Bread' }], steps: [{ text: 'Toast it.' }] });
-  const s2 = await f.json(`/api/recipes/${plain.id}/share`, 'POST');
+  const s2 = await f.json(`/api/recipes/${plain.id}/share`, 'POST', { public: true });
   const html2 = await (await f.request(`/r/${s2.token}`, 'GET', undefined, '')).text();
   assert.match(html2, /<meta property="og:description" content="Serves 2">/);
   assert.doesNotMatch(html2, /og:image/);
@@ -163,7 +164,7 @@ test('recipe share: another Kinwall imports the link and keeps the original phot
 test('recipe share: photos that are not https stay out of the data', async () => {
   const { json, request } = fixture();
   const recipe = await json('/api/recipes', 'POST', { name: 'Toast', imageUrl: 'http://example.com/toast.jpg', ingredients: [], steps: [{ text: 'Toast it.', imageUrl: 'http://example.com/s.jpg' }] });
-  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   const html = await (await request(`/r/${share.token}`, 'GET', undefined, '')).text();
   const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]);
   assert.equal(ld.image, undefined);
@@ -173,7 +174,7 @@ test('recipe share: photos that are not https stay out of the data', async () =>
 test('recipe share: without a source the page itself is the source; unknown tokens 404', async () => {
   const { json, request } = fixture();
   const recipe = await json('/api/recipes', 'POST', { name: 'Pancakes', ingredients: [], instructions: '1. Mix.\n2. Fry.' });
-  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   const parsed = parseRecipeHtml(await (await request(`/r/${share.token}`, 'GET', undefined, '')).text(), share.url)!;
   assert.equal(parsed.sourceUrl, share.url);
   assert.deepEqual(parsed.steps.map((s) => s.text), ['Mix.', 'Fry.']);
@@ -256,7 +257,7 @@ async function richShare() {
   const recipe = await f.json('/api/recipes', 'POST', bowls);
   await f.json(`/api/recipes/${recipe.id}/rating`, 'PUT', { memberId: maya.id, stars: 4 });
   await f.json('/api/meals', 'POST', { date: '2026-10-07', slot: 'dinner', recipeId: recipe.id, notes: 'Soccer night', eaterIds: [maya.id] });
-  const share = await f.json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await f.json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   const html = await (await f.request(`/r/${share.token}`, 'GET', undefined, '')).text();
   return { ...f, maya, recipe, share, html };
 }
@@ -343,7 +344,7 @@ test('recipe share: the JSON-LD still reads for other apps', async () => {
 test('recipe share: a stored source that is not a web address is left off, never a link', async () => {
   const { db, json, request } = fixture();
   const recipe = await json('/api/recipes', 'POST', { name: 'Old toast', ingredients: [], steps: [{ text: 'Toast it.' }] });
-  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   // Rows written before sources were checked (or restored by hand) can hold anything.
   for (const bad of ['not a url', 'javascript:alert(1)', 'data:text/html,<b>x</b>']) {
     await db.prepare('UPDATE recipes SET source_url = ? WHERE id = ?').bind(bad, recipe.id).run();
@@ -360,7 +361,7 @@ test('recipe share: amounts read like the app (fractions, plural units); a basic
   const { json, request } = fixture();
   const recipe = await json('/api/recipes', 'POST', { name: 'Pie crust', kind: 'basic', makes: '2 crusts', defaultServings: 8,
     ingredients: [{ name: 'Flour', quantity: 2.5, unit: 'cup' }, { name: 'Sugar', quantity: 1 / 3, unit: 'cup' }, { name: 'Water', quantity: 2, unit: 'tablespoon' }, { name: 'Butter', quantity: 8, unit: 'oz' }, { name: 'Zucker', quantity: 2, unit: 'EL' }, { name: 'Salz', quantity: 2, unit: 'Prise' }] });
-  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   const html = await (await request(`/r/${share.token}`, 'GET', undefined, '')).text();
   for (const line of ['2½ cups Flour', '⅓ cup Sugar', '2 tablespoons Water', '8 oz Butter', '2 EL Zucker', '2 Prisen Salz']) assert.ok(html.includes(`<li>${line}</li>`), line);
   assert.match(html, /<p class="facts">Makes 2 crusts<\/p>/);
@@ -372,7 +373,7 @@ test('recipe share: amounts read like the app (fractions, plural units); a basic
 test('recipe share: a photo that cannot be fetched (not https) is left off the page and the preview', async () => {
   const { json, request } = fixture();
   const recipe = await json('/api/recipes', 'POST', { name: 'Toast', imageUrl: 'http://example.com/toast.jpg', ingredients: [], steps: [{ text: 'Toast it.', imageUrl: 'http://example.com/s.jpg' }] });
-  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST');
+  const share = await json(`/api/recipes/${recipe.id}/share`, 'POST', { public: true });
   const html = await (await request(`/r/${share.token}`, 'GET', undefined, '')).text();
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch(html, /og:image/);

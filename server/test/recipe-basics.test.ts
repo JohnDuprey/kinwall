@@ -75,7 +75,7 @@ test('recipe types round-trip through REST, MCP and data export without changing
 test('recipe types: shared dessert imports as dessert; older shared recipes default to main dishes', async () => {
   const { json, request } = fixture();
   const dessert = await json('/api/recipes', 'POST', { name: 'Apple crumble', kind: 'dessert', ingredients: [{ name: 'Apples' }] });
-  const share = await json(`/api/recipes/${dessert.id}/share`, 'POST');
+  const share = await json(`/api/recipes/${dessert.id}/share`, 'POST', { public: true });
   const html = await (await request(`/r/${share.token}`)).text();
   assert.equal(parseRecipeHtml(html, share.url)!.kind, 'dessert');
   for (const kind of ['dessert', 'meal', undefined]) {
@@ -157,7 +157,7 @@ test('basics: a share link carries kind, makes and the linked basic by name; imp
   const basic = await json('/api/recipes', 'POST', seasoning);
   const meal = await json('/api/recipes', 'POST', tacos(basic.id));
   const pageOf = async (id: string) => {
-    const share = await json(`/api/recipes/${id}/share`, 'POST');
+    const share = await json(`/api/recipes/${id}/share`, 'POST', { public: true });
     return { url: share.url, html: await (await request(`/r/${share.token}`)).text() };
   };
   const mealPage = await pageOf(meal.id);
