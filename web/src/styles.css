@@ -898,6 +898,7 @@ button.month-cell .month-daynum { flex: none; }
 /* Links and choices in sheets: full-width rows like the sheet's other controls, not web links. */
 .sheet-links { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
 .sheet-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font: inherit; font-weight: 800; text-align: left; text-decoration: none; cursor: pointer; }
+.sheet-link:disabled { opacity: 0.55; } /* a row that can't be picked (food already set aside) */
 .sheet-link svg { width: 20px; height: 20px; flex-shrink: 0; }
 .sheet-link > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sheet-link small { color: var(--text-dim); font-weight: 600; font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1942,6 +1943,22 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .list-actions .list-catalog-btn { padding: 8px 14px; }
 .list-actions .list-add-btn { gap: 6px; padding-inline: 16px; }
 .list-actions .list-scan-btn { width: 44px; height: 44px; flex: none; }
+/* Occasions (Occasions.tsx): food set aside for a holiday, a party or a trip. */
+.list-actions .list-put-away-btn { gap: 6px; padding-inline: 14px; }
+.occasion-head { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.occasion-head .field-hint { margin: 0; }
+.occasion-over { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--bg-alt); font-weight: 700; }
+.occasion-over .btn { flex: none; min-height: 44px; }
+.occasion-dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+.occasion-dates input { width: 100%; min-width: 0; }
+.occasion-dates .field-hint { grid-column: 1 / -1; }
+.btn.had-one-btn { flex: none; min-height: 44px; padding: 6px 12px; font-size: 0.8125rem; }
+.list-item-ask { color: var(--text); font-weight: 700; }
+.occasion-intro { margin: 0 0 16px; } /* an occasion sheet's words, then what comes next */
+.occasion-leftover > label { display: flex; flex-direction: column; gap: 2px; text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--text); }
+.occasion-leftover > label small { font-size: 0.8125rem; font-weight: 700; color: var(--text-dim); }
+.occasion-leftover > label small.snap-overdue { color: var(--danger); }
+.occasion-leftover .segmented { width: 100%; }
 /* With the app's 📷 there are five in a row: tighter, so a phone fits them. */
 .list-actions:has(.list-scan-btn) { gap: 6px; }
 .list-actions:has(.list-scan-btn) .btn { padding-inline: 12px; }
@@ -3139,6 +3156,11 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 .board-fit [hidden] { display: none !important; } /* rows FitBody cut; some rows set their own display */
 .board-more.btn { flex: none; align-self: flex-start; min-height: 44px; padding: 6px 18px; }
 .board-sheet .board-day + .board-day { margin-top: 14px; }
+/* An occasion's card (Board.tsx OccasionCard): See all on the left like other cards' More (clear of the
+   add button in the corner), then how many are left and until when. */
+.board-occasion a.snap-row { text-decoration: none; }
+.board-occasion .board-fit > .board-more { display: none; } /* See all below says what's left and opens it all */
+.board-occasion-foot { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 .board-clock { grid-area: clock; container: board-clock / inline-size; min-height: auto; overflow-y: auto; }
 .board-today { grid-area: today; }
 /* The "in Today" slot (Board.tsx TodaySlot): Take now, today's chores, what's due today and an open

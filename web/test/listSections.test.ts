@@ -57,6 +57,13 @@ test('canChangeItem: a kid\'s device changes theirs, nobody\'s, and anything on 
   assert.equal(canChangeItem({ memberId: 'maya' }, family, null), true, 'wall screens and parents: anything')
 })
 
+test('Ask first on an occasion overrides ownership of the list', () => {
+  const occasion = { memberIds: ['leo'], startsOn: '2026-12-23', endsOn: '2026-12-25' }
+  assert.equal(canChangeItem({ memberId: 'sam' }, occasion, 'leo'), false)
+  assert.equal(canChangeItem({ memberId: null }, occasion, 'leo'), true)
+  assert.equal(canChangeItem({ memberId: 'sam' }, occasion, null), true)
+})
+
 test('aisleGroup: by store and aisle; with no aisle, by department instead of one Other heap', () => {
   assert.equal(aisleGroup({ store: 'Market', aisle: 'Produce', category: 'Fruit' }), 'Market\u0000Produce')
   assert.equal(aisleGroup({ store: null, aisle: '4', category: 'Dairy' }), '\u00004')

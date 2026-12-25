@@ -17,6 +17,7 @@ On the device that should get notifications, go to **Settings → General → No
 | **Outing reminders** | on | Heads-ups for [outings](outings.md#reminders) someone ⭐ (a week before and the day before), ticket dates ("🎟 Get tickets for the sewing class by Tuesday"), and last chances. Shown while Outings is on. |
 | **Home upkeep** | on | [Upkeep](upkeep.md#reminders) jobs coming up, due today and late, and warranties about to end. |
 | **Our week** | off | Once a week, on the first morning of the household's week (9 AM), a short recap of last week: chores done, dinners cooked at home, books finished, photos and drawings, outings. Only on a grown-up's full-access device, never kids' devices or wall screens, and only while Newscast is on. See [Our week](newscast.md#our-week). |
+| **Food set aside** | on | On the last day of an [occasion](lists.md#set-aside-for-an-occasion), what's still left to eat. Grown-ups' devices only, shown while Lists is on. |
 | **List updates** | off | "List updated — *Groceries* has new items". At most one per list every 10 minutes. |
 | **Which family members?** | Everyone | Only events and chores for these people. A device following nobody gets everything. A kid's own device doesn't have this: it follows only that kid (and everything for the whole family), and says so. |
 
@@ -88,6 +89,10 @@ Outings sends a few notes from 9 AM (household time), each once, and holds them 
 ## Home upkeep
 
 Home upkeep sends its notes from 9 AM (household time), each once, and holds them through quiet hours: a heads-up the job's heads-up days before it's due, **due today**, a note to the grown-ups a week late and then every two weeks (three at most), and **the warranty ends** 30 days before. See [Home upkeep](upkeep.md#reminders).
+
+## Food set aside
+
+On the last day of an [occasion](lists.md#set-aside-for-an-occasion), from 10 AM (household time) and held through quiet hours, grown-ups' devices with **Food set aside** on get "🎄 Last day for Holiday treats", with "3 things left: Eggnog, Goat cheese, Water crackers". Tapping it opens the list. It's sent once per occasion, only when food is left, never to kids' devices or wall screens; moving the last day later allows one more on the new last day. The daily summary also lists each occasion on its way with what's left ("🎄 Holiday treats: 6 things left, last day Fri, Jan 1").
 
 ## Notification feed
 

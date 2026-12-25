@@ -402,6 +402,7 @@ When something on a [Pantry list](lists.md#pantry) has a use-by date in the next
 
 * A compact, single row shows what to use this week, soonest first. Chips that do not fit are counted in **+N**; tap it to see all the food. On phones, the row scrolls sideways. For example: "Spinach (today)", "Chicken breast (tomorrow)", "Greek yogurt (Tue)". Past dates appear as **today** in the strip; the Ideas sheet keeps the **⚠ expired** warning and count so you can check food before cooking.
 * **Ideas** shows a recipe count and opens a sheet with all the food and your recipes that use it up, best first, each with what it uses ("Uses Spinach (today), Chicken breast (tomorrow)") and what you'd still need ("Needs Garlic", or "You have everything").
+* Food [set aside for an occasion](lists.md#set-aside-for-an-occasion) counts too, so the party's goat cheese is suggested before it goes off.
 * Tap a recipe to open it. **Plan it** (grown-ups) opens a new dinner for today with that recipe, ready to change the day or slot.
 * Food none of your recipes use is listed at the bottom of the sheet, along with a hint to ask an AI assistant ("No recipe uses Strawberries yet."). Ask an AI assistant connected over [MCP](../integrations/mcp.md) for ideas: its **Use it up** prompt, or just "what should we make with what's expiring?"
 

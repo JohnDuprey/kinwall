@@ -11,7 +11,7 @@ import { useBoardMeasure } from './useBoardMeasure.ts'
 import { createPortal } from 'react-dom'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
-import type { Board as BoardData, Milestone, EventInstance, List, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore } from './types.ts'
+import type { Board as BoardData, Milestone, EventInstance, List, ListItem, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore } from './types.ts'
 import { rewardsOn } from './types.ts'
 import { zonedDayKey, zonedParts } from './date.ts'
 import { LoadError } from './a11y.tsx'
@@ -19,7 +19,7 @@ import { dedupeEvents } from './dayLayout.ts'
 import { formatTime } from './timeFormat.ts'
 import { isLate } from './choreDay.ts'
 import { durationLabel } from './timers.ts'
-import { intlLocale, msg, t, tm, tn } from './i18n.ts'
+import { formatDate, intlLocale, MONTH_DAY, msg, t, tm, tn } from './i18n.ts'
 import { useDeviceAppearance } from './useTheme.ts'
 import { fitPicture, useSlideshowPictures } from './Screensaver.tsx'
 import { boardSources, nightFieldsFor } from './saverSources.ts'
@@ -47,6 +47,7 @@ import { Face } from './Face'
 import { ChoreTimerButton } from './ChoreTimer.tsx'
 import { useUpkeepDue } from './Upkeep.tsx'
 import { useTripGlance } from './tripGlance.tsx'
+import { boardFood, foodLine, isOccasion, occasionPhase } from './occasion.ts'
 import { dueLabel } from './upkeep.ts'
 import RoutineHomeIndicator from './RoutineHomeIndicator.tsx'
 import { useHomeRoutine } from './useHomeRoutine.ts'
@@ -586,6 +587,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const routineRows = useHomeRoutine(f.chores ? routineHomeMembers(members, parentDevice, meMemberId, selectedMemberId, focusMemberId) : [], refreshTick).filter(row => row.state.enabled)
   const rewards = rewardsOn(settings) && !helperDevice // a helper has no points or rewards (family.ts)
   const [lists, setLists] = useState<List[]>([])
+  const [occasionFood, setOccasionFood] = useState<Record<string, ListItem[]>>({})
   const [earlierOpen, setEarlierOpen] = useState(false) // Today's events that are over, in a sheet
   const [readyOpen, setReadyOpen] = useState(false) // the Ready to cook sheet (ReadyToCook.tsx)
   const [doing, setDoing] = useHashParam('gsd') // the Checklist card's list, in Get stuff done (in the link: back after a reload)
@@ -598,6 +600,13 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     if (rewards) api.getRedemptions({ status: 'pending' }).then(r => { if (!canceled) setRedemptions(r) }).catch(() => { /* likewise */ })
     return () => { canceled = true }
   }, [refreshTick, tick, f.lists, rewards])
+  useEffect(() => {
+    let canceled = false
+    const active = f.lists && data ? lists.filter(l => !l.archived && l.openCount > 0 && isOccasion(l) && occasionPhase(l.startsOn, l.endsOn, data.today)?.phase !== 'soon') : []
+    Promise.all(active.map(async l => [l.id, (await api.getList(l.id)).items.filter(i => !i.done)] as const))
+      .then(rows => { if (!canceled) setOccasionFood(Object.fromEntries(rows)) }).catch(() => {})
+    return () => { canceled = true }
+  }, [lists, f.lists, data?.today])
   // Auto: measure the board to decide between full lists and counts.
   const scrollRef = useRef<HTMLDivElement>(null)
   const [big, setBig] = useState(false)
@@ -685,7 +694,12 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   // cards out on a short screen; the default arrangement takes as many as the screen has room for.
   const layout = layoutFor(device.boardLayout, device.boardCustom, settings.boardPresets ?? [])
   const placed = new Set(layout?.columns.flat().map(c => c.id))
-  const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, tidbitCardsShown({ layout: !!layout, roomFor, fixed, short }))
+  // Food set aside for an occasion that's on: a card of its own each, soonest-ending first, in the
+  // quote slots ahead of the quotes, where the default arrangement has room for more than one card.
+  const occasionsOn = f.lists && data ? lists.filter(l => !l.archived && l.openCount > 0 && isOccasion(l) && occasionPhase(l.startsOn, l.endsOn, data.today)?.phase === 'on')
+    .sort((a, b) => a.endsOn!.localeCompare(b.endsOn!)) : []
+  const occasionCards = !layout && roomFor > 1 ? occasionsOn.filter(l => occasionFood[l.id]?.length).slice(0, roomFor) : []
+  const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, Math.max(0, tidbitCardsShown({ layout: !!layout, roomFor, fixed, short }) - occasionCards.length))
   const queries = [...new Set(cards.map(c => tidbitQuery(c) === null ? null : own ? tidbitQuery(c)! : ''))].filter((q): q is string => q !== null)
   const dayKey = `${p.year}-${p.month}-${p.day}`
   const [online, setOnline] = useState<Record<string, OnlineTidbits>>({})
@@ -719,9 +733,12 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     const q = tidbitQuery(c)
     return tidbitFor(new Date(p.year, p.month - 1, p.day), slot, c, q === null ? null : withOurs(online[own ? q : ''] ?? null, ours), i)
   })
-  const tidbitAreas = ['tidbit', 'tidbit2', 'tidbit3']
+  const quoteSlots = ['tidbit', 'tidbit2', 'tidbit3']
+  // Occasion cards go under Coming up, then under Today, so the picture keeps its height; quotes take the rest.
+  const occasionAreas = ['tidbit2', 'tidbit3', 'tidbit'].slice(0, occasionCards.length), tidbitAreas = quoteSlots.filter(a => !occasionAreas.includes(a))
   // The strip's hidden chips take the first quote slot left empty, when the default arrangement has one.
-  const glance = layout ? null : glanceArea({ fixed, hidden: stripHidden ? stripHidden.split(',').length : 0, tidbits: tidbits.length, roomFor, short })
+  const glanceSlot = layout ? null : glanceArea({ fixed, hidden: stripHidden ? stripHidden.split(',').length : 0, tidbits: occasionCards.length + tidbits.length, roomFor, short })
+  const glance = occasionCards.length && glanceSlot ? tidbitAreas[tidbits.length] ?? null : glanceSlot
 
   if (!data) return error ? <LoadError what="the board" onRetry={() => setTick(n => n + 1)} /> : null
   const byId = new Map(members.map(m => [m.id, m]))
@@ -766,9 +783,9 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const checklistId = layout?.columns.flat().find(c => c.id === 'checklist')?.listId
   const checklist = lists.find(l => l.id === checklistId) ?? (checklistId ? undefined : lists.find(l => l.kind === 'reusable'))
   const can = (a: BoardCardId | 'tiles') => a === 'tiles' ? tiles.length > 0 && !chips && !tilesInStrip : !cardOn(a, f) ? false
-    : a === 'checklist' ? !!checklist : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] || a === glance : true
+    : a === 'checklist' ? !!checklist : occasionAreas.includes(a) ? true : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] || a === glance : true
   const custom = layout && layoutAreas(layout, can)
-  const shown = custom ? custom.shown : ['clock', 'tiles', 'today', 'meals', 'photo', 'coming', 'due', 'chores', ...tidbitAreas].filter(a =>
+  const shown = custom ? custom.shown : ['clock', 'tiles', 'today', 'meals', 'photo', 'coming', 'due', 'chores', ...quoteSlots].filter(a =>
     a === 'due' ? f.lists && full : a === 'chores' ? f.chores && full : can(a as BoardCardId | 'tiles'))
   const has = (a: string) => shown.includes(a)
   const dense = (a: string) => custom?.density.get(a)
@@ -873,6 +890,20 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
     },
     // Who's away and a trip that's close (tripGlance.tsx): after the day's own things.
     ...(todayTiles ? travel : []),
+    // Food set aside for an occasion (Occasions.tsx): what's left while it's on, and leftovers after.
+    ...(todayTiles && f.lists ? lists.flatMap(l => {
+      const p = isOccasion(l) && !l.archived && l.openCount > 0 ? occasionPhase(l.startsOn, l.endsOn, today) : null
+      if (!p || p.phase === 'soon') return []
+      const text = p.phase === 'over' ? t('Leftovers from {name}: {n}', { name: l.name, n: l.openCount }) : tn(l.openCount, '{name}: {n} thing left', '{name}: {n} things left', { name: l.name })
+      const link = (cls: string) => <a className={cls} href={`#/lists/${encodeURIComponent(l.id)}`} aria-label={text}><span aria-hidden="true">{l.emoji || '🎉'}</span><span aria-hidden="true" className={cls === 'board-slot-chip' ? 'board-slot-chip-text' : 'board-slot-row-text'}>{text}</span></a>
+      const food = boardFood(occasionFood[l.id] ?? [])
+      // Food the family set aside to share before it goes: it needs someone today, and while it's on its
+      // `at` (the end of its last day, always ahead) puts it before those with none, so it stays in the strip.
+      return [{ key: `occasion:${l.id}`, tier: 1 as const, at: p.phase === 'on' ? now.getTime() + (p.daysLeft + 1) * 86_400_000 : undefined, chip: link('board-slot-chip'), row: link('board-slot-row'), full: food.length ? <div className="board-slot-due">
+        <a className="board-slot-head board-slot-head-link" href={`#/lists/${encodeURIComponent(l.id)}`}><span aria-hidden="true">{l.emoji || '🎉'}</span>{l.name}<span className="board-slot-row-meta">{t('See all')}</span></a>
+        {food.map(i => <a key={i.id} className="board-slot-row" href={`#/lists/${encodeURIComponent(l.id)}`}><span className="board-slot-row-text">{i.title}</span><span className="board-slot-row-meta">{foodLine(i, today)}</span></a>)}
+      </div> : link('board-slot-row') }]
+    }) : []),
     pollHost(shown) === 'today' && pollSlot.item,
     pollHost(shown) === 'today' && lunchSlot.item,
   ].filter(Boolean) as SlotItem[]
@@ -1169,12 +1200,37 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
 
         {has('photo') && <PhotoCard area="photo" density={dense('photo')} />}
 
+        {occasionCards.map((l, i) => has(occasionAreas[i]) && <OccasionCard key={l.id} area={occasionAreas[i]} list={l} items={occasionFood[l.id]} today={today} density={dense(occasionAreas[i])} />)}
         {glance && has(glance) && slotStrip && <GlanceStack area={glance} rows={short} items={stripItems.filter(it => stripHidden.split(',').includes(it.key))} onShown={setGlanceShown} />}
         {tidbits.map((t, i) => t && has(tidbitAreas[i]) && (
           <TidbitCard density={dense(tidbitAreas[i])} key={`${i}:${t.kind === 'trivia' ? t.question : t.text}`} tidbit={t} area={tidbitAreas[i]} title={own ? tidbitCardTitle(cards[i]) : undefined} heading={cards[i].sources.length > 1} />
         ))}
       </BoardGrid>
     </div>
+  )
+}
+
+/** Food set aside for an occasion that's on (Occasions.tsx), as a Board card: its most urgent food,
+ *  each with where it's kept and its use-by date or that nobody's had any, then how many are left,
+ *  until when, and See all. */
+function OccasionCard({ area, list, items, today, density }: { area: string; list: List; items: ListItem[]; today: string; density?: CardDensity }) {
+  const href = `#/lists/${encodeURIComponent(list.id)}`, left = items.filter(i => !i.done).length
+  return (
+    <section className={`board-card board-occasion${densityClass(density)}`} style={{ gridArea: area }} aria-label={list.name}>
+      <h3 className="snap-heading"><span aria-hidden="true">{list.emoji || '🎉'} </span>{list.name}</h3>
+      <FitBody title={list.name}>
+        <ul className="snap-list">{boardFood(items).map(i => (
+          <li key={i.id}><a className="snap-row board-event" href={href}><span className="snap-main">
+            <span className="snap-title">{i.title}</span>
+            <span className="snap-meta">{foodLine(i, today)}</span>
+          </span></a></li>
+        ))}</ul>
+      </FitBody>
+      <div className="board-occasion-foot">
+        <a className="btn btn-secondary board-more" href={href}>{t('See all {n}', { n: left })}</a>
+        <span className="snap-meta">{t('{n} left · until {date}', { n: left, date: formatDate(new Date(`${list.endsOn}T12:00:00`), MONTH_DAY) })}</span>
+      </div>
+    </section>
   )
 }
 

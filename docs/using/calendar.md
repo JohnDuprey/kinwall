@@ -85,6 +85,7 @@ Things about today come in this order. On a wall or a tablet, they're one line o
 * **✅ Chores**: how many of today's chores are left, with each person's avatar and count (a ✓ once they're done), or **All done ✓**. Tap it to go to Chores. Not with **Full lists**, where Chores today is its own card.
 * **📝 Due today**: to-dos due today and overdue ones (in red), and how many more are due later this week. Tap it to go to Lists, for the whole week. Not with **Full lists**, where Due soon is its own card.
 * **🗳 An open [family poll](polls.md)**: the question, its choices with who voted, and "3 of 4 voted". Tap it to vote.
+* **🎄 Food set aside for an [occasion](lists.md#set-aside-for-an-occasion)**: "Holiday treats: 6 things left" while it's on, "Leftovers from Game night: 3" after it's over. Tap it to open the list. With room for the expanded view, its card shows up to four foods with the soonest use-by dates and **See all**.
 
 On a wall or a tablet, **Today at a glance** puts what's most pressing first. Things to do now come first: a dose due, or time to leave. Next is what needs someone today: chores and rewards waiting for an OK (on a parent's device; tap **👍 3 to approve** to answer them), a lunch to pick, late chores, a poll, or to-dos past their date. Then comes today's state: chores left, free time, meals ready to cook. Last is what's good to know: a trip, who's away, goals and milestones, and the grocery counts. On a person's own device, their own things come first within each group. Things with the same priority keep the order above.
 

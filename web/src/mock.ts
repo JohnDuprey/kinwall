@@ -19,7 +19,7 @@ import { byListOrder, reorderWithin } from './listSections.ts'
 import { dateKey } from './date.ts'
 import { dayStyles, starterDays, type CountdownGate, type CountdownLock, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
-import type { PantryItem, PantrySuggestions, PendingApproval } from './types.ts'
+import type { PantryItem, PantryReceipt, PantrySuggestions, PendingApproval } from './types.ts'
 import type { Recipe } from './meal-types.ts'
 import { mealWeek, moveMealDate } from './meal-date.ts'
 import { setLogDay } from './reading.ts'
@@ -667,6 +667,9 @@ const lists: List[] = [
     lastDoneAt: new Date(Date.now() - 4 * 86_400_000 - 2 * 3_600_000).toISOString(), lastDoneBy: { memberId: 'm3' } },
   { id: 'l4', name: 'Living room reset', emoji: '🛋️', color: '#C9A7FF', kind: 'reusable', memberIds: [], groupBy: 'none', sortBy: 'manual', keepChecked: true, sort: 3, archived: false, createdAt: new Date().toISOString(), itemCount: 3, openCount: 3 },
   { id: 'l7', name: 'Kitchen', emoji: '🥫', color: '#7ED9A6', kind: 'todo', purpose: 'pantry', restock: true, catalog: null, memberIds: [], groupBy: 'category', sortBy: 'due', keepChecked: false, sort: 6, archived: false, createdAt: new Date().toISOString(), itemCount: 9, openCount: 8 },
+  // Occasions: food set aside for the holidays (on now) and a game night that ended yesterday (its leftovers to sort).
+  { id: 'l8', name: 'Holiday treats', emoji: '🎄', color: '#7ED9A6', kind: 'todo', purpose: 'pantry', restock: false, catalog: null, memberIds: [], groupBy: 'category', sortBy: 'due', keepChecked: false, sort: 7, archived: false, createdAt: new Date().toISOString(), itemCount: 7, openCount: 6, startsOn: dateKey(new Date(Date.now() - 86_400_000)), endsOn: dateKey(new Date(Date.now() + 8 * 86_400_000)) },
+  { id: 'l9', name: 'Game night', emoji: '🎲', color: '#C9A7FF', kind: 'todo', purpose: 'pantry', restock: false, catalog: null, memberIds: [], groupBy: 'category', sortBy: 'due', keepChecked: false, sort: 8, archived: false, createdAt: new Date().toISOString(), itemCount: 4, openCount: 3, startsOn: dateKey(new Date(Date.now() - 86_400_000)), endsOn: dateKey(new Date(Date.now() - 86_400_000)) },
   { id: 'l6', name: 'Bedtime', emoji: '🌙', color: '#7AB8FF', kind: 'reusable', memberIds: [], groupBy: 'none', sortBy: 'manual', keepChecked: true, sort: 5, archived: false, createdAt: new Date().toISOString(), itemCount: 6, openCount: 4 },
 ]
 type SeedItem = Omit<ListItem, 'priority' | 'steps' | 'stepsDone' | 'stepsTotal' | 'aisle'> & { priority?: ListItem['priority']; steps?: string[] | ListItemStep[]; aisle?: string | null }
@@ -721,6 +724,22 @@ let listItems: ListItem[] = ([
   { id: 'lp6', listId: 'l7', title: 'Milk', notes: null, quantity: '½ gal', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(6), eventId: null, done: false, doneAt: null, doneBy: null, sort: 5, createdAt: iso(), updatedAt: iso() },
   { id: 'lp7', listId: 'l7', title: 'Rice', notes: null, quantity: '2 lb', store: null, category: 'Pantry', memberId: null, gotOn: inDays(-3), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 6, createdAt: iso(), updatedAt: iso() },
   { id: 'lp8', listId: 'l7', title: 'Frozen peas', notes: null, quantity: '1 bag', store: null, category: 'Freezer', memberId: null, gotOn: inDays(-3), dueDate: inDays(60), eventId: null, done: false, doneAt: null, doneBy: null, sort: 7, createdAt: iso(), updatedAt: iso() },
+  // The grocery order five days ago (the store sync added it): some still in Kitchen, the treats set aside.
+  { id: 'lr1', listId: 'l7', title: 'Butter', notes: null, quantity: '2', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(40), eventId: null, done: false, doneAt: null, doneBy: null, sort: 9, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lr2', listId: 'l7', title: 'Eggs', notes: null, quantity: '12', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(18), eventId: null, done: false, doneAt: null, doneBy: null, sort: 10, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lr3', listId: 'l7', title: 'Mini cocktail sausages', notes: null, quantity: '1', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(9), eventId: null, done: false, doneAt: null, doneBy: null, sort: 11, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lr4', listId: 'l7', title: 'Water crackers', notes: null, quantity: '2', store: null, category: 'Pantry', memberId: null, gotOn: inDays(-1), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 12, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh1', listId: 'l8', fromListId: 'l7', title: 'Salami and prosciutto', notes: null, quantity: null, store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(2), eventId: null, done: false, doneAt: null, doneBy: null, sort: 0, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh2', listId: 'l8', fromListId: 'l7', title: 'Eggnog', notes: null, quantity: '2', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(3), eventId: null, done: false, doneAt: null, doneBy: null, sort: 1, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh3', listId: 'l8', fromListId: 'l7', title: 'Goat cheese', notes: null, quantity: null, store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(10), eventId: null, done: false, doneAt: null, doneBy: null, sort: 2, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh4', listId: 'l8', fromListId: 'l7', title: 'Crescent roll dough', notes: 'For pigs in blankets', quantity: '2', store: null, category: 'Fridge', memberId: 'm2', gotOn: inDays(-1), dueDate: inDays(11), eventId: null, done: false, doneAt: null, doneBy: null, sort: 3, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh5', listId: 'l8', fromListId: 'l7', title: 'Potato skins', notes: null, quantity: '1', store: null, category: 'Freezer', memberId: null, gotOn: inDays(-1), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 4, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh6', listId: 'l8', fromListId: 'l7', title: 'Water crackers', notes: null, quantity: '1', store: null, category: 'Pantry', memberId: null, gotOn: inDays(-1), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 5, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lh7', listId: 'l8', fromListId: 'l7', title: 'Mozzarella sticks', notes: null, quantity: null, store: null, category: 'Freezer', memberId: null, gotOn: inDays(-1), dueDate: null, eventId: null, done: true, doneAt: iso(), doneBy: 'm4', checkedBy: { memberId: 'm4' }, sort: 6, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
+  { id: 'lg1', listId: 'l9', fromListId: 'l7', title: 'Tortilla chips', notes: null, quantity: null, store: null, category: 'Pantry', memberId: null, gotOn: inDays(-8), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 0, createdAt: iso(), updatedAt: iso(), addedBy: { memberId: 'm1' } },
+  { id: 'lg2', listId: 'l9', fromListId: 'l7', title: 'Salsa', notes: null, quantity: null, store: null, category: 'Fridge', memberId: null, gotOn: inDays(-8), dueDate: inDays(-1), eventId: null, done: false, doneAt: null, doneBy: null, sort: 1, createdAt: iso(), updatedAt: iso(), addedBy: { memberId: 'm1' } },
+  { id: 'lg3', listId: 'l9', fromListId: 'l7', title: 'Root beer', notes: null, quantity: '4', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-8), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 2, createdAt: iso(), updatedAt: iso(), addedBy: { memberId: 'm1' } },
+  { id: 'lg4', listId: 'l9', fromListId: 'l7', title: 'Popcorn', notes: null, quantity: null, store: null, category: 'Pantry', memberId: null, gotOn: inDays(-8), dueDate: null, eventId: null, done: true, doneAt: iso(), doneBy: 'm3', sort: 3, createdAt: iso(), updatedAt: iso(), addedBy: { memberId: 'm1' } },
   { id: 'lp9', listId: 'l7', title: 'Bananas', notes: null, quantity: null, store: null, category: 'Pantry', memberId: null, gotOn: inDays(-3), dueDate: inDays(-2), eventId: null, done: true, doneAt: iso(), doneBy: 'm2', sort: 8, createdAt: iso(), updatedAt: iso() },
   { id: 'li17', listId: 'l4', title: 'Clear the coffee table', notes: null, quantity: null, store: null, category: null, memberId: 'm2', dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 2, createdAt: iso(), priority: 'low', updatedAt: iso() },
 ] as SeedItem[]).map(seedItem)
@@ -2152,6 +2171,7 @@ export const mock = {
       kind: body.kind ?? 'todo', purpose: body.kind === 'todo' || !body.kind ? body.purpose ?? null : null, restock: (body.kind === 'todo' || !body.kind) && body.purpose === 'pantry' && !!body.restock, catalog: body.kind === 'shopping' ? body.catalog ?? 'groceries' : null, memberIds: body.memberIds ?? [], groupBy: body.groupBy ?? (body.kind === 'shopping' ? 'aisle' : body.purpose === 'pantry' ? 'category' : 'none'), sortBy: body.sortBy ?? (body.kind === 'shopping' ? 'aisle' : body.purpose === 'pantry' ? 'due' : 'manual'),
       keepChecked: body.keepChecked ?? body.kind !== 'todo',
       sort: Math.max(-1, ...lists.map(l => l.sort)) + 1, archived: false, createdAt: new Date().toISOString(), itemCount: 0, openCount: 0,
+      startsOn: body.purpose === 'pantry' ? body.startsOn ?? null : null, endsOn: body.purpose === 'pantry' ? body.endsOn ?? null : null,
     }
     lists.push(nl); bump(); return nl
   },
@@ -2186,7 +2206,7 @@ export const mock = {
     const wasPantry = l.purpose === 'pantry'
     Object.assign(l, patch, patch.kind && patch.kind !== 'shopping' ? { catalog: null } : patch.kind === 'shopping' && !l.catalog ? { catalog: patch.catalog ?? 'groceries' } : {})
     if (l.kind !== 'todo') l.purpose = null
-    if (l.purpose !== 'pantry') l.restock = false
+    if (l.purpose !== 'pantry') Object.assign(l, { restock: false, startsOn: null, endsOn: null })
     if ((l.purpose === 'pantry') !== wasPantry) {
       const view: Pick<List, 'groupBy' | 'sortBy'> = l.purpose === 'pantry' ? { groupBy: 'category', sortBy: 'due' } : l.kind === 'shopping' ? { groupBy: 'aisle', sortBy: 'aisle' } : { groupBy: 'none', sortBy: 'manual' }
       Object.assign(l, { groupBy: patch.groupBy ?? view.groupBy, sortBy: patch.sortBy ?? view.sortBy }) // unless the request sets them
@@ -2237,6 +2257,7 @@ export const mock = {
     // Like the server: a pantry list with restock on puts used-up food on the grocery list (default,
     // else first), unless it's open there already; unticking takes back the one it added, if not bought.
     const from = lists.find(l => l.id === listId)
+    if (patch.done && !i.done && from?.startsOn && from.endsOn) i.hadAt ??= iso()
     if (patch.done !== undefined && !!patch.done !== i.done && from?.purpose === 'pantry' && from.restock) {
       if (patch.done) {
         const target = lists.filter(l => l.kind === 'shopping' && (l.catalog ?? 'groceries') === 'groceries' && !l.archived).sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault) || byListOrder(a, b))[0]
@@ -2335,8 +2356,50 @@ export const mock = {
   moveListItems: async (listId: string, itemIds: string[], toListId: string) => {
     const moved = listItems.filter(i => i.listId === listId && itemIds.includes(i.id))
     const top = Math.max(-1, ...listItems.filter(i => i.listId === toListId).map(i => i.sort))
-    moved.forEach((i, n) => Object.assign(i, { listId: toListId, sort: top + 1 + n, updatedAt: iso() }))
+    const occasion = (id: string) => !!lists.find(l => l.id === id)?.endsOn
+    // Like the server: into an occasion remembers where it came from; out of one forgets it.
+    moved.forEach((i, n) => Object.assign(i, { listId: toListId, sort: top + 1 + n, updatedAt: iso(), fromListId: !occasion(toListId) ? null : occasion(listId) ? i.fromListId ?? null : listId }))
     recomputeListCounts(listId); recomputeListCounts(toListId); bump(); return moved
+  },
+  getPantryRecent: async (days = 14) => {
+    const today = dateKey(new Date()), since = dateKey(new Date(Date.now() - (days - 1) * 86_400_000))
+    const open = lists.filter(l => l.purpose === 'pantry' && !l.archived).map(l => l.id)
+    const items = listItems.filter(i => open.includes(i.listId) && !i.done && i.gotOn && i.gotOn >= since && i.gotOn <= today)
+      .sort((a, b) => b.gotOn!.localeCompare(a.gotOn!) || a.title.localeCompare(b.title))
+    const receipts: PantryReceipt[] = []
+    for (const i of items) {
+      const who = i.addedBy ?? null
+      let r = receipts.find(x => x.gotOn === i.gotOn && JSON.stringify(x.addedBy) === JSON.stringify(who))
+      if (!r) receipts.push(r = { gotOn: i.gotOn!, addedBy: who, items: [] })
+      const when = expiryStatus(i.dueDate, today)
+      r.items.push({ id: i.id, listId: i.listId, listName: lists.find(l => l.id === i.listId)!.name, title: i.title, quantity: i.quantity, kept: i.category, useBy: i.dueDate, gotOn: i.gotOn, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null, fromListId: i.fromListId ?? null })
+    }
+    return { today, receipts }
+  },
+  // Like the server: counts down while it's still what this screen showed; the last one ticks it.
+  hadOne: async (listId: string, itemId: string, quantity: string | null) => {
+    const i = listItems.find(x => x.id === itemId && x.listId === listId); if (!i) throw new Error('not found')
+    if (!i.done && (i.quantity?.trim() || null) === (quantity?.trim() || null)) {
+      i.hadAt ??= iso()
+      const m = quantity?.trim().match(/^(x\s*)?(\d{1,6})$/i), n = m ? Number(m[2]) : 0
+      if (n > 1) Object.assign(i, { quantity: `${m![1] ?? ''}${n - 1}`, updatedAt: iso() })
+      else Object.assign(i, { done: true, doneAt: iso(), checkedBy: { memberId: 'm1' }, updatedAt: iso() })
+      recomputeListCounts(listId); bump()
+    }
+    return { ...i }
+  },
+  finishLeftovers: async (listId: string, gone: string[], keep: string[]) => {
+    const homes = lists.filter(l => l.purpose === 'pantry' && !l.archived && !l.endsOn).sort(byListOrder)
+    const open = listItems.filter(i => i.listId === listId && !i.done)
+    let g = 0, k = 0
+    for (const i of open) {
+      if (gone.includes(i.id)) { Object.assign(i, { done: true, doneAt: iso(), checkedBy: { memberId: 'm1' } }); g++ }
+      else if (keep.includes(i.id) && homes.length) { Object.assign(i, { listId: homes.find(h => h.id === i.fromListId)?.id ?? homes[0].id, fromListId: null }); k++ }
+    }
+    const l = lists.find(x => x.id === listId)!
+    l.archived = !listItems.some(i => i.listId === listId && !i.done)
+    for (const id of new Set([listId, ...homes.map(h => h.id)])) recomputeListCounts(id)
+    bump(); return { gone: g, kept: k, archived: l.archived }
   },
   deleteListItem: async (listId: string, itemId: string) => {
     const i = listItems.findIndex(x => x.id === itemId && x.listId === listId)

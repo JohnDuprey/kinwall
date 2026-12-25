@@ -915,7 +915,7 @@ function urlBase64ToUint8Array(base64url: string): Uint8Array {
   return Uint8Array.from([...raw].map(c => c.charCodeAt(0)))
 }
 
-const DEFAULT_PUSH_PREFS = { eventReminders: true, dailySummary: false, summaryTime: '07:30', morningCheckIn: false, morningCheckInTime: '07:30', choreNudge: false, choreNudgeAnyone: false, choreNudgeTime: '08:00', newChores: false, listUpdates: false, schoolReminders: true, outingReminders: true, upkeepReminders: true, medicationNames: false, weeklyRecap: false }
+const DEFAULT_PUSH_PREFS = { eventReminders: true, dailySummary: false, summaryTime: '07:30', morningCheckIn: false, morningCheckInTime: '07:30', choreNudge: false, choreNudgeAnyone: false, choreNudgeTime: '08:00', newChores: false, listUpdates: false, schoolReminders: true, outingReminders: true, upkeepReminders: true, occasionReminders: true, medicationNames: false, weeklyRecap: false }
 
 function AnyoneChoreReminder({ on, change }: { on: boolean; change: (on: boolean) => void }) {
   return <Switch checked={on} onChange={() => change(!on)} label={t('Include Anyone chores')} id="push-anyone-label" hint={t('Remind me about shared chores anyone can do.')} />
@@ -1110,6 +1110,7 @@ function NotificationsSection({ toast }: { toast: (m: string, persist?: boolean)
           {settings.features.school && <Switch checked={prefs.schoolReminders !== false} onChange={() => savePrefs({ schoolReminders: prefs.schoolReminders === false })} label={t('School reminders')} id="push-school-label" hint={t('Before the bus and before a school drop-off or pickup, on school days.')} />}
           {settings.features.outings !== false && <Switch checked={prefs.outingReminders !== false} onChange={() => savePrefs({ outingReminders: prefs.outingReminders === false })} label={t('Outing reminders')} id="push-outings-label" hint={t('A week and a day before outings someone ⭐, ticket dates, and last chances.')} />}
           {settings.features.upkeep !== false && <Switch checked={prefs.upkeepReminders !== false} onChange={() => savePrefs({ upkeepReminders: prefs.upkeepReminders === false })} label={t('Home upkeep')} id="push-upkeep-label" hint={t('Jobs coming up, due today and late, and warranties about to end.')} />}
+          {parentDevice && settings.features.lists && <Switch checked={prefs.occasionReminders !== false} onChange={() => savePrefs({ occasionReminders: prefs.occasionReminders === false })} label={t('Food set aside')} id="push-occasions-label" hint={t('On the last day of an occasion, what’s still left to eat.')} />}
           {parentDevice && settings.features.newscast !== false && <Switch checked={prefs.weeklyRecap === true} onChange={() => savePrefs({ weeklyRecap: !prefs.weeklyRecap })} label={t('Our week')} id="push-our-week-label" hint={t('A short recap of the family’s week, once a week on its first morning.')} />}
           {settings.medications && <Switch checked={prefs.medicationNames} onChange={() => savePrefs({ medicationNames: !prefs.medicationNames })} label={t('Show medicine names in notifications on this device')} id="push-med-names-label" hint={t('Off: “Time for Leo’s medicine”. Notification text passes through Apple or Google and shows on the lock screen.')} />}
           {kid

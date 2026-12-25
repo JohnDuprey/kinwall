@@ -375,7 +375,7 @@ test('a card with a tall first row gives up its rows for its More button before 
 })
 
 test('stripGroups: the strip\'s hidden chips by area, in the order the strip ranked them', () => {
-  const keys = ['school-lunch', 'late-chores', 'meal-kits', 'routine:m1', 'schoolwork', 'polls', 'leave:e1:x', 'trip', 'groceries', 'approvals', 'away']
+  const keys = ['school-lunch', 'late-chores', 'meal-kits', 'routine:m1', 'schoolwork', 'polls', 'leave:e1:x', 'trip', 'groceries', 'approvals', 'away', 'occasion:l8']
   const groups = stripGroups(keys.map(key => ({ key })))
   assert.deepEqual(groups.map(g => [g.group, g.items.map(i => i.key)]), [
     ['school', ['school-lunch', 'schoolwork']],
@@ -384,7 +384,7 @@ test('stripGroups: the strip\'s hidden chips by area, in the order the strip ran
     ['family', ['polls']],
     ['now', ['leave:e1:x']],
     ['travel', ['trip', 'away']],
-    ['home', ['groceries']],
+    ['home', ['groceries', 'occasion:l8']],
   ])
   assert.deepEqual(stripGroups([]), [])
   assert.equal(stripGroups([{ key: 'something-new' }])[0].group, 'other', 'a chip nobody has grouped yet still shows')

@@ -41,7 +41,11 @@ import {
   ListOrderSchema,
   ListSchema,
   ListCatalogSchema,
+  HadOneSchema,
+  LeftoversSchema,
+  LeftoversDoneSchema,
 } from '../schemas.ts';
+import { countDown } from '../pantry.ts';
 
 export const listsRoutes = createRouter();
 
@@ -66,6 +70,8 @@ export type ListRow = {
   last_done_at?: string | null; // 0078: when a reusable list was last reset with something checked, and by whom
   last_done_by?: string | null;
   last_done_by_label?: string | null;
+  starts_on?: string | null; // occasions (0189): a pantry list's first and last day, household calendar
+  ends_on?: string | null;
 };
 
 export type ListItemRow = {
@@ -82,6 +88,8 @@ export type ListItemRow = {
   on_sale?: number; // 0116
   due_date: string | null;
   got_on?: string | null;
+  from_list_id?: string | null; // on an occasion: the pantry list it was set aside from (0189)
+  had_at?: string | null;
   event_id: string | null;
   priority: 'low' | 'normal' | 'high' | 'urgent';
   done: number;
@@ -127,8 +135,22 @@ export function toApi(row: ListRow, itemCount: number, openCount: number, overdu
     itemsRev: row.items_rev ?? 0,
     lastDoneAt: row.last_done_at ?? null,
     lastDoneBy: actorApi(row.last_done_by, row.last_done_by_label),
+    startsOn: isOccasion(row) ? row.starts_on! : null,
+    endsOn: isOccasion(row) ? row.ends_on! : null,
   };
 }
+
+/** A pantry list with dates: food set aside for a holiday, a party or a trip (0189). */
+export const isOccasion = (row: Pick<ListRow, 'kind' | 'purpose' | 'starts_on' | 'ends_on'>) => row.kind === 'todo' && row.purpose === 'pantry' && !!row.starts_on && !!row.ends_on;
+
+/** The dates a list ends up with (POST, or PATCH over what it had), or the 400 message. */
+function occasionDates(kind: ListRow['kind'], purpose: ListRow['purpose'], startsOn: string | null, endsOn: string | null, asked: boolean): { starts_on: string | null; ends_on: string | null } | { error: string } {
+  if (kind !== 'todo' || purpose !== 'pantry') return asked && (startsOn || endsOn) ? { error: stored('error', 'Only a pantry list can be for an occasion.') } : { starts_on: null, ends_on: null };
+  if (!startsOn !== !endsOn) return { error: stored('error', 'An occasion needs a first day and a last day.') };
+  if (startsOn && endsOn && endsOn < startsOn) return { error: stored('error', 'The last day can’t be before the first day.') };
+  return { starts_on: startsOn, ends_on: endsOn };
+}
+const KID_OCCASION = stored('error', 'Ask a grown-up to change this occasion.');
 
 export function toItemApi(row: ListItemRow, steps: ListItemStepRow[] = []) {
   return {
@@ -145,6 +167,8 @@ export function toItemApi(row: ListItemRow, steps: ListItemStepRow[] = []) {
     onSale: !!row.on_sale,
     dueDate: row.due_date,
     gotOn: row.got_on ?? null,
+    fromListId: row.from_list_id ?? null,
+    hadAt: row.had_at ?? null,
     eventId: row.event_id,
     priority: row.priority,
     done: !!row.done,
@@ -366,7 +390,8 @@ async function itemOwnerBlock(c: Context<{ Bindings: Env }>, listId: string, ite
   const other = await c.env.DB.prepare(
     `SELECT li.member_id FROM list_items li JOIN lists l ON l.id = li.list_id
      WHERE li.list_id = ?1 AND li.id IN (SELECT value FROM json_each(?2)) AND li.member_id IS NOT NULL AND li.member_id != ?3
-       AND NOT EXISTS (SELECT 1 FROM json_each(l.member_ids) WHERE value = ?3) LIMIT 1`,
+       AND ((l.kind = 'todo' AND l.purpose = 'pantry' AND l.starts_on IS NOT NULL AND l.ends_on IS NOT NULL)
+         OR NOT EXISTS (SELECT 1 FROM json_each(l.member_ids) WHERE value = ?3)) LIMIT 1`,
   ).bind(listId, itemIds, owner).first<{ member_id: string }>();
   return other ? ownerBlock(c, other.member_id) : null;
 }
@@ -463,13 +488,17 @@ listsRoutes.openapi(
     request: { body: { content: { 'application/json': { schema: ListInputSchema } } } },
     responses: {
       201: { description: 'created', content: { 'application/json': { schema: ListSchema } } },
-      400: { description: 'purpose pantry on a list that is not a to-do list', content: { 'application/json': { schema: ErrorSchema } } },
+      400: { description: 'purpose pantry on a list that is not a to-do list, or occasion dates that are incomplete, out of order or not on a pantry list', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: "a kid's own device making an occasion", content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
   async (c) => {
     const body = c.req.valid('json');
     if (body.purpose === 'pantry' && body.kind !== 'todo') return c.json({ error: PANTRY_NEEDS_TODO }, 400);
     const purpose = body.purpose ?? null;
+    const dates = occasionDates(body.kind, purpose, body.startsOn ?? null, body.endsOn ?? null, true);
+    if ('error' in dates) return c.json({ error: dates.error }, 400);
+    if (dates.starts_on && (await deviceOwner(c))) return c.json({ error: KID_OCCASION }, 403);
     const memberIds = await resolveMemberIds(c.env.DB, body.memberIds ?? []);
     const row: ListRow = {
       id: crypto.randomUUID(),
@@ -487,11 +516,12 @@ listsRoutes.openapi(
       sort: (await c.env.DB.prepare('SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM lists').first<{ n: number }>())?.n ?? 0, // new lists go last
       archived: 0,
       created_at: new Date().toISOString(),
+      ...dates,
     };
     await c.env.DB.prepare(
-      'INSERT INTO lists (id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, sort, archived, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO lists (id, name, emoji, color, kind, purpose, restock, member_ids, group_by, sort_by, keep_checked, catalog, sort, archived, created_at, starts_on, ends_on) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     )
-      .bind(row.id, row.name, row.emoji, row.color, row.kind, row.purpose, row.restock, row.member_ids, row.group_by, row.sort_by, row.keep_checked, row.catalog, row.sort, row.archived, row.created_at)
+      .bind(row.id, row.name, row.emoji, row.color, row.kind, row.purpose, row.restock, row.member_ids, row.group_by, row.sort_by, row.keep_checked, row.catalog, row.sort, row.archived, row.created_at, row.starts_on, row.ends_on)
       .run();
     emit(c, 'list.changed', { id: row.id });
     return c.json(toApi(row, 0, 0), 201);
@@ -799,7 +829,7 @@ listsRoutes.openapi(
     request: { params: z.object({ id: z.string() }), body: { content: { 'application/json': { schema: ListPatchSchema } } } },
     responses: {
       200: { description: 'ok', content: { 'application/json': { schema: ListSchema } } },
-      400: { description: 'isDefault on a list that is not a shopping list', content: { 'application/json': { schema: ErrorSchema } } },
+      400: { description: 'isDefault on a list that is not a shopping list, or occasion dates that are incomplete, out of order or not on a pantry list', content: { 'application/json': { schema: ErrorSchema } } },
       403: { description: 'a display key changing more than the view', content: { 'application/json': { schema: ErrorSchema } } },
       404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
     },
@@ -818,6 +848,8 @@ listsRoutes.openapi(
     const purpose = kind !== 'todo' ? null : body.purpose !== undefined ? body.purpose : existing.purpose ?? null;
     if (body.purpose === 'pantry' && kind !== 'todo') return c.json({ error: PANTRY_NEEDS_TODO }, 400);
     const pantrySwitch = (purpose === 'pantry') !== (existing.purpose === 'pantry');
+    const dates = occasionDates(kind, purpose, body.startsOn !== undefined ? body.startsOn : existing.starts_on ?? null, body.endsOn !== undefined ? body.endsOn : existing.ends_on ?? null, body.startsOn != null || body.endsOn != null);
+    if ('error' in dates) return c.json({ error: dates.error }, 400);
     const updated: ListRow = {
       ...existing,
       name: body.name ?? existing.name,
@@ -836,6 +868,7 @@ listsRoutes.openapi(
       catalog: await listCatalog(c.env.DB, kind, body.name ?? existing.name, body.catalog ?? (existing.kind === 'shopping' ? existing.catalog : null)),
       sort: body.sort ?? existing.sort,
       archived: body.archived !== undefined ? (body.archived ? 1 : 0) : existing.archived,
+      ...dates,
     };
     // The default for its type: one per catalog, so picking this one clears the other; a list that
     // changes type (or stops being a shopping list) stops being the default.
@@ -847,8 +880,8 @@ listsRoutes.openapi(
         : []),
       // A pantry list doesn't sync with a to-do app (food isn't a to-do): becoming one ends its link.
       ...(purpose === 'pantry' && existing.purpose !== 'pantry' ? [c.env.DB.prepare('DELETE FROM task_links WHERE list_id = ?').bind(id)] : []),
-      c.env.DB.prepare('UPDATE lists SET name=?, emoji=?, color=?, kind=?, purpose=?, restock=?, member_ids=?, group_by=?, sort_by=?, keep_checked=?, catalog=?, sort=?, archived=?, is_default=? WHERE id=?')
-        .bind(updated.name, updated.emoji, updated.color, updated.kind, updated.purpose ?? null, updated.restock ?? 0, updated.member_ids, updated.group_by, updated.sort_by, updated.keep_checked, updated.catalog, updated.sort, updated.archived, updated.is_default, id),
+      c.env.DB.prepare('UPDATE lists SET name=?, emoji=?, color=?, kind=?, purpose=?, restock=?, member_ids=?, group_by=?, sort_by=?, keep_checked=?, catalog=?, sort=?, archived=?, is_default=?, starts_on=?, ends_on=? WHERE id=?')
+        .bind(updated.name, updated.emoji, updated.color, updated.kind, updated.purpose ?? null, updated.restock ?? 0, updated.member_ids, updated.group_by, updated.sort_by, updated.keep_checked, updated.catalog, updated.sort, updated.archived, updated.is_default, updated.starts_on ?? null, updated.ends_on ?? null, id),
     ]);
     emit(c, 'list.changed', { id });
     const counts = await c.env.DB.prepare(
@@ -1235,13 +1268,13 @@ listsRoutes.openapi(
     method: 'post',
     path: '/api/lists/{id}/items/move',
     tags: ['Lists'],
-    summary: 'Move items to another list of the same type (to-do, reusable, Groceries or Shopping). Each keeps its id and everything on it: fields, steps, notes thread and the meals it was added for; it goes to the end of the target list. Returns the moved items.',
+    summary: 'Move items to another list of the same type (to-do, reusable, Groceries or Shopping). Each keeps its id and everything on it: fields, steps, notes thread and the meals it was added for; it goes to the end of the target list. Food moved into an occasion (a pantry list with dates) gets fromListId, the list it came from; moving it out clears it. Returns the moved items.',
     security: [{ Bearer: [] }],
     request: { params: z.object({ id: z.string() }), body: { content: { 'application/json': { schema: ListItemMoveSchema } } } },
     responses: {
       200: { description: 'moved', content: { 'application/json': { schema: z.array(ListItemSchema) } } },
       400: { description: 'the target is another type of list, or the same list', content: { 'application/json': { schema: ErrorSchema } } },
-      403: { description: "a kid's own device: someone else's item", content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: "a kid's own device: someone else's item, or food going into or out of an occasion", content: { 'application/json': { schema: ErrorSchema } } },
       404: { description: 'a list or item not found', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
@@ -1260,6 +1293,10 @@ listsRoutes.openapi(
     if (!from || !to) return c.json({ error: 'list not found' }, 404);
     const typeOf = (l: ListRow) => (l.kind === 'shopping' ? `shopping:${l.catalog ?? 'groceries'}` : l.kind === 'todo' && l.purpose === 'pantry' ? 'pantry' : l.kind);
     if (from.id === to.id || typeOf(from) !== typeOf(to)) return c.json({ error: 'items move only to another list of the same type' }, 400);
+    // Setting food aside for an occasion, or taking it out again, is for grown-ups and the wall.
+    if ((isOccasion(from) || isOccasion(to)) && (await deviceOwner(c))) return c.json({ error: KID_OCCASION }, 403);
+    // Into an occasion: remember the pantry list it came from (from another occasion: where it first came from); out of one: forget it.
+    const origin = !isOccasion(to) ? null : isOccasion(from) ? 'from_list_id' : '?3';
     const rows = itemsRes.results as ListItemRow[];
     if (rows.length !== new Set(itemIds).size) return c.json({ error: 'item not found' }, 404);
     const ids = JSON.stringify(rows.map((r) => r.id));
@@ -1269,7 +1306,7 @@ listsRoutes.openapi(
     await db.batch([
       // To the end of the target, in their order here. (Triggers bump both lists' itemsRev.)
       db.prepare(
-        `UPDATE list_items SET list_id = ?1, updated_at = ?2,
+        `UPDATE list_items SET list_id = ?1, updated_at = ?2, from_list_id = ${origin ?? 'NULL'},
            sort = (SELECT coalesce(max(sort), -1) FROM list_items WHERE list_id = ?1) + 1 + (SELECT count(*) FROM list_items o WHERE o.list_id = ?3 AND o.id IN (SELECT value FROM json_each(?4)) AND (o.sort < list_items.sort OR (o.sort = list_items.sort AND o.id < list_items.id)))
          WHERE list_id = ?3 AND id IN (SELECT value FROM json_each(?4))`,
       ).bind(toListId, now, id, ids),
@@ -1763,3 +1800,111 @@ async function pantryOfferRename(db: KinwallDb, from: string, to: string | null)
   const next = to ? { ...rest, [to]: on } : rest;
   return [db.prepare("UPDATE settings SET value = ? WHERE key = 'pantryAtCheckoutStores'").bind(JSON.stringify(next))];
 }
+
+// Occasions (pantry.ts occasionPhase): "Had one" on something set aside, and the leftovers when it's over.
+listsRoutes.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/lists/{id}/items/{itemId}/had-one',
+    tags: ['Lists'],
+    summary: 'Pantry lists: someone had one. A whole-number quantity ("2", "x3") counts down by one; the last one, no quantity, or one that isn\'t a count ticks it (used up). Send the quantity this device showed: when it has changed meanwhile (another device just counted), nothing changes, so two taps at once count once. Returns the item.',
+    security: [{ Bearer: [] }],
+    request: { params: z.object({ id: z.string(), itemId: z.string() }), body: { content: { 'application/json': { schema: HadOneSchema } } } },
+    responses: {
+      200: { description: 'the item now', content: { 'application/json': { schema: ListItemSchema } } },
+      400: { description: 'not a pantry list', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: "a kid's own device: someone else's item", content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (c) => {
+    const { id, itemId } = c.req.valid('param');
+    const { quantity } = c.req.valid('json');
+    const db = c.env.DB;
+    const row = await db.prepare('SELECT li.*, l.kind, l.purpose FROM list_items li JOIN lists l ON l.id = li.list_id WHERE li.id = ? AND li.list_id = ?').bind(itemId, id)
+      .first<ListItemRow & { kind: string; purpose: string | null }>();
+    if (!row) return c.json({ error: 'not found' }, 404);
+    if (row.kind !== 'todo' || row.purpose !== 'pantry') return c.json({ error: stored('error', 'Had one is for food on a pantry list.') }, 400);
+    const blocked = await itemOwnerBlock(c, id, oneItem(itemId));
+    if (blocked) return c.json({ error: blocked }, 403);
+    const seen = quantity?.trim() || null;
+    if (!row.done && (row.quantity?.trim() || null) === seen) {
+      const next = countDown(seen);
+      const by = await actorOf(c);
+      const now = new Date().toISOString();
+      // Only while it's still what this device saw: a second tap from another device changes nothing.
+      const res = 'quantity' in next
+        ? await db.prepare("UPDATE list_items SET quantity = ?1, updated_at = ?2, had_at = coalesce(had_at, ?2) WHERE id = ?3 AND list_id = ?5 AND done = 0 AND coalesce(nullif(trim(quantity), ''), '') = coalesce(?4, '')").bind(next.quantity, now, itemId, seen, id).run()
+        : await db.prepare("UPDATE list_items SET done = 1, done_at = ?1, done_by = ?2, done_by_label = ?3, on_sale = 0, updated_at = ?1 WHERE id = ?4 AND list_id = ?6 AND done = 0 AND coalesce(nullif(trim(quantity), ''), '') = coalesce(?5, '')")
+          .bind(now, by.memberId, by.label, itemId, seen, id).run();
+      if (res.meta.changes) {
+        emit(c, 'list.item.changed', { listId: id, ids: [itemId] });
+        emit(c, 'list.changed', { id });
+      }
+    }
+    return c.json((await loadItem(db, id, itemId))!, 200);
+  },
+);
+
+listsRoutes.openapi(
+  createRoute({
+    method: 'post',
+    path: '/api/lists/{id}/leftovers',
+    tags: ['Lists'],
+    summary: "Occasions: what happened to the leftovers. Gone ones are ticked (used up); kept ones go back to the pantry list each came from, or the first pantry list when that one is gone or archived. All in one step: on any failure nothing changes. Items already done or no longer on the occasion are skipped, so a retry is safe. Once nothing is left open on it, the occasion is archived. Not from a kid's own device.",
+    security: [{ Bearer: [] }],
+    request: { params: z.object({ id: z.string() }), body: { content: { 'application/json': { schema: LeftoversSchema } } } },
+    responses: {
+      200: { description: 'done', content: { 'application/json': { schema: LeftoversDoneSchema } } },
+      400: { description: 'not an occasion', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: "a kid's own device", content: { 'application/json': { schema: ErrorSchema } } },
+      404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
+      409: { description: 'something to keep, but no pantry list to put it back on', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (c) => {
+    const { id } = c.req.valid('param');
+    const { gone, keep } = c.req.valid('json');
+    if (await deviceOwner(c)) return c.json({ error: KID_OCCASION }, 403);
+    const db = c.env.DB;
+    const [listRes, openRes, homesRes] = await db.batch<unknown>([
+      db.prepare('SELECT * FROM lists WHERE id = ?').bind(id),
+      db.prepare('SELECT id, from_list_id FROM list_items WHERE list_id = ? AND done = 0').bind(id),
+      db.prepare("SELECT id FROM lists WHERE kind = 'todo' AND purpose = 'pantry' AND archived = 0 AND (starts_on IS NULL OR ends_on IS NULL) ORDER BY sort, created_at"),
+    ]);
+    const list = (listRes.results as ListRow[])[0];
+    if (!list) return c.json({ error: 'not found' }, 404);
+    if (!isOccasion(list)) return c.json({ error: stored('error', 'Only an occasion has leftovers.') }, 400);
+    const open = new Map((openRes.results as { id: string; from_list_id: string | null }[]).map((r) => [r.id, r.from_list_id]));
+    const homes = (homesRes.results as { id: string }[]).map((r) => r.id);
+    const goneIds = [...new Set(gone)].filter((i) => open.has(i));
+    const keepIds = [...new Set(keep)].filter((i) => open.has(i) && !goneIds.includes(i));
+    if (keepIds.length && !homes.length) return c.json({ error: stored('error', 'There’s no pantry list to put them back on. Make one first.') }, 409);
+    const home = new Map<string, string[]>();
+    for (const i of keepIds) {
+      const from = open.get(i);
+      const to = from && homes.includes(from) ? from : homes[0];
+      home.set(to, [...(home.get(to) ?? []), i]);
+    }
+    const by = await actorOf(c);
+    const now = new Date().toISOString();
+    // One batch (one transaction): a failure leaves everything as it was, and the occasion is only
+    // archived when nothing is left open on it.
+    await db.batch([
+      db.prepare('UPDATE list_items SET done = 1, done_at = ?1, done_by = ?2, done_by_label = ?3, on_sale = 0, updated_at = ?1 WHERE list_id = ?4 AND done = 0 AND id IN (SELECT value FROM json_each(?5))')
+        .bind(now, by.memberId, by.label, id, JSON.stringify(goneIds)),
+      ...[...home].map(([to, ids]) => db.prepare(
+        `UPDATE list_items SET list_id = ?1, from_list_id = NULL, updated_at = ?2,
+           sort = (SELECT coalesce(max(sort), -1) FROM list_items WHERE list_id = ?1) + 1
+         WHERE list_id = ?3 AND done = 0 AND id IN (SELECT value FROM json_each(?4))`,
+      ).bind(to, now, id, JSON.stringify(ids))),
+      db.prepare('UPDATE lists SET archived = 1 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM list_items WHERE list_id = ?1 AND done = 0)').bind(id),
+    ]);
+    const archived = !!(await db.prepare('SELECT archived FROM lists WHERE id = ?').bind(id).first<{ archived: number }>())?.archived;
+    for (const listId of [id, ...home.keys()]) {
+      emit(c, 'list.item.changed', { listId, ids: listId === id ? [...goneIds, ...keepIds] : home.get(listId)! });
+      emit(c, 'list.changed', { id: listId });
+    }
+    return c.json({ gone: goneIds.length, kept: keepIds.length, archived }, 200);
+  },
+);
