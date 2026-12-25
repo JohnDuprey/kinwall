@@ -55,7 +55,7 @@ test('links: readable by default, family-only until made public; old public link
   assert.equal(priv.status, 404);
   assert.equal(none.status, 404);
   assert.equal(badToken.status, 404);
-  const neutral = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|link=[^"]*"/g, '');
+  const neutral = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|href="kinwall:[^"]*"/g, '');
   assert.equal(neutral(priv.html), neutral(none.html), 'private and unknown links look the same');
   assert.equal(neutral(priv.html), neutral(badToken.html));
   for (const leak of ['Kofta', 'og:', 'ld+json', '/image']) assert.ok(!priv.html.includes(leak), leak);
@@ -223,7 +223,7 @@ test('previews: a family-only link with its code shows only the name and photo; 
       assert.equal(a.status, unknown.status, label);
       const norm = (h: Headers) => [...h].filter(([k]) => k !== 'content-security-policy' && k !== 'content-length').map(([k, v]) => `${k}: ${v}`).join('\n');
       assert.equal(norm(a.headers), norm(unknown.headers), label);
-      const body = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"/g, '');
+      const body = (html: string) => html.replace(/nonce-?[a-f0-9]+|nonce="[a-f0-9]+"/g, '').replace(/data-code="[^"]*"|href="\/#\/r\/[^"]*"|href="kinwall:[^"]*"/g, '');
       assert.equal(body(a.html), body(unknown.html), label);
     };
     same(await fetchAs('/r/baked-kofta-tacos', PREVIEWERS[0]), 'no code');
@@ -259,3 +259,16 @@ async function createAppRequest(f: ReturnType<typeof family>, path: string, ua: 
   const res = await f.raw(path, ua);
   return { status: res.status, headers: res.headers, html: await res.text() };
 }
+
+test('app link: phones get a quiet kinwall:// link on every /r/ page, never followed by itself', async () => {
+  const f = family();
+  const r = await f.recipe('Tacos');
+  await f.json(`/api/recipes/${r.id}/share`, 'POST', { public: true });
+  for (const html of [(await f.page('tacos')).html, (await f.page('not-a-link')).html]) {
+    assert.match(html, /<p class="app-link"><a id="app" href="kinwall:\/\/open\?link=[^"]+">Open in the Kinwall app<\/a><\/p>/);
+    assert.match(html, /\.app-link\{display:none[^}]*\}/, 'hidden unless the media query below says phone');
+    assert.match(html, /@media \(pointer:coarse\) and \(max-width:700px\)[^{]*\{\.app-link\{display:block\}\}/);
+    assert.match(html, /<p class="hint" id="noapp" hidden>/, 'a hint when nothing opens');
+    assert.doesNotMatch(html, /location\.(href|replace)\s*=\s*['"]kinwall:|location\.assign\(['"]kinwall:/, 'only a tap opens it');
+  }
+});

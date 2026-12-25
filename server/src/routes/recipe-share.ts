@@ -225,6 +225,8 @@ form{display:grid;gap:8px;margin-top:8px}label{font-weight:700}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;padding:10px 20px;font:inherit;font-weight:800;color:var(--ink);background:var(--accent);border:0;border-radius:999px;cursor:pointer}
 aside{margin-top:32px}aside h2{margin-top:0}.hint{color:var(--dim);font-size:.9rem;margin:0}footer{color:var(--dim);font-size:.9rem;margin-top:32px;text-align:center}footer a{color:inherit}
 .desc,ol.steps p{white-space:pre-line}
+.app-link{display:none;margin:12px 0 0}.app-link a{display:inline-flex;align-items:center;min-height:44px;color:var(--dim);font-weight:600}
+@media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){.app-link{display:block}}
 .mine{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--card);border:2px solid var(--accent);border-radius:20px}.mine[hidden]{display:none}.mine p{flex:1 1 260px;margin:0}.mine .btn{flex:none}
 @media (hover:hover) and (pointer:fine){button:hover,.btn:hover{filter:brightness(1.12)}}
 @media print{:root{--bg:#fff;--card:#fff;--text:#000;--dim:#444;--border:#ccc}body{font-size:12pt}main{max-width:none;padding:0}aside,.mine{display:none}.hero{max-height:240px;width:auto;max-width:100%}.step-img{max-width:200px}ul.ing li,ol.steps>li{break-inside:avoid}}`;
@@ -249,10 +251,26 @@ const missing = (c: Ctx, nonce: string, code: string, lang: Lang) => send(c, pag
 function familyOnly(lang: Lang, code: string, top?: string) {
   const { t } = words(lang);
   return `<div data-code="${esc(code)}" id="link">${top ?? `<h1>${esc(t('Open this in Kinwall'))}</h1>`}<p>${esc(t("This link opens for the family who shared it. If that's your family, sign in to Kinwall to see it."))}</p>`
-    + `<p><a class="btn" href="/#/r/${esc(encodeURIComponent(code))}">${esc(t('Sign in to Kinwall'))}</a></p><p class="hint">${esc(t('Not your family? Ask whoever sent it to turn on sharing with anyone who has the link.'))}</p></div>`;
+    + `<p><a class="btn" href="/#/r/${esc(encodeURIComponent(code))}">${esc(t('Sign in to Kinwall'))}</a></p>${appLink(lang, `/r/${encodeURIComponent(code)}`)}<p class="hint">${esc(t('Not your family? Ask whoever sent it to turn on sharing with anyone who has the link.'))}</p></div>`;
 }
 const metaTags = (rows: string[][]) => rows.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('');
-const familyHead = (nonce: string, tags = '') => `${tags}<script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${FAMILY_JS}})</script>`;
+const familyHead = (nonce: string, tags = '') => `${tags}<script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${FAMILY_JS}${APP_JS}})</script>`;
+/** Phones only (CSS): a quiet link to open this page in the Kinwall app, which shows the recipe when it's
+ * signed in to this family and comes back here otherwise. The page can't know whether the app is there,
+ * so it's never followed by itself, and when nothing opens a hint says why. */
+function appLink(lang: Lang, page: string) {
+  const { t } = words(lang);
+  return el('p', { class: 'app-link' }, el('a', { id: 'app', href: 'kinwall://open?link=' + encodeURIComponent(page) }, esc(t('Open in the Kinwall app'))))
+    + el('p', { class: 'hint', id: 'noapp', hidden: true }, esc(t("Nothing opened? The Kinwall app isn't on this phone, or it needs an update.")));
+}
+/** An element with escaped attributes (true: present without a value) around `inner`, which is already HTML. */
+const el = (name: string, attrs: Record<string, string | true>, inner: string) =>
+  `<${name}${Object.entries(attrs).map(([k, v]) => (v === true ? ` ${k}` : ` ${k}="${esc(v)}"`)).join('')}>${inner}</${name}>`;
+// The app gets the whole address as the visitor has it. Still here (visible, never hidden or left) after
+// a moment: no app took it.
+const APP_JS = `(function(){var a=document.getElementById('app'),n=document.getElementById('noapp');if(!a||!n)return;a.href='kinwall://open?link='+encodeURIComponent(location.href);
+a.addEventListener('click',function(){var left=false,f=function(){left=true};document.addEventListener('visibilitychange',f,{once:true});window.addEventListener('pagehide',f,{once:true});window.addEventListener('blur',f,{once:true});
+setTimeout(function(){if(!left&&document.visibilityState==='visible')n.hidden=false},1600)})})();`;
 /** A family-only link with its preview code: the same page, with only the name and photo (the owner's
  * choice, so a texted link isn't a blank card). No ingredients, steps, description, people or family. */
 function previewPage(c: Ctx, nonce: string, lang: Lang, r: Recipe, code: string, preview: string, hero: boolean) {
@@ -333,6 +351,7 @@ recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags:
   ].filter(Boolean).join('');
   const aside = [
     `<h2>Save to my Kinwall</h2><form id="save" data-url="${esc(self)}"><label for="addr">Your Kinwall address</label><div class="row"><input id="addr" type="text" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="yourfamily.kinwall.family" required><button type="submit">Save recipe</button></div><p class="hint">Opens your Kinwall to import this recipe. Remembered on this device.</p></form>`,
+    appLink(lang, self),
   ].join('');
   // Link previews (iMessage, Discord, Slack…): the photo goes through this link like the page's own.
   const summary = r.description ? (r.description.length > 200 ? `${r.description.slice(0, 199)}…` : r.description) : meta;
@@ -342,7 +361,7 @@ recipeShareRoutes.openapi(createRoute({ method: 'get', path: '/r/{token}', tags:
     ...(hero ? [['property', 'og:image', `${self}/image`]] : []),
     ['name', 'twitter:card', hero ? 'summary_large_image' : 'summary'],
   ];
-  const head = `${metaTags(preview)}<script type="application/ld+json">${jsonScript(ld)}</script><script type="application/json" id="kinwall-recipe">${jsonScript(kinwallData(r, self))}</script><script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${SAVE_JS}${FAMILY_JS}})</script>`;
+  const head = `${metaTags(preview)}<script type="application/ld+json">${jsonScript(ld)}</script><script type="application/json" id="kinwall-recipe">${jsonScript(kinwallData(r, self))}</script><script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${SAVE_JS}${FAMILY_JS}${APP_JS}})</script>`;
   // Hidden until FAMILY_JS finds this is one of the family's own recipes.
   const { t } = words(lang);
   const mine = `<div class="mine" id="mine" hidden><p><strong>${esc(t("This is in your family's Kinwall."))}</strong> ${esc(t('Open it there for your notes, plans and cook mode. Below is what others see.'))}</p><a class="btn" href="/">${esc(t('Open in Kinwall'))}</a></div>`;
