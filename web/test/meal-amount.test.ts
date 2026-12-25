@@ -72,3 +72,12 @@ test('mealForMember: eaters, the cook, and meals with nobody picked', async () =
   assert.equal(mealForMember(meal(['a'], 'c'), 'c'), true)
   assert.equal(mealForMember(meal([]), 'c'), true)
 })
+
+test('httpsHref: only an https page becomes a link', async () => {
+  const { httpsHref } = await import('../src/meal-date.ts')
+  assert.equal(httpsHref('https://another.kinwall.family/r/tacos'), 'https://another.kinwall.family/r/tacos')
+  assert.equal(httpsHref('javascript:alert(1)'), undefined)
+  assert.equal(httpsHref('http://example.com/'), undefined)
+  assert.equal(httpsHref('not a url'), undefined)
+  assert.equal(httpsHref(undefined), undefined)
+})

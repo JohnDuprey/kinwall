@@ -3,7 +3,7 @@ import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { RecipeTagField, type RecipeTagChange } from './RecipeTags.tsx'
-import { ingredientAmount, recipeTime, sharedFrom, urlHost } from './meal-date.ts'
+import { httpsHref, ingredientAmount, recipeTime, sharedFrom, urlHost } from './meal-date.ts'
 import type { Recipe, RecipePreview, RecipePreviewResult, RecipeTag, RecipeType } from './meal-types.ts'
 import { RecipeTypeField, type RecipeTypeChange } from './RecipeTypes.tsx'
 import type { TypeChoice } from './recipe-search.ts'
@@ -61,8 +61,9 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   })
 
   // A kid's or wall device can't add it, but can still read the page it came from.
+  const pageHref = httpsHref(link)
   if (!admin) return <Sheet title={t('Import a recipe')} variant="dialog" onClose={onClose} actions={<>
-    {link && <a key="see" className="btn btn-secondary" href={link} target="_blank" rel="noopener noreferrer">{t('See the recipe')}</a>}
+    {pageHref && <a key="see" className="btn btn-secondary" href={pageHref} target="_blank" rel="noopener noreferrer">{t('See the recipe')}</a>}
     <button key="ok" className="btn btn-primary" onClick={onClose}>{t('OK')}</button>
   </>}>
     <p>{t('Ask a grown-up to import this recipe. Recipes are added from a parent’s phone or computer.')}</p>
