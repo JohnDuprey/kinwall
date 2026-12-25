@@ -23,6 +23,8 @@
   "(today)": "(aujourd’hui)",
   "(usual {meal} time)": "(horaire habituel de {meal})",
   "(yesterday)": "(hier)",
+  "From {address}": "De {address}",
+  "See the recipe": "Voir la recette",
   "{a} & {b}": "{a} et {b}",
   "{a} and {b} may look alike": "{a} et {b} peuvent se ressembler",
   "{a}, {b} & more": "{a}, {b} et plus",

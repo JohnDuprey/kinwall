@@ -43,6 +43,14 @@ test('isPdfUrl / urlHost', () => {
   assert.equal(urlHost('https://www.hellofresh.com/recipes/x'), 'hellofresh.com')
 })
 
+test('sharedFrom: another family\'s page for a recipe from elsewhere names that family', async () => {
+  const { sharedFrom } = await import('../src/meal-date.ts')
+  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', 'https://www.seriouseats.com/tacos'), 'another.kinwall.family')
+  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', 'https://another.kinwall.family/r/tacos'), null, 'their own recipe: the source line says it')
+  assert.equal(sharedFrom('https://www.hellofresh.com/recipes/x', 'https://hellofresh.com/recipes/x'), null)
+  assert.equal(sharedFrom('https://another.kinwall.family/r/tacos', null), 'another.kinwall.family')
+})
+
 test('recipeTime / startBy', async () => {
   const { recipeTime, startBy } = await import('../src/meal-date.ts')
   assert.equal(recipeTime({ prepMinutes: 10, totalMinutes: 35 }), '35 min · 10 min prep')

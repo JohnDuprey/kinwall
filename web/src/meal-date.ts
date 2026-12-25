@@ -99,6 +99,12 @@ export function isPdfUrl(url: string): boolean {
 export function urlHost(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' }
 }
+/** The address a recipe was read from, when it isn't its source's (another family's shared Kinwall
+ * page for a recipe from a cooking site): "another.kinwall.family". Null when they're the same site. */
+export function sharedFrom(link: string, sourceUrl: string | null | undefined): string | null {
+  const host = urlHost(link)
+  return host && host !== urlHost(sourceUrl ?? '') ? host : null
+}
 type Times = { prepMinutes?: number | null; totalMinutes?: number | null } | null | undefined
 export const minutesLabel = (m: number) => m >= 60 ? (m % 60 ? t('{h} hr {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} hr', { h: m / 60 })) : t('{n} min', { n: m })
 /** "35 min · 10 min prep", "35 min", "10 min prep", or '' when the recipe doesn't say. */
