@@ -1,34 +1,57 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.ts'
 import type { Me } from './types.ts'
 
-/** Keep identity together: an offline start stays unknown until a request succeeds. */
-export function useDeviceIdentity(enabled: boolean, revision = 0) {
+/** Keep identity together. Failures retry with backoff; a known identity needs only the app's
+ * normal data refresh and reconnect/visibility events, not a second perpetual poll. */
+export function useDeviceIdentity(enabled: boolean) {
   const [me, setMe] = useState<Me | null>(null)
+  const refreshRef = useRef(() => {})
+  const refresh = useCallback(() => refreshRef.current(), [])
   useEffect(() => {
     if (!enabled) { setMe(null); return }
     let live = true
     let pending = false
-    const refresh = async () => {
-      if (pending) return
+    let queued = false
+    let delay = 30_000
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const request = async () => {
+      queued = false
+      if (!live || pending) return
       pending = true
       try {
-        const value = await api.meStrict()
-        if (live) setMe(value)
-      } catch { /* Keep the last known identity; retry even if navigator.onLine stayed true. */ }
+        const value = await api.meStrict(true)
+        if (live) { setMe(value); delay = 30_000 }
+      } catch {
+        // Keep the known owner, but retry failed reads even if navigator.onLine stayed true.
+        if (live) {
+          retry = setTimeout(() => { queued = true; queueMicrotask(request) }, delay)
+          delay = Math.min(delay * 2, 5 * 60_000)
+        }
+      }
       finally { pending = false }
     }
-    const visible = () => { if (document.visibilityState === 'visible') void refresh() }
-    void refresh()
-    const timer = setInterval(refresh, 30_000)
-    window.addEventListener('online', refresh)
+    const schedule = () => {
+      if (!live || pending || queued) return
+      clearTimeout(retry)
+      queued = true
+      // A data poll can also freshen cached settings/members a moment later. Include those
+      // reloadCore calls in the same burst, then share the request while it is in flight.
+      retry = setTimeout(request, 200)
+    }
+    refreshRef.current = schedule
+    const visible = () => { if (document.visibilityState === 'visible') schedule() }
+    queued = true
+    queueMicrotask(request) // startup needs no delay; StrictMode's discarded mount sends nothing
+    window.addEventListener('online', schedule)
     document.addEventListener('visibilitychange', visible)
     return () => {
       live = false
-      clearInterval(timer)
-      window.removeEventListener('online', refresh)
+      refreshRef.current = () => {}
+      clearTimeout(retry)
+      window.removeEventListener('online', schedule)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [enabled, revision])
-  return me
+  }, [enabled])
+  return { me, refresh }
 }

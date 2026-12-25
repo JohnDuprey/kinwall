@@ -109,3 +109,47 @@ test('a list item note holds after a failed post and releases after a successful
     unsavedSheets.clear(); dom.window.close()
   }
 })
+
+test('an inline field accepts its confirmed saved value without clearing other drafts', async () => {
+  const dom = installDOM()
+  const { createRoot } = await import('react-dom/client')
+  const Sheet = loadSheet()
+  let setSaved: (value: string) => void
+  function Editor() {
+    const [saved, save] = useState('23'); setSaved = save
+    return h('input', { type: 'number', defaultValue: '23', 'data-saved-value': saved })
+  }
+  function Fixture() {
+    return h(Sheet, { title: 'Event', onClose() {} },
+      h(Editor),
+      h('textarea', { defaultValue: '' }))
+  }
+  const root = createRoot(document.getElementById('root')!)
+  const input = async (selector: string, value: string) => act(async () => {
+    const field = document.querySelector(selector) as HTMLInputElement
+    const prototype = field.tagName === 'INPUT' ? dom.window.HTMLInputElement.prototype : dom.window.HTMLTextAreaElement.prototype
+    Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(field, value)
+    field.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  try {
+    await act(async () => root.render(h(Fixture)))
+    await input('input', '31'); await input('textarea', 'Keep this note')
+    await act(async () => setSaved('31'))
+    assert.equal(document.querySelector('input')!.value, '31', 'the saved field keeps its text')
+    assert.equal(unsavedSheets.size, 1, 'the other draft still holds')
+    await input('textarea', '')
+    assert.equal(unsavedSheets.size, 0, 'a saved-in-place field releases its hold')
+    await input('input', '32')
+    assert.equal(unsavedSheets.size, 1, 'a failed save leaves the old confirmed value')
+    await input('input', '33')
+    await act(async () => setSaved('32'))
+    assert.equal(unsavedSheets.size, 1, 'an earlier save cannot clear a newer draft')
+    await input('input', '32')
+    assert.equal(unsavedSheets.size, 0, 'the confirmed value is the new starting value')
+    await input('input', '34')
+    await act(async () => setSaved('34'))
+    assert.equal(unsavedSheets.size, 0, 'a child editor can confirm a save without re-rendering its sheet')
+  } finally {
+    await act(async () => root.unmount()); unsavedSheets.clear(); dom.window.close()
+  }
+})

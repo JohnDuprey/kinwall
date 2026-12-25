@@ -1248,7 +1248,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
   const [manualTick, setManualTick] = useState(0)
-  const identity = useDeviceIdentity(hasKey, manualTick)
+  const { me: identity, refresh: refreshIdentity } = useDeviceIdentity(hasKey)
   const scope = identity?.scope ?? ''
   const owner = identity?.owner ?? null
   const ownerLocks = !!identity?.locked
@@ -1291,6 +1291,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const freshCore = useRef(latestOnly()).current
   const loadCore = useCallback(async () => {
     if (!hasKey) return
+    refreshIdentity() // includes settings/owner changes detected by the normal /api/rev poll
     try {
       const [s, cats] = await freshCore(Promise.all([api.getSettings(), api.getCategories()]))
       // First-run default for a fresh household: no timezone set yet, so adopt this display's.
@@ -1302,7 +1303,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       if (e instanceof ApiError && e.status === 401) { clearKey('rejected'); setRejected(true); setHasKey(false); return }
       setCoreLoadError(true)
     }
-  }, [hasKey, freshCore])
+  }, [hasKey, freshCore, refreshIdentity])
 
   // Chores change points, but not settings, categories or this device's identity.
   const freshMembers = useRef(latestOnly()).current

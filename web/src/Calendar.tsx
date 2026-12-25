@@ -1179,7 +1179,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         {leadOf(event) && <div className="leave-by">{leadText(event, t => formatTime(t, tz))}</div>}
         {/* Read-only events have no edit sheet, so their travel time is set right here. */}
         {canEdit && event.readOnly && !event.allDay && (
-          <TravelFields minutes={event.travelMinutes} remind={event.remindBeforeLeave} onChange={onSaveTravel} />
+          <TravelFields minutes={event.travelMinutes} savedMinutes={event.travelMinutes} remind={event.remindBeforeLeave} onChange={onSaveTravel} />
         )}
         {members.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1372,12 +1372,13 @@ const TRAVEL_PRESETS = [10, 15, 30, 45, 60]
 /** Travel time (None / presets / custom minutes) and, once set, "remind me before I need to leave".
  * Kinwall-only: never written to Google/Outlook, so it works on any event. A custom value commits on
  * blur/Enter, so the detail sheet (which saves on change) doesn't save on every keystroke. */
-function TravelFields({ minutes, remind, onChange }: { minutes: number | null; remind: boolean; onChange: (minutes: number | null, remind: boolean) => void }) {
+function TravelFields({ minutes, savedMinutes, remind, onChange }: { minutes: number | null; savedMinutes?: number | null; remind: boolean; onChange: (minutes: number | null, remind: boolean) => void }) {
   const [custom, setCustom] = useState(minutes !== null && !TRAVEL_PRESETS.includes(minutes))
   const [draft, setDraft] = useState(minutes ? String(minutes) : '')
+  const draftMinutes = Math.min(600, parseInt(draft, 10) || 0) || null
+  const savedDraft = savedMinutes === undefined ? undefined : savedMinutes === draftMinutes ? draft : String(savedMinutes ?? '')
   const commit = () => {
-    const n = Math.min(600, parseInt(draft, 10) || 0)
-    if ((n || null) !== minutes) onChange(n || null, n ? remind : false)
+    if (draftMinutes !== minutes) onChange(draftMinutes, draftMinutes ? remind : false)
   }
   return (
     <>
@@ -1396,7 +1397,7 @@ function TravelFields({ minutes, remind, onChange }: { minutes: number | null; r
               { value: 'custom', label: t('Custom…') },
             ]} />
           {custom && (
-            <input type="number" inputMode="numeric" min={1} max={600} value={draft} placeholder={t('Minutes')} aria-label={t('Travel time in minutes')}
+            <input type="number" inputMode="numeric" min={1} max={600} value={draft} data-saved-value={savedDraft} placeholder={t('Minutes')} aria-label={t('Travel time in minutes')}
               style={{ width: '7em' }} autoFocus onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit() }} />
           )}
         </div>

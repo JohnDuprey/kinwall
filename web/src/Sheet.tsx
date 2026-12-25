@@ -54,8 +54,12 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
     let differs = false
     for (const el of fields) {
       const value = 'value' in el ? String(el.value) : el.textContent ?? ''
+      // Inline editors may stay mounted with their text after a save. Only that field's
+      // confirmed value becomes its baseline; other drafts (and newer typing) stay dirty.
+      const saved = el.getAttribute('data-saved-value')
+      if (saved !== null) startingText.current.set(el, saved)
       // Defaults may arrive after the sheet opens. Only an input event makes a field edited.
-      if (!touchedText.current.has(el) || !startingText.current.has(el)) startingText.current.set(el, value)
+      else if (!touchedText.current.has(el) || !startingText.current.has(el)) startingText.current.set(el, value)
       if (value !== startingText.current.get(el)) differs = true
     }
     setWrote(differs)
@@ -68,7 +72,7 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   })
   useEffect(() => {
     const observer = new MutationObserver(readEdits)
-    observer.observe(sheetRef.current!, { childList: true, subtree: true, characterData: true })
+    observer.observe(sheetRef.current!, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-saved-value'] })
     return () => observer.disconnect()
   }, [readEdits])
   const dialog = useDialogMaybe() // null for the dialogs themselves' provider-less uses
