@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Back closes sheets: one history entry per open sheet.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createSheetHistory, unsavedChanges, type HistoryLike } from '../src/sheetHistory.ts'
+import { createSheetHistory, editsText, unsavedChanges, type HistoryLike } from '../src/sheetHistory.ts'
 
 // A browser's session history, enough of it: entries with state and a URL, traversals that land
 // later (popstate is async in browsers), pushes that drop the forward entries.
@@ -151,4 +151,11 @@ test('unsavedChanges: Discard changes? only for a form with changes', () => {
   assert.equal(unsavedChanges(true, false), true) // the form says it changed
   assert.equal(unsavedChanges('auto', false), false) // opened and closed untouched
   assert.equal(unsavedChanges('auto', true), true) // something was typed
+})
+
+test('editsText: typing in a text field marks a sheet edited for the idle reset; searching, ticking and picking do not', () => {
+  const el = (tagName: string, type = '', isContentEditable = false) => ({ tagName, type, isContentEditable })
+  for (const e of [el('TEXTAREA', 'textarea'), el('INPUT', 'text'), el('INPUT', 'email'), el('INPUT', 'number'), el('INPUT', 'date'), el('DIV', '', true)]) assert.equal(editsText(e), true, `${e.tagName} ${e.type}`)
+  for (const e of [el('INPUT', 'search'), el('INPUT', 'checkbox'), el('INPUT', 'radio'), el('INPUT', 'range'), el('INPUT', 'file'), el('INPUT', 'color'), el('BUTTON', 'button'), el('DIV')]) assert.equal(editsText(e), false, `${e.tagName} ${e.type}`)
+  assert.equal(editsText(null), false)
 })

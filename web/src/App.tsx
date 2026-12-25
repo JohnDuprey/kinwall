@@ -28,7 +28,7 @@ import { SHORT_LANDSCAPE, WIDE_BOTTOM_BAR, useIsPhone, useMediaQuery, usePhoneHe
 import { useNavMode, type NavMode } from './useNavMode.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance, useTheme, type LockedView } from './useTheme.ts'
 import { lockedOut, meSlot, navBadgeCount, restingHash } from './calendarViews.ts'
-import { deviceKindHint, idleWaits, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
+import { deviceKindHint, idleWaits, isSharedWall, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
 import { pickAfterIdle } from './actingAs.ts'
 import { PIN_RE, pinWaitMs, pressPinKey } from './quietPin.ts'
 import { inkFor } from './color.ts'
@@ -48,6 +48,7 @@ import { CLOCK_SPOTS, nextSpot, spotStyle, type Spot } from './nightClock.ts'
 import SnapshotSheet from './Snapshot.tsx'
 import Sheet from './Sheet.tsx'
 import { unsavedSheets } from './sheetHistory.ts'
+import { useDeviceIdentity } from './deviceIdentity.ts'
 import { LeaveByLiveActivity } from './NowNext.tsx'
 import { MedicationLiveActivity } from './TakeNow.tsx'
 import { formatTime, resolveHour12, setHour12 } from './timeFormat.ts'
@@ -254,12 +255,10 @@ function useHashTab() {
  * takes). Refetches the app shell and checks it still references the script this page loaded — the
  * server's package.json version rarely changes between deploys, so that's no signal. A wall
  * display reloads itself on its next idle reset; everyone else gets a "tap to reload" banner. */
-function useUpdateAvailable(enabled: boolean) {
+function useUpdateAvailable(enabled: boolean, scope: string) {
   const [stale, setStale] = useState(false)
-  const [scope, setScope] = useState('')
   useEffect(() => {
     if (!enabled) return
-    api.meStrict().then(me => setScope(me.scope)).catch(() => {})
     const mine = (document.querySelector('script[src*="/assets/"]') as HTMLScriptElement | null)?.src.split('/').pop()
     if (!mine) return
     const check = () => fetch(shellUrl(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '')
@@ -277,7 +276,7 @@ function useUpdateAvailable(enabled: boolean) {
     window.addEventListener(IDLE_RESET_EVENT, onIdle)
     return () => window.removeEventListener(IDLE_RESET_EVENT, onIdle)
   }, [stale, scope])
-  return { stale, scope }
+  return stale
 }
 
 const PREVIEW_MS = 20 * 1000
@@ -1248,9 +1247,12 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const [members, setMembers] = useState<Member[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
-  const [owner, setOwner] = useState<string | null>(null) // who an admin says this device belongs to (GET /api/me)
-  const [ownerLocks, setOwnerLocks] = useState(false) // ...and whether that locks the family filter (a kid's device, unless a parent lets them see the whole family)
-  const [parentDevice, setParentDevice] = useState(false) // until /api/me says otherwise, act as a device
+  const [manualTick, setManualTick] = useState(0)
+  const { me: identity, refresh: refreshIdentity } = useDeviceIdentity(hasKey)
+  const scope = identity?.scope ?? ''
+  const owner = identity?.owner ?? null
+  const ownerLocks = !!identity?.locked
+  const parentDevice = scope === 'admin' // until /api/me says otherwise, act as a device
   const [toApprove, setToApprove] = useState(0) // chores and rewards waiting for a parent's OK (parent devices)
   const [rewardRequests, setRewardRequests] = useState(0) // ...of which rewards
   // `persist`: errors and results worth reading stay until tapped; confirmations fade after 4s.
@@ -1271,7 +1273,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const rest = more.join('/') // #/activities/plugin/sight-words -> 'sight-words'
   const { mode: navMode } = useNavMode()
   const isPhone = useIsPhone()
-  const { stale: updateAvailable, scope } = useUpdateAvailable(hasKey)
+  const updateAvailable = useUpdateAvailable(hasKey, scope)
   const device = useDeviceAppearance()
   const wall = isWallScreen(scope, device)
   // A parent's own phone (not a wall screen or a kid's device) runs compact by default (density.ts).
@@ -1279,7 +1281,6 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const parentPhone = parentDevice && !wall && (isPhone || shortLandscape)
   // Wall screens poll faster while a remote Night screen is on, so they wake soon after someone's home.
   const { tick: pollTick, areaTicks, unauthorized, nightScreen } = usePoll(30000, wall ? NIGHT_POLL_MS : 30000, wall)
-  const [manualTick, setManualTick] = useState(0)
   // Wall displays can't be zoomed: a pinch from a small hand leaves the wall stuck zoomed in, and
   // the text-size setting covers legibility there. Phones keep pinch-zoom for accessibility. The
   // viewport also carries this device's Screen scale (screenScale.ts).
@@ -1290,19 +1291,19 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   const freshCore = useRef(latestOnly()).current
   const loadCore = useCallback(async () => {
     if (!hasKey) return
+    refreshIdentity() // includes settings/owner changes detected by the normal /api/rev poll
     try {
-      const [s, cats, me] = await freshCore(Promise.all([api.getSettings(), api.getCategories(), api.meStrict().catch(() => null)]))
+      const [s, cats] = await freshCore(Promise.all([api.getSettings(), api.getCategories()]))
       // First-run default for a fresh household: no timezone set yet, so adopt this display's.
       const settings = s.timezone ? s : await api.adoptTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => s)
       setSettings(settings)
       setCategories(cats)
-      if (me) { setOwner(me.owner ?? null); setOwnerLocks(!!me.locked); setParentDevice(me.scope === 'admin') }
       setCoreLoadError(false)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) { clearKey('rejected'); setRejected(true); setHasKey(false); return }
       setCoreLoadError(true)
     }
-  }, [hasKey, freshCore])
+  }, [hasKey, freshCore, refreshIdentity])
 
   // Chores change points, but not settings, categories or this device's identity.
   const freshMembers = useRef(latestOnly()).current
@@ -1381,12 +1382,14 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
 
   // idle reset: 2 min of no touch/pointer/keyboard activity -> back to Home's Board (or a locked display's calendar view), close sheets.
   // Not while someone is in a text field or a sheet has unsaved changes: a slow typist, a
-  // screen-reader user reading a form or someone who stepped away mid-event mustn't lose it; a wall
-  // screen waits only 10 minutes for that, then lets go of the field (wallScreen.ts idleWaits).
+  // screen-reader user reading a form or someone who stepped away mid-event mustn't lose it; the
+  // family's wall waits only 10 minutes for that, then lets go of the field (wallScreen.ts idleWaits).
   // Tabbing, typing and wheel-scrolling all count as activity.
   // It's for the wall: on by default for wall screens and kids' devices, off for a parent's
   // phone or computer (Settings → This device can change either).
   const idleReset = device.idleReset ?? wallDefaultsOn(parentDevice, device)
+  // The 10-minute ceiling is for the family's own wall only: a kid's tablet or a grown-up's own device keeps typed text.
+  const sharedWall = isSharedWall(scope, owner, device)
   const lockView = device.lockView
   // Wall screens and kids' devices stay on; a parent's phone locks as usual unless its own switch says otherwise.
   const keepOn = device.keepAwake ?? wallDefaultsOn(parentDevice, device)
@@ -1401,7 +1404,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       timer = setTimeout(() => {
         const field = document.activeElement
         const typing = field instanceof HTMLElement && field.matches('input:not([type="checkbox"]), textarea, select, [contenteditable]')
-        if (idleWaits({ wall, idleFor: Date.now() - last, typing, unsaved: unsavedSheets.size > 0 })) { reset(); return }
+        if (idleWaits({ wall: sharedWall, idleFor: Date.now() - last, typing, unsaved: unsavedSheets.size > 0 })) { reset(); return }
         if (typing) field.blur() // the on-screen keyboard goes too
         // Never out of an open activity (Paint, the sticker book, an added game): a kid mid-picture
         // pauses, and taps inside an added activity's frame never reach this window anyway.
@@ -1420,7 +1423,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     const events = ['pointerdown', 'touchstart', 'keydown', 'focusin', 'wheel']
     events.forEach(ev => window.addEventListener(ev, activity, { passive: true }))
     return () => { clearTimeout(timer); events.forEach(ev => window.removeEventListener(ev, activity)) }
-  }, [idleReset, lockView, wall])
+  }, [idleReset, lockView, sharedWall])
 
   // A toast with an action ("Event added · View") waits while it's hovered or focused, and for a
   // keyboard user it stays until the screen changes, so Tab can still reach its button.

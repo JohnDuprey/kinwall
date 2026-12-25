@@ -21,12 +21,19 @@ export function inTimeWindow(from: string, to: string, now = new Date()): boolea
  * screen" switch is on, or when it's a cast screen (a Nest Hub, cast.ts). Display purposes only: it never changes what the device may do. */
 export const isWallScreen = (scope: string, device: { wallScreen?: boolean; cast?: boolean }) => scope === 'display' || !!device.wallScreen || !!device.cast
 
+/** The family's own wall: a paired display nobody owns, a cast screen, or a device whose "Use as a
+ * wall screen" switch is on. Unlike isWallScreen, a kid's tablet or a grown-up's everyday device
+ * (a display key with an owner) isn't one: it never drops their unsaved text (idleWaits). `owner` is
+ * GET /api/me's. An unknown identity uses the wall's privacy ceiling until it loads. */
+export const isSharedWall = (scope: string, owner: string | null, device: { wallScreen?: boolean; cast?: boolean }) =>
+  !scope || (scope === 'display' && (!owner || owner === 'shared')) || !!device.wallScreen || !!device.cast
+
 /** How long a wall screen waits for someone in a text field before it goes back anyway. */
 export const IDLE_CEILING_MS = 10 * 60 * 1000
 
 /** Whether an idle reset waits because a text field has focus (`idleFor`: ms since the last touch):
- * always on a personal device (a slow typist, a screen-reader user reading a form); on a wall screen
- * only up to IDLE_CEILING_MS, so one abandoned tap can't leave the kitchen screen on a form. */
+ * always on a personal device (a slow typist, a screen-reader user reading a form, a kid's tablet);
+ * on the family's wall (isSharedWall) only up to IDLE_CEILING_MS, so one abandoned tap can't leave the kitchen screen on a form. */
 export const idleWaitsForTyping = (wall: boolean, idleFor: number) => !wall || idleFor < IDLE_CEILING_MS
 
 /** Whether an idle reset waits: while a text field has focus (`typing`) or an open sheet has

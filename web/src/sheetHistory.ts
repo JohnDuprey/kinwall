@@ -91,6 +91,14 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', () => she
  * holds, ✕, Escape, a backdrop tap, a swipe down and Back ask "Discard changes?" first. */
 export const unsavedChanges = (dirty: boolean | 'auto', typed: boolean) => dirty === true || (dirty === 'auto' && typed)
 
-/** Open sheets holding unsaved changes (Sheet adds itself while `unsavedChanges` holds). The idle
- * reset waits while any is open (wallScreen.ts idleWaits), since it closes sheets without asking. */
+/** Whether an input event's target is a field someone writes in (text, a number, a date; not a
+ * search box, tick or picker). Sheet counts such typing as unsaved for the idle reset on every sheet,
+ * with or without its dirty prop, so a form that doesn't ask "Discard changes?" still isn't lost. */
+const NOT_TEXT = new Set(['search', 'checkbox', 'radio', 'range', 'file', 'color', 'button', 'submit', 'reset', 'image', 'hidden'])
+export const editsText = (el: { tagName: string; type?: string; isContentEditable?: boolean } | null) =>
+  !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !NOT_TEXT.has(el.type ?? '')) || !!el.isContentEditable)
+
+/** Open sheets holding unsaved changes (Sheet adds itself while `unsavedChanges` holds, or once
+ * something was typed in it: editsText). The idle reset waits while any is open (wallScreen.ts
+ * idleWaits), since it closes sheets without asking. */
 export const unsavedSheets = new Set<string>()
