@@ -61,7 +61,7 @@ export default function RecipeImportSheet({ url: initialUrl = '', admin, library
   })
 
   // A kid's or wall device can't add it, but can still read the page it came from.
-  const pageHref = httpsHref(link)
+  const pageHref = httpsHref(initialUrl.trim())
   if (!admin) return <Sheet title={t('Import a recipe')} variant="dialog" onClose={onClose} actions={<>
     {pageHref && <a key="see" className="btn btn-secondary" href={pageHref} target="_blank" rel="noopener noreferrer">{t('See the recipe')}</a>}
     <button key="ok" className="btn btn-primary" onClick={onClose}>{t('OK')}</button>
