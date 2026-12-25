@@ -228,7 +228,7 @@ function ListEditSheet({ list, onClose, onSaved, onDeleted }: {
       )}
       {type === 'pantry' && (
         <div className="field">
-          <Switch checked={occasion} onChange={() => setOccasion(!occasion)} label={t('For an occasion')} id="list-occasion" hint={t('Food set aside for a holiday, a party or a trip, so nobody eats it first.')} />
+          <Switch checked={occasion} onChange={() => setOccasion(!occasion)} label={t('For an occasion')} id="list-occasion" hint={t('Treats for a holiday, a party or a trip, kept together so they get eaten, not forgotten.')} />
           {occasion && <OccasionDateFields from={from} until={until} onFrom={setFrom} onUntil={setUntil} />}
         </div>
       )}

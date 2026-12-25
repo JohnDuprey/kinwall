@@ -1227,8 +1227,8 @@ function OccasionCard({ area, list, items, today, density }: { area: string; lis
         ))}</ul>
       </FitBody>
       <div className="board-occasion-foot">
-        <span className="snap-meta">{t('{n} left · until {date}', { n: left, date: formatDate(new Date(`${list.endsOn}T12:00:00`), MONTH_DAY) })}</span>
         <a className="btn btn-secondary board-more" href={href}>{t('See all {n}', { n: left })}</a>
+        <span className="snap-meta">{t('{n} left · until {date}', { n: left, date: formatDate(new Date(`${list.endsOn}T12:00:00`), MONTH_DAY) })}</span>
       </div>
     </section>
   )

@@ -1954,7 +1954,7 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 .occasion-dates .field-hint { grid-column: 1 / -1; }
 .btn.had-one-btn { flex: none; min-height: 44px; padding: 6px 12px; font-size: 0.8125rem; }
 .list-item-ask { color: var(--text); font-weight: 700; }
-.occasion-intro { margin: 0 0 16px; } /* the leftovers sheet's words, then the first food */
+.occasion-intro { margin: 0 0 16px; } /* an occasion sheet's words, then what comes next */
 .occasion-leftover > label { display: flex; flex-direction: column; gap: 2px; text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--text); }
 .occasion-leftover > label small { font-size: 0.8125rem; font-weight: 700; color: var(--text-dim); }
 .occasion-leftover > label small.snap-overdue { color: var(--danger); }
@@ -3156,10 +3156,11 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 .board-fit [hidden] { display: none !important; } /* rows FitBody cut; some rows set their own display */
 .board-more.btn { flex: none; align-self: flex-start; min-height: 44px; padding: 6px 18px; }
 .board-sheet .board-day + .board-day { margin-top: 14px; }
-/* An occasion's card (Board.tsx OccasionCard): how many are left and until when, beside See all. */
+/* An occasion's card (Board.tsx OccasionCard): See all on the left like other cards' More (clear of the
+   add button in the corner), then how many are left and until when. */
 .board-occasion a.snap-row { text-decoration: none; }
 .board-occasion .board-fit > .board-more { display: none; } /* See all below says what's left and opens it all */
-.board-occasion-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.board-occasion-foot { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 .board-clock { grid-area: clock; container: board-clock / inline-size; min-height: auto; overflow-y: auto; }
 .board-today { grid-area: today; }
 /* The "in Today" slot (Board.tsx TodaySlot): Take now, today's chores, what's due today and an open

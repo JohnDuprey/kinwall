@@ -100,7 +100,7 @@ export function JustPutAwaySheet({ lists, today, onClose, onDone }: { lists: Lis
       <button className="btn btn-secondary" onClick={onClose}>{t('Not now')}</button>
       <button className="btn btn-primary" disabled={!chosen.length} onClick={() => setStep('where')}>{chosen.length ? t('Set aside {n}…', { n: chosen.length }) : t('Set aside…')}</button>
     </>}>
-      <p className="field-hint">{t('Tick the food that’s for an occasion, so nobody eats it first.')}</p>
+      <p className="field-hint occasion-intro">{t('Tick the treats for an occasion so they don’t get forgotten.')}</p>
       {receipts === null ? <p className="field-hint">{t('Loading…')}</p>
         : !receipts.length ? <p className="field-hint">{t('No groceries put away in the last two weeks.')}</p>
         : <>

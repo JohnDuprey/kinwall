@@ -370,9 +370,9 @@ In the Kinwall app for iPhone and Android, tap 📷 beside the add field to scan
 
 ### Set aside for an occasion
 
-Food bought for a holiday, a party or a trip goes on its own pantry list with rough dates, so nobody eats it first and what's left goes back afterward.
+Food bought for a holiday, a party or a trip goes on its own pantry list with rough dates, so the family sees it and it gets eaten while it's on instead of forgotten, and what's left goes back afterward. Everyone can help themselves; only food marked **Ask first** waits for a grown-up.
 
-* On a pantry list, **🧾 Just put away** lists the groceries put away in the last two weeks, one order at a time (by the day they were got and who added them, like a grocery sync). Tick the food that's for the occasion, tap **Set aside…**, then pick an occasion or **A new occasion** with a name, an emoji, **From** and **Until about**. The food moves with its use-by date, got-on date, quantity, where it's kept, notes and who added it. Food already set aside shows **In Holiday treats** and can't be picked twice. Not on kids' devices.
+* On a pantry list, **🧾 Just put away** lists the groceries put away in the last two weeks, one order at a time (by the day they were got and who added them, like a grocery sync). Tick the treats for the occasion, tap **Set aside…**, then pick an occasion or **A new occasion** with a name, an emoji, **From** and **Until about**. The food moves with its use-by date, got-on date, quantity, where it's kept, notes and who added it. Food already set aside shows **In Holiday treats** and can't be picked twice. Not on kids' devices.
 * Or make one by hand: in a pantry list's **Edit**, turn on **For an occasion** and set the dates.
 * An occasion shows 📅 its dates, ⏳ how long is left ("9 days left", "Last day", "Over") and 🍪 what's left and had. Food to use within 3 days comes first under **Use soon**. Within each group, untouched food leads and says **Nobody’s had any yet** (unless you picked Manual order). Anyone can help themselves: tap the circle when it's gone, or **Had one** on something with a count ("2" becomes "1"; the last one ticks it off). Two taps at once count once.
 * **Ask first**: tap an item to name a grown-up to ask before it's eaten. It shows **🙋 Ask Sam first**, and a kid's device can't tick it off.
