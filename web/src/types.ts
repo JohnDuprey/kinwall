@@ -1164,6 +1164,7 @@ export interface PushSubscriptionPrefs {
   newChores?: boolean
   choreNudgeTime: string
   listUpdates: boolean
+  sharedRecipes?: boolean // a recipe someone in the family sent to this device's person (on unless turned off)
   schoolReminders?: boolean // School: before the bus and a grown-up's drop-off or pickup (on unless turned off)
   outingReminders?: boolean // Outings: heads-ups for ⭐ outings, ticket dates and last chances (on unless turned off)
   occasionReminders?: boolean // Set-aside food: one reminder on an occasion's last day, grown-ups' devices only (on unless turned off)

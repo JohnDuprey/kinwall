@@ -195,7 +195,7 @@ export default function RecipeSheet({ recipe, name, library = [], tagCatalog, on
     {meal}
     {recipe.imageUrl && <RecipePhoto id={recipe.id} className="recipe-hero" alt={recipe.name} />}
     <div className="recipe-view-actions">
-      {admin && <RecipeShare key={`share:${recipe.id}`} recipe={recipe} />}
+      {(admin || !recipe.archived) && <RecipeShare key={`share:${recipe.id}`} recipe={recipe} admin={admin} />}
       <button type="button" className="btn btn-secondary" onClick={() => setReader('read')}><FitIcon width={20} height={20} /> {t('Full screen')}</button>
       <button type="button" className="btn btn-secondary recipe-print-btn" onClick={() => setReader('print')}><PrinterIcon width={20} height={20} /> {t('Print')}</button>
     </div>

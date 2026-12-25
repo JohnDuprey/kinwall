@@ -5715,5 +5715,15 @@
   "Only people you send it to can open it. The readable link no longer opens it outside your family.": "Solo quienes lo reciban de ti pueden abrirlo. El enlace legible ya no la abre fuera de tu familia.",
   "Readable link": "Enlace legible",
   "The recipe’s name and photo show in the message. Only your family can open the recipe.": "El nombre y la foto de la receta se ven en el mensaje. Solo tu familia puede abrir la receta.",
-  "Uses the recipe’s name, so someone who knows the name could guess it.": "Usa el nombre de la receta, así que alguien que lo conozca podría adivinarlo."
+  "Uses the recipe’s name, so someone who knows the name could guess it.": "Usa el nombre de la receta, así que alguien que lo conozca podría adivinarlo.",
+  "{name} is taking a break from posting for now, so this goes without a note.": "{name} está tomando un descanso de publicar, así que se envía sin nota.",
+  "Can we make this?": "¿Podemos hacer esto?",
+  "Recipes sent to you": "Recetas que te envían",
+  "Send to family": "Enviar a la familia",
+  "Sent to {n} people": "Enviado a {n} personas",
+  "Sent to {n} person": "Enviado a {n} persona",
+  "They get it in their notifications. Tapping it opens the recipe.": "Les llega en sus notificaciones. Al tocarla se abre la receta.",
+  "When someone in the family sends you a recipe.": "Cuando alguien de la familia te envía una receta.",
+  "Who gets it?": "¿Quién lo recibe?",
+  "Who’s sending?": "¿Quién lo envía?"
 }

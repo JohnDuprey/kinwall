@@ -1034,5 +1034,8 @@
   "This is in your family's Kinwall.": "Esto está en el Kinwall de tu familia.",
   "This link opens for the family who shared it. If that's your family, sign in to Kinwall to see it.": "Este enlace se abre para la familia que lo compartió. Si es tu familia, inicia sesión en Kinwall para verlo.",
   "Open in the Kinwall app": "Abrir en la app de Kinwall",
-  "Nothing opened? The Kinwall app isn't on this phone, or it needs an update.": "¿No se abrió nada? La app de Kinwall no está en este teléfono o necesita una actualización."
+  "Nothing opened? The Kinwall app isn't on this phone, or it needs an update.": "¿No se abrió nada? La app de Kinwall no está en este teléfono o necesita una actualización.",
+  "{name} shared a recipe: {recipe}": "{name} compartió una receta: {recipe}",
+  "error|Pick someone to send it to.": "Elige a quién enviarlo.",
+  "error|Pick who's sending.": "Elige quién lo envía."
 }
