@@ -82,21 +82,26 @@ function durationNames(step: RecipeStep): Map<string, string> {
 
 const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map(itemKey)
 /** The ingredients a step mentions: the whole name ("olive oil"), or its last word ("onion" for
- * "Yellow onion"), as whole words, case- and simple-plural-insensitive. A note after the name
- * ("powdered sugar, for dusting", "maple syrup (optional)") isn't part of it. Where the step names
- * one ingredient outright ("powdered sugar"), that word isn't another's last word ("granulated
- * sugar"); a qualifier that names no ingredient ("remaining sugar") still matches every sugar. */
+ * "Yellow onion"), as whole words, case- and simple-plural-insensitive. A part in parentheses
+ * ("(1/2 stick) butter", "Powdered sugar (optional)") isn't part of the name, and the name before
+ * a comma ("Maple syrup, for serving") is tried as well as the whole one ("boneless, skinless
+ * chicken breasts"). Where the step names one ingredient outright ("powdered sugar"), that word
+ * isn't another's last word ("granulated sugar"); a qualifier that names no ingredient
+ * ("remaining sugar") still matches every sugar. */
 export function stepIngredients<T extends { name: string }>(step: RecipeStep, ingredients: T[]): T[] {
   const text = words([step.text, ...step.bullets].join(' '))
   /** Where each mention of these words ends in the step. */
   const ends = (seq: string[]) => text.flatMap((_, i) => seq.every((w, j) => text[i + j] === w) ? [i + seq.length - 1] : [])
-  const names = ingredients.map(i => words(i.name.split(/[,(]/)[0]))
-  const named = new Set(names.filter(n => n.length > 1).flatMap(ends))
-  return ingredients.filter((_, k) => {
-    const name = names[k], last = name.at(-1) ?? ''
+  const names = ingredients.map(i => {
+    const whole = i.name.replace(/\([^)]*\)/g, ' ')
+    return [whole, whole.split(',')[0]].map(words).filter(n => n.length > 0)
+  })
+  const named = new Set(names.flat().filter(n => n.length > 1).flatMap(ends))
+  return ingredients.filter((_, k) => names[k].some(name => {
+    const last = name.at(-1)!
     if (name.length > 1 && ends(name).length) return true
     return (name.length === 1 || last.length >= 3) && ends([last]).some(i => !named.has(i))
-  })
+  }))
 }
 
 // Where you left off, per recipe on this device: the step number and when, forgotten after half a

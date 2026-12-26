@@ -120,3 +120,16 @@ test('stepIngredients: a qualified last word ("powdered sugar") is not another k
   assert.deepEqual(names('Add the chopped onion.'), ['Yellow onion'])
   assert.deepEqual(names('Add the onion and powdered sugar.'), ['Powdered sugar, for dusting', 'Yellow onion'])
 })
+
+test('stepIngredients: real names with amounts, notes and adjectives still match', () => {
+  const ingredients = ['Unsalted butter', '(1/2 stick) unsalted butter, melted', 'day-old loaf brioche (about 1 pound), cut into 1-inch pieces',
+    'granulated sugar', 'packed brown sugar', 'Powdered sugar (optional)', 'Maple syrup, for serving (optional)', 'all-purpose flour', 'large eggs',
+    'boneless, skinless chicken breasts', '(14 oz) can black beans', '(1/2 stick) butter'].map(name => ({ name }))
+  const names = (text: string) => stepIngredients({ text, bullets: [] }, ingredients).map(i => i.name)
+  assert.deepEqual(names(owner), ['Powdered sugar (optional)', 'Maple syrup, for serving (optional)'])
+  assert.deepEqual(names('Drizzle with the butter.'), ['Unsalted butter', '(1/2 stick) unsalted butter, melted', '(1/2 stick) butter'])
+  assert.deepEqual(names('Tear the brioche and whisk the eggs with the flour.'), ['day-old loaf brioche (about 1 pound), cut into 1-inch pieces', 'all-purpose flour', 'large eggs'])
+  assert.deepEqual(names('Season the chicken breasts with salt.'), ['boneless, skinless chicken breasts'])
+  assert.deepEqual(names('Add the black beans and butter.'), ['Unsalted butter', '(1/2 stick) unsalted butter, melted', '(14 oz) can black beans', '(1/2 stick) butter'])
+  assert.deepEqual(names('Use large pans.'), [], 'an adjective alone is not an ingredient')
+})
