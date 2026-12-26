@@ -74,3 +74,62 @@ test('cookingSteps: a typed recipe reads as the same numbered steps in its view 
   assert.deepEqual(texts('Whisk the flour and milk. Fold in the blueberries. Cook on a hot griddle.'), ['Whisk the flour and milk.', 'Fold in the blueberries.', 'Cook on a hot griddle.'])
   assert.deepEqual(texts('1. Whisk\n2. Fold\n3. Cook'), ['Whisk', 'Fold', 'Cook'])
 })
+
+const owner = 'Remove the baking dish from the oven and let it cool for at least 5 minutes. Right before serving, dust with powdered sugar if desired. Serve warm with maple syrup if desired.'
+
+test('stepTimers: "let it cool" is named by the action, and a weak opener without one gets no name', () => {
+  const label = (text: string) => stepTimers({ text, bullets: [] }).map(d => d.label)
+  assert.deepEqual(label(owner), ['Cool · 5 min'])
+  assert.deepEqual(label('Let the dough rest 30 minutes.'), ['Rest · 30 min'])
+  assert.deepEqual(label('Let the pizza dough rest 30 minutes.'), ['Rest · 30 min'])
+  assert.deepEqual(label('Cover and allow to rise for 1 hour.'), ['Rise · 1 hr'])
+  assert.deepEqual(label('Let stand 10 minutes.'), ['Stand · 10 min'])
+  assert.deepEqual(label('Leave to cool for 20 minutes.'), ['Cool · 20 min'])
+  assert.deepEqual(label('Let sit 5 minutes.'), ['Sit · 5 min'])
+  assert.deepEqual(label('Leave them to soak 2 hours.'), ['Soak · 2 hr'])
+  assert.deepEqual(label('Continue cooking 5 min.'), ['Cook · 5 min'])
+  assert.deepEqual(label('Continue to simmer 5 minutes.'), ['Simmer · 5 min'])
+  assert.deepEqual(label('Continue baking 10 minutes.'), ['Bake · 10 min'])
+  assert.deepEqual(label('Keep stirring 2 minutes.'), ['Stir · 2 min'])
+  // No action to name: just the time, never a wrong name.
+  assert.deepEqual(label('Keep warm for up to 30 minutes.'), ['30 min'])
+  assert.deepEqual(label('Set aside for 10 minutes.'), ['10 min'])
+  assert.deepEqual(label('Return to the oven for 5 minutes.'), ['5 min'])
+  assert.deepEqual(label('At least 5 minutes.'), ['5 min'])
+  assert.deepEqual(label('Once the oil is hot fry 2 minutes.'), ['2 min'])
+  assert.deepEqual(label('It needs 5 minutes.'), ['5 min'])
+  assert.deepEqual(label('Let it go 5 minutes.'), ['5 min'])
+  assert.deepEqual(label('Continue for 5 minutes.'), ['5 min'])
+  // Good names stay as they were; other languages keep their first word.
+  assert.deepEqual(label('Simmer 10 minutes, then broil 2 min. Bake 20 minutes.'), ['Simmer · 10 min', 'Broil · 2 min', 'Bake · 20 min'])
+  assert.deepEqual(label('Hornear 20 minutos.'), [])
+  assert.deepEqual(label('Backen 20 min.'), ['Backen · 20 min'])
+})
+
+test('stepIngredients: a qualified last word ("powdered sugar") is not another kind ("granulated sugar")', () => {
+  const ingredients = ['Bread', 'Eggs', 'Pumpkin puree', 'Granulated sugar', 'Packed brown sugar', 'Powdered sugar, for dusting', 'Maple syrup (optional)', 'Yellow onion'].map(name => ({ name }))
+  const names = (text: string) => stepIngredients({ text, bullets: [] }, ingredients).map(i => i.name)
+  assert.deepEqual(names(owner), ['Powdered sugar, for dusting', 'Maple syrup (optional)'])
+  const sugars = ['Granulated sugar', 'Packed brown sugar', 'Powdered sugar, for dusting']
+  assert.deepEqual(names('Whisk in the sugar.'), sugars)
+  assert.deepEqual(names('Add both sugars.'), sugars)
+  assert.deepEqual(names('Add sugar.'), sugars)
+  assert.deepEqual(names('Sprinkle the remaining sugar on top.'), sugars, 'a word that names no ingredient still matches every sugar')
+  assert.deepEqual(names('Add the granulated sugar.'), ['Granulated sugar'])
+  assert.deepEqual(names('Stir in the brown sugar.'), sugars, 'limit: a partial name falls back to every sugar')
+  assert.deepEqual(names('Add the chopped onion.'), ['Yellow onion'])
+  assert.deepEqual(names('Add the onion and powdered sugar.'), ['Powdered sugar, for dusting', 'Yellow onion'])
+})
+
+test('stepIngredients: real names with amounts, notes and adjectives still match', () => {
+  const ingredients = ['Unsalted butter', '(1/2 stick) unsalted butter, melted', 'day-old loaf brioche (about 1 pound), cut into 1-inch pieces',
+    'granulated sugar', 'packed brown sugar', 'Powdered sugar (optional)', 'Maple syrup, for serving (optional)', 'all-purpose flour', 'large eggs',
+    'boneless, skinless chicken breasts', '(14 oz) can black beans', '(1/2 stick) butter'].map(name => ({ name }))
+  const names = (text: string) => stepIngredients({ text, bullets: [] }, ingredients).map(i => i.name)
+  assert.deepEqual(names(owner), ['Powdered sugar (optional)', 'Maple syrup, for serving (optional)'])
+  assert.deepEqual(names('Drizzle with the butter.'), ['Unsalted butter', '(1/2 stick) unsalted butter, melted', '(1/2 stick) butter'])
+  assert.deepEqual(names('Tear the brioche and whisk the eggs with the flour.'), ['day-old loaf brioche (about 1 pound), cut into 1-inch pieces', 'all-purpose flour', 'large eggs'])
+  assert.deepEqual(names('Season the chicken breasts with salt.'), ['boneless, skinless chicken breasts'])
+  assert.deepEqual(names('Add the black beans and butter.'), ['Unsalted butter', '(1/2 stick) unsalted butter, melted', '(14 oz) can black beans', '(1/2 stick) butter'])
+  assert.deepEqual(names('Use large pans.'), [], 'an adjective alone is not an ingredient')
+})
