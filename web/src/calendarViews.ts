@@ -63,6 +63,21 @@ export const linkedCalendarView = (hash: string): CalendarView | null => {
  * Calendar on a display locked to one of its views (Calendar takes Home's spot there). */
 export const restingHash = (lock: ViewMode | undefined) => isCalendarView(lock) ? '#/calendar' : '#/home'
 
+/** The pages a screen can open to (This screen → Open Kinwall to): Home, Newscast while it's on,
+ * then this device's nav, never Settings or the journal. */
+export const startPages = (navKeys: string[], newscastOn: boolean) =>
+  ['home', ...(newscastOn ? ['newscast'] : []), ...navKeys.filter(k => k !== 'home' && k !== 'settings' && k !== 'journal')]
+
+/** The address names no page (Kinwall opened bare), so the chosen start page applies. */
+export const namesNoPage = (hash: string) => !hash.split('?')[0].replace(/^#\/?/, '')
+
+/** Where a screen opens with no page in the address, and rests (idle reset, the Night screen): its
+ * chosen page while this device's nav still has it, else Home. Lock view wins (restingHash). */
+export const startHash = (start: string | undefined, lock: ViewMode | undefined, nav: { key: string; href: string }[], newscastOn: boolean) => {
+  if (lock || !start || !startPages(nav.map(i => i.key), newscastOn).includes(start)) return restingHash(lock)
+  return start === 'newscast' ? '#/home?view=newscast' : nav.find(i => i.key === start)?.href ?? '#/home'
+}
+
 /** A display with Lock view can't be bumped into another view: locked to Board or Newscast it has
  * no Calendar, and locked to a calendar view Calendar takes Home's place. */
 export const lockedOut = (key: string, lock: ViewMode | undefined) =>

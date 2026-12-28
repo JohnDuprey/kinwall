@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Home's and Calendar's views, where a screen rests, and the nav's lock and "Me" rules.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CALENDAR_VIEWS, HOME_VIEWS, VIEW_MODES, dayOrigin, lastCalendarView, linkedCalendarView, lockedOut, meSlot, navBadgeCount, monthDayLabel, rememberCalendarView, restingHash, viewHint, viewLabel } from '../src/calendarViews.ts'
+import { CALENDAR_VIEWS, HOME_VIEWS, VIEW_MODES, dayOrigin, lastCalendarView, linkedCalendarView, lockedOut, meSlot, navBadgeCount, monthDayLabel, rememberCalendarView, restingHash, startHash, startPages, namesNoPage, viewHint, viewLabel } from '../src/calendarViews.ts'
 
 test('Home is Board | Newscast; Calendar is Day | Week | Month | Schedule, Week is 3 Day on a phone', () => {
   assert.deepEqual(HOME_VIEWS, ['board', 'newscast'])
@@ -52,6 +52,40 @@ test('a screen rests on Home, or on Calendar when it is locked to a calendar vie
   assert.equal(restingHash('board'), '#/home')
   assert.equal(restingHash('newscast'), '#/home')
   for (const v of CALENDAR_VIEWS) assert.equal(restingHash(v), '#/calendar')
+})
+
+const NAV = ['home', 'calendar', 'chores', 'lists', 'profile', 'journal', 'settings'].map(key => ({ key, href: key === 'profile' ? '#/profile/m1' : `#/${key}` }))
+
+test('Open Kinwall to offers Home, Newscast while it is on, and this device\'s nav, never Settings or the journal', () => {
+  assert.deepEqual(startPages(NAV.map(i => i.key), true), ['home', 'newscast', 'calendar', 'chores', 'lists', 'profile'])
+  assert.deepEqual(startPages(['home', 'chores', 'settings'], false), ['home', 'chores'])
+})
+
+test('a screen opens to its chosen page, Newscast on Home, and Me to its own profile', () => {
+  assert.equal(startHash(undefined, undefined, NAV, true), '#/home')
+  assert.equal(startHash('home', undefined, NAV, true), '#/home')
+  assert.equal(startHash('chores', undefined, NAV, true), '#/chores')
+  assert.equal(startHash('calendar', undefined, NAV, true), '#/calendar')
+  assert.equal(startHash('profile', undefined, NAV, true), '#/profile/m1')
+  assert.equal(startHash('newscast', undefined, NAV, true), '#/home?view=newscast')
+})
+
+test('a chosen page that is off, not on this device, or Settings falls back to Home', () => {
+  assert.equal(startHash('meals', undefined, NAV, true), '#/home')
+  assert.equal(startHash('newscast', undefined, NAV, false), '#/home')
+  assert.equal(startHash('settings', undefined, NAV, true), '#/home')
+  assert.equal(startHash('journal', undefined, NAV, true), '#/home')
+})
+
+test('only an address with no page opens to the chosen page: links, pairing and reloads keep theirs', () => {
+  for (const h of ['', '#', '#/', '#/?x=1']) assert.equal(namesNoPage(h), true, h)
+  for (const h of ['#/home', '#/r/abc123', '#/recipes/import?url=x', '#/pair?code=123456', '#/authorize?client=x', '#/admin-setup?token=x', '#/lists/l1/shop', '#/meals?cook=r1', '#/calendar?event=e1']) assert.equal(namesNoPage(h), false, h)
+})
+
+test('Lock view wins over the chosen page', () => {
+  assert.equal(startHash('chores', 'board', NAV, true), '#/home')
+  assert.equal(startHash('chores', 'newscast', NAV, true), '#/home')
+  assert.equal(startHash('chores', 'week', NAV, true), '#/calendar')
 })
 
 test('Lock view: Board or Newscast hides Calendar; a calendar view hides Home; off hides nothing', () => {

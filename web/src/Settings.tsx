@@ -30,7 +30,7 @@ import { BellIcon, ChevronDown, ChevronRight, KeyIcon, LinkIcon, LockIcon, Monit
 import { CustomColorSwatch } from './ColorSwatch.tsx'
 import { ColorClashHint, ColorClashNote } from './ColorClash.tsx'
 import { useIsPhone } from './useIsPhone.ts'
-import { CALENDAR_VIEWS, viewLabel } from './calendarViews.ts'
+import { CALENDAR_VIEWS, startPages, viewLabel } from './calendarViews.ts'
 import { useNavMode, setNavPref, type NavPref } from './useNavMode.ts'
 import { familyNightFields, nightFieldsFor, ownsNight, toNightLook, type NightFields } from './saverSources.ts'
 import { DEFAULT_ACCENT, effectiveDensity, resolveColors, setDeviceAppearance, useDeviceAppearance, type DeviceAppearance, type LockedView, type SaverSource } from './useTheme.ts'
@@ -1570,6 +1570,17 @@ function DevicePinRows() {
   )
 }
 
+/** This screen's Open Kinwall to: the pages it can open to (Home, Newscast, then this device's nav)
+ * and the one it opens to now (a page that's gone, or Lock view, means Home: calendarViews.ts startHash). */
+function useStartPage() {
+  const { settings, nav } = useApp()
+  const device = useDeviceAppearance()
+  const starts = startPages(nav.map(i => i.key), settings.features.newscast !== false)
+  const start = !device.lockView && device.startPage && starts.includes(device.startPage) ? device.startPage : 'home'
+  const startLabel = (key: string) => key === 'newscast' ? t('Newscast') : tm(nav.find(i => i.key === key)?.label ?? msg('Home'))
+  return { starts, start, startLabel }
+}
+
 /** Device-only behavior for this screen: member focus, locked calendar view, the Board's lists,
  * acting as a wall screen, keeping the screen on and going back to Home when idle. Stored
  * alongside the device appearance. `display`: a paired wall screen or kid's device, always a wall screen (no switch). */
@@ -1579,6 +1590,7 @@ function ScreenFocusRows() {
   const device = useDeviceAppearance()
   const set = (patch: DeviceAppearance) => setDeviceAppearance({ ...device, ...patch })
   const focus = members.find(m => m.id === focusMemberId)
+  const { starts, start, startLabel } = useStartPage()
   return (
     <>
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
@@ -1606,6 +1618,13 @@ function ScreenFocusRows() {
               ...CALENDAR_VIEWS.map(v => ({ value: v, label: viewLabel(v, isPhone), detail: t('Calendar') })),
             ]} />
         </div>
+        <div className="device-pref-row">
+          <span>{t('Open Kinwall to')}</span>
+          {device.lockView ? <span className="settings-row-sub" style={{ margin: 0 }}>{t('Set by Lock view')}</span> : (
+          <Choose hideLabel label={t('Open Kinwall to')} value={start} onChange={next => set({ startPage: next === 'home' ? undefined : next })} sheet
+            options={starts.map(key => ({ value: key, label: startLabel(key), detail: key === 'home' ? t('Board') : key === 'newscast' ? t('Home') : undefined }))} />
+          )}
+        </div>
         <DeviceBoardLayoutRows />
         {!device.boardLayout && <div className="device-pref-row">
           <span>{t('Board chores & to-dos')}</span>
@@ -1630,6 +1649,7 @@ function WallBehaviorRows({ display }: { display: boolean }) {
   const set = (patch: DeviceAppearance) => setDeviceAppearance({ ...device, ...patch })
   const idleReset = device.idleReset ?? wallDefaultsOn(parentDevice, device)
   const keepOn = device.keepAwake ?? wallDefaultsOn(parentDevice, device)
+  const { start, startLabel } = useStartPage()
   return (
     <>
       {!display && (
@@ -1643,8 +1663,8 @@ function WallBehaviorRows({ display }: { display: boolean }) {
         <div className="settings-row-sub">{t("Stops this screen from dimming and locking while Kinwall is open. On by default for wall screens and kids' devices, off on parents' phones and computers. Shopping mode and an open recipe keep the screen on either way.")}</div>
       </div>
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-        <Switch checked={idleReset} onChange={() => set({ idleReset: !idleReset })} label={t('Back to Home when idle')} id="idle-reset-label" />
-        <div className="settings-row-sub">{t("After 2 minutes without a tap, this screen closes what's open and shows today's calendar, but never while an activity is open. Handy on the wall; on by default there, off on parents' phones and computers.")}</div>
+        <Switch checked={idleReset} onChange={() => set({ idleReset: !idleReset })} label={start === 'home' ? t('Back to Home when idle') : t('Back to {page} when idle', { page: startLabel(start) })} id="idle-reset-label" />
+        <div className="settings-row-sub">{t("After 2 minutes without a tap, this screen closes what's open and goes back to the page it opens to, but never while an activity is open. Handy on the wall; on by default there, off on parents' phones and computers.")}</div>
       </div>
     </>
   )

@@ -28,7 +28,7 @@ import { readSetupResume, resumeAtPasskey } from './setupResume.ts'
 import { SHORT_LANDSCAPE, WIDE_BOTTOM_BAR, useIsPhone, useMediaQuery, usePhoneHeader } from './useIsPhone.ts'
 import { useNavMode, type NavMode } from './useNavMode.ts'
 import { readDeviceAppearance, setDeviceAppearance, useDeviceAppearance, useTheme, type LockedView } from './useTheme.ts'
-import { lockedOut, meSlot, navBadgeCount, restingHash } from './calendarViews.ts'
+import { lockedOut, meSlot, namesNoPage, navBadgeCount, restingHash, startHash } from './calendarViews.ts'
 import { deviceKindHint, idleWaits, isSharedWall, isWallScreen, nightScreenDue, parseDeviceKind, remoteNightAction, remoteNightKey, wallDefaultsOn, type RemoteNight } from './wallScreen.ts'
 import { pickAfterIdle } from './actingAs.ts'
 import { PIN_RE, pinWaitMs, pressPinKey } from './quietPin.ts'
@@ -319,7 +319,7 @@ const CLOCK_MOVE_MS = 3 * 60 * 1000
  * wall will do; SAVER_START_EVENT (the header's Night screen button) shows it until a tap or key.
  * With the family's night PIN set, a tap during night hours shows PinKeypad instead of waking;
  * the preview and the Night screen button never ask for it (outside night hours). */
-function QuietOverlay({ settings, wall, remote }: { settings: Settings; wall: boolean; remote: RemoteNight | undefined }) {
+function QuietOverlay({ settings, wall, remote, rest }: { settings: Settings; wall: boolean; remote: RemoteNight | undefined; rest: string }) {
   const device = useDeviceAppearance()
   const [now, setNow] = useState(new Date())
   const lastActive = useRef(0) // 0 = asleep from the start if loaded mid-window
@@ -343,11 +343,11 @@ function QuietOverlay({ settings, wall, remote }: { settings: Settings; wall: bo
     events.forEach(ev => window.addEventListener(ev, touch))
     const stopTick = onMinute(() => setNow(new Date()))
     const onPreview = () => { setManual('preview'); announce(t('Previewing the Night screen for 20 seconds. Tap or press Escape to end.')) }
-    const onStart = () => { setManual('hold'); const rest = restingHash(readDeviceAppearance().lockView); if (hashPath(location.hash) !== rest) location.hash = rest; announce(t('Night screen on. Tap or press any key to end.')) }
+    const onStart = () => { setManual('hold'); if (hashPath(location.hash) !== hashPath(rest)) location.hash = rest; announce(t('Night screen on. Tap or press any key to end.')) }
     window.addEventListener(SAVER_PREVIEW_EVENT, onPreview)
     window.addEventListener(SAVER_START_EVENT, onStart)
     return () => { stopTick(); events.forEach(ev => window.removeEventListener(ev, touch)); window.removeEventListener(SAVER_PREVIEW_EVENT, onPreview); window.removeEventListener(SAVER_START_EVENT, onStart) }
-  }, [])
+  }, [rest])
   useEffect(() => {
     if (!preview) return
     const id = setTimeout(() => setManual(''), PREVIEW_MS)
@@ -1410,7 +1410,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     return () => window.removeEventListener(IDLE_RESET_EVENT, onIdle)
   }, [wall])
 
-  // idle reset: 2 min of no touch/pointer/keyboard activity -> back to Home's Board (or a locked display's calendar view), close sheets.
+  // idle reset: 2 min of no touch/pointer/keyboard activity -> back to the page this screen opens to (startHash: Home's Board, a locked display's calendar view, or its chosen page), close sheets.
   // Not while someone is in a text field or a sheet has unsaved changes: a slow typist, a
   // screen-reader user reading a form or someone who stepped away mid-event mustn't lose it; the
   // family's wall waits only 10 minutes for that, then lets go of the field (wallScreen.ts idleWaits).
@@ -1421,6 +1421,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // The 10-minute ceiling is for the family's own wall only: a kid's tablet or a grown-up's own device keeps typed text.
   const sharedWall = isSharedWall(scope, owner, device)
   const lockView = device.lockView
+  const startRef = useRef('#/home') // startTo below, for the idle timer
   // Wall screens and kids' devices stay on; a parent's phone locks as usual unless its own switch says otherwise.
   const keepOn = device.keepAwake ?? wallDefaultsOn(parentDevice, device)
   useEffect(() => { holdAwake('device', keepOn) }, [keepOn])
@@ -1445,8 +1446,9 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
         window.dispatchEvent(new CustomEvent(IDLE_RESET_EVENT))
         // Idle wall display drifts back to Home - but never away from an OAuth consent screen.
         // Already on it: left as is, query and all (an open mode's ?gsd= is Home's own).
-        const rest = restingHash(lockView)
-        if (hashPath(location.hash) !== rest && location.hash !== '' && !location.hash.startsWith('#/authorize')) location.hash = rest
+        // On Home already, Calendar's own idle handler picks Board or Newscast.
+        const rest = startRef.current
+        if (hashPath(location.hash) !== hashPath(rest) && location.hash !== '' && !location.hash.startsWith('#/authorize')) location.hash = rest
       }, IDLE_MS)
     }
     reset()
@@ -1506,6 +1508,23 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   }, [hasKey, builtInActivities, pollTick, manualTick])
   const redirect = settings && featureRedirect(settings, section, sub, pluginsOn, lockView)
   useEffect(() => { if (redirect) location.replace(redirect) }, [redirect])
+  const nav = settings ? navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId) : []
+  // Where this screen opens and rests (This screen → Open Kinwall to; Lock view wins), else Home.
+  const startTo = settings ? startHash(device.startPage, lockView, nav, settings.features.newscast !== false) : restingHash(lockView)
+  useEffect(() => { startRef.current = startTo }, [startTo])
+  // Opened with no page in the address (a bookmark, the app's launch, a home-screen icon): the
+  // chosen page, in place of the empty address so Back doesn't land on Home. Any link (a share,
+  // a notification, a widget, pairing) names its page and is left alone, as is a reload. The boot
+  // screen stays up until then, so Home doesn't flash first.
+  const [opening, setOpening] = useState(() => namesNoPage(location.hash) && !!device.startPage)
+  useEffect(() => { const done = () => setOpening(false); window.addEventListener('hashchange', done); return () => window.removeEventListener('hashchange', done) }, [])
+  // Me waits for whose device this is, and Activities for whether an added one is on; if either
+  // doesn't answer within a few seconds (offline), Home.
+  const loaded = opening && !!settings && membersLoaded
+  const known = (device.startPage !== 'profile' || !!identity) && (device.startPage !== 'activities' || builtInActivities || pluginsOn !== null)
+  const opensTo = loaded && known ? startTo : null
+  useEffect(() => { if (!opensTo) return; if (opensTo === '#/home') setOpening(false); else location.replace(opensTo) }, [opensTo])
+  useEffect(() => { if (!loaded) return; const id = setTimeout(() => setOpening(false), 4000); return () => clearTimeout(id) }, [loaded])
   const tabLabel = tm(section === 'routine' ? msg('Free time') : section === 'profile' ? msg('Profile') : section === 'journal' ? msg('Journal') : section === 'insights' ? msg('Insights') : section === 'medications' ? msg('Medicines') : section === 'away' ? msg('Away days') : section === 'wrapped' ? msg('Kinwall Wrapped') : section === 'activities' && sub === 'paint' ? msg('Paint') : section === 'activities' && sub === 'stickers' ? msg('Sticker book') : section === 'activities' && sub === 'photos' ? msg('Photos') : NAV_ITEMS.find(i => i.key === section)?.label ?? msg('Home'))
   const inApp = hasKey && !!settings && !wizardActive && (section === 'routine' || section === 'profile' || section === 'journal' || section === 'insights' || section === 'medications' || section === 'away' || section === 'wrapped' || NAV_ITEMS.some(i => i.key === section))
   // "Chores · Our Family": the family, not the product, is what tells tabs and home-screen icons apart.
@@ -1546,7 +1565,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // the pairing screen, so a signed-in phone never flashes "Pair this app".
   if (!hasKey && rejected && inNativeApp()) return <WaitForApp />
   if (!hasKey) return <PairingGate unfinished={unfinished} onKey={banner => { if (banner) setBannerMsg(banner); setHasKey(true) }} />
-  if (!settings || !membersLoaded) {
+  if (!settings || !membersLoaded || opening) {
     return (
       <div className={`gate-screen boot-screen${inNativeApp() ? ' native' : ''}`} style={bootMarkStyle()} role="main">
         <Brand />
@@ -1555,7 +1574,6 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     )
   }
 
-  const nav = navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId)
   // "Me" is lit on their own profile only, not while looking at someone else's. Pages with no nav
   // item of their own light the one their back button goes to: Away days → Chores, someone's
   // insights → their profile (Me when it's theirs), medicines → Health (Trackers) on a grown-up's device.
@@ -1572,6 +1590,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared && !helperView, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
       shownMemberIds, helperDevice,
       wallScreen: wall && (device.wallScreen || device.cast || !owner || owner === 'shared'),
+      nav,
       refreshTick: pollTick + manualTick,
       reloadCore: () => setManualTick(t => t + 1),
       toast: (msg, persist = false, action) => setToastMsg({ msg, persist, action }),
@@ -1607,7 +1626,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
         {updateAvailable && <button className="toast update-banner" onClick={() => location.reload()}>{t('Kinwall updated — tap to reload')}</button>}
         {isPhone && <InstallNudge />}
         {settings.features.lists && <PinnedChecklist />}
-        <QuietOverlay settings={settings} wall={wall} remote={nightScreen} />
+        <QuietOverlay settings={settings} wall={wall} remote={nightScreen} rest={startTo} />
         {inNativeApp() && <LeaveByLiveActivity />}
         {inNativeApp() && <MedicationLiveActivity />}
       </div>

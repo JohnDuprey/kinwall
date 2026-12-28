@@ -51,6 +51,7 @@ export type DeviceAppearance = Partial<Pick<Appearance, 'themeMode' | 'textScale
   focusMemberId?: string // this display shows only one member's things
   focusHideShared?: boolean // ...and hides the ones assigned to nobody
   lockView?: LockedView // calendar stays on this view, no switcher
+  startPage?: string // the page this screen opens to and rests on (calendarViews.ts startHash: a nav key or 'newscast'); absent = Home
   tidbitCards?: TidbitSettings[] // the Board's quote / fact cards, 1-3 with their own sources (tidbits.ts); absent = the family's one card
   screenScale?: number // the whole app's size on this device, percent (screenScale.ts SCREEN_SCALES); absent = Auto
   boardLists?: 'counts' | 'full' // the Board's Chores and Due soon: count tiles or full cards; absent = auto (full on a big screen)
