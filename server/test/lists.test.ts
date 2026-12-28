@@ -618,3 +618,31 @@ test('lists: the same client UUID is isolated between households', async () => {
     assert.equal((await json(response))[0].title, title);
   }
 });
+
+
+test('lists: a replay whose item disappears returns a conflict, never null', async () => {
+  for (const move of [false, true]) {
+    const env = makeEnv();
+    const request = makeApp(env);
+    const list = await json(await request('/api/lists', { method: 'POST', body: JSON.stringify({ name: 'Groceries', kind: 'shopping' }) }));
+    const other = await json(await request('/api/lists', { method: 'POST', body: JSON.stringify({ name: 'Weekend', kind: 'todo' }) }));
+    const id = crypto.randomUUID();
+    const input = { id, title: 'Milk' };
+    await request(`/api/lists/${list.id}/items`, { method: 'POST', body: JSON.stringify(input) });
+    const db = env.DB;
+    env.DB = new Proxy(db, { get(target, prop) {
+      if (prop === 'prepare') return (sql: string) => {
+        if (sql === 'SELECT * FROM list_items WHERE id = ? AND list_id = ?') {
+          if (move) target.prepare('UPDATE list_items SET list_id = ? WHERE id = ?').bind(other.id, id).run();
+          else target.prepare('DELETE FROM list_items WHERE id = ?').bind(id).run();
+        }
+        return target.prepare(sql);
+      };
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+    const response = await request(`/api/lists/${list.id}/items`, { method: 'POST', body: JSON.stringify(input) });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: 'item no longer on this list' });
+  }
+});

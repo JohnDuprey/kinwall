@@ -318,7 +318,9 @@ test('pairing: only the browser with its own pairing proof can end its unshared 
   assert.equal((await end(manual.key, a.unpairToken)).status, 403);
   await makeApp(env, b.key)('/api/device-keys', { method: 'POST', body: JSON.stringify({ name: 'Our Family widgets' }) });
   assert.equal((await end(b.key, b.unpairToken)).status, 200);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM security_events WHERE kind = 'key.removed'").first<any>())!.n, 0);
   assert.equal((await makeApp(env, b.key)('/api/me')).status, 200, 'a shared parent key stays valid');
   assert.equal((await end(a.key, a.unpairToken)).status, 200);
   assert.equal((await makeApp(env, a.key)('/api/me')).status, 401);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM security_events WHERE kind = 'key.removed'").first<any>())!.n, 1);
 });

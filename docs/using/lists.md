@@ -421,3 +421,6 @@ whether the change was saved: the server may have saved it before the reply stop
 Check the list before trying again. Uploads, imports and other deliberately slow operations keep
 their own waiting times. Offline list changes with their own item IDs continue through the safe
 retry queue.
+
+Queued offline changes stay queued when the server takes too long to answer, even after repeated
+waits. A timeout does not mean the server refused the change.

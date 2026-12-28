@@ -931,7 +931,7 @@ listsRoutes.openapi(
       400: { description: 'event not found, or the same item id twice', content: { 'application/json': { schema: ErrorSchema } } },
       403: { description: "this device may not change that event's tasks", content: { 'application/json': { schema: ErrorSchema } } },
       404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
-      409: { description: 'an item id is already used on another list', content: { 'application/json': { schema: ErrorSchema } } },
+      409: { description: 'an item id is already used on another list, or a replayed item left this list before the response', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
   async (c) => {
@@ -1094,6 +1094,7 @@ listsRoutes.openapi(
       const r = rows[adding.indexOf(input)]!;
       return toItemApi(r, stepsByItem.get(r.id));
     }));
+    if (out.some(item => !item || !item.id)) return c.json({ error: 'item no longer on this list' }, 409);
     return c.json(out, 201);
   },
 );

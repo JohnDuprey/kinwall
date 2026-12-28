@@ -17,9 +17,10 @@ test('save deadline includes a frozen response body, aborts and never retries', 
 test('ordinary saves have a deadline; reads, uploads, imports, AI and streams do not', () => {
   assert.equal(hasSaveDeadline('api/notes', { method: 'POST', body: '{}' }), true)
   assert.equal(hasSaveDeadline('api/settings', { method: 'PATCH' }), true)
-  for (const path of ['api/import', 'api/contacts/import', 'api/recipes/import-url', 'api/restaurants/parse-menu', 'api/ai/chat', 'api/calendars/a/sync', 'api/outing-feeds/a/refresh']) {
+  for (const path of ['api/outing-feeds', 'api/outing-feeds/feed', 'api/library', 'api/import', 'api/contacts/import', 'api/recipes/import-url', 'api/restaurants/parse-menu', 'api/ai/chat', 'api/calendars/a/sync', 'api/outing-feeds/a/refresh']) {
     assert.equal(hasSaveDeadline(path, { method: 'POST' }), false, path)
   }
+  assert.equal(hasSaveDeadline('api/outing-feeds/feed', { method: 'PATCH', body: JSON.stringify({ url: 'https://example.com/calendar.ics' }) }), false)
   assert.equal(hasSaveDeadline('api/notes', {}), false)
   assert.equal(hasSaveDeadline('api/photos', { method: 'POST', body: new Blob(['image']) }), false)
 })

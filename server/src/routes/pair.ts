@@ -236,8 +236,11 @@ pairRoutes.openapi(
       return c.json({ error: 'not this browser pairing' }, 403);
     }
     // Check children in the delete itself: never cascade a browser sign-out into its widgets/Watch.
-    await db.prepare('DELETE FROM api_keys WHERE id = ? AND unpair_token_hash = ? AND NOT EXISTS (SELECT 1 FROM api_keys child WHERE child.parent_key_id = ?)')
-      .bind(me!.id, row.unpair_token_hash, me!.id).run();
+    await db.batch([
+      db.prepare('DELETE FROM api_keys WHERE id = ? AND unpair_token_hash = ? AND NOT EXISTS (SELECT 1 FROM api_keys child WHERE child.parent_key_id = ?)')
+        .bind(me!.id, row.unpair_token_hash, me!.id),
+      ...securityEventStmts(db, { kind: 'key.removed', summary: stored('security', 'Device "{name}" removed and signed out', { name: me!.name }), by: await actorOf(c), device: me!.name }, new Date(), true),
+    ]);
     emit(c, 'settings.changed', { keyId: me!.id });
     return c.json({ ok: true }, 200);
   },

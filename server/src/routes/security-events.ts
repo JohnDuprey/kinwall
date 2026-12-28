@@ -40,12 +40,13 @@ const SECURITY_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
  * about this person. Counted apart so that nothing a device can do in bulk (making and removing
  * keys, re-assigning itself to someone else) pushes out the line that says a device became
  * someone's; only events about that same person do, and each of those leaves them a privacy note
- * the device can't remove (routes/push.ts). */
-export function securityEventStmts(db: KinwallDb, e: SecurityEvent, now = new Date()): KinwallStatement[] {
+ * the device can't remove (routes/push.ts).
+ * onlyIfChanged guards the insert with changes() from the immediately preceding batch statement. */
+export function securityEventStmts(db: KinwallDb, e: SecurityEvent, now = new Date(), onlyIfChanged = false): KinwallStatement[] {
   const about = e.about ?? '';
   return [
     db
-      .prepare('INSERT INTO security_events (id, at, kind, summary, actor_member_id, actor_label, device, detail, about) VALUES (?,?,?,?,?,?,?,?,?)')
+      .prepare('INSERT INTO security_events (id, at, kind, summary, actor_member_id, actor_label, device, detail, about) SELECT ?,?,?,?,?,?,?,?,?' + (onlyIfChanged ? ' WHERE changes() > 0' : ''))
       .bind(crypto.randomUUID(), now.toISOString(), e.kind, e.summary, e.by?.memberId ?? null, e.by?.label ?? null, e.device ?? null, e.detail ? JSON.stringify(e.detail) : null, about),
     db
       .prepare('DELETE FROM security_events WHERE at < ? OR (kind = ? AND about = ? AND rowid NOT IN (SELECT rowid FROM security_events WHERE kind = ? AND about = ? ORDER BY rowid DESC LIMIT ?))')

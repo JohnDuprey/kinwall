@@ -528,6 +528,7 @@
   "error|It's already marked. A parent's device or their own device can change it.": "It's already marked. A parent's device or their own device can change it.",
   "error|It's too late to change this lunch. Ask a grown-up.": "It's too late to change this lunch. Ask a grown-up.",
   "error|item id already used": "item id already used",
+  "error|item no longer on this list": "item no longer on this list",
   "error|item not found": "item not found",
   "error|items move only to another list of the same type": "items move only to another list of the same type",
   "error|job not found": "job not found",

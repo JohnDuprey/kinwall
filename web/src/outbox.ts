@@ -123,8 +123,8 @@ export function flush(tag: string, send: Sender) {
       } catch (e) {
         const status = (e as { status?: number }).status ?? 0
         if (op.method === 'DELETE' && status === 404) { sent++; await remove(op); continue } // already gone
-        // No network doesn't count as a try: a phone can be offline for hours.
-        const tries = (op.tries ?? 0) + (status === 0 ? 0 : 1)
+        // No answer (offline or a save deadline) has an unknown outcome, not a refusal.
+        const tries = (op.tries ?? 0) + (status === 0 || status === 408 ? 0 : 1)
         if (retryable(status) && tries < MAX_TRIES) {
           op.tries = tries
           await tx('outbox', 'readwrite', s => s.put(op))

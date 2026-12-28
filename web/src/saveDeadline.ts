@@ -6,6 +6,8 @@ export class SaveTimeout extends Error {}
 /** Slow operations own their lifetimes. Ordinary JSON saves get a bounded wait. */
 export function hasSaveDeadline(path: string, init: RequestInit): boolean {
   return isSave(init.method, path.split('?')[0]) &&
+    !(init.method === 'POST' && path.split('?')[0] === 'api/library') &&
+    !(/^(POST|PATCH)$/.test(init.method ?? '') && /^api\/outing-feeds(?:\/[^/]+)?$/.test(path.split('?')[0])) &&
     (init.body == null || typeof init.body === 'string') &&
     !/(?:^|\/)(?:import[^/]*|parse[^/]*|ai|stream|sync|refresh|connect|details|link-preview)(?:\/|$)/.test(path.split('?')[0])
 }
