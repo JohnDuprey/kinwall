@@ -139,6 +139,7 @@ Each leg can keep: how, a name, from and to, when it leaves and arrives, **the t
 * Times show in the zone where they happen: "7:05 AM EDT → 9:12 AM CDT". **+1** marks arriving the next day on the arrival clock. A leg across the date line can arrive "earlier" than it left.
 * Leave a zone as **Not sure** rather than guessing. Kinwall then shows the time as "(local time)" and never assumes your home time zone.
 * Booked shows only when a grown-up marks it. Kinwall doesn't check airlines.
+* A flight's airline and number ("JetBlue 469") is a link to its live status. For the larger US, Canadian and international airlines it opens the flight on FlightAware; for any other airline, or when the airline and the code typed in the number don't match, it opens a web search for the flight's status. It's built from the airline and number only, and works with a code in the number too ("B6 469" with no airline). It shows in **Getting there**, on **Next up** and on a calendar event added from the leg.
 
 ## Day plan
 

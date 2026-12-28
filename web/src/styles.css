@@ -1556,6 +1556,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 /* Text links are underlined, so they don't read as headings (same color and weight). */
 .text-link, .setup-hint-toggle, .provider-guide-links .link-btn { text-decoration: underline; text-underline-offset: 3px; }
 .text-link { color: var(--accent-text); font-weight: 800; }
+/* A flight number in a line of text (trips, the event sheet): a 44px touch target without making the line taller. */
+.trip-track { display: inline-block; box-sizing: border-box; min-height: 44px; padding: 12px 0; margin: -12px 0; }
 .link-btn { background: none; border: none; color: var(--accent-text); font-weight: 800; font-size: 0.8125rem; padding: 6px 2px; min-height: 44px; }
 /* Delete, Archive, Remove: at the bottom of a sheet's body, away from its Save (AGENTS.md). */
 .sheet-danger-zone { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; margin-top: 20px; padding-top: 8px; border-top: 1px solid var(--border); }

@@ -25,7 +25,7 @@ const ALL_CALLS = new Set([...KEY_CALLS, 'tm'])
 const SKIP_CALLS = new Set([...ALL_CALLS, 'require', 'import', 'querySelector', 'querySelectorAll', 'getItem', 'setItem', 'removeItem', 'prepare', 'get', 'set', 'has', 'fetch', 'addEventListener', 'removeEventListener', 'startsWith', 'endsWith', 'includes', 'split', 'join', 'replace', 'test', 'exec', 'format', 'parse', 'log', 'warn', 'error', 'debug', 'matchMedia', 'getElementById', 'closest', 'Error'])
 const UI_ATTRS = new Set(['aria-label', 'title', 'placeholder', 'label', 'alt', 'hint', 'subtitle', 'description', 'emptyText', 'confirmLabel', 'heading'])
 // Not UI copy: demo data, content files (translated as content later), test helpers.
-const SKIP_FILES = /^(mock[\w-]*|tidbits|coloringPages|catalog|choreLibrary)\.ts$/
+const SKIP_FILES = /^(mock[\w-]*|tidbits|coloringPages|catalog|choreLibrary|airlines)\.ts$/
 // Server: MCP and OpenAPI text stays English (AGENTS.md), and so do the migrations.
 // Shared suggestion reasons are English MCP output; the web translates their rule/fact codes.
 const SERVER_SKIP_FILES = /^(mcp|travel-mcp|schemas|meal-schemas|worker-migrations|redact|recipe-tag-suggestions)\.ts$/

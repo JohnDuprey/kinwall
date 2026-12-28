@@ -12,8 +12,8 @@ import { Face } from './Face'
 import { PlusIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
 import { t, tn } from './i18n.ts'
-import { bookableLeg, dayPlan, legClock, LEG_EMOJI, longDay } from './trips.ts'
-import { Choose, errText, Faces, Labeled, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
+import { bookableLeg, dayPlan, flightTrack, legClock, LEG_EMOJI, longDay } from './trips.ts'
+import { Choose, errText, Faces, FlightNumberText, Labeled, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
 import { useCalendarAsk } from './TripCalendar.tsx'
 import { PlanLine, type TripApi } from './Trips.tsx'
 import type { LegDetails, LegInput, LegMode, MarkKind, Trip, TripActivity, TripCan, TripItem, TripLeg } from './trip-types.ts'
@@ -44,7 +44,10 @@ export function TravelPage({ t_, can }: { t_: TripApi; can: TripCan }) {
 function LegRow({ l, members, calendar, onEdit }: { l: TripLeg; members: ReturnType<typeof useApp>['members']; calendar: ReactNode; onEdit?: () => void }) {
   const c = legClock(l)
   const title = l.title || [l.from, l.to].filter(Boolean).join(' → ') || modeLabel(l.mode)
-  const when = [l.departDate && longDay(l.departDate), [l.carrier, l.number].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+  const label = [l.carrier, l.number].filter(Boolean).join(' ')
+  const number = label ? <FlightNumberText n={flightTrack(l) ?? { label, url: null }} /> : null
+  const day = l.departDate && longDay(l.departDate)
+  const when = (day || number) && <>{day}{day && number && ' · '}{number}</>
   const badge = l.booking === 'booked' ? t('✓ Booked') : l.booking === 'canceled' ? t('✕ Canceled') : ['drive', 'other'].includes(l.mode) ? t('Plan only') : t('Not booked yet')
   return <li className="trip-leg">
     <span className="outing-emoji" aria-hidden="true">{LEG_EMOJI[l.mode]}</span>

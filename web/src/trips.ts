@@ -5,6 +5,7 @@ import { DAY, formatDate, intlLocale, t, tn } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
 import { exactInstant, type TravelDay } from './travelContext.ts'
 import { tzInfo, tzName } from './timezone.ts'
+import { flightAwareId } from './airlines.ts'
 import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripItem, TripLeg, TripSummary } from './trip-types.ts'
 
 const day = (d: string) => new Date(`${d}T12:00:00`)
@@ -250,7 +251,7 @@ function dateIn(now: number, tz: string | null): string | null {
   try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) } catch { return null }
 }
 
-export type DepartureCard = { countdown: string; headline: string; emoji: string; title: string; sub: string; then: { emoji: string; title: string; sub: string } | null }
+export type DepartureCard = { countdown: string; headline: string; emoji: string; title: string; number: FlightNumber | null; sub: string; then: { emoji: string; title: string; sub: string } | null }
 
 /** The Next up card when the next thing is a leg: departure first. The countdown is in calendar days
  * (on the departure place's clock) until it's 24 hours off, then hours and minutes to the moment;
@@ -276,7 +277,9 @@ export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now:
       ? (time ? t(pub ? 'Departs tomorrow at {time}' : 'Leave tomorrow at {time}', vars) : pub ? t('Departs tomorrow') : t('Leave tomorrow'))
       : (time ? t(pub ? 'Departs {date} at {time}' : 'Leave {date} at {time}', vars) : t(pub ? 'Departs {date}' : 'Leave {date}', vars))
   const arrive = c.arrive && (c.plusDays ? t('Arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('Arrives {time}', { time: c.arrive }))
-  const sub = [[l.carrier, l.number].filter(Boolean).join(' '), arrive].filter(Boolean).join(' · ')
+  const label = [l.carrier, l.number].filter(Boolean).join(' ')
+  const number = label ? flightTrack(l) ?? { label, url: null } : null
+  const sub = arrive || ''
   // The leg the ride leads to: later by the moment when both are known, else by the clock, else by the list's order.
   const later = (b: TripLeg) => {
     const ia = exactInstant(l.departDate, l.departTime, l.departTz), ib = exactInstant(b.departDate, b.departTime, b.departTz)
@@ -291,7 +294,7 @@ export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now:
     const title = after.mode === 'flight' ? t('Flight departs {time}', { time }) : after.mode === 'train' ? t('Train departs {time}', { time }) : after.mode === 'bus' ? t('Bus departs {time}', { time }) : t('Ferry departs {time}', { time })
     then = { emoji: LEG_EMOJI[after.mode], title, sub: legName(after) }
   }
-  return { countdown, headline, emoji: LEG_EMOJI[l.mode], title: legName(l), sub, then }
+  return { countdown, headline, emoji: LEG_EMOJI[l.mode], title: legName(l), number, sub, then }
 }
 
 /** What a trip's id stands for, in words: a stop, a stay, a leg or a plan item. */
@@ -362,6 +365,22 @@ export function clockLine(clock: TravelDay, trip: Pick<Trip, 'stops' | 'legs'>, 
   const known = trip.stops.some(s => s.timezone) || trip.legs.some(l => l.departTz || l.arriveTz)
   return known ? t('Home time ({zone}): the plan doesn’t say which time zone you’re in right now · {time}', { zone: tzName(homeZone, now), time })
     : t('Home time ({zone}): add stops with their time zones to follow the local day · {time}', { zone: tzName(homeZone, now), time })
+}
+
+// ---- flight status --------------------------------------------------------------------------------
+
+/** A leg's airline and number as typed ("JetBlue 469"), with where to track it when there is one. */
+export type FlightNumber = { label: string; url: string | null }
+
+/** Where to check a flight: FlightAware when the airline and number name it exactly (JBU469), else a
+ * web search for its status. Only a flight with a number and an airline, or a number that carries
+ * its own code ("B6 469"); built from those two fields only. */
+export function flightTrack(l: Pick<TripLeg, 'mode' | 'carrier' | 'number'>): { label: string; url: string } | null {
+  const number = l.number?.trim(), carrier = l.carrier?.trim() || null
+  if (l.mode !== 'flight' || !number || !(carrier || /^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])[\s-]*\d/i.test(number))) return null
+  const label = [carrier, number].filter(Boolean).join(' ')
+  const id = flightAwareId(carrier, number)
+  return { label, url: id ? `https://www.flightaware.com/live/flight/${id}` : `https://www.google.com/search?q=${encodeURIComponent(label)}%20flight%20status` }
 }
 
 // ---- booked travel on the calendar -------------------------------------------------------------

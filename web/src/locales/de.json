@@ -7111,5 +7111,6 @@
   "the time it arrives": "die Ankunftszeit",
   "the time it leaves": "die Abfahrtszeit",
   "the time zone it arrives in": "die Zeitzone der Ankunft",
-  "the time zone it leaves from": "die Zeitzone der Abfahrt"
+  "the time zone it leaves from": "die Zeitzone der Abfahrt",
+  "Track {flight}": "{flight} verfolgen"
 }

@@ -7,7 +7,8 @@ import { useApp } from './AppContext.tsx'
 import { ChevronRight } from './icons.tsx'
 import { t, tn } from './i18n.ts'
 import type { TripLinkLeg, TripLinkRef } from './trip-types.ts'
-import { legClock } from './trips.ts'
+import { flightTrack, legClock } from './trips.ts'
+import { FlightNumberText } from './tripShared.tsx'
 
 let cache: { tick: number; links: Promise<TripLinkRef[]> } | null = null
 window.addEventListener('kinwall:trips', () => { cache = null })
@@ -32,7 +33,8 @@ export function useTripLinks(): Map<string, TripLinkRef> {
  * then which trip, with a link back. */
 export function EventTrip({ link, leg }: { link: TripLinkRef; leg: TripLinkLeg | null }) {
   const c = leg && legClock(leg)
-  const carrier = leg && [leg.carrier, leg.number].filter(Boolean).join(' ')
+  const label = leg && [leg.carrier, leg.number].filter(Boolean).join(' ')
+  const carrier = leg && label ? <FlightNumberText n={flightTrack(leg) ?? { label, url: null }} /> : null
   const badge = !leg ? null : leg.booking === 'booked' ? t('✓ Booked') : leg.booking === 'canceled' ? t('✕ Canceled') : ['drive', 'other'].includes(leg.mode) ? null : t('Not booked yet')
   const row = <a className="sheet-link" href={`#/trips?${new URLSearchParams({ trip: link.tripId })}`}><span aria-hidden="true">{link.emoji || '🧳'}</span>
     <span>{link.title}<small>{t('Open the trip')}</small></span><ChevronRight /></a>
@@ -44,7 +46,7 @@ export function EventTrip({ link, leg }: { link: TripLinkRef; leg: TripLinkLeg |
       <div><small>{t('Arrives')}</small><strong>{c.arrive ?? '—'}{c.arrive && c.plusDays > 0 && <span className="trip-plus" aria-label={tn(c.plusDays, 'the next day', '{n} days later')}> +{c.plusDays}</span>}</strong>{leg.to && <small>{leg.to}</small>}</div>
     </div>}
     {(carrier || badge || leg.notes) && <div className="event-leg-about">
-      {(carrier || badge) && <strong>{[carrier, badge].filter(Boolean).join(' · ')}</strong>}
+      {(carrier || badge) && <strong>{carrier}{carrier && badge && ' · '}{badge}</strong>}
       {leg.notes && <p>{leg.notes}</p>}
     </div>}
     {row}

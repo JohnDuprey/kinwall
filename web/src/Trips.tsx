@@ -24,7 +24,7 @@ import { hashQuery } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
 import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
 import { CARE_EMOJI, dayPlan, legCalendarGap, stayCalendarGap, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
-import { Choose, errText, Faces, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
+import { Choose, errText, Faces, FlightNumberText, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
 import { StopsPage, stopsSummary } from './TripStops.tsx'
 import { PlanPage, TravelPage } from './TripPlan.tsx'
@@ -415,7 +415,7 @@ function DepartureNext({ c }: { c: DepartureCard }) {
     <h2 id="trip-next-h" className="trip-depart-top"><span>{t('Next up')}</span> <span className="trip-depart-count">{c.countdown}</span></h2>
     <p className="trip-depart-when">{c.headline}</p>
     <p className="trip-depart-what"><span aria-hidden="true">{c.emoji} </span>{c.title}</p>
-    {c.sub && <p className="trip-depart-sub">{c.sub}</p>}
+    {(c.number || c.sub) && <p className="trip-depart-sub">{c.number && <FlightNumberText n={c.number} />}{c.number && c.sub && ' · '}{c.sub}</p>}
     {c.then && <div className="trip-depart-then">
       <span aria-hidden="true">{c.then.emoji}</span>
       <div><p className="trip-depart-what">{c.then.title}</p><p className="trip-depart-sub">{c.then.sub}</p></div>
