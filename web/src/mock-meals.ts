@@ -1,4 +1,5 @@
 // In-memory meal fixtures for VITE_MOCK only; production always uses the meal API.
+import { ApiError } from './apiError.ts'
 import { kitBalances } from '../../server/src/kit-balances.ts'
 import { mock } from './mock.ts'
 import { dateKey } from './date.ts'
@@ -520,8 +521,9 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
     return { ok: true }
   }
   const old = meals.find(m => m.id === id)
-  if (method === 'GET') return meals.filter(m => m.date >= url.searchParams.get('from')! && m.date <= url.searchParams.get('to')!)
-  if (id && !old) throw new Error('Meal not found')
+  if (method === 'GET' && !id) return meals.filter(m => m.date >= url.searchParams.get('from')! && m.date <= url.searchParams.get('to')!)
+  if (id && !old) throw new ApiError(404, 'Meal not found')
+  if (method === 'GET' && !action) return { ...old }
   const demoKid = mock.demoKid
   if (action === 'orders' && sub) {
     if (old!.status !== 'planned' && demoKid()) throw new Error('This order is in already. Ask a grown-up to change it.')

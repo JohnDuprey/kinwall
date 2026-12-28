@@ -5,6 +5,7 @@ import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, i
 import { Choose } from './PickField.tsx'
 import { useApp } from './AppContext.tsx'
 import { api, ApiError, MOCK, stripHtmlToText } from './api.ts'
+import { linkAnswer } from './mealLink.ts'
 import type { CalendarEntry, Category, EventInstance, List, ListItem } from './types.ts'
 import { REMINDER_OPTIONS, reminderLabel, trackerKinds } from './types.ts'
 import { allDayLastDay, dateKey, minutesSinceMidnight, zonedDayKey } from './date.ts'
@@ -211,16 +212,35 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
   // #/calendar?event=<id>&at=<start> (a tapped notification): jump to that day, then open the event
   // once it's loaded. Also handled on hashchange, for when the app was already open.
   const [pendingEventId, setPendingEventId] = useState<string | null>(null)
+  const eventLink = useRef({ seq: 0, pending: null as string | null })
+  useEffect(() => { eventLink.current.pending = pendingEventId }, [pendingEventId])
   useEffect(() => {
     const read = () => {
       const q = new URLSearchParams(location.hash.split('?')[1] || '')
       const id = q.get('event')
       if (!id || home || !isHere(false)) return
       const at = q.get('at')
-      if (at) setAnchor(at.length === 10 ? new Date(at + 'T00:00:00') : new Date(at))
+      const day = (s: string) => s.length === 10 ? new Date(s + 'T00:00:00') : new Date(s)
+      if (at) setAnchor(day(at))
       setViewMode(v => (v === 'month' ? 'schedule' : v))
       setPendingEventId(id)
       clearQuery()
+      // The link's day can be old (a trip keeps the day an event was linked on): the event's own day
+      // wins, once, unless it repeats (then the link names the occurrence). The answer counts only
+      // while this is still the link being opened (not a newer one, not opened or given up), and
+      // moves the calendar only if nobody has since. Not found (deleted, or not for this device):
+      // say so rather than wait. Offline or a server error: keep waiting for the loaded events.
+      const seq = ++eventLink.current.seq
+      eventLink.current.pending = id
+      const answer = (error?: unknown) => linkAnswer(eventLink.current.seq === seq && eventLink.current.pending === id, error)
+      api.getEvent(id).then(ev => {
+        if (answer() !== 'use' || ev.rrule || ev.seriesId || (at && day(at).toDateString() === day(ev.start).toDateString())) return
+        setAnchor(a => !at || a.getTime() === day(at).getTime() ? day(ev.start) : a)
+      }, (e: unknown) => {
+        if (answer(e) !== 'gone') return
+        setPendingEventId(p => p === id ? null : p)
+        toast(t('Couldn’t open that event. It may have been deleted.'), true)
+      })
     }
     read()
     window.addEventListener('hashchange', read)

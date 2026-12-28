@@ -7256,5 +7256,8 @@
   "the time zone it leaves from": "le fuseau horaire de départ",
   "Track {flight}": "Suivre {flight}",
   "Collect orders ahead": "Recueillir les commandes à l’avance",
-  "Add my order ahead": "Ajouter ma commande à l’avance"
+  "Add my order ahead": "Ajouter ma commande à l’avance",
+  "Couldn’t open that meal. It may have been deleted.": "Impossible d’ouvrir ce repas. Il a peut-être été supprimé.",
+  "Couldn’t open that meal. Check your connection and try again.": "Impossible d’ouvrir ce repas. Vérifiez la connexion et réessayez.",
+  "Couldn’t open that event. It may have been deleted.": "Impossible d’ouvrir cet événement. Il a peut-être été supprimé."
 }
