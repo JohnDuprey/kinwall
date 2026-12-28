@@ -5,7 +5,7 @@ import { DAY, formatDate, intlLocale, t, tn } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
 import { exactInstant, type TravelDay } from './travelContext.ts'
 import { tzInfo, tzName } from './timezone.ts'
-import type { CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripItem, TripLeg, TripSummary } from './trip-types.ts'
+import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripItem, TripLeg, TripSummary } from './trip-types.ts'
 
 const day = (d: string) => new Date(`${d}T12:00:00`)
 export const longDay = (d: string) => formatDate(day(d), DAY)
@@ -363,3 +363,58 @@ export function clockLine(clock: TravelDay, trip: Pick<Trip, 'stops' | 'legs'>, 
   return known ? t('Home time ({zone}): the plan doesn’t say which time zone you’re in right now · {time}', { zone: tzName(homeZone, now), time })
     : t('Home time ({zone}): add stops with their time zones to follow the local day · {time}', { zone: tzName(homeZone, now), time })
 }
+
+// ---- booked travel on the calendar -------------------------------------------------------------
+
+/** Legs a family books with someone: not a drive or an "other" leg. */
+export const bookableLeg = (l: Pick<TripLeg, 'mode'>) => l.mode !== 'drive' && l.mode !== 'other'
+
+const needs = (parts: string[]) => t('It needs {what} to go on the calendar.', { what: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(parts) })
+
+/** What a leg still needs before it can go on the calendar, in words, or null when it's ready. The
+ * server needs both ends exactly (a date, a time and a time zone) and the arrival after the departure. */
+export function legCalendarGap(l: Pick<TripLeg, 'departDate' | 'departTime' | 'departTz' | 'arriveDate' | 'arriveTime' | 'arriveTz'>): string | null {
+  const parts = [
+    !l.departDate && t('the date it leaves'), !l.departTime && t('the time it leaves'), !l.departTz && t('the time zone it leaves from'),
+    !l.arriveDate && t('the date it arrives'), !l.arriveTime && t('the time it arrives'), !l.arriveTz && t('the time zone it arrives in'),
+  ].filter((x): x is string => !!x)
+  if (parts.length) return needs(parts)
+  const a = exactInstant(l.departDate, l.departTime, l.departTz), b = exactInstant(l.arriveDate, l.arriveTime, l.arriveTz)
+  if (!a || !b || b <= a) return t('It arrives before it leaves. Check the times and time zones.')
+  return null
+}
+
+/** What a stay still needs before it can go on the calendar: its first and last day. */
+export function stayCalendarGap(g: Pick<StayGroup, 'checkIn' | 'checkOut'>): string | null {
+  const parts = [!g.checkIn && t('the day you arrive'), !g.checkOut && t('the day you leave')].filter((x): x is string => !!x)
+  if (parts.length) return needs(parts)
+  return g.checkOut! <= g.checkIn! ? t('The day you leave is before the day you arrive. Check the dates.') : null
+}
+
+/** One booked thing that can go on the calendar: `key` is "leg:<id>" or "stay:<option id>". */
+export type CalendarCandidate = { key: string; kind: 'leg' | 'stay'; id: string; emoji: string; title: string; when: string; gap: string | null; link: CalendarLink | null }
+
+/** Booked legs a family books and booked chosen stays, in trip order, with their calendar state. A
+ * booked stay that isn't the chosen one can't go on the calendar, so it isn't here. */
+export function bookedForCalendar(trip: Pick<Trip, 'legs' | 'stayGroups' | 'calendar'>): CalendarCandidate[] {
+  const linkOf = (kind: 'leg' | 'stay', id: string) => trip.calendar.items.find(i => i.kind === kind && i.id === id)?.link ?? null
+  const legs = trip.legs.filter(l => l.booking === 'booked' && bookableLeg(l))
+    .sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
+    .map((l): CalendarCandidate => ({ key: `leg:${l.id}`, kind: 'leg', id: l.id, emoji: LEG_EMOJI[l.mode], title: legName(l), when: [l.departDate && longDay(l.departDate), legClock(l).depart].filter(Boolean).join(' · '), gap: legCalendarGap(l), link: linkOf('leg', l.id) }))
+  const stays = trip.stayGroups.flatMap(g => g.options.filter(o => o.id === g.chosenOptionId && o.booking === 'booked')
+    .map((o): CalendarCandidate => ({ key: `stay:${o.id}`, kind: 'stay', id: o.id, emoji: STAY_EMOJI[o.kind], title: o.name, when: g.checkIn ? tripWhen({ startDate: g.checkIn, endDate: g.checkOut, dateNote: null }) : '', gap: stayCalendarGap(g), link: linkOf('stay', o.id) })))
+  return [...legs, ...stays]
+}
+
+/** What to ask about right after `key` was booked: it first, then the trip's other booked things
+ * not on the calendar. Never one that's there, or might be (pending), or that was set aside with
+ * Not now (`skip`). Nothing when the one just booked isn't to be asked about. */
+export function calendarAsk(trip: Pick<Trip, 'legs' | 'stayGroups' | 'calendar'>, key: string, skip: Set<string>): CalendarCandidate[] {
+  const open = bookedForCalendar(trip).filter(c => (!c.link || c.link.state === 'failed') && !skip.has(c.key))
+  const first = open.find(c => c.key === key)
+  return first ? [first, ...open.filter(c => c !== first)] : []
+}
+
+/** Whether to offer the calendar at all for this trip: not one that's called off, put away or over. */
+export const calendarAskOpen = (trip: Pick<TripSummary, 'canceledAt' | 'archivedAt' | 'startDate' | 'endDate'>, today: string) =>
+  !trip.canceledAt && !trip.archivedAt && tripPhase(trip, today) !== 'past'

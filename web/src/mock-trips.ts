@@ -10,6 +10,9 @@ import { awayDays } from './away.ts'
 import { planChecks, tripClock } from './travelContext.ts'
 import type { CareArrangement, AwayChoreLine, AwayInput, AwayPeriod, AwayReview, LinkPreview, StayGroup, StayOption, Trip, TripCounts, TripItem, TripLeg, TripStop, TripSummary } from './trip-types.ts'
 
+/** Demo only: make the calendar fail ('failed') or not answer ('pending') for these leg or stay ids. */
+export const demoCalendarFailures = new Map<string, 'failed' | 'pending'>()
+
 const today = dateKey(new Date())
 const d = (n: number) => addDays(today, n)
 const now = () => new Date().toISOString()
@@ -307,12 +310,15 @@ export async function mockTripRequest(path: string, options: RequestInit): Promi
       care: x.care.filter(c => c.status !== 'canceled').map(c => ({ id: c.id, title: c.title, date: c.fromDate })),
     }
   }
-  if (b === 'calendar') {
+  if (b === 'calendar') { // like the server: a failed one can be tried again; added or pending never
     grownUp(); touch(x, body.revision)
     const link = { eventId: `demo-event-${uid().slice(0, 8)}`, calendarId: body.calendarId, state: 'added' as const, error: null }
     if (body.span) x.calendar.span = { ...link }
     for (const [kind, ids] of [['leg', body.legs], ['stay', body.stays], ['item', body.items]] as const) for (const id of ids as string[]) {
-      if (!x.calendar.items.some(i => i.kind === kind && i.id === id)) x.calendar.items.push({ kind, id, link: { ...link, eventId: `demo-event-${uid().slice(0, 8)}` } })
+      const fake = demoCalendarFailures.get(id), at = x.calendar.items.findIndex(i => i.kind === kind && i.id === id)
+      const next = fake ? { ...link, eventId: null, state: fake, error: fake === 'failed' ? 'The calendar said no.' : null } : { ...link, eventId: `demo-event-${uid().slice(0, 8)}` }
+      if (at < 0) x.calendar.items.push({ kind, id, link: next })
+      else if (x.calendar.items[at].link.state === 'failed') x.calendar.items[at].link = next
     }
     return project(x)
   }

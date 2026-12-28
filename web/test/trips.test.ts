@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
+import { bookedForCalendar, calendarAsk, calendarAskOpen, legCalendarGap, stayCalendarGap, viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
 import type { StayGroup, StayOption, Trip, TripLeg, TripSummary } from '../src/trip-types.ts'
 
 const TODAY = '2026-11-23'
@@ -392,4 +392,60 @@ test('departureNext: only legs leaving today; a later day stays with nextUp', ()
   const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-07', legs: [uber, jb469] })).days.flatMap(d => d.entries)
   assert.equal(departureNext(entries, Date.parse('2027-01-31T12:00:00Z'), { today: '2027-01-31', timeZone: NY }), null)
   assert.equal(departureNext(entries, Date.parse('2027-02-01T13:00:00Z'), { today: '2027-02-01', timeZone: NY })?.id, 'uber')
+})
+
+// ---- adding booked travel to the calendar ---------------------------------------------------------
+
+const flight = leg({ id: 'f1', mode: 'flight', from: 'Boston', to: 'Harbor Point', departDate: '2027-02-01', departTime: '13:45', departTz: 'America/New_York', arriveDate: '2027-02-01', arriveTime: '17:21', arriveTz: 'America/New_York', booking: 'booked' })
+
+test('legCalendarGap: both ends need a date, time and time zone, and it must arrive after it leaves', () => {
+  assert.equal(legCalendarGap(flight), null)
+  assert.equal(legCalendarGap({ ...flight, arriveTime: null, arriveTz: null }), 'It needs the time it arrives and the time zone it arrives in to go on the calendar.')
+  assert.equal(legCalendarGap({ ...flight, departTz: null }), 'It needs the time zone it leaves from to go on the calendar.')
+  assert.equal(legCalendarGap({ ...flight, arriveTime: '12:00' }), 'It arrives before it leaves. Check the times and time zones.')
+})
+
+test('stayCalendarGap: a stay needs its first and last night', () => {
+  assert.equal(stayCalendarGap({ checkIn: '2027-02-01', checkOut: '2027-02-03' }), null)
+  assert.equal(stayCalendarGap({ checkIn: '2027-02-01', checkOut: null }), 'It needs the day you leave to go on the calendar.')
+  assert.equal(stayCalendarGap({ checkIn: null, checkOut: null }), 'It needs the day you arrive and the day you leave to go on the calendar.')
+})
+
+test('bookedForCalendar: booked legs a family books and chosen booked stays, with their calendar state', () => {
+  const lodge = option({ id: 'lodge', name: 'Pine Ridge Lodge', booking: 'booked' })
+  const other = option({ id: 'other', name: 'Other inn', booking: 'booked' })
+  const tr = trip({
+    legs: [flight, leg({ id: 'drive', mode: 'drive', booking: 'booked' }), leg({ id: 'open', mode: 'train' }), { ...flight, id: 'gone', booking: 'canceled' }, { ...flight, id: 'car', mode: 'rental', arriveTime: null }],
+    stayGroups: [group({ id: 'g1', checkIn: '2027-02-01', checkOut: '2027-02-03', chosenOptionId: 'lodge', options: [lodge, other] })],
+    calendar: { span: null, items: [{ kind: 'leg', id: 'f1', link: { eventId: 'e', calendarId: 'c', state: 'added', error: null } }] },
+  })
+  const all = bookedForCalendar(tr)
+  assert.deepEqual(all.map(c => c.key), ['leg:f1', 'leg:car', 'stay:lodge'])
+  assert.equal(all[0].link?.state, 'added')
+  assert.ok(all[1].gap)
+  assert.equal(all[2].gap, null)
+})
+
+test('calendarAsk: the one just booked first, then other booked ones not on the calendar, never pending or set aside', () => {
+  const link = (state: 'added' | 'failed' | 'pending') => ({ eventId: null, calendarId: 'c', state, error: null })
+  const tr = trip({
+    legs: [flight, { ...flight, id: 'f2' }, { ...flight, id: 'f3' }, { ...flight, id: 'f4' }, { ...flight, id: 'f5' }],
+    calendar: { span: null, items: [{ kind: 'leg', id: 'f2', link: link('added') }, { kind: 'leg', id: 'f3', link: link('pending') }, { kind: 'leg', id: 'f4', link: link('failed') }] },
+  })
+  assert.deepEqual(calendarAsk(tr, 'leg:f5', new Set()).map(c => c.key), ['leg:f5', 'leg:f1', 'leg:f4'])
+  assert.deepEqual(calendarAsk(tr, 'leg:f5', new Set(['leg:f1'])).map(c => c.key), ['leg:f5', 'leg:f4'])
+  // Set aside, already there or not sure: nothing to ask.
+  assert.deepEqual(calendarAsk(tr, 'leg:f5', new Set(['leg:f5'])), [])
+  assert.deepEqual(calendarAsk(tr, 'leg:f2', new Set()), [])
+  assert.deepEqual(calendarAsk(tr, 'leg:f3', new Set()), [])
+})
+
+test('calendarAskOpen: not for a trip that\'s called off, put away or over', () => {
+  const tr = trip({ startDate: '2027-02-01', endDate: '2027-02-07' })
+  assert.equal(calendarAskOpen(tr, '2027-01-01'), true)
+  assert.equal(calendarAskOpen(tr, '2027-02-07'), true)
+  assert.equal(calendarAskOpen(tr, '2027-02-08'), false)
+  assert.equal(calendarAskOpen({ ...tr, canceledAt: '2027-01-01T00:00:00Z' }, '2027-01-01'), false)
+  assert.equal(calendarAskOpen({ ...tr, archivedAt: '2027-01-01T00:00:00Z' }, '2027-01-01'), false)
+  assert.equal(calendarAskOpen(trip({}), '2027-01-01'), true) // no dates yet
 })
