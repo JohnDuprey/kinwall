@@ -713,7 +713,7 @@ function DisplayPairing({ onKey, onManual, onBack, onRecovery }: { onKey: () => 
       try {
         const res = await api.pairPoll(pairing.pairingId, pairing.pollToken)
         if (canceled || res.status !== 'approved' || !res.key) return
-        setKey(res.key)
+        setKey(res.key, res.unpairToken)
         // Paired as the family's wall screen: this device acts as one. Only now, once, so turning
         // it off later sticks.
         if (res.kind === 'wall') setDeviceAppearance({ ...readDeviceAppearance(), wallScreen: true })

@@ -1,3 +1,4 @@
+import { rememberPairing, endPairing } from './pairedBrowser.ts'
 import type { PetCare, PetStarter, Wrapped } from './types.ts'
 import type { PlanningDraft, WeeklyPlanning } from './weekly-planning.ts'
 import type { Announcement, AnnouncementInput, Announcements } from './announcements.ts';
@@ -50,7 +51,8 @@ const MEDIA_STORAGE = 'kinwall.mediaToken' // { of: the key's last 12 characters
 export function getKey(): string | null {
   return localStorage.getItem(KEY_STORAGE)
 }
-export function setKey(key: string) {
+export function setKey(key: string, unpairToken?: string) {
+  rememberPairing(localStorage, key, unpairToken)
   localStorage.setItem(KEY_STORAGE, key)
   reads.clear()
   forgetMediaToken()
@@ -70,6 +72,8 @@ export async function checkKey(key: string): Promise<'ok' | 'rejected' | 'unreac
 /** `rejected`: the server refused the key (revoked, or an app's short-lived key lapsed);
  * `signOut`: the person chose to sign out or unpair. */
 export function clearKey(reason: 'signOut' | 'rejected' = 'signOut'): Promise<void> {
+  const pairingEnded = reason === 'signOut' && !MOCK ? endPairing(localStorage, getKey(), apiUrl('api/pair/self')) : Promise.resolve()
+  rememberPairing(localStorage, '', undefined)
   localStorage.removeItem(KEY_STORAGE)
   reads.clear()
   forgetMediaToken()
@@ -78,6 +82,7 @@ export function clearKey(reason: 'signOut' | 'rejected' = 'signOut'): Promise<vo
   // (revoked, or the app's sign-in lapsed) keeps its queued changes: the same household signs in
   // again on this device and they go then. Await it before reloading.
   return Promise.all([
+    pairingEnded,
     clearOffline(reason === 'rejected'),
     reason === 'signOut' && 'caches' in window ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : null,
   ]).then(() => {}, () => {})
@@ -1118,7 +1123,7 @@ export const api = {
   // one screen mock mode has no stand-in for.
   pairStart: () => post<{ pairingId: string; code: string; pollToken: string; expiresAt: string }>('api/pair'),
   pairPoll: (pairingId: string, pollToken: string) =>
-    post<{ status: 'pending' | 'approved'; key?: string; kind?: DeviceKind | null }>('api/pair/poll', { pairingId, pollToken }),
+    post<{ status: 'pending' | 'approved'; key?: string; unpairToken?: string; kind?: DeviceKind | null }>('api/pair/poll', { pairingId, pollToken }),
   pairApprove: (code: string, name: string, device: { kind: DeviceKind; owner?: string }) => post<{ keyId: string; name: string; kind: DeviceKind }>('api/pair/approve', { code, name, ...device }, true),
   renameKey: (id: string, name: string) => MOCK ? mock.renameKey(id, name) : patch<ApiKey>(`api/keys/${id}`, { name }, true),
   setKeyOwner: (id: string, owner: string) => patch<ApiKey>(`api/keys/${id}`, { owner }, true),
