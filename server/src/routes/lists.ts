@@ -964,6 +964,11 @@ listsRoutes.openapi(
       for (const r of found.results) already.set(r.id, r.list_id);
       if ([...already.values()].some((l) => l !== id)) return c.json({ error: 'item id already used' }, 409);
     }
+    const replayBlock = await itemOwnerBlock(c, id, JSON.stringify([...already.keys()]));
+    if (replayBlock) return c.json({ error: replayBlock }, 403);
+    const existingEvents = already.size ? await c.env.DB.prepare('SELECT event_id FROM list_items WHERE list_id = ? AND id IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify([...already.keys()])).all<{ event_id: string | null }>() : null;
+    const replayEventBlock = existingEvents ? await taskLinkBlock(c, existingEvents.results.map(r => r.event_id)) : null;
+    if (replayEventBlock) return c.json({ error: replayEventBlock }, 403);
     const fresh = inputs.filter((i) => !i.id || !already.has(i.id));
     // ?skipExisting: the item on the list with the same name (an open one first, else the latest ticked).
     const matched = new Map<(typeof inputs)[number], { id: string; done: number }>();
@@ -1030,24 +1035,49 @@ listsRoutes.openapi(
     const steps: ListItemStepRow[] = rows.flatMap((r, i) =>
       (adding[i].steps ?? []).map((title, sort) => ({ id: crypto.randomUUID(), item_id: r.id, title: title.trim(), done: 0, done_at: null, sort, created_at: now, added_by: by.memberId, added_by_label: by.label })),
     );
-    if (rows.length || reopened.length) {
-      await c.env.DB.batch([
-        ...reopened.map((rid) => c.env.DB.prepare('UPDATE list_items SET done = 0, done_at = NULL, done_by = NULL, done_by_label = NULL, updated_at = ? WHERE id = ?').bind(now, rid)),
-        // Its steps too, keeping "done = all steps done" (else the next step change closes it again).
-        ...reopened.map((rid) => c.env.DB.prepare('UPDATE list_item_steps SET done = 0, done_at = NULL, done_by = NULL, done_by_label = NULL WHERE item_id = ? AND done = 1').bind(rid)),
-        ...rows.map((r) => listItemInsert(c.env.DB, r)),
-        ...steps.map((st) =>
-          c.env.DB.prepare('INSERT INTO list_item_steps (id, item_id, title, done, done_at, sort, created_at, added_by, added_by_label) VALUES (?,?,?,?,?,?,?,?,?)').bind(
-            st.id, st.item_id, st.title, st.done, st.done_at, st.sort, st.created_at, st.added_by, st.added_by_label,
+    const inputById = new Map(rows.map((r, i) => [r.id, adding[i]]));
+    // A batch is atomic on SQLite and D1. If another retry won after our preflight read,
+    // its UNIQUE conflict rolls back this entire batch (including steps and catalog teaching).
+    // Re-read the winners, then retry only the remaining fresh rows; each pass removes a row.
+    let written: ListItemRow[] = [];
+    for (;;) {
+      const writing = rows.filter(r => !already.has(r.id));
+      const writingSteps = steps.filter(st => writing.some(r => r.id === st.item_id));
+      if (!writing.length && !reopened.length) break;
+      try {
+        await c.env.DB.batch([
+          ...reopened.map((rid) => c.env.DB.prepare('UPDATE list_items SET done = 0, done_at = NULL, done_by = NULL, done_by_label = NULL, updated_at = ? WHERE id = ?').bind(now, rid)),
+          // Its steps too, keeping "done = all steps done" (else the next step change closes it again).
+          ...reopened.map((rid) => c.env.DB.prepare('UPDATE list_item_steps SET done = 0, done_at = NULL, done_by = NULL, done_by_label = NULL WHERE item_id = ? AND done = 1').bind(rid)),
+          ...writing.map((r) => listItemInsert(c.env.DB, r)),
+          ...writingSteps.map((st) =>
+            c.env.DB.prepare('INSERT INTO list_item_steps (id, item_id, title, done, done_at, sort, created_at, added_by, added_by_label) VALUES (?,?,?,?,?,?,?,?,?)').bind(
+              st.id, st.item_id, st.title, st.done, st.done_at, st.sort, st.created_at, st.added_by, st.added_by_label,
+            ),
           ),
-        ),
-        ...(teach ? rows.map((r) => rememberPlace(c.env.DB, list.catalog, r.title, r, now)).filter((st) => st !== null) : []),
-        ...(teach ? rows.map((r) => rememberName(c.env.DB, list.catalog, r.title, now)) : []),
-        // A saved pantry scan joins the grocery catalog without teaching where food is kept.
-        ...(pantry && canTeach ? rows.flatMap((r, i) => adding[i].barcode ? [rememberName(c.env.DB, 'groceries', r.title, now)] : []) : []),
-        ...(canTeach ? rows.flatMap((r, i) => (adding[i].barcode ? [rememberBarcode(c.env.DB, pantry ? 'groceries' : list.catalog, adding[i].barcode!, r.title, now)] : [])) : []),
-      ]);
-      emit(c, 'list.item.changed', { listId: id, ids: [...rows.map((r) => r.id), ...reopened] });
+          ...(teach ? writing.map((r) => rememberPlace(c.env.DB, list.catalog, r.title, r, now)).filter((st) => st !== null) : []),
+          ...(teach ? writing.map((r) => rememberName(c.env.DB, list.catalog, r.title, now)) : []),
+          // A saved pantry scan joins the grocery catalog without teaching where food is kept.
+          ...(pantry && canTeach ? writing.flatMap((r) => inputById.get(r.id)?.barcode ? [rememberName(c.env.DB, 'groceries', r.title, now)] : []) : []),
+          ...(canTeach ? writing.flatMap((r) => (inputById.get(r.id)?.barcode ? [rememberBarcode(c.env.DB, pantry ? 'groceries' : list.catalog, inputById.get(r.id)?.barcode!, r.title, now)] : [])) : []),
+        ]);
+        written = writing;
+        break;
+      } catch (error) {
+        if (!/UNIQUE constraint failed: list_items\.id/.test(String(error))) throw error;
+        const candidates = writing.map(r => r.id).filter(rid => clientIds.includes(rid));
+        const found = await c.env.DB.prepare('SELECT id, list_id, event_id FROM list_items WHERE id IN (SELECT value FROM json_each(?))')
+          .bind(JSON.stringify(candidates)).all<{ id: string; list_id: string; event_id: string | null }>();
+        if (!found.results.length) throw error;
+        if (found.results.some(r => r.list_id !== id)) return c.json({ error: 'item id already used' }, 409);
+        const blockedReplay = await itemOwnerBlock(c, id, JSON.stringify(found.results.map(r => r.id)))
+          ?? await taskLinkBlock(c, found.results.map(r => r.event_id));
+        if (blockedReplay) return c.json({ error: blockedReplay }, 403);
+        for (const r of found.results) already.set(r.id, r.list_id);
+      }
+    }
+    if (written.length || reopened.length) {
+      emit(c, 'list.item.changed', { listId: id, ids: [...written.map((r) => r.id), ...reopened] });
       let execCtx: Parameters<typeof notifyListUpdate>[1];
       try {
         execCtx = c.executionCtx;

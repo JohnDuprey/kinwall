@@ -448,3 +448,7 @@ reserve planned units without counting units already used by cooking a second ti
 ## Pet family members
 
 `get_household` includes member kind, pet type and grown-up caregiver IDs. `add_member` accepts `kind`, `petType` and `caregiverIds` for a pet. `create_chore` and `update_chore` accept `petIds` alongside human assignments; Upkeep tools accept the same subject list. `get_pet_care {pet, date?}` reads nonmedical tasks and completion credit for a pet by name or ID. One shared task retains one completion identity across pet views. Pets cannot act as people, receive points or rewards, or own devices. Medicines/refills continue to require the family's explicit connected-app health permission and never appear in the general care tool.
+
+REST clients, including the Watch, can retry list-item creation with an optional client-made UUID
+in `POST /api/lists/{id}/items`; see [the REST retry contract](rest-api.md#retrying-a-list-item-add).
+This does not change MCP tool arguments or authorize access beyond the caller's current permissions.
