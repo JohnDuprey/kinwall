@@ -11,7 +11,7 @@ import { t } from './i18n.ts'
 let nextToken = 0
 
 export default function Sheet({ title, onClose, children, actions, headerAction, variant, className, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone }: {
-  title: string
+  title: ReactNode // usually a string; a lead emoji goes in an aria-hidden span
   onClose: () => void
   children: ReactNode
   actions?: ReactNode

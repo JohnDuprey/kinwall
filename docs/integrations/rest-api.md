@@ -800,8 +800,10 @@ at `/docs` (tags **Trips** and **Away**).
   what failed; a `pending` one (the calendar didn't answer clearly) is never added again by
   itself, so check the calendar first.
 - `GET /api/trips/links` lists `{ kind, refId, tripId, title, emoji }` for meals, outings and
-  events linked to a trip, and events added from one, so those screens can show **From Trips**.
-  No booking details.
+  events linked to a trip, and events added from one, so those screens can show the trip. An event
+  added from a leg that still exists also has `leg`: `{ mode, from, to, departDate, departTime,
+  departTz, arriveDate, arriveTime, arriveTz, carrier, number, booking, notes }` (optional; older
+  servers leave it out). Trips the caller can't see are left out, leg included. No booking details.
 
 ### Away days
 

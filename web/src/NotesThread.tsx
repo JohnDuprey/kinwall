@@ -97,7 +97,7 @@ export default function NotesThread({ target, title: heading }: { target: NoteTa
 
   const formId = `notes-add-${target}`
   return (
-    <section ref={threadRef} className="notes-thread" aria-label={title}>
+    <section ref={threadRef} className={`notes-thread ${notes.length === 0 && !adding ? 'is-folded' : ''}`} aria-label={title}>
       {/* Always: so + Add note doesn't read as part of a Notes field above it. */}
       <h3 className="notes-title">{title}</h3>
       {notes.length > 0 && (

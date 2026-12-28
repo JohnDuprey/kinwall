@@ -355,29 +355,35 @@ travelRoutes.use('/api/trips*', async (c, next) => {
     return c.json({ error: 'Trips is turned off in Features.' }, 404);
   await next();
 });
+// A published leg's public plan on its event's trip link: what the calendar sheet shows. Picked field
+// by field, so booking details (kept apart, encrypted) and anything added to legs later stay out.
+const LinkLegSchema = LegInputSchema.pick({ mode: true, from: true, to: true, departDate: true, departTime: true, departTz: true, arriveDate: true, arriveTime: true, arriveTz: true, carrier: true, number: true, booking: true, notes: true }).strip();
 travelRoutes.openapi(createRoute({
   method: 'get', path: '/api/trips/links', tags: ['Trips'],
   summary: 'Basic trip links for meals, outings and calendar events; no reservation details',
-  responses: { 200: response(z.array(z.object({ kind: z.enum(['meal','event','outing']), refId: z.string(), tripId: z.string(), title: z.string(), emoji: z.string().nullable() }))), ...errors },
+  responses: { 200: response(z.array(z.object({ kind: z.enum(['meal','event','outing']), refId: z.string(), tripId: z.string(), title: z.string(), emoji: z.string().nullable(),
+    leg: LinkLegSchema.optional().openapi({ description: 'For an event added from a travel leg that still exists: its public plan, never booking details' }) }))), ...errors },
 }), async c => {
   const db = c.env.DB;
-  const [trips, items, publications] = await db.batch<{id:string;data:string;trip_id:string;event_id:string}>([
+  const [trips, items, publications, legs] = await db.batch<{id:string;data:string;trip_id:string;event_id:string;source_kind:string;source_id:string}>([
     db.prepare('SELECT id,data FROM trips'),
     db.prepare('SELECT trip_id,data FROM trip_items'),
-    db.prepare("SELECT trip_id,event_id FROM trip_publications WHERE event_id IS NOT NULL AND state='added'"),
+    db.prepare("SELECT trip_id,event_id,source_kind,source_id FROM trip_publications WHERE event_id IS NOT NULL AND state='added'"),
+    db.prepare("SELECT l.id,l.trip_id,l.data FROM trip_legs l JOIN trip_publications p ON p.source_kind='leg' AND p.source_id=l.id AND p.trip_id=l.trip_id AND p.state='added' AND p.event_id IS NOT NULL"),
   ]);
   const hidden = await hiddenTripIds(c);
   const byId = new Map(trips.results.filter(row => !hidden.has(row.id)).map(row => [row.id, TripInputSchema.strip().parse(JSON.parse(row.data))]));
-  const links = new Map<string,{kind:'meal'|'event'|'outing';refId:string;tripId:string;title:string;emoji:string|null}>();
-  const add = (kind:'meal'|'event'|'outing', refId:string, tripId:string) => {
-    const trip = byId.get(tripId); if (!trip) return;
-    links.set(`${kind}:${refId}:${tripId}`, {kind,refId,tripId,title:trip.title,emoji:trip.emoji});
+  const legById = new Map(legs.results.map(row => [row.id, LinkLegSchema.parse(JSON.parse(row.data))]));
+  const links = new Map<string,{kind:'meal'|'event'|'outing';refId:string;tripId:string;title:string;emoji:string|null;leg?:z.infer<typeof LinkLegSchema>}>();
+  const add = (kind:'meal'|'event'|'outing', refId:string, tripId:string, leg?:z.infer<typeof LinkLegSchema>) => {
+    const trip = byId.get(tripId); if (!trip) return; // a trip this viewer may not see: no link and no leg
+    links.set(`${kind}:${refId}:${tripId}`, {kind,refId,tripId,title:trip.title,emoji:trip.emoji,...(leg ? {leg} : {})});
   };
   for (const row of items.results) {
     const item = ItemInputSchema.strip().parse(JSON.parse(row.data));
     if (item.kind !== 'activity' && item.refId) add(item.kind, item.refId, row.trip_id);
   }
-  for (const row of publications.results) add('event', row.event_id, row.trip_id);
+  for (const row of publications.results) add('event', row.event_id, row.trip_id, row.source_kind === 'leg' ? legById.get(row.source_id) : undefined);
   return c.json([...links.values()], 200);
 });
 travelRoutes.openapi(

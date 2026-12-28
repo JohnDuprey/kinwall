@@ -32,7 +32,9 @@ import { eventDraft, outingExtras, type OutingExtras } from './eventDraft.ts'
 import { addMinutes, endAfterStartMove } from './eventEnd.ts'
 import { PollSheet, PollsButton } from './Polls.tsx'
 import { EventOuting, OutingsButton } from './Outings.tsx'
-import { EventTrip } from './tripLinks.tsx'
+import { EventTrip, useTripLinks } from './tripLinks.tsx'
+import { legMatchesEvent, withoutTripLine } from './eventTrip.ts'
+import { LEG_EMOJI } from './trips.ts'
 import { EventHealthVisit } from './Trackers.tsx'
 import { PriorityBadge } from './PriorityBadge.tsx'
 import { isSingleEmoji } from './emoji.ts'
@@ -1142,43 +1144,60 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
   const calendarName = calendarEntry?.name ?? t('another calendar')
   const scopeLabel = memberScopeLabel(event.memberScope)
   const catLabel = categoryLabel(event, categories)
+  const tripLink = useTripLinks().get(`event:${event.id}`)
+  // A leg that still leaves when the event starts: its own clocks replace the times here. A leg
+  // deleted or moved since leaves the event's own time and just the trip row.
+  const leg = tripLink?.leg && legMatchesEvent(tripLink.leg, event) ? tripLink.leg : null
+  // The "Kinwall trip: <link>" line the trip wrote is the trip row here; other calendar apps keep it.
+  const notes = event.description ? stripHtmlToText(event.description) : ''
+  const shownNotes = tripLink ? withoutTripLine(notes, tripLink.tripId) : notes
+  const hideable = parent && !event.hidden
+  const hideRef = useRef<HTMLButtonElement>(null)
+  const editable = canEdit && !event.readOnly
   return (
-    <Sheet title={event.title} onClose={onClose}
-      actions={canEdit && !event.readOnly ? <button className="btn btn-secondary" onClick={onEdit}><EditIcon width={18} height={18} />{t('Edit')}</button> : undefined}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <Sheet title={leg ? <><span aria-hidden="true">{LEG_EMOJI[leg.mode]} </span>{event.title}</> : event.title} onClose={onClose}
+      actions={editable || hideable ? <>
+        {hideable && <button ref={hideRef} type="button" className="btn btn-secondary hide-open" onClick={() => setHiding(h => !h)} aria-expanded={hiding}><EyeOffIcon width={18} height={18} />{t('Hide…')}</button>}
+        {editable && <button className="btn btn-secondary" onClick={onEdit}><EditIcon width={18} height={18} />{t('Edit')}</button>}
+      </> : undefined}>
+      <div className="event-detail">
         <div className="detail-color-bar" style={{ background: detailBar }} />
-        <div style={{ fontWeight: 800, fontSize: '0.9375rem' }}>
-          {event.allDay ? (() => { const last = allDayLastDay(event.start, event.end); return `${formatDate(new Date(event.start + 'T00:00:00'), DAY)}${last ? ' – ' + formatDate(new Date(last + 'T00:00:00'), DAY) : ''} · ${t('All day')}` })()
+        <div className="event-detail-when">
+          {leg?.departDate ? formatDate(new Date(leg.departDate + 'T00:00:00'), DAY)
+            : event.allDay ? (() => { const last = allDayLastDay(event.start, event.end); return `${formatDate(new Date(event.start + 'T00:00:00'), DAY)}${last ? ' – ' + formatDate(new Date(last + 'T00:00:00'), DAY) : ''} · ${t('All day')}` })()
             : `${formatDate(new Date(event.start), DAY)} · ${formatTime(event.start, tz)} – ${formatTime(event.end, tz)}`}
         </div>
-        {event.meal && event.meal.mealKind !== 'dining_out' && <div className="chip-row"><span className="chip chip-static">🍽️ {mealEventStatus(event.meal).text}</span></div>}
-        {event.location && (() => {
-          const href = locationHref(event.location)
-          return (
+        {tripLink && <EventTrip link={tripLink} leg={leg} />}
+        {/* Where, how often, which calendar: a tight group of small facts. */}
+        <div className="event-facts">
+          {event.meal && event.meal.mealKind !== 'dining_out' && <div className="chip-row"><span className="chip chip-static">🍽️ {mealEventStatus(event.meal).text}</span></div>}
+          {event.location && (() => {
+            const href = locationHref(event.location)
+            return (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
+                <LocationIcon width={18} height={18} style={{ flexShrink: 0 }} />
+                {href ? <a className="location-link" href={href} target="_blank" rel="noopener noreferrer">{event.location}</a> : event.location}
+              </div>
+            )
+          })()}
+          {event.rrule && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
-              <LocationIcon width={18} height={18} style={{ flexShrink: 0 }} />
-              {href ? <a className="location-link" href={href} target="_blank" rel="noopener noreferrer">{event.location}</a> : event.location}
+              <RepeatIcon width={18} height={18} />{t('Repeats')}
             </div>
-          )
-        })()}
-        {event.rrule && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
-            <RepeatIcon width={18} height={18} />{t('Repeats')}
-          </div>
-        )}
-        {calendarEntry && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
-            <CalendarIcon width={18} height={18} style={{ flexShrink: 0 }} />{calendarEntry.name}
-          </div>
-        )}
-        {catLabel && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{catLabel}</div>}
-        {event.busy === false && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{t("Free: doesn't block time")}</div>}
-        {reminderLabel(event.reminders) && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>
-            🔔 {(() => { const reminder = event.remindBeforeLeave && event.leaveAt ? t('{reminder} leaving', { reminder: reminderLabel(event.reminders)! }) : reminderLabel(event.reminders)!; return event.reminderSource === 'default' ? t('{reminder} · default', { reminder }) : reminder })()}
-          </div>
-        )}
-        <EventFollow key={`${event.id}:${event.start}`} event={event} />
+          )}
+          {calendarEntry && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
+              <CalendarIcon width={18} height={18} style={{ flexShrink: 0 }} />{calendarEntry.name}
+            </div>
+          )}
+          {catLabel && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{catLabel}</div>}
+          {event.busy === false && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{t("Free: doesn't block time")}</div>}
+          {reminderLabel(event.reminders) && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>
+              🔔 {(() => { const reminder = event.remindBeforeLeave && event.leaveAt ? t('{reminder} leaving', { reminder: reminderLabel(event.reminders)! }) : reminderLabel(event.reminders)!; return event.reminderSource === 'default' ? t('{reminder} · default', { reminder }) : reminder })()}
+            </div>
+          )}
+        </div>
         {leadOf(event) && <div className="leave-by">{leadText(event, t => formatTime(t, tz))}</div>}
         {/* Read-only events have no edit sheet, so their travel time is set right here. */}
         {canEdit && event.readOnly && !event.allDay && (
@@ -1217,21 +1236,25 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
             )}
           </div>
         )}
-        {event.description && (
+        <EventFollow key={`${event.id}:${event.start}`} event={event} />
+        {shownNotes && (
           <section className="notes-thread" aria-label={t('Notes')}>
             <h3 className="notes-title">{t('Notes')}</h3>
-            <div className="event-notes"><Linkified text={stripHtmlToText(event.description)} /></div>
+            <div className="event-notes"><Linkified text={shownNotes} /></div>
           </section>
         )}
         {settings.features.meals !== false && <EventOrders eventId={event.id} />}
         {settings.features.outings !== false && <EventOuting eventId={event.id} />}
-        {!!settings.features.trips && <EventTrip eventId={event.id} />}
         {/* Health never on a wall or a kid's device: parents' and grown-ups' own devices only (the server refuses the rest).
             Its linked visit shows here; "Make it a health visit" is in the edit sheet, or here when there's none. */}
         {parent && trackerKinds(settings).includes('health') && <EventHealthVisit event={event} show={canEdit && !event.readOnly ? 'visit' : 'both'} />}
-        {settings.features.lists && <EventTasks eventId={event.id} canAdd={canEdit} />}
-        {/* The family's back-and-forth, kept apart from the event's own Notes above. */}
-        {settings.features.notes && <NotesThread target={`event:${event.id}`} title={t('Discussion')} />}
+        {/* "+ Add to-do" and "+ Add note" share a row while both are empty; each with something in it
+            takes the full width with its heading. */}
+        <div className="event-extras">
+          {settings.features.lists && <EventTasks eventId={event.id} canAdd={canEdit} />}
+          {/* The family's back-and-forth, kept apart from the event's own Notes above. */}
+          {settings.features.notes && <NotesThread target={`event:${event.id}`} title={t('Discussion')} />}
+        </div>
         {!canEdit && (
           <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>
             {t("This device can't change events on {calendar}.", { calendar: calendarName })}
@@ -1242,7 +1265,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
             {t('Only the family members and travel time are saved in Kinwall — the event itself comes from {calendar}.', { calendar: calendarName })}
           </div>
         )}
-        {parent && <HideSection event={event} calendar={calendarEntry} onHide={onHide} onUnhide={onUnhide} onHideLike={onHideLike} choosing={hiding} setChoosing={setHiding} />}
+        {parent && <HideSection event={event} calendar={calendarEntry} onHide={onHide} onUnhide={onUnhide} onHideLike={onHideLike} choosing={hiding} setChoosing={open => { setHiding(open); if (!open) hideRef.current?.focus() }} />}
         {canEdit && !event.readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event…')}</button></div>}
       </div>
     </Sheet>
@@ -1265,12 +1288,16 @@ function SyncAlert({ calendars }: { calendars: CalendarEntry[] }) {
   )
 }
 
-/** Bottom of a parent's event sheet: hide it (or its series, or every event like it), or show a hidden one again. */
+/** Bottom of a parent's event sheet: once Hide… (in the footer) is tapped, hide it (or its series, or
+ * every event like it); or show a hidden one again. */
 function HideSection({ event, calendar, onHide, onUnhide, onHideLike, choosing, setChoosing }: {
   event: EventInstance; calendar?: CalendarEntry; onHide: (scope: 'occurrence' | 'series') => void; onUnhide: () => void; onHideLike: (filter: CalendarFilter) => void
   choosing: boolean; setChoosing: (open: boolean) => void // the sheet's: Delete closes the choices
 }) {
   const name = calendar?.name ?? t('this calendar')
+  // Opened from the footer: bring the choices into view and put focus on the first.
+  const choicesRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (choosing) { choicesRef.current?.scrollIntoView({ block: 'nearest' }); choicesRef.current?.querySelector<HTMLElement>('.btn')?.focus() } }, [choosing])
   if (event.hidden === 'filter') return (
     <div className="hidden-note"><EyeOffIcon width={20} height={20} />
       <span>{t("Hidden by {name}'s filter.", { name })} <a className="text-link" href="#/settings?tab=calendars">{t('Change it in Settings → Calendars')}</a></span>
@@ -1282,11 +1309,11 @@ function HideSection({ event, calendar, onHide, onUnhide, onHideLike, choosing, 
       <button type="button" className="btn btn-secondary" onClick={onUnhide}><EyeIcon width={18} height={18} />{t('Show again')}</button>
     </div>
   )
-  if (!choosing) return <button type="button" className="btn btn-secondary hide-open" onClick={() => setChoosing(true)} aria-expanded={false}><EyeOffIcon width={18} height={18} />{t('Hide…')}</button>
+  if (!choosing) return null // Hide… itself is in the sheet's footer, beside Edit
   const likeThis = calendar ? hideLikeThis(calendar.filter ?? NO_FILTER, event) : null
   const recurring = !!(event.seriesId || event.rrule)
   return (
-    <div className="hide-choices" role="group" aria-label={t('Hide {title}', { title: event.title })}>
+    <div className="hide-choices" role="group" aria-label={t('Hide {title}', { title: event.title })} ref={choicesRef}>
       <p className="settings-row-sub">{t('Hidden events are gone for the whole family: the calendar, the Board, reminders and connected apps. Show them again any time from Settings → Calendars → {name}.', { name })}</p>
       {recurring ? <>
         <button type="button" className="btn btn-secondary" onClick={() => onHide('occurrence')}>{t('Just this one')}</button>
@@ -1332,8 +1359,8 @@ function EventTasks({ eventId, canAdd }: { eventId: string; canAdd: boolean }) {
   }
   if ((lists.length === 0 || !canAdd) && items.length === 0) return null
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      {items.length > 0 && <h3 style={{ fontWeight: 800, fontSize: '0.8125rem', color: 'var(--text-dim)', margin: 0 }}>{t('Tasks')}</h3>}
+    <div className={`event-tasks ${items.length === 0 && !adding ? 'is-folded' : ''}`}>
+      {items.length > 0 && <h3 className="notes-title">{t('Tasks')}</h3>}
       {items.map(i => (
         <div key={i.id} className={`list-item-row ${i.done ? 'done' : ''}`}>
           <button className={`list-item-check ${i.done ? 'done' : ''}`} onClick={() => toggle(i)} role="checkbox" aria-checked={i.done} aria-label={i.title}>{i.done && <CheckIcon width={20} height={20} />}</button>

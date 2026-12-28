@@ -78,6 +78,7 @@ let trips: Stored[] = [
   }),
   base({
     id: 'trip-grandma', title: 'Weekend at Grandma’s', emoji: '🏡', status: 'ready', startDate: d(9), endDate: d(11), location: 'Maple Falls', memberIds: ['m1', 'm2', 'm3', 'm4'], awayPeriodIds: ['away-grandma'],
+    calendar: { span: null, items: [{ kind: 'stay', id: 'st-gm', link: { eventId: 'e-trip-stay', calendarId: 'c1', state: 'added', error: null } }] },
     stayGroups: [{ id: 'sg-gm', stopId: null, label: 'Grandma’s house', checkIn: d(9), checkOut: d(11), chosenOptionId: 'st-gm', chosenBy: 'm1', chosenAt: `${d(-5)}T15:00:00Z`, sort: 0, poll: null,
       options: [option({ id: 'st-gm', groupId: 'sg-gm', kind: 'family', name: 'Grandma’s house', town: 'Maple Falls', booking: 'confirmed_family', bookedBy: 'm1', hasDetails: true, details: { address: '91 Rose Avenue, Maple Falls', contact: 'Grandma: 555-010-6600', arrival: 'Spare key under the blue pot', confirmation: null, manageUrl: null, codes: null } })] }],
     care: [
@@ -90,8 +91,9 @@ let trips: Stored[] = [
   }),
   base({
     id: 'trip-work', title: 'Alex’s work trip', emoji: '💼', status: 'ready', startDate: d(16), endDate: d(18), location: 'Denver', memberIds: ['m1'],
+    calendar: { span: null, items: [{ kind: 'leg', id: 'lg-work', link: { eventId: 'e-trip-flight', calendarId: 'c1', state: 'added', error: null } }] },
     legs: [leg({ id: 'lg-ride', mode: 'other', title: 'Ride to the airport', from: 'Home', to: 'Boston airport', departDate: d(16), departTime: '05:15', departTz: 'America/New_York', arriveDate: d(16), arriveTime: '05:50', arriveTz: 'America/New_York', memberIds: ['m1'], sort: -1 }),
-      leg({ id: 'lg-work', mode: 'flight', title: 'Flight to Denver', from: 'Boston', to: 'Denver', departDate: d(16), departTime: '07:05', departTz: 'America/New_York', arriveDate: d(16), arriveTime: '09:40', arriveTz: 'America/Denver', booking: 'booked', memberIds: ['m1'], hasDetails: true, details: { confirmation: 'ZX81QM', manageUrl: null, notes: null } })],
+      leg({ id: 'lg-work', mode: 'flight', title: 'Flight to Denver', from: 'Boston', to: 'Denver', departDate: d(16), departTime: '07:05', departTz: 'America/New_York', arriveDate: d(16), arriveTime: '09:40', arriveTz: 'America/Denver', carrier: 'Skyline Air', number: '215', notes: 'Window seat 14A. Bags go on Alex’s card.', booking: 'booked', memberIds: ['m1'], hasDetails: true, details: { confirmation: 'ZX81QM', manageUrl: null, notes: null } })],
   }),
   // Under way now, in another time zone: Today on the trip follows Lisbon's clock.
   base({
@@ -259,7 +261,11 @@ export async function mockTripRequest(path: string, options: RequestInit): Promi
   if (a === 'links') return trips.flatMap(x => [
     ...x.items.filter(i => i.kind !== 'activity').map(i => ({ kind: i.kind, refId: (i as { refId: string }).refId, tripId: x.id, title: x.title, emoji: x.emoji })),
     ...[x.calendar.span, ...x.calendar.items.map(i => i.link)].filter(l => l?.eventId && l.state === 'added').map(l => ({ kind: 'event' as const, refId: l!.eventId!, tripId: x.id, title: x.title, emoji: x.emoji })),
-  ])
+  ].map(link => {
+    // Like the server: an event added from a leg that's still there carries the leg's public plan.
+    const item = x.calendar.items.find(i => i.kind === 'leg' && i.link.eventId === link.refId), l = item && x.legs.find(g => g.id === item.id)
+    return l ? { ...link, leg: { mode: l.mode, from: l.from, to: l.to, departDate: l.departDate, departTime: l.departTime, departTz: l.departTz, arriveDate: l.arriveDate, arriveTime: l.arriveTime, arriveTz: l.arriveTz, carrier: l.carrier, number: l.number, booking: l.booking, notes: l.notes } } : link
+  }))
   if (a === 'link-preview') { grownUp(); return linkPreview(body.url) }
   if (a === 'stays' && c === 'image') throw fail(404, 'No picture in the demo')
   const x = find(a)
