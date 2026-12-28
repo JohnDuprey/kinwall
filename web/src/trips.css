@@ -155,10 +155,56 @@ a.outing-row { text-decoration: none; }
 .trip-away-chore .field-hint { margin: 6px 0 0; }
 .trip-problems { margin: 8px 0 0; padding-left: 20px; }
 
+/* Seps (tripShared.tsx): whole parts wrap. Each part's "·" sits in its 0.77em left padding (about
+   " · "); the inner row hangs that far out to the left, where the outer clips it, so a part that
+   starts a line shows no "·". Only the left side clips, so a focus ring still shows. */
+.trip-seps { display: block; clip-path: inset(-8px -8px -8px 0); }
+.trip-seps > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: -0.77em; }
+.trip-seps > span > span { min-width: 0; padding-left: 0.77em; overflow-wrap: anywhere; }
+.trip-seps > span > span::before { content: "·"; display: inline-block; width: 0.77em; margin-left: -0.77em; text-align: center; }
+.trip-nowrap { white-space: nowrap; }
+.trip-short { display: none; }
+.trip-leg-head, .trip-leg-more { display: contents; } /* phones: the top row and a wrapping row of chips */
+.trip-page > .back-btn { max-width: 100%; }
+.trip-page > .back-btn .back-btn-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 @media (max-width: 600px) {
   .trip-plan-line, .trip-plan-link { --trip-time-w: 4.5rem; grid-template-columns: var(--trip-time-w) 28px 1fr; gap: 2px 8px; }
-  .trip-leg { flex-wrap: wrap; }
-  .trip-leg > .btn { margin-left: 56px; }
+  /* Where a line came from is plain on a phone when it's a leg or a stay; the rest stays. */
+  .trip-plan-from { display: none; }
+  .trip-plan-main > .trip-seps:not(:has(> span > :not(.trip-plan-from))) { display: none; }
+
+  /* Headings: the title keeps its line; buttons go short, and drop below it only when they must. */
+  .trip-page .meals-heading { flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .trip-page .meals-heading > :first-child { flex: 1 0 auto; max-width: 100%; }
+  .trip-page .meals-heading .page-title { overflow-wrap: anywhere; }
+  .trip-page .meals-heading .meal-actions { flex: 0 1 auto; max-width: 100%; }
+  .trip-page .meals-heading .meal-actions .btn { flex: none; height: 44px; min-height: 44px; padding-inline: 16px; }
+  .trip-long { display: none; }
+  .trip-short { display: inline; }
+
+  /* The trip's own heading: Edit trip beside the title, the chips under both. */
+  .trip-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
+  .trip-head-main { display: contents; }
+  .trip-head .page-title { grid-column: 1; grid-row: 1; margin: 0; }
+  .trip-head-meta { grid-column: 1 / -1; }
+  .trip-head > .btn { grid-column: 2; grid-row: 1; min-height: 44px; padding: 8px 16px; }
+
+  /* A leg: icon, title and date, and Edit on top (Edit wraps under them only when the title would
+     get too narrow); the rest uses the card's full width. */
+  .trip-leg { flex-wrap: wrap; gap: 4px 10px; }
+  .trip-leg > .trip-leg-main { display: contents; }
+  .trip-leg-head { display: flex; flex-direction: column; gap: 4px; flex: 1 1 7em; min-width: 0; }
+  .trip-leg-main > :not(.trip-leg-head) { flex-basis: 100%; order: 1; }
+  .trip-leg-clock { margin-top: 4px; }
+  .trip-leg-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+  .trip-leg-more > .outing-tags, .trip-leg-more > .trip-cal-status { display: contents; }
+  .trip-leg-more > :not(.outing-tags, .trip-cal-status) { flex-basis: 100%; order: 1; }
+  /* Edit looks small but keeps a 44px target. */
+  .trip-leg > .btn { margin-left: auto; position: relative; min-height: 34px; padding: 4px 14px; font-size: 0.875rem; }
+  .trip-leg > .btn::after { content: ''; position: absolute; inset: -5px 0; }
+  /* A long button never runs off the screen: its words wrap instead. */
+  .trip-page .btn.trip-fit { max-width: 100%; white-space: normal; text-align: center; }
 }
 
 /* Stops */

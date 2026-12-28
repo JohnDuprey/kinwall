@@ -7117,5 +7117,7 @@
   "Add my order ahead": "Meine Bestellung vorab eintragen",
   "Couldn’t open that meal. It may have been deleted.": "Diese Mahlzeit konnte nicht geöffnet werden. Vielleicht wurde sie gelöscht.",
   "Couldn’t open that meal. Check your connection and try again.": "Diese Mahlzeit konnte nicht geöffnet werden. Prüfe die Verbindung und versuche es noch einmal.",
-  "Couldn’t open that event. It may have been deleted.": "Dieser Termin konnte nicht geöffnet werden. Vielleicht wurde er gelöscht."
+  "Couldn’t open that event. It may have been deleted.": "Dieser Termin konnte nicht geöffnet werden. Vielleicht wurde er gelöscht.",
+  "trip-plan|Link": "Verknüpfen",
+  "Suggest": "Vorschlagen"
 }

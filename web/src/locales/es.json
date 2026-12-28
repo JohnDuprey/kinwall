@@ -5786,5 +5786,7 @@
   "Add my order ahead": "Añadir mi pedido antes",
   "Couldn’t open that meal. It may have been deleted.": "No se pudo abrir esa comida. Puede que se haya borrado.",
   "Couldn’t open that meal. Check your connection and try again.": "No se pudo abrir esa comida. Revisa la conexión e inténtalo de nuevo.",
-  "Couldn’t open that event. It may have been deleted.": "No se pudo abrir ese evento. Puede que se haya borrado."
+  "Couldn’t open that event. It may have been deleted.": "No se pudo abrir ese evento. Puede que se haya borrado.",
+  "trip-plan|Link": "Vincular",
+  "Suggest": "Sugerir"
 }

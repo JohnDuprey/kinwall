@@ -11,9 +11,9 @@ import PickField from './PickField.tsx'
 import { Face } from './Face'
 import { PlusIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
-import { t, tn } from './i18n.ts'
+import { t, tc, tn } from './i18n.ts'
 import { bookableLeg, dayPlan, flightTrack, legClock, LEG_EMOJI, longDay } from './trips.ts'
-import { Choose, errText, Faces, FlightNumberText, Labeled, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
+import { Choose, errText, Faces, FlightNumberText, Labeled, Seps, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
 import { useCalendarAsk } from './TripCalendar.tsx'
 import { PlanLine, type TripApi } from './Trips.tsx'
 import type { LegDetails, LegInput, LegMode, MarkKind, Trip, TripActivity, TripCan, TripItem, TripLeg } from './trip-types.ts'
@@ -47,15 +47,18 @@ function LegRow({ l, members, calendar, onEdit }: { l: TripLeg; members: ReturnT
   const label = [l.carrier, l.number].filter(Boolean).join(' ')
   const number = label ? <FlightNumberText n={flightTrack(l) ?? { label, url: null }} /> : null
   const day = l.departDate && longDay(l.departDate)
-  const when = (day || number) && <>{day}{day && number && ' · '}{number}</>
   const badge = l.booking === 'booked' ? t('✓ Booked') : l.booking === 'canceled' ? t('✕ Canceled') : ['drive', 'other'].includes(l.mode) ? t('Plan only') : t('Not booked yet')
   return <li className="trip-leg">
     <span className="outing-emoji" aria-hidden="true">{LEG_EMOJI[l.mode]}</span>
     <div className="trip-leg-main">
-      <strong>{title}</strong>
-      {when && <span className="outing-row-meta">{when}</span>}
-      {(c.depart || c.arrive) && <span className="trip-leg-clock">{c.depart ?? '—'}{c.arrive && <> → {c.arrive}{c.plusDays > 0 && <span className="trip-plus" aria-label={tn(c.plusDays, 'the next day', '{n} days later')}> +{c.plusDays}</span>}</>}</span>}
+      <div className="trip-leg-head">
+        <strong>{title}</strong>
+        <Seps className="outing-row-meta" items={[day, number]} />
+      </div>
+      {/* A long pair wraps only before the arrow, never inside a time. */}
+      {(c.depart || c.arrive) && <span className="trip-leg-clock"><span className="trip-nowrap">{c.depart ?? '—'}</span>{c.arrive && <> <span className="trip-nowrap">→ {c.arrive}{c.plusDays > 0 && <span className="trip-plus" aria-label={tn(c.plusDays, 'the next day', '{n} days later')}> +{c.plusDays}</span>}</span></>}</span>}
       {l.notes && <span className="field-hint">{l.notes}</span>}
+      <div className="trip-leg-more">
       <span className="outing-tags"><span className="chip chip-static">{badge}</span>{l.memberIds.length > 0 && <span className="chip chip-static trip-going"><Faces ids={l.memberIds} members={members} /> {l.memberIds.map(id => members.find(m => m.id === id)?.name).filter(Boolean).join(', ')}</span>}</span>
       {l.details && (l.details.confirmation || l.details.manageUrl || l.details.notes) && <div className="trip-details">
         {l.details.confirmation && <p>🎫 {t('Confirmation: {code}', { code: l.details.confirmation })}</p>}
@@ -64,6 +67,7 @@ function LegRow({ l, members, calendar, onEdit }: { l: TripLeg; members: ReturnT
       </div>}
       {!l.details && l.hasDetails && <span className="field-hint">{t('🔒 Booking details are for grown-ups.')}</span>}
       {calendar}
+      </div>
     </div>
     {onEdit && <button type="button" className="btn btn-secondary trip-fit" onClick={onEdit} aria-label={t('Edit {name}', { name: title })}>{t('Edit')}</button>}
   </li>
@@ -176,8 +180,8 @@ export function PlanPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   return <>
     <div className="meals-heading"><div><h2 className="page-title">{t('Day plan')}</h2><p className="field-hint">{t('Only what’s tied to this trip. Legs and stays show up from their own records.')}</p></div>
       <div className="meal-actions">
-        {can.edit && <button className="btn btn-secondary" onClick={() => setLinking(trip.startDate)}>{t('Link from Outings, Meals or the calendar')}</button>}
-        {can.suggest && <button className="btn btn-primary" onClick={() => setActivity({ item: null, date: null })}><PlusIcon /> {can.edit ? t('Add something to do') : t('Suggest something')}</button>}
+        {can.edit && <button className="btn btn-secondary" aria-label={t('Link from Outings, Meals or the calendar')} onClick={() => setLinking(trip.startDate)}><span className="trip-long">{t('Link from Outings, Meals or the calendar')}</span><span className="trip-short">{tc('trip-plan', 'Link')}</span></button>}
+        {can.suggest && <button className="btn btn-primary" aria-label={can.edit ? t('Add something to do') : t('Suggest something')} onClick={() => setActivity({ item: null, date: null })}><PlusIcon /> <span className="trip-long">{can.edit ? t('Add something to do') : t('Suggest something')}</span><span className="trip-short">{can.edit ? t('Add') : t('Suggest')}</span></button>}
       </div>
     </div>
     {!plan.days.length && <p className="state-card">{t('Add the trip’s dates to see it day by day. Ideas can go below meanwhile.')}</p>}
@@ -202,8 +206,8 @@ function PlanBits({ it, time, members }: { it: TripItem; time: string | null; me
     <span className="trip-plan-time">{time ? formatTime(time) : ''}</span>
     <span aria-hidden="true" className="trip-plan-emoji">{it.kind === 'outing' ? '🎟' : it.kind === 'meal' ? '🍽️' : it.kind === 'event' ? '📅' : '⭐'}</span>
     <span className="trip-plan-main"><strong>{it.kind === 'activity' ? it.title : it.label}</strong>
-      <span>{[it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : by ? t('{name}’s idea', { name: by.name }) : t('Trip activity'),
-        it.kind !== 'activity' && it.missing ? t('No longer there') : null, it.kind === 'activity' && it.place, stars ? `⭐ ${stars}` : null, eyes ? `👀 ${eyes}` : null].filter(Boolean).join(' · ')}</span></span>
+      <Seps items={[it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : by ? t('{name}’s idea', { name: by.name }) : t('Trip activity'),
+        it.kind !== 'activity' && it.missing ? t('No longer there') : null, it.kind === 'activity' && it.place, stars ? `⭐ ${stars}` : null, eyes ? `👀 ${eyes}` : null]} /></span>
   </>
 }
 
