@@ -1,7 +1,7 @@
 // In-memory trips and away days for VITE_MOCK only (the server: routes/trips.ts, routes/away.ts).
 // The demo family's made-up trips: a summer road trip being planned (two stops, a stay vote open, a
-// booked lodge), a weekend at Grandma's (a family home, nothing to book), Alex's work trip, two ideas
-// and last summer's lake weekend. Places, listings and codes are invented. A kid's device
+// booked lodge), a weekend at Grandma's (a family home, nothing to book), Alex's work trip (a ride,
+// then a flight), two ideas and last summer's lake weekend. Places, listings and codes are invented. A kid's device
 // (kinwall.demoKid) gets what the server gives it: no booking details unless a trip allows them.
 import { mock } from './mock.ts'
 import { dateKey } from './date.ts'
@@ -90,7 +90,8 @@ let trips: Stored[] = [
   }),
   base({
     id: 'trip-work', title: 'Alex’s work trip', emoji: '💼', status: 'ready', startDate: d(16), endDate: d(18), location: 'Denver', memberIds: ['m1'],
-    legs: [leg({ id: 'lg-work', mode: 'flight', title: 'Flight to Denver', from: 'Boston', to: 'Denver', departDate: d(16), departTime: '07:05', departTz: 'America/New_York', arriveDate: d(16), arriveTime: '09:40', arriveTz: 'America/Denver', booking: 'booked', memberIds: ['m1'], hasDetails: true, details: { confirmation: 'ZX81QM', manageUrl: null, notes: null } })],
+    legs: [leg({ id: 'lg-ride', mode: 'other', title: 'Ride to the airport', from: 'Home', to: 'Boston airport', departDate: d(16), departTime: '05:15', departTz: 'America/New_York', arriveDate: d(16), arriveTime: '05:50', arriveTz: 'America/New_York', memberIds: ['m1'], sort: -1 }),
+      leg({ id: 'lg-work', mode: 'flight', title: 'Flight to Denver', from: 'Boston', to: 'Denver', departDate: d(16), departTime: '07:05', departTz: 'America/New_York', arriveDate: d(16), arriveTime: '09:40', arriveTz: 'America/Denver', booking: 'booked', memberIds: ['m1'], hasDetails: true, details: { confirmation: 'ZX81QM', manageUrl: null, notes: null } })],
   }),
   // Under way now, in another time zone: Today on the trip follows Lisbon's clock.
   base({

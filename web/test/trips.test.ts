@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
+import { viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
 import type { StayGroup, StayOption, Trip, TripLeg, TripSummary } from '../src/trip-types.ts'
 
 const TODAY = '2026-11-23'
@@ -266,4 +266,130 @@ test('viewerCheck: an answer is dropped once the sign-in changed, in this tab or
   const read = viewerCheck(now)
   switches++ // another tab: the storage event bumps the count, even if it lands on the same key again
   assert.equal(read(), false)
+})
+
+// ---- Next up: the departure card ----------------------------------------------------------------
+const NY = 'America/New_York'
+const uber = leg({ id: 'uber', mode: 'other', title: 'Uber to Logan', from: 'Plymouth, MA', to: 'Boston Logan', departDate: '2027-02-01', departTime: '10:30', departTz: NY, arriveDate: '2027-02-01', arriveTime: '11:30', arriveTz: NY, sort: -1 })
+const jb469 = leg({ id: 'jb469', from: 'Boston (BOS)', to: 'Fort Lauderdale (FLL)', carrier: 'JetBlue', number: '469', departDate: '2027-02-01', departTime: '13:45', departTz: NY, arriveDate: '2027-02-01', arriveTime: '17:21', arriveTz: NY, sort: 0 })
+const jb607 = leg({ id: 'jb607', from: 'Fort Lauderdale (FLL)', to: 'Las Vegas (LAS)', carrier: 'JetBlue', number: '607', departDate: '2027-02-01', departTime: '18:13', departTz: NY, arriveDate: '2027-02-01', arriveTime: '20:48', arriveTz: 'America/Los_Angeles', sort: 1 })
+const card = (legs: TripLeg[], now: string, today: string) => {
+  const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-07', legs })).days.flatMap(d => d.entries)
+  const at = Date.parse(now)
+  return departureCard(entries, nextUp(entries, at, { today, timeZone: NY }), at, today)
+}
+
+test('departureCard: weeks out, the ride leads with "Leave", and the flight it connects to sits below', () => {
+  const c = card([uber, jb469, jb607], '2026-12-28T12:00:00Z', '2026-12-28')!
+  assert.equal(c.countdown, 'In 35 days')
+  assert.equal(c.headline, 'Leave Mon, Feb 1 at 10:30 AM EST')
+  assert.deepEqual([c.emoji, c.title, c.sub], ['🧭', 'Uber to Logan', 'Arrives 11:30 AM EST'])
+  assert.deepEqual(c.then, { emoji: '✈️', title: 'Flight departs 1:45 PM EST', sub: 'Boston (BOS) → Fort Lauderdale (FLL)' })
+})
+
+test('departureCard: calendar days until 24 hours out, then hours and minutes to the moment', () => {
+  // 27.5 hours ahead is still "Tomorrow".
+  const dayBefore = card([uber, jb469], '2027-01-31T12:00:00Z', '2027-01-31')!
+  assert.equal(dayBefore.countdown, 'Tomorrow')
+  assert.equal(dayBefore.headline, 'Leave tomorrow at 10:30 AM EST')
+  assert.equal(card([uber, jb469], '2027-01-31T20:00:00Z', '2027-01-31')!.countdown, 'In 19 hr 30 min')
+  const morning = card([uber, jb469], '2027-02-01T13:50:00Z', '2027-02-01')!
+  assert.equal(morning.countdown, 'In 1 hr 40 min')
+  assert.equal(morning.headline, 'Leave today at 10:30 AM EST')
+  assert.equal(card([uber, jb469], '2027-02-01T14:30:00Z', '2027-02-01')!.countdown, 'In 1 hr')
+  assert.equal(card([uber, jb469], '2027-02-01T15:29:30Z', '2027-02-01')!.countdown, 'In 1 min')
+})
+
+test('departureCard: once the ride leaves the flight leads, then the next flight', () => {
+  const flight = card([uber, jb469, jb607], '2027-02-01T15:31:00Z', '2027-02-01')!
+  assert.equal(flight.countdown, 'In 3 hr 14 min')
+  assert.equal(flight.headline, 'Departs today at 1:45 PM EST')
+  assert.deepEqual([flight.emoji, flight.title, flight.sub], ['✈️', 'Boston (BOS) → Fort Lauderdale (FLL)', 'JetBlue 469 · Arrives 5:21 PM EST'])
+  assert.equal(flight.then, null)
+  const second = card([uber, jb469, jb607], '2027-02-01T19:00:00Z', '2027-02-01')!
+  assert.equal(second.headline, 'Departs today at 6:13 PM EST')
+  assert.equal(second.sub, 'JetBlue 607 · Arrives 8:48 PM PST')
+  assert.equal(card([uber, jb469, jb607], '2027-02-02T00:00:00Z', '2027-02-01'), null)
+})
+
+test('departureCard: no ride, the flight leads; a next-day arrival keeps its +1', () => {
+  const c = card([jb469], '2026-12-28T12:00:00Z', '2026-12-28')!
+  assert.equal(c.headline, 'Departs Mon, Feb 1 at 1:45 PM EST')
+  assert.equal(c.then, null)
+  const red = card([{ ...jb469, arriveDate: '2027-02-02', arriveTime: '00:20' }], '2026-12-28T12:00:00Z', '2026-12-28')!
+  assert.equal(red.sub, 'JetBlue 469 · Arrives 12:20 AM EST (+1)')
+})
+
+test('departureCard: a missing zone shows days only, never guessed hours', () => {
+  const loose = { ...uber, departTz: null }
+  const morning = card([loose, jb469], '2027-02-01T13:50:00Z', '2027-02-01')!
+  assert.equal(morning.countdown, 'Today')
+  assert.equal(morning.headline, 'Leave today at 10:30 AM (local time)')
+  assert.equal(card([loose, jb469], '2027-01-31T20:00:00Z', '2027-01-31')!.countdown, 'Tomorrow')
+})
+
+test('departureCard: no time or no arrival still reads as a sentence', () => {
+  const bare = { ...uber, departTime: null, arriveTime: null }
+  const c = card([bare], '2026-12-28T12:00:00Z', '2026-12-28')!
+  assert.equal(c.headline, 'Leave Mon, Feb 1')
+  assert.equal(c.sub, '')
+  assert.equal(card([bare], '2027-02-01T12:00:00Z', '2027-02-01')!.headline, 'Leave today')
+  // An untimed ride still finds its flight, after it by the list's order.
+  const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-07', legs: [bare, jb469] })).days.flatMap(d => d.entries)
+  const ride = entries.find(e => e.id === 'uber')!
+  assert.equal(departureCard(entries, ride, Date.parse('2026-12-28T12:00:00Z'), '2026-12-28')!.then?.title, 'Flight departs 1:45 PM EST')
+  assert.equal(card([{ ...jb469, title: null, from: null, to: null, carrier: null, number: null }], '2026-12-28T12:00:00Z', '2026-12-28')!.title, 'A leg')
+})
+
+test('departureCard: the day is the departure place\'s, wherever the viewer is', () => {
+  // 04:30 UTC is Feb 1 in Tokyo but still Jan 31 in Boston.
+  const c = card([uber, jb469], '2027-02-01T04:30:00Z', '2027-02-01')!
+  assert.equal(c.headline, 'Leave tomorrow at 10:30 AM EST')
+  assert.equal(c.countdown, 'In 11 hr')
+})
+
+test('departureCard: the flight below must share the day, come later, have someone in common and not be canceled', () => {
+  const at = '2026-12-28T12:00:00Z', today = '2026-12-28'
+  assert.equal(card([uber, { ...jb469, booking: 'canceled' }, jb607], at, today)!.then?.title, 'Flight departs 6:13 PM EST')
+  assert.equal(card([uber, { ...jb469, departDate: '2027-02-02' }], at, today)!.then, null)
+  assert.equal(card([{ ...uber, departTime: '14:00' }, jb469], at, today)!.then, null)
+  assert.equal(card([{ ...uber, memberIds: ['alex'] }, { ...jb469, memberIds: ['sam'] }], at, today)!.then, null)
+  assert.ok(card([{ ...uber, memberIds: ['alex', 'sam'] }, { ...jb469, memberIds: ['sam'] }], at, today)!.then)
+  assert.ok(card([{ ...uber, memberIds: ['alex'] }, jb469], at, today)!.then) // nobody named on the flight: still paired
+  const train = card([uber, { ...jb469, mode: 'train', from: 'Boston', to: 'New York' }], at, today)!.then
+  assert.deepEqual(train, { emoji: '🚆', title: 'Train departs 1:45 PM EST', sub: 'Boston → New York' })
+})
+
+test('departureCard: nothing for a check-in or an activity', () => {
+  const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-03', stayGroups: [group({ checkIn: '2027-02-01', checkOut: '2027-02-03' })] })).days.flatMap(d => d.entries)
+  assert.equal(departureCard(entries, entries[0], Date.parse('2026-12-28T12:00:00Z'), '2026-12-28'), null)
+  assert.equal(departureCard(entries, null, 0, '2026-12-28'), null)
+})
+
+test('departureNext: on a travel day the next leg leads even when an untimed check-out comes first', () => {
+  const LA = 'America/Los_Angeles'
+  const home = leg({ id: 'home', from: 'Las Vegas (LAS)', to: 'Boston (BOS)', carrier: 'JetBlue', number: '1', departDate: '2027-02-06', departTime: '15:20', departTz: LA, arriveDate: '2027-02-06', arriveTime: '23:40', arriveTz: NY, sort: 5 })
+  const ride = leg({ id: 'ride', mode: 'other', title: 'Ride to the airport', departDate: '2027-02-06', departTime: '13:00', departTz: LA, sort: 4 })
+  const stay = group({ checkIn: '2027-02-01', checkOut: '2027-02-06' })
+  const clock = { today: '2027-02-06', timeZone: LA }
+  const at = (legs: TripLeg[], now: string) => {
+    const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-06', legs, stayGroups: [stay] })).days.flatMap(d => d.entries)
+    const t0 = Date.parse(now)
+    assert.equal(nextUp(entries, t0, clock)?.kind, 'checkout') // nextUp itself is unchanged
+    return departureCard(entries, departureNext(entries, t0, clock), t0, clock.today)
+  }
+  const morning = at([home], '2027-02-06T17:00:00Z')!
+  assert.equal(morning.headline, 'Departs today at 3:20 PM PST')
+  assert.equal(morning.countdown, 'In 6 hr 20 min')
+  assert.equal(at([home], '2027-02-06T23:30:00Z'), null)
+  const withRide = at([ride, home], '2027-02-06T17:00:00Z')!
+  assert.equal(withRide.headline, 'Leave today at 1:00 PM PST')
+  assert.equal(withRide.then?.title, 'Flight departs 3:20 PM PST')
+  assert.equal(at([ride, home], '2027-02-06T21:30:00Z')!.headline, 'Departs today at 3:20 PM PST')
+})
+
+test('departureNext: only legs leaving today; a later day stays with nextUp', () => {
+  const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-07', legs: [uber, jb469] })).days.flatMap(d => d.entries)
+  assert.equal(departureNext(entries, Date.parse('2027-01-31T12:00:00Z'), { today: '2027-01-31', timeZone: NY }), null)
+  assert.equal(departureNext(entries, Date.parse('2027-02-01T13:00:00Z'), { today: '2027-02-01', timeZone: NY })?.id, 'uber')
 })

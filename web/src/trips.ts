@@ -233,6 +233,67 @@ export function nextUp(entries: PlanEntry[], now: number, clock: { today: string
   return ahead[0]?.e ?? null
 }
 
+/** On a travel day, the next leg leaving today: what the departure card shows while the trip is under
+ * way, even when an untimed check-out or activity is what's next on the plan. null when none is left. */
+export function departureNext(entries: PlanEntry[], now: number, clock: { today: string; timeZone: string }): PlanEntry | null {
+  return nextUp(entries.filter(e => e.kind === 'leg' && e.date === clock.today), now, clock)
+}
+
+/** A leg's name: its own title, else where it goes ("Boston → Denver"). */
+export const legName = (l: Pick<TripLeg, 'title' | 'from' | 'to'>) => l.title || [l.from, l.to].filter(Boolean).join(' → ') || t('A leg')
+
+const PUBLIC_MODES: TripLeg['mode'][] = ['flight', 'train', 'bus', 'ferry']
+const HOUR = 3_600_000
+/** The date it is now in `tz` ("2027-02-01"), or null for an unknown zone. */
+function dateIn(now: number, tz: string | null): string | null {
+  if (!tz) return null
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) } catch { return null }
+}
+
+export type DepartureCard = { countdown: string; headline: string; emoji: string; title: string; sub: string; then: { emoji: string; title: string; sub: string } | null }
+
+/** The Next up card when the next thing is a leg: departure first. The countdown is in calendar days
+ * (on the departure place's clock) until it's 24 hours off, then hours and minutes to the moment;
+ * without a zone the moment isn't known, so it stays in days. A ride (drive, rental, other) shows the
+ * flight, train, bus or ferry it leads to below it: the first one later that day, not canceled, with
+ * someone in common when both name who's going. null for anything but a leg. */
+export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now: number, today: string): DepartureCard | null {
+  if (next?.kind !== 'leg') return null
+  const l = next.leg, c = legClock(l), time = c.depart
+  const at = entryInstant(next)
+  let countdown: string
+  if (at !== null && at - now <= 24 * HOUR) {
+    const mins = Math.max(1, Math.ceil((at - now) / 60_000)), h = Math.floor(mins / 60), m = mins % 60
+    countdown = h ? (m ? t('In {h} hr {m} min', { h, m }) : t('In {n} hr', { n: h })) : t('In {n} min', { n: m })
+  }
+  const days = daysBetween(dateIn(now, l.departTz) ?? today, next.date)
+  countdown ??= days <= 0 ? t('Today') : days === 1 ? t('Tomorrow') : tn(days, 'In {n} day', 'In {n} days')
+  const date = longDay(next.date), pub = PUBLIC_MODES.includes(l.mode)
+  const vars = { date, time: time ?? '' }
+  const headline = days <= 0
+    ? (time ? t(pub ? 'Departs today at {time}' : 'Leave today at {time}', vars) : pub ? t('Departs today') : t('Leave today'))
+    : days === 1
+      ? (time ? t(pub ? 'Departs tomorrow at {time}' : 'Leave tomorrow at {time}', vars) : pub ? t('Departs tomorrow') : t('Leave tomorrow'))
+      : (time ? t(pub ? 'Departs {date} at {time}' : 'Leave {date} at {time}', vars) : t(pub ? 'Departs {date}' : 'Leave {date}', vars))
+  const arrive = c.arrive && (c.plusDays ? t('Arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('Arrives {time}', { time: c.arrive }))
+  const sub = [[l.carrier, l.number].filter(Boolean).join(' '), arrive].filter(Boolean).join(' · ')
+  // The leg the ride leads to: later by the moment when both are known, else by the clock, else by the list's order.
+  const later = (b: TripLeg) => {
+    const ia = exactInstant(l.departDate, l.departTime, l.departTz), ib = exactInstant(b.departDate, b.departTime, b.departTz)
+    return ia && ib ? ib > ia : l.departTime && b.departTime ? b.departTime > l.departTime : b.sort > l.sort
+  }
+  const shared = (b: TripLeg) => !l.memberIds.length || !b.memberIds.length || b.memberIds.some(id => l.memberIds.includes(id))
+  const after = pub ? null : entries.map(e => e.kind === 'leg' ? e.leg : null).find((b): b is TripLeg =>
+    !!b && b.id !== l.id && PUBLIC_MODES.includes(b.mode) && b.booking !== 'canceled' && b.departDate === next.date && !!b.departTime && later(b) && shared(b))
+  let then: DepartureCard['then'] = null
+  if (after) {
+    const time = legClock(after).depart ?? ''
+    const title = after.mode === 'flight' ? t('Flight departs {time}', { time }) : after.mode === 'train' ? t('Train departs {time}', { time }) : after.mode === 'bus' ? t('Bus departs {time}', { time }) : t('Ferry departs {time}', { time })
+    then = { emoji: LEG_EMOJI[after.mode], title, sub: legName(after) }
+  }
+  return { countdown, headline, emoji: LEG_EMOJI[l.mode], title: legName(l), sub, then }
+}
+
 /** What a trip's id stands for, in words: a stop, a stay, a leg or a plan item. */
 export function tripThingName(trip: Pick<Trip, 'stops' | 'stayGroups' | 'legs' | 'items'>, id: string): string | null {
   const stop = trip.stops.find(s => s.id === id)
@@ -242,7 +303,7 @@ export function tripThingName(trip: Pick<Trip, 'stops' | 'stayGroups' | 'legs' |
   const option = trip.stayGroups.flatMap(g => g.options).find(o => o.id === id)
   if (option) return option.name
   const leg = trip.legs.find(l => l.id === id)
-  if (leg) return leg.title || [leg.from, leg.to].filter(Boolean).join(' → ') || t('A leg')
+  if (leg) return legName(leg)
   const item = trip.items.find(i => i.id === id)
   if (item) return item.kind === 'activity' ? item.title : item.label
   return null
