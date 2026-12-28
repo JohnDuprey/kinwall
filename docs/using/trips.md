@@ -146,7 +146,7 @@ One day per date of the trip, then **Things to do there** (ideas not on a day ye
 
 * **Legs** and **arrive / leave** for each stay, from their own records (marked **From Getting there**, **From Places to stay**).
 * **Trip activities**: things to do there. Kids can **Suggest something** (it lands in Things to do there, "Maya's idea"); grown-ups add, edit and put things on a day. Everyone marks activities 👀 or ⭐.
-* **Linked** outings, meals and calendar events (**Link from Outings, Meals or the calendar**, grown-ups). The outing, meal or event stays where it is, keeps its own date and marks, and the trip shows it with **From Outings**, **From Meals** or **From the calendar**. It's never copied. If it's deleted, the trip keeps its name with **No longer there**. A linked meal shows the trip's name ("🌊 Summer road trip") in the Meals week, and a linked or added event shows **From Trips**.
+* **Linked** outings, meals and calendar events (**Link from Outings, Meals or the calendar**, grown-ups). The outing, meal or event stays where it is, keeps its own date and marks, and the trip shows it with **From Outings**, **From Meals** or **From the calendar**. It's never copied. If it's deleted, the trip keeps its name with **No longer there**. A linked meal shows the trip's name ("🌊 Summer road trip") in the Meals week, and a linked or added event shows the trip, with **Open the trip**.
 
 Home meals on those dates never appear unless someone links them, so a parent staying home doesn't see their dinners in someone else's trip.
 
@@ -162,7 +162,7 @@ Older `part=packing` links still open Lists.
 
 Nothing goes on the calendar until a grown-up picks it in **On our calendar**: the whole trip as an all-day event (first to last day), legs with a date, time and time zone, chosen places to stay with dates, and activities with a date, time and time zone (an activity's zone starts as the first stop's time zone that's set). Places you didn't choose never go on. If adding to a synced calendar fails (it needs reconnecting, say), that row says so; tick it again and **Add** tries only what's missing, never a duplicate. If the calendar didn't answer clearly, the row says **⏳ Not sure it was added**: check the calendar. Kinwall won't add it again by itself, so it can't end up there twice.
 
-Events made from a trip are ordinary events, with **From Trips** on the event linking back to the trip. Changing or deleting the trip never changes or deletes them.
+Events made from a trip are ordinary events, with the trip near the top of the event linking back to it. One made from a leg also shows when it departs and arrives, each in its own time zone, its carrier and booking, and its notes (never booking details). See [Events](events.md#the-detail-sheet). Changing or deleting the trip never changes or deletes them.
 
 ## Changing a trip's dates
 

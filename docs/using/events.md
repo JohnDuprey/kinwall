@@ -7,17 +7,18 @@
 Tap an event to open its sheet. It shows:
 
 * **When**: the date and time range, or "All day". Multi-day all-day events show their date range. Timed events lasting a day or longer keep their full date and time range and appear as one bar in the all-day row in Day, Week and 3 Day.
+* **From a trip**: for an event a trip added or linked, the trip's name with **Open the trip**, under the date. An event added from a flight, train or other leg also shows when it **Departs** and **Arrives**, each on the clock where it happens ("7:05 AM EST → 9:40 AM MST", with +1 when it lands the next day), the carrier and number with **✓ Booked**, and the leg's notes. The date above is the day it departs there, and the mode's emoji (✈️) leads the title. Booking details never show here. If the leg was deleted or moved since, the sheet shows the event's own time and just the trip row. See [Trips](trips.md#on-our-calendar).
 * **Location**: a link. If the location contains a URL (a video-call link), that URL opens. A street address opens Apple Maps on Apple devices and Google Maps elsewhere. Obviously virtual places ("Zoom", "Teams", "online", "TBD") stay plain text.
 * **Repeats**, if the event recurs.
 * **Calendar**: the name of the calendar the event is on.
 * **Category**: "🎂 Birthdays". See [Categories](categories.md).
 * **Reminder**: "🔔 30 min before", or "🔔 At the start" for one at the start time (Google's "At time of event"). "· default" is added when it comes from the household default.
 * **Family member chips**: tap to tag or untag people. See [Members on events](#members-on-events).
-* **Notes**: the event's own notes (its description), as plain text with its line breaks. Links in them open in a new tab. See [Event notes](#event-notes).
-* **Tasks**: list items linked to this event. See [Linked tasks](#linked-tasks).
-* **Discussion**: the family's back-and-forth on this event, separate from its notes. See [Discussion](#discussion).
+* **Countdown on my phones**, on timed events: a switch, off by default. See [Countdown on your phone](calendar.md#follow-an-event-on-your-phone).
+* **Notes**: the event's own notes (its description), as plain text with its line breaks. Links in them open in a new tab. On an event a trip added, the "Kinwall trip: …" line the trip wrote is left out here (the trip row links back instead); it stays in the event, so the link still works in Google or Outlook, and **Edit** shows it. See [Event notes](#event-notes).
+* **Tasks** and **Discussion**: list items linked to this event, and the family's back-and-forth on it, separate from its notes. While both are empty, **+ Add to-do** and **+ Add note** sit side by side. See [Linked tasks](#linked-tasks) and [Discussion](#discussion).
 * **Health visit: Checkup · Maya**, on parents' devices and a grown-up's own device when the Health tracker is on and the event has been made a health visit: opens the visit. **Make it a health visit** is in the event's **Edit** sheet, or on the sheet itself for an event Kinwall can't change. Never on a wall screen or a kid's device. See [Trackers](trackers.md#health-).
-* **Hide…**, on parents' devices: hide this event, every one in its series, or every event like it, from the whole family. See [Hiding events](calendar.md#hiding-events). A hidden event (with the calendar's **Show hidden** eye on) says "Hidden" with **Show again** instead.
+* **Hide…**, at the bottom beside **Edit**, on parents' devices: hide this event, every one in its series, or every event like it, from the whole family. See [Hiding events](calendar.md#hiding-events). A hidden event (with the calendar's **Show hidden** eye on) says "Hidden" with **Show again** instead.
 * **Edit**, and **Delete event** at the bottom of the sheet, only on writable calendars this device may change (see [Who can change events](#who-can-change-events)). Delete asks first. An event from Google or Outlook is deleted there too.
 
 ## Creating and editing

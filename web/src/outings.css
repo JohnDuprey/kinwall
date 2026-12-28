@@ -61,6 +61,21 @@
 
 .event-outing { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .event-outing .btn { flex: none; align-self: flex-start; gap: 8px; }
+/* An event a trip added (tripLinks.tsx): the leg's clocks, carrier and notes, then the trip row; or
+   just the trip row. */
+.event-trip-leg { display: flex; flex-direction: column; border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); }
+.event-trip-leg > * { padding: 12px 14px; }
+.event-trip-leg > * + * { border-top: 1px solid var(--border); }
+.event-trip-leg > .sheet-link { border: none; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: none; }
+.event-leg-clock { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.event-leg-clock > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.event-leg-clock > div:last-child { text-align: right; }
+.event-leg-clock > span { color: var(--text-dim); font-weight: 800; }
+.event-leg-clock strong { font-size: 1.0625rem; font-weight: 800; }
+.event-leg-clock small, .event-leg-about p { color: var(--text-dim); font-weight: 600; font-size: 0.8125rem; }
+.event-leg-about { display: flex; flex-direction: column; gap: 2px; }
+.event-leg-about strong { font-weight: 800; }
+.event-leg-about p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The pile of new items from community calendars (grown-ups' devices): folded under its heading. */
 .outing-pile { margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow); }
@@ -89,3 +104,4 @@
 }
 .feed-sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .feed-sheet-actions .btn { flex: none; }
+.event-leg-clock .trip-plus { margin-left: 2px; font-size: 0.8125rem; vertical-align: super; } /* trips.css may not be loaded here */

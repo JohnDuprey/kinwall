@@ -909,6 +909,7 @@ button.month-cell .month-daynum { flex: none; }
 .pick-btn > .pick-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .sheet-link > svg.pick-check { color: var(--accent-strong); }
 .sheet-link > .member-avatar-sm, .sheet-link > .pick-swatch, .sheet-link > .pick-lead { flex: none; } /* not the label's flex: 1 */
+.sheet-link > span[aria-hidden="true"]:first-child { flex: none; } /* a bare lead emoji (🎟 🧳) sizes to itself; the label takes the rest */
 .pick-lead { display: flex; }
 /* Shared choices stay compact in toolbars and grow with their existing field or settings row. */
 .choose-control { min-width: 0; max-width: 100%; }
@@ -935,7 +936,34 @@ button.month-cell .month-daynum { flex: none; }
 .hidden-note > span { flex: 1; min-width: 12em; }
 .hidden-note > .btn { flex: none; }
 .hide-open { align-self: flex-start; flex: none; }
+.sheet-actions > .btn.hide-open { flex: none; align-self: auto; } /* beside Edit in the event sheet's footer; Edit takes the rest */
 .hide-choices { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 2px solid var(--border); }
+/* The event sheet (Calendar.tsx): one even rhythm between its parts, small facts packed tighter. */
+.event-detail { display: flex; flex-direction: column; gap: 14px; }
+.event-detail > .detail-color-bar { margin-bottom: -4px; }
+.event-detail-when { font-weight: 800; font-size: 0.9375rem; }
+.event-detail > :is(.event-outing, .event-order-night) { margin: 0; }
+.event-facts { display: flex; flex-direction: column; gap: 6px; }
+.event-facts:empty { display: none; }
+/* Countdown: one row while off; when on, when it starts and its hint below. */
+.event-follow { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px; border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); }
+.event-follow .toggle-row { padding: 6px 0; }
+.event-follow .toggle-row .settings-row-sub { margin: 2px 0 0; }
+.event-follow-more { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 10px; border-top: 1px solid var(--border); }
+.event-follow-more .field { margin: 0; }
+.event-follow-more .settings-row-sub { margin: 0; }
+.event-follow-more > .btn, .event-follow-more > .link-btn { flex: none; align-self: flex-start; }
+.event-follow-scope { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-follow-scope > .btn { flex: 1 1 10em; }
+.event-follow > .field-error { margin: 0 0 10px; }
+/* "+ Add to-do" and "+ Add note" share a row while both are folded and empty; one with something in
+   it takes the full width with its heading. */
+.event-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+.event-extras:empty { display: none; }
+.event-extras > * { flex: 1 1 100%; min-width: 0; }
+.event-extras > .is-folded { flex: none; }
+.event-extras > .is-folded > .notes-title { display: none; }
+.event-tasks { display: flex; flex-direction: column; gap: 4px; }
 .hide-choices > .link-btn { align-self: center; min-height: 44px; }
 .hidden-list { display: flex; flex-direction: column; gap: 8px; }
 .hidden-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-alt); }
@@ -4895,7 +4923,7 @@ html:root[data-cast] {
   :where(.wrapped-icon, .wrapped-btn, .wrapped-banner-close, .wrapped-banner-watch, .news-wrapped, .profile-wrapped, .back-btn, .leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
-    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
+    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .event-trip-leg > .sheet-link, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
   /* Switches: a soft accent ring (the "off" track keeps its own inset ring). */

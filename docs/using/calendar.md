@@ -242,7 +242,7 @@ A filtered-out event is gone everywhere the family sees events: every calendar v
 
 ## Hiding events
 
-A parent can hide one event from the whole family, even one that comes from a read-only calendar like a school feed. Open the event, then **Hide…** at the bottom of its sheet (parents' devices only; wall screens and kids' devices don't have it):
+A parent can hide one event from the whole family, even one that comes from a read-only calendar like a school feed. Open the event, then **Hide…** at the bottom of its sheet, beside **Edit** (parents' devices only; wall screens and kids' devices don't have it):
 
 * **Hide this event**, or for a recurring event **Just this one** or **Every one in the series**. Occurrences a synced series adds later are hidden too.
 * **Hide events like this**: adds the event's title to the calendar's [filter](#calendar-filters) as an exception ("All except events that match"), after asking. Every event with those words in its title stays hidden, including new ones. When the calendar shows **Only events that match**, a word can't hide more, so the sheet says to change the filter in Settings instead.
@@ -271,23 +271,24 @@ Tapping a reminder notification (or **View** in the bell) opens `#/calendar?even
 
 ## Follow an event on your phone
 
-Open a timed event and choose **Follow this event** to show a personal countdown on your own
-phones. Following is off by default and does not change anyone else's choices or the source
+Open a timed event and turn on **Countdown on my phones** to show a personal countdown on your own
+phones. It is off by default and does not change anyone else's choices or the source
 calendar. It also works with read-only imported calendars. Choose whose device this is in Settings
 first; shared wall screens cannot follow events for someone.
 
-Choose **Show countdown**: at the start, or 5, 15 (the default), 30, or 60 minutes before.
+Once it's on, choose when it **Starts**: at the start, or 5, 15 (the default), 30, or 60 minutes before.
 If the event has travel or prep time, that lead time is the countdown's first target. After it,
 the countdown shows time until the event starts, then time until it ends. It closes at the end.
 A followed event replaces its own separate leave-by countdown. Other reminders stay as configured.
 Following works independently of transition reminders and, like ordinary event reminders, continues
 during night hours.
 
-For repeating events, choose **Just this event** or **Every occurrence** before saving. An individual
+For repeating events, turning it on asks **Just this event** or **Every occurrence**; once it's on,
+**Apply to** says which one a change of **Starts** (or turning it off) affects. An individual
 occurrence's choice wins over the series choice. **Stop showing** on the activity stops following
 that occurrence without canceling the event or the series. If Android cannot reach Kinwall, it
 still hides the occurrence on that phone; other phones keep their choice until you change it in
-the app. **Show now** is available within an hour of the start, including while the event is underway.
+the app. Once it's on, **Show now** is available within an hour of the start, including while the event is underway.
 
 The activity can show the event's title and location on the Lock Screen. Tap it to open that exact
 event. If several followed events overlap, one in progress takes priority, then the next starting

@@ -140,7 +140,10 @@ export interface DateChangePreview { away: DateChangeEntry[]; events: DateChange
 
 /** A record elsewhere that a trip links to or made (GET /api/trips/links): a linked meal or outing,
  * or a calendar event (linked, or added from the trip). Basic plans only. */
-export interface TripLinkRef { kind: 'meal' | 'event' | 'outing'; refId: string; tripId: string; title: string; emoji: string | null }
+/** An event added from a travel leg also carries the leg's public plan (never its booking details);
+ * missing when the leg is gone or on an older server. */
+export type TripLinkLeg = Pick<TripLeg, 'mode' | 'from' | 'to' | 'departDate' | 'departTime' | 'departTz' | 'arriveDate' | 'arriveTime' | 'arriveTz' | 'carrier' | 'number' | 'booking' | 'notes'>
+export interface TripLinkRef { kind: 'meal' | 'event' | 'outing'; refId: string; tripId: string; title: string; emoji: string | null; leg?: TripLinkLeg }
 
 // ---- away days ---------------------------------------------------------------------------------
 

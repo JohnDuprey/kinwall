@@ -646,7 +646,8 @@ test('trips: endpoint timezones handle date lines and unknown zones, calendar pu
   assert.equal(links.status,200);
   assert.equal(links.body.length,2);
   assert.ok(links.body.every((l:any)=>l.kind==='event'&&l.tripId===trip.id&&l.title===trip.title));
-  assert.deepEqual(Object.keys(links.body[0]).sort(),['kind','refId','tripId','title','emoji'].sort(),'reverse links contain basic fields only');
+  for (const l of links.body) assert.deepEqual(Object.keys(l).filter(k=>k!=='leg').sort(),['kind','refId','tripId','title','emoji'].sort(),'reverse links contain basic fields only');
+  assert.equal(links.body.filter((l:any)=>l.leg).length,1,'the leg event carries its leg, the span none');
   r = await t.send('PATCH', `/api/trips/${trip.id}`, {
     revision: trip.revision,
     startDate: '2027-01-01',
@@ -871,4 +872,42 @@ test('trips: link every active list type, unlink without deleting, reject missin
   assert.equal((await send('PATCH',`/api/trips/${trip.id}`,{revision:trip.revision,packingListIds:['missing']})).status,400);
   await send('PATCH',`/api/lists/${ids[0]}`,{archived:true});
   assert.equal((await send('PATCH',`/api/trips/${trip.id}`,{revision:trip.revision,packingListIds:[ids[0]]})).status,400);
+});
+test('trips: an event added from a leg carries the leg on its trip link, never its booking details or a hidden trip', async () => {
+  const t = await travelSetup();
+  const secret = 'FAKE-CONFIRMATION-9Q2';
+  for (const audience of ['everyone', 'grownups'] as const) {
+    let trip = (await t.send('POST', '/api/trips', { title: `Lake visit ${audience}`, audience, memberIds: [t.maya.id] })).body;
+    trip = (await t.send('POST', `/api/trips/${trip.id}/legs`, {
+      revision: trip.revision, mode: 'flight', from: 'Springfield (SPR)', to: 'Lakeside (LKS)',
+      departDate: '2027-03-01', departTime: '13:45', departTz: 'America/New_York',
+      arriveDate: '2027-03-01', arriveTime: '16:10', arriveTz: 'America/Chicago',
+      carrier: 'Demo Air', number: '42', booking: 'booked', notes: 'Seats together',
+      details: { confirmation: secret, manageUrl: 'https://example.com/manage?code=fake', notes: secret },
+    })).body;
+    const cal = (await t.send('POST', '/api/calendars', { name: `Trips ${audience}`, color: '#336699', kind: 'local' })).body;
+    const r = await t.send('POST', `/api/trips/${trip.id}/calendar`, { revision: trip.revision, calendarId: cal.id, span: false, legs: [trip.legs[0].id] });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const eventId = r.body.calendar.items[0].link.eventId;
+    const own = (await t.send('GET', '/api/trips/links')).body.find((l: any) => l.refId === eventId);
+    assert.deepEqual(own.leg, {
+      mode: 'flight', from: 'Springfield (SPR)', to: 'Lakeside (LKS)',
+      departDate: '2027-03-01', departTime: '13:45', departTz: 'America/New_York',
+      arriveDate: '2027-03-01', arriveTime: '16:10', arriveTz: 'America/Chicago',
+      carrier: 'Demo Air', number: '42', booking: 'booked', notes: 'Seats together',
+    });
+    const kid = await t.send('GET', '/api/trips/links', undefined, t.kidKey);
+    assert.equal(kid.status, 200);
+    assert.equal(JSON.stringify(kid.body).includes('Seats together'), audience === 'everyone', `kid sees the leg only of a trip they may see (${audience})`);
+    for (const key of ['fc_travel_test', t.kidKey, t.wallKey]) {
+      const body = JSON.stringify((await t.send('GET', '/api/trips/links', undefined, key)).body);
+      assert.equal(body.includes(secret) || body.includes('manage'), false, 'no booking details on trip links');
+    }
+    // A deleted leg leaves just the trip link.
+    trip = (await t.send('GET', `/api/trips/${trip.id}`)).body;
+    assert.equal((await t.send('DELETE', `/api/trips/${trip.id}/legs/${trip.legs[0].id}?revision=${trip.revision}`)).status < 300, true);
+    const after = (await t.send('GET', '/api/trips/links')).body.find((l: any) => l.refId === eventId);
+    assert.ok(after, 'still linked to the trip');
+    assert.equal(after.leg, undefined);
+  }
 });
