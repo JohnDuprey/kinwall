@@ -25,7 +25,7 @@ import { availableRecipeTagIds, browseRecipes, recipeMatches, hasType, typeValue
 import RecipeBrowseControls from './RecipeBrowseControls.tsx'
 import type { MealKitDetail, Meal, MealSlot, Recipe, RecipeTag, RecipeType, Restaurant } from './meal-types.ts'
 import { RestaurantBinder, RestaurantEditSheet, RestaurantSheet } from './Restaurants.tsx'
-import { ORDER_TYPE_LABEL, ordersLabel } from './orders.ts'
+import { ORDER_TYPE_LABEL, ordersSoFar } from './orders.ts'
 import { PollSheet, usePolls } from './Polls.tsx'
 import { useTripLinks } from './tripLinks.tsx'
 import { kitDate, kitIcon, kitUseLabel, kitLabel, kitPlanLabel, plannedMealKit, readyBadge, readyPlanDraft, readyToCook } from './meal-kits.ts'
@@ -280,7 +280,7 @@ export default function Meals() {
     const recipe = recipes.find(r => r.id === meal.recipeId)
     const trip = tripLinks.get(`meal:${meal.id}`)
     const kit = plannedMealKit(meal, meal.readyId ? readyItems : recipe?.kits)
-    const meta = [meal.mealKind === 'dining_out' && meal.orderType && tm(ORDER_TYPE_LABEL[meal.orderType]), meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length && ordersLabel(meal), meal.status !== 'planned' && `✓ ${statusLabel(meal)}`].filter(Boolean).join(' · ')
+    const meta = [meal.mealKind === 'dining_out' && meal.orderType && tm(ORDER_TYPE_LABEL[meal.orderType]), ordersSoFar(meal), meal.status !== 'planned' && `✓ ${statusLabel(meal)}`].filter(Boolean).join(' · ')
     return <button key={meal.id} type="button" className={`snap-row meal-row meal-${slot}${meal.status !== 'planned' ? ' meal-complete' : ''}`} onClick={() => setOpenMeal(meal)}
       aria-label={[tm(SLOT_LABEL[slot]), mealDayLabel(date), meal.title, trip && t('for the trip {title}', { title: trip.title }), statusLabel(meal), kit && kitPlanLabel(kit), kit && kitUseLabel(meal, kit), meal.prepOn && t('Prep {date}', { date: kitDate(meal.prepOn) }), cooks.length && t('cooked by {name}', { name: pickSummary(cooks.map(c => ({ value: c.id, label: c.name })), cooks.map(c => c.id)) }), meal.eaterIds?.length && t('for {names}', { names: members.filter(m => meal.eaterIds.includes(m.id)).map(m => m.name).join(', ') })].filter(Boolean).join(', ')}>
       {recipe?.imageUrl && <RecipePhoto id={recipe.id} className="meal-thumb" />}

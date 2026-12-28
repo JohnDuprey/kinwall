@@ -49,9 +49,9 @@ A [meal's calendar event](meals.md#the-calendar) has 🍽️ before its title, s
 
 * **Month** cells and all-day chips show just 🍽️✓.
 * **Week**, **3 Day** and **Day** put "✓ Cooked" or "✓ Ordered" after the time. A meal still to come shows nothing extra.
-* **Day** also shows how an order night is going ("6:00 PM · 3 of 4 orders in") until it's ordered.
-* **Schedule** adds a small tag: **✓ Cooked**, **✓ Ordered**, **Planned**, or an order night's "3 of 4 orders in".
-* The event's page shows the same tag under its time; an order night's page shows its orders instead.
+* **Day** also shows how an order night is going ("6:00 PM · 3 of 4 orders in") until it's ordered. A night out eating there shows "Eating there" until someone orders ahead.
+* **Schedule** adds a small tag: **✓ Cooked**, **✓ Ordered**, **Planned**, an order night's "3 of 4 orders in", or **Eating there**.
+* The event's page shows the same tag under its time; an order night's page shows its orders instead. Eating there with no orders ahead shows **Call** and **+ Collect orders ahead** instead of the orders.
 
 Screen readers hear it too ("meal: Cooked").
 

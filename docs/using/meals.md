@@ -272,7 +272,7 @@ Tap a restaurant to open it:
 * Buttons for what it has: **Call** (dials its phone), **Order online** (its ordering page), **Website** and **Map** (a Google Maps search for its address).
 * **★ Favorites**: the menu items the family starred, pinned above the menu. Parents tap the ☆ next to any item to star it (or ★ to unstar it); it's one star for the whole family.
 * The full menu by section, in the order the sections come, with prices and short descriptions. A longer menu has a row of its sections at the top: tap one to jump to it. An item with sizes or choices ("Single $8.99 · Double $11.99") shows them in its description instead of one price. Prices are only shown, never added up.
-* **Coming up**: nights planned from here, today on ("Friday dinner · 6:00 PM, Pickup · 3 of 4 orders in"), each opening its meal. Parents also get **Plan a night here**, a new dining-out meal from this place on the first dinner in the next two weeks that has nothing planned.
+* **Coming up**: nights planned from here, today on ("Friday dinner · 6:00 PM, Pickup · 3 of 4 orders in", or "Eating there · Planned" when nobody's ordered ahead), each opening its meal. Parents also get **Plan a night here**, a new dining-out meal from this place on the first dinner in the next two weeks that has nothing planned.
 * Avatars beside a favorite show who had it last time.
 * Notes ("Cash only", "Ask for the crust well done").
 
@@ -392,7 +392,9 @@ A night out from the binder collects everyone's order before someone calls it in
 * **Ask for orders** (parents) first asks "Ask Maya for an order?", then sends only the people who haven't ordered yet a notification in the bell and on their phones, "Corner Slice, Friday dinner: what do you want?", that opens the order sheet. Once everyone eating has ordered, the button goes away. A family can ask 10 times an hour at most.
 * **Mark ordered** (parents) sets the meal to **Ordered**: from then on only parents' devices can change an order. **Undo** on the message that follows, or **Open orders again** later, opens it again.
 
-The week planner and the Board's **Today's meals** show how and how many orders are in ("Pickup · 3 of 4 orders in"), then **✓ Ordered**.
+**Eating there** doesn't ask for orders: everyone orders at the table. Its view shows the restaurant, when, how and its notes, with **Call** but no Orders box, no "Still waiting on" and no **Mark ordered**. **Order online** and **Copy order** are left off too. **+ Collect orders ahead** opens the order sheet anyway, and parents get **Ask for orders** beside it; a kid's own device shows **+ Add my order ahead**, which opens their order. Once one order is saved, the night works like any other order night. If every order is removed again, it goes back to the simple view. Changing how between Eating there and Pickup or Delivery changes the view straight away.
+
+The week planner and the Board's **Today's meals** show how and how many orders are in ("Pickup · 3 of 4 orders in"), then **✓ Ordered**. Eating there with no orders ahead just shows "Eating there", before and after the night.
 
 ## Scaling servings
 
@@ -454,7 +456,7 @@ A meal can have one calendar event. Tap **Add to calendar** in its sheet (**Mana
 
 **Start prep by.** Where other events count down to leaving, a meal's event counts down to starting the cooking: "🍳 Start prep by 5:15 PM" on the Board, Now / Next, the calendar and a person's day, and in [transition reminders](../settings/family.md#transition-reminders) ("Quick one: Tuesday Tacos prep in 15 min. Wash your hands ⏲️", or with the recipe's first step: "Okay, time to cook Tuesday Tacos now. Brown the beef 🍅"). The time is the meal time minus the recipe's total time, or its prep time when it has no total, or 30 minutes when the recipe has neither (or the meal has no recipe). An event that starts when cooking starts is already at that time. It's for the meal's cook when one is set, otherwise for the event's people, and it never adds travel time. This works for an event you linked to a meal yourself too. The API has it as `prepAt` and `cookId` on `GET /api/events`.
 
-**On the calendar.** A meal's event shows 🍽️ before its title, and a ✓ once the meal is **Cooked** or **Ordered** ("6:00 PM · ✓ Cooked" in the week and day grids, just 🍽️✓ in a month cell); an order night shows "3 of 4 orders in" in the Day view, the Schedule and on its event's page until it's ordered. See [Meals on the calendar](calendar.md#meals-on-the-calendar). The API has it as `meal` on `GET /api/events` (`status`, `mealKind`, `restaurantId`, `eaterCount`, `orderCount`), so the calendar doesn't ask for each meal.
+**On the calendar.** A meal's event shows 🍽️ before its title, and a ✓ once the meal is **Cooked** or **Ordered** ("6:00 PM · ✓ Cooked" in the week and day grids, just 🍽️✓ in a month cell); an order night shows "3 of 4 orders in" in the Day view, the Schedule and on its event's page until it's ordered ("Eating there" instead when nobody's ordered ahead). See [Meals on the calendar](calendar.md#meals-on-the-calendar). The API has it as `meal` on `GET /api/events` (`status`, `mealKind`, `restaurantId`, `orderType`, `eaterCount`, `orderCount`), so the calendar doesn't ask for each meal.
 
 An event Kinwall made follows the meal, on whichever calendar it's on. Saving the meal with a new day, slot, time, title, notes or people updates the event, and deleting the meal deletes it. If you wrote your own description on the event, changing the meal's notes leaves it alone. If a synced calendar refuses the change (the account needs reconnecting, say), the meal isn't saved and the sheet says why; **Unlink** the event first if you want to change or delete the meal without it.
 

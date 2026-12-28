@@ -8,7 +8,7 @@ import type { Meal } from './meal-types.ts'
 import { EaterAvatars } from './MealSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
 import MealQuickSheet from './MealQuickSheet.tsx'
-import { ORDER_TYPE_LABEL, ordersLabel } from './orders.ts'
+import { ORDER_TYPE_LABEL, ordersSoFar } from './orders.ts'
 import Sheet from './Sheet.tsx'
 import { t, tc, tm, tn } from './i18n.ts'
 
@@ -30,7 +30,7 @@ export default function TodaysMeals({ now, meals: all }: { now: Date; meals: Mea
       <span className="snap-main"><span className="board-when">{tm(SLOT_LABEL[meal.slot])}{meal.plannedTime ? ` · ${formatTime(meal.plannedTime)}` : ''}{meal.id === next?.id ? ` · ${at(meal) >= minute ? tc('meal', 'Next') : tc('meal', 'Now')}` : ''}</span>
         <span className="snap-title">{meal.mealKind === 'dining_out' ? '↗ ' : ''}{meal.title}</span>
         <EaterAvatars ids={meal.eaterIds ?? []} members={members} />
-        <span className="snap-meta">{[meal.mealKind === 'dining_out' ? meal.orderType ? tm(ORDER_TYPE_LABEL[meal.orderType]) : t('Eating out') : null, meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length ? ordersLabel(meal) : null, meal.recipeSnapshot?.totalMinutes ? minutesLabel(meal.recipeSnapshot.totalMinutes) : null, cooks.length ? t('Cooking: {who}', { who: pickSummary(cooks.map(c => ({ value: c.id, label: `${c.avatar ?? ''} ${c.name}` })), cooks.map(c => c.id)) }) : null, meal.status !== 'planned' ? statusLabel(meal) : null].filter(Boolean).join(' · ')}</span>
+        <span className="snap-meta">{[meal.mealKind === 'dining_out' ? meal.orderType ? tm(ORDER_TYPE_LABEL[meal.orderType]) : t('Eating out') : null, ordersSoFar(meal), meal.recipeSnapshot?.totalMinutes ? minutesLabel(meal.recipeSnapshot.totalMinutes) : null, cooks.length ? t('Cooking: {who}', { who: pickSummary(cooks.map(c => ({ value: c.id, label: `${c.avatar ?? ''} ${c.name}` })), cooks.map(c => c.id)) }) : null, meal.status !== 'planned' ? statusLabel(meal) : null].filter(Boolean).join(' · ')}</span>
       </span>
       {hasRecipePhoto(meal) && <RecipePhoto id={meal.recipeId!} className="meal-thumb-board" />}
     </button></li>

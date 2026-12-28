@@ -118,6 +118,7 @@ test("meal orders: a restaurant shows nights coming up and each person's usual; 
   const f = fixture();
   const { sam, leo, place, meal } = await orderNight(f);
   await f.json(`/api/meals/${meal.id}/orders/${sam.id}`, 'PUT', { items: [{ name: 'Cheese slice', qty: 2 }] });
+  await f.json(`/api/meals/${meal.id}/orders/${leo.id}`, 'PUT', { items: [], note: 'Thinking' }); // just a note: not an order in yet
   let read = await f.json(`/api/restaurants/${place.id}`);
   assert.deepEqual(read.upcoming.map((u: any) => [u.mealId, u.orderType, u.orderCount, u.eaterIds.length]), [[meal.id, 'pickup', 1, 2]]);
   assert.deepEqual(read.lastOrders, []); // not ordered yet: no usual
@@ -132,7 +133,7 @@ test("meal orders: a restaurant shows nights coming up and each person's usual; 
   await to.json('/api/import', 'POST', backup);
   const again = await to.json(`/api/meals/${meal.id}`);
   assert.equal(again.restaurantId, place.id); assert.equal(again.orderType, 'pickup');
-  assert.deepEqual(again.orders.map((o: any) => [o.memberId, o.items[0].qty]), [[sam.id, 2]]);
+  assert.deepEqual(again.orders.map((o: any) => [o.memberId, o.items[0]?.qty, o.note]).sort((a: any[], b: any[]) => (a[0] === sam.id ? -1 : 1) - (b[0] === sam.id ? -1 : 1)), [[sam.id, 2, null], [leo.id, undefined, 'Thinking']]);
 });
 
 test('meal orders: asking for orders is limited to 10 times an hour per family', async () => {

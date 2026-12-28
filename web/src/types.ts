@@ -479,7 +479,7 @@ export interface EventInstance {
   cookId?: string | null // a meal's event: the first cook
   cookIds?: string[] // a meal's event: who's cooking, the people the prep countdown is for (older servers: cookId)
   /** The planned meal it's linked to (GET /api/events only), for the calendar's 🍽 marker; meal-date.ts mealEventStatus. */
-  meal?: { id: string; status: 'planned' | 'prepared'; mealKind: 'recipe' | 'freeform' | 'dining_out'; restaurantId: string | null; eaterCount: number; orderCount: number } | null
+  meal?: { id: string; status: 'planned' | 'prepared'; mealKind: 'recipe' | 'freeform' | 'dining_out'; restaurantId: string | null; orderType?: 'dine_in' | 'pickup' | 'delivery' | null; eaterCount: number; orderCount: number } | null
   hidden?: 'event' | 'series' | 'filter' | null // why the family doesn't see it (only with includeHidden, on parents' devices)
 }
 

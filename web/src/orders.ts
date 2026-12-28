@@ -1,5 +1,5 @@
 // Order nights' pure helpers (web/test/orders.test.ts): who orders, the order read off by item, and its text.
-import type { Meal, MealOrder, OrderItem, OrderType, Restaurant } from './meal-types.ts'
+import type { Meal, MealOrder, MealStatus, OrderItem, OrderType, Restaurant } from './meal-types.ts'
 import type { Me } from './types.ts'
 import { msg, t, tm, tn } from './i18n.ts'
 
@@ -14,6 +14,17 @@ export function orderPeople<P extends Person>(meal: Pick<Meal, 'eaterIds' | 'ord
   const ordered = new Set((meal.orders ?? []).map(o => o.memberId))
   return members.filter(m => (meal.eaterIds.length ? meal.eaterIds.includes(m.id) : true) || ordered.has(m.id))
 }
+
+export type OrderNightish = { restaurantId?: string | null; orderType?: OrderType | null; status: MealStatus; orders?: { items: unknown[] }[]; orderCount?: number }
+/** Eating there with nothing ordered ahead yet: the family orders at the table, so nobody's asked for an order. */
+export const ordersAtTable = (meal: OrderNightish) =>
+  meal.orderType === 'dine_in' && meal.status === 'planned' && !(meal.orderCount ?? (meal.orders ?? []).filter(o => o.items.length).length)
+/** The planner's and Board's "3 of 4 orders in" once the first order's in, until it's ordered; null eating there with none ordered ahead. */
+export const ordersSoFar = (meal: Pick<Meal, 'mealKind' | 'status' | 'orderType' | 'eaterIds' | 'orders'>) =>
+  meal.mealKind === 'dining_out' && meal.status === 'planned' && meal.orders?.length && !ordersAtTable(meal) ? ordersLabel(meal) : null
+/** A restaurant's Coming up night after its "how": ✓ Ordered, "3 of 4 orders in", or Planned eating there with none ordered ahead. */
+export const upcomingStatus = (u: Pick<NonNullable<Restaurant['upcoming']>[number], 'orderType' | 'status' | 'orderCount' | 'eaterIds'>) =>
+  u.status !== 'planned' ? `✓ ${t('Ordered')}` : ordersAtTable(u) ? t('Planned') : ordersInLabel(u.orderCount, u.eaterIds.length)
 
 /** "2 of 4 orders in" (or "1 order in" when nobody's picked as eating). */
 export function ordersLabel(meal: Pick<Meal, 'eaterIds' | 'orders'>): string {
