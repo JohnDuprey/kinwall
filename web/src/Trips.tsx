@@ -24,7 +24,7 @@ import { hashQuery } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
 import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
 import { CARE_EMOJI, dayPlan, legCalendarGap, stayCalendarGap, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
-import { Choose, errText, Faces, FlightNumberText, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
+import { Choose, errText, Faces, FlightNumberText, Labeled, Seps, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
 import { StopsPage, stopsSummary } from './TripStops.tsx'
 import { PlanPage, TravelPage } from './TripPlan.tsx'
@@ -487,20 +487,20 @@ export function PlanLine({ e, withDate = false }: { e: ReturnType<typeof dayPlan
     return <li className="trip-plan-line"><span className="trip-plan-time">{when(c.depart)}</span>
       <span aria-hidden="true" className="trip-plan-emoji">{LEG_EMOJI[e.leg.mode]}</span>
       <span className="trip-plan-main"><strong>{e.leg.title || [e.leg.from, e.leg.to].filter(Boolean).join(' → ')}</strong>
-        <span>{[day, c.arrive && (c.plusDays ? t('arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('arrives {time}', { time: c.arrive })), t('From Getting there')].filter(Boolean).join(' · ')}</span></span></li>
+        <Seps items={[day, c.arrive && (c.plusDays ? t('arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('arrives {time}', { time: c.arrive }))]} from={t('From Getting there')} /></span></li>
   }
   if (e.kind === 'checkin' || e.kind === 'checkout') {
     const name = e.option?.name ?? t('{place} stay · not chosen yet', { place: e.group.label })
     return <li className="trip-plan-line"><span className="trip-plan-time">{when(null)}</span>
       <span aria-hidden="true" className="trip-plan-emoji">{e.kind === 'checkin' ? '🔑' : '👋'}</span>
-      <span className="trip-plan-main"><strong>{e.kind === 'checkin' ? t('Arrive: {name}', { name }) : t('Leave: {name}', { name })}</strong><span>{[day, t('From Places to stay')].filter(Boolean).join(' · ')}</span></span></li>
+      <span className="trip-plan-main"><strong>{e.kind === 'checkin' ? t('Arrive: {name}', { name }) : t('Leave: {name}', { name })}</strong><Seps items={[day]} from={t('From Places to stay')} /></span></li>
   }
   if (e.kind !== 'item') return null
   const it = e.item
   const source = it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : t('Trip activity')
   return <li className="trip-plan-line"><span className="trip-plan-time">{when(e.time ? formatTime(e.time) : null)}</span>
     <span aria-hidden="true" className="trip-plan-emoji">{it.kind === 'outing' ? '🎟' : it.kind === 'meal' ? '🍽️' : it.kind === 'event' ? '📅' : '⭐'}</span>
-    <span className="trip-plan-main"><strong>{it.kind === 'activity' ? it.title : it.label}</strong><span>{[day, it.kind !== 'activity' && it.missing ? t('No longer there') : source].filter(Boolean).join(' · ')}</span></span></li>
+    <span className="trip-plan-main"><strong>{it.kind === 'activity' ? it.title : it.label}</strong><Seps items={[day, it.kind !== 'activity' && it.missing ? t('No longer there') : source]} /></span></li>
 }
 
 /** Add or edit a trip: its name, dates (or the family's own words for when), where, about and who's

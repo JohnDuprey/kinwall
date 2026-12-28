@@ -145,9 +145,9 @@ Each leg can keep: how, a name, from and to, when it leaves and arrives, **the t
 
 One day per date of the trip, then **Things to do there** (ideas not on a day yet). A day shows only what's tied to this trip:
 
-* **Legs** and **arrive / leave** for each stay, from their own records (marked **From Getting there**, **From Places to stay**).
-* **Trip activities**: things to do there. Kids can **Suggest something** (it lands in Things to do there, "Maya's idea"); grown-ups add, edit and put things on a day. Everyone marks activities 👀 or ⭐.
-* **Linked** outings, meals and calendar events (**Link from Outings, Meals or the calendar**, grown-ups). The outing, meal or event stays where it is, keeps its own date and marks, and the trip shows it with **From Outings**, **From Meals** or **From the calendar**. It's never copied. If it's deleted, the trip keeps its name with **No longer there**. A linked meal shows the trip's name ("🌊 Summer road trip") in the Meals week, and a linked or added event shows the trip, with **Open the trip**.
+* **Legs** and **arrive / leave** for each stay, from their own records (marked **From Getting there**, **From Places to stay**; phones leave those two words out to save room).
+* **Trip activities**: things to do there. Kids can **Suggest something** (**Suggest** on a phone; it lands in Things to do there, "Maya's idea"); grown-ups add, edit and put things on a day. Everyone marks activities 👀 or ⭐.
+* **Linked** outings, meals and calendar events (**Link from Outings, Meals or the calendar**, grown-ups; just **Link** on a phone, beside **+ Add**). The outing, meal or event stays where it is, keeps its own date and marks, and the trip shows it with **From Outings**, **From Meals** or **From the calendar**. It's never copied. If it's deleted, the trip keeps its name with **No longer there**. A linked meal shows the trip's name ("🌊 Summer road trip") in the Meals week, and a linked or added event shows the trip, with **Open the trip**.
 
 Home meals on those dates never appear unless someone links them, so a parent staying home doesn't see their dinners in someone else's trip.
 

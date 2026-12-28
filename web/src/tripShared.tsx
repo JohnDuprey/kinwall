@@ -1,6 +1,6 @@
 // Pieces Trips.tsx and Away.tsx share: who's acting on this device, the listing picture, a "where's
 // this clock" zone field and a row of faces.
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { actingMember } from './actingAs.ts'
@@ -112,6 +112,17 @@ export function Labeled({ label, children }: { label: string; children: (id: str
 }
 
 export { Choose } from './PickField.tsx'
+
+/** Parts of a line joined by “·”. They wrap as whole parts, and a part that starts a line drops its
+ * “·” (clipped), so no separator is left at a line's start or end. `from` is where a plan line came
+ * from, left out on phones (trips.css). */
+export function Seps({ items, from, className }: { items: ReactNode[]; from?: string; className?: string }) {
+  const shown = items.filter(x => x != null && x !== false && x !== '')
+  if (!shown.length && !from) return null
+  return <span className={className ? `trip-seps ${className}` : 'trip-seps'}><span>
+    {shown.map((x, i) => <span key={i}>{x}</span>)}{from && <span className="trip-plan-from">{from}</span>}
+  </span></span>
+}
 
 /** A flight's airline and number; a link to its live status when there is one (opens outside the
  * app, in the phone apps' in-app browser). */
