@@ -3,7 +3,7 @@ import { pickSummary } from './pick.ts'
 import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { Choose } from './PickField.tsx'
 import { withHashParam } from './hashQuery.ts'
-import { mealLinkStep } from './mealLink.ts'
+import { linkAnswer, mealLinkStep } from './mealLink.ts'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { filterSortLabel, LoadError, reducedMotion, Segmented } from './a11y.tsx'
@@ -216,17 +216,30 @@ export default function Meals() {
   // A linked meal (#/meals?meal=: notifications, Spotlight, Siri) opens like a tap here, once access and the library are known.
   const linkedMeal = me && pendingMeal && (recipesLoaded || recipeError) ? meals?.find(meal => meal.id === pendingMeal) : null
   // Not in this week (no date in the link, or the meal moved since): read it and show its own week,
-  // once. Deleted or not for this device: say so and stay on this week.
+  // once. Deleted or not for this device, or no answer: say which, and stay on this week.
   const mealLink = mealLinkStep(pendingMeal, meals ?? null, mealLinkLooked === mealLinkSeq)
+  const mealLinkNow = useRef({ seq: 0, id: null as string | null }) // the link being opened, for a slow answer to check against
+  useEffect(() => { mealLinkNow.current = { seq: mealLinkSeq, id: pendingMeal } }, [mealLinkSeq, pendingMeal])
   useEffect(() => {
-    const seq = mealLinkSeq
+    const seq = mealLinkSeq, id = pendingMeal, shown = anchor
     if (mealLink === 'drop') { setPendingMeal(null); setPendingOrders(false) }
-    if (mealLink !== 'look' || !pendingMeal || mealLinkFetching.current === seq) return
+    if (mealLink !== 'look' || !id || mealLinkFetching.current === seq) return
     mealLinkFetching.current = seq
-    // Its week (the one showing, if this week's list was just out of date: read it again).
-    api.getMeal(pendingMeal).then(meal => { if (meal.date >= from && meal.date <= to) setTick(n => n + 1); else { setMealLinkLooked(seq); setAnchor(meal.date) } })
-      .catch(() => { setMealLinkLooked(seq); setPendingMeal(null); setPendingOrders(false); toast(t('Couldn’t open that meal. It may have been deleted.'), true) })
-  }, [mealLink, pendingMeal, mealLinkSeq]) // eslint-disable-line react-hooks/exhaustive-deps -- once per link step; from/to are read when it looks
+    const answer = (error?: unknown) => linkAnswer(mealLinkNow.current.seq === seq && mealLinkNow.current.id === id, error)
+    // Its week (the one showing, if this week's list was just out of date: read it again), unless
+    // someone has gone to another week meanwhile.
+    api.getMeal(id).then(meal => {
+      if (answer() === 'ignore') return
+      if (meal.date >= from && meal.date <= to) return setTick(n => n + 1)
+      setMealLinkLooked(seq)
+      setAnchor(a => a === shown ? meal.date : a)
+    }, (e: unknown) => {
+      const a = answer(e)
+      if (a === 'ignore') return
+      setMealLinkLooked(seq); setPendingMeal(null); setPendingOrders(false)
+      toast(a === 'gone' ? t('Couldn’t open that meal. It may have been deleted.') : t('Couldn’t open that meal. Check your connection and try again.'), true)
+    })
+  }, [mealLink, pendingMeal, mealLinkSeq]) // eslint-disable-line react-hooks/exhaustive-deps -- once per link step; from/to/anchor are read when it looks
   const shownMeal = openMeal ?? linkedMeal
   const bySlot = new Map<string, Meal[]>()
   for (const meal of (meals ?? []).filter(meal => mealForMember(meal, shownMemberIds, !helperDevice))) { const key = `${meal.date}:${meal.slot}`; bySlot.set(key, [...(bySlot.get(key) ?? []), meal]) }

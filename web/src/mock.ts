@@ -1617,7 +1617,7 @@ export const mock = {
   getEventItems: async (eventId: string) => listItems.filter(i => i.eventId === eventId)
     .sort((a, b) => Number(a.done) - Number(b.done) || a.sort - b.sort)
     .map(i => ({ ...i, listName: lists.find(l => l.id === i.listId)?.name ?? '' })),
-  getEvent: async (id: string) => { const e = events.find(x => x.id === id); if (!e) throw new Error('not found'); return e },
+  getEvent: async (id: string) => { const e = events.find(x => x.id === id); if (!e) throw new ApiError(404, 'not found'); return e },
   createEvent: async (body: Partial<EventInstance>) => {
     const cal = calendars.find(c => c.id === body.calendarId)
     const ev: EventInstance = {
