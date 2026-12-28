@@ -195,21 +195,28 @@ async function askGrownUps(c: Ctx, key: string, memberIds: string[], minutes: nu
 export async function schoolFromChore(c: Ctx, chore: { id: string; title: string; school_subject_id?: string | null; school_minutes?: number | null; timer_minutes?: number | null }, date: string, memberId: string | null | undefined, parentApproved = false): Promise<void> {
   if (!chore.school_subject_id || await off(c)) return;
   const db = c.env.DB;
+  if ((await db.prepare('SELECT school_logged FROM chore_completions WHERE chore_id = ? AND date = ?').bind(chore.id, date).first<{ school_logged: number }>())?.school_logged) return;
   const kid = memberId ? await db.prepare('SELECT approve_logs FROM school_kids WHERE member_id = ?').bind(memberId).first<{ approve_logs: number }>() : null;
   // Credited to no one in particular, or to someone not in school (a grown-up): no kid keeps time a re-tick took from them.
   if (!memberId || !kid) return unschoolFromChore(c, chore.id, date);
   const pending = !parentApproved && !(await isParent(c)) && !!kid?.approve_logs ? 1 : 0;
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
-  const logged = await db.prepare('INSERT INTO school_logs (id, group_id, member_id, subject_id, date, minutes, title, pending, created_by, created_at, updated_at, chore_id, chore_date) VALUES (?, ?, ?, (SELECT id FROM school_subjects WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(chore_id, chore_date) WHERE chore_id IS NOT NULL DO UPDATE SET member_id = excluded.member_id, pending = excluded.pending, updated_at = excluded.updated_at WHERE school_logs.member_id <> excluded.member_id RETURNING id')
-    .bind(id, id, memberId, chore.school_subject_id, date, chore.school_minutes ?? chore.timer_minutes ?? 30, chore.title, pending, (await actorOf(c)).memberId, now, now, chore.id, date).first<{ id: string }>();
+  const [result] = await db.batch([db.prepare('INSERT INTO school_logs (id, group_id, member_id, subject_id, date, minutes, title, pending, created_by, created_at, updated_at, chore_id, chore_date) SELECT ?, ?, ?, (SELECT id FROM school_subjects WHERE id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ? AND school_logged = 1) ON CONFLICT(chore_id, chore_date) WHERE chore_id IS NOT NULL DO UPDATE SET member_id = excluded.member_id, pending = excluded.pending, updated_at = excluded.updated_at WHERE school_logs.member_id <> excluded.member_id RETURNING id')
+    .bind(id, id, memberId, chore.school_subject_id, date, chore.school_minutes ?? chore.timer_minutes ?? 30, chore.title, pending, (await actorOf(c)).memberId, now, now, chore.id, date, chore.id, date),
+    db.prepare('UPDATE chore_completions SET school_logged = 1 WHERE chore_id = ? AND date = ? AND school_logged = 0').bind(chore.id, date),
+  ]);
+  const logged = result.results[0] as { id: string } | undefined;
   if (logged) emit(c, 'school.changed', { id: logged.id, kind: 'log', memberIds: [memberId], pending: !!pending, choreId: chore.id });
   if (logged && pending) await askGrownUps(c, `school:${chore.id}:${date}:${memberId}`, [memberId], chore.school_minutes ?? chore.timer_minutes ?? 30, chore.school_subject_id);
 }
 /** A schoolwork tick undone: the school time it logged goes too. */
 export async function unschoolFromChore(c: Ctx, choreId: string, date: string): Promise<void> {
-  const r = await c.env.DB.prepare('DELETE FROM school_logs WHERE chore_id = ? AND chore_date = ?').bind(choreId, date).run();
-  if (r.meta.changes) emit(c, 'school.changed', { id: choreId, kind: 'log', deleted: true, choreId });
+  const [r] = await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM school_logs WHERE chore_id = ? AND chore_date = ? AND NOT EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ? AND school_logged = 1) RETURNING id').bind(choreId, date, choreId, date),
+    c.env.DB.prepare('UPDATE chore_completions SET school_logged = 1 WHERE chore_id = ? AND date = ? AND school_logged = 0').bind(choreId, date),
+  ]);
+  if (r.results.length) emit(c, 'school.changed', { id: choreId, kind: 'log', deleted: true, choreId });
 }
 
 // ---- Subjects ----------------------------------------------------------------------------------

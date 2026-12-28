@@ -132,19 +132,20 @@ export async function logDone(db: KinwallDb, jobId: string, d: DoneInput): Promi
   if (!job) return null;
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await db.batch([
-    db.prepare('INSERT INTO upkeep_log (id, job_id, thing_id, title, done_on, member_id, contact_id, cost_cents, reading, reading_unit, notes, chore_id, created_by, created_at, created_key_id, chore_date, undo_state, pet_ids) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(id, jobId, job.thing_id, job.title, d.doneOn, d.memberId ?? null, d.contactId ?? null, d.costCents ?? null, d.reading ?? null, d.reading != null ? d.readingUnit ?? 'mi' : null, d.notes?.trim() || null, d.choreId ?? null, d.createdBy ?? null, now, d.createdKeyId ?? null, d.choreDate ?? null, JSON.stringify({ snoozedUntil: job.snoozed_until, skippedUntil: job.skipped_until, calendarEventId: job.calendar_event_id }), job.pet_ids),
-    db.prepare('UPDATE upkeep_jobs SET snoozed_until = NULL, skipped_until = NULL, calendar_event_id = NULL, updated_at = ? WHERE id = ?').bind(now, jobId),
-    ...(d.choreId && d.choreDate ? [db.prepare('DELETE FROM upkeep_pending WHERE chore_id = ? AND date = ?').bind(d.choreId, d.choreDate)] : []),
+  const [inserted] = await db.batch([
+    db.prepare('INSERT INTO upkeep_log (id, job_id, thing_id, title, done_on, member_id, contact_id, cost_cents, reading, reading_unit, notes, chore_id, created_by, created_at, created_key_id, chore_date, undo_state, pet_ids) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ? AND upkeep_logged = 1) RETURNING id')
+      .bind(id, jobId, job.thing_id, job.title, d.doneOn, d.memberId ?? null, d.contactId ?? null, d.costCents ?? null, d.reading ?? null, d.reading != null ? d.readingUnit ?? 'mi' : null, d.notes?.trim() || null, d.choreId ?? null, d.createdBy ?? null, now, d.createdKeyId ?? null, d.choreDate ?? null, JSON.stringify({ snoozedUntil: job.snoozed_until, skippedUntil: job.skipped_until, calendarEventId: job.calendar_event_id }), job.pet_ids, d.choreId ?? null, d.choreDate ?? null),
+    db.prepare('UPDATE upkeep_jobs SET snoozed_until = NULL, skipped_until = NULL, calendar_event_id = NULL, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM upkeep_log WHERE id = ?)').bind(now, jobId, id),
+    ...(d.choreId && d.choreDate ? [db.prepare('UPDATE chore_completions SET upkeep_logged = 1 WHERE chore_id = ? AND date = ? AND upkeep_logged = 0 AND EXISTS (SELECT 1 FROM upkeep_log WHERE id = ?)').bind(d.choreId, d.choreDate, id), db.prepare('DELETE FROM upkeep_pending WHERE chore_id = ? AND date = ? AND EXISTS (SELECT 1 FROM upkeep_log WHERE id = ?)').bind(d.choreId, d.choreDate, id)] : []),
   ]);
-  return id;
+  return inserted.results.length ? id : null;
 }
 
 /** A kid's upkeep chore was ticked off (routes/chores.ts completeChore and approve): the job is
  * logged as done by them that day, once. Returns the Done (for the upkeep.done webhook), or null
  * for any other chore. */
 export async function logFromChore(db: KinwallDb, choreId: string, date: string, memberId: string | null, input: Partial<DoneInput> = {}): Promise<{ id: string; jobId: string; thingId: string | null; title: string; doneOn: string; memberId: string | null } | null> {
+  if ((await db.prepare('SELECT upkeep_logged FROM chore_completions WHERE chore_id = ? AND date = ?').bind(choreId, date).first<{ upkeep_logged: number }>())?.upkeep_logged) return null;
   const job = await db.prepare('SELECT id, title, thing_id FROM upkeep_jobs WHERE handed_chore_id = ?').bind(choreId).first<{ id: string; title: string; thing_id: string | null }>();
   if (!job) return null;
   if (await db.prepare('SELECT id FROM upkeep_log WHERE chore_id = ? AND coalesce(chore_date, done_on) = ?').bind(choreId, date).first()) return null;

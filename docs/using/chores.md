@@ -181,6 +181,7 @@ A chore can wait for a parent's OK before it counts. Ticks from wall screens and
 
 * `needsApproval` (`true`, `false` or `null` to follow the person) and `approveTimedPlay` on `POST/PATCH /api/chores`; `needsApproval` on `POST/PATCH /api/members` (always `false` for a member with `grownUp: true`).
 * `POST /api/chores/{id}/complete` answers `{ok, pending}`. `GET /api/chores/day` has `pending` and `rejection` (`{note, at}` or `null`); `completed` is true only once approved.
+* Sending the same scheduled completion again keeps its current approval and points, without repeating notifications or resetting its checklist again. If saving its school or upkeep history was interrupted, a retry finishes that step without replacing history someone later edited or removed. Approving a tick saved before an upgrade or restored from a backup also saves its school and upkeep history. After **Undo** or **Not yet**, ticking it again sends a new completion.
 * Parent devices only (admin keys): `GET /api/chores/pending`, `POST /api/chores/{id}/approve {date}` (answers `{ok, points}`), `POST /api/chores/{id}/reject {date, note?}`.
 * Webhooks: `chore.pending` when a tick waits, `chore.completed` only when it's approved, `chore.rejected` on **Not yet**. See [Webhooks](../integrations/webhooks.md#events).
 * MCP: `list_pending_approvals`, `approve_chore`, `reject_chore`, and `needsApproval`/`approveTimedPlay` on `create_chore` and `update_chore`.

@@ -4,6 +4,8 @@
 // a kid's job becomes a chore whose tick logs it; supplies go on the shopping list once; the morning
 // notes go out once each; webhooks carry no cost; the feature switch takes it all away.
 import { test } from 'node:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { runMigrations } from '../src/migrate.ts';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createApp } from '../src/app.ts';
@@ -15,9 +17,10 @@ import { addDays } from '../src/upkeep-rules.ts';
 const MIGRATIONS_DIR = path.join(import.meta.dirname, '..', 'migrations');
 const ADMIN = 'kw_test_admin';
 
-async function setup() {
+async function setup({ beforeProgress = false } = {}) {
   const db = openDb(':memory:');
-  applyMigrations(db, MIGRATIONS_DIR);
+  if (beforeProgress) await runMigrations(db, readdirSync(MIGRATIONS_DIR).filter(name => name.endsWith('.sql') && !name.startsWith('0192_')).map(name => ({ name, sql: readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8') })));
+  else applyMigrations(db, MIGRATIONS_DIR);
   db.prepare("INSERT INTO settings (key, value) VALUES ('timezone', 'UTC')").run();
   const env = { DB: db, ADMIN_API_KEY: ADMIN, PUBLIC_URL: 'http://localhost', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } as unknown as Env;
   const app = createApp();
@@ -353,6 +356,54 @@ test('upkeep: rejection discards the pending day before a parent logs the work',
   } finally { await t.restore(); }
 });
 
+test('upkeep: completion replays preserve pending details; changed details still save', async () => {
+  const t = await setup();
+  try {
+    await t.req(`/api/members/${t.leo.id}`, 'PATCH', { needsApproval: true });
+    const job = (await t.req('/api/upkeep/jobs', 'POST', { title: 'Test the smoke alarms', every: 1, unit: 'month', memberId: t.leo.id, chorePoints: 5 })).json;
+    await runUpkeep(t.env, t.env.DB, new Date(`${t.today}T09:30:00Z`), 'UTC', t.ctx);
+    const choreId = (await t.req(`/api/upkeep/jobs/${job.id}`)).json.handedChoreId;
+    const doneOn = addDays(t.today, -1);
+    const done = () => t.req(`/api/upkeep/jobs/${job.id}/done`, 'POST', { doneOn }, t.leoKey);
+    for (const r of await Promise.all([done(), done(), done()])) assert.equal(r.json.pending, true);
+    const pending = t.db.prepare('SELECT * FROM upkeep_pending WHERE chore_id = ?').bind(choreId).first();
+    assert.equal((await t.req(`/api/chores/${choreId}/complete`, 'POST', { date: t.today }, t.leoKey)).json.pending, true);
+    assert.deepEqual(t.db.prepare('SELECT * FROM upkeep_pending WHERE chore_id = ?').bind(choreId).first(), pending, 'a plain retry preserves the actual upkeep day');
+    assert.equal((await t.req(`/api/upkeep/jobs/${job.id}/done`, 'POST', { doneOn: t.today }, t.leoKey)).json.pending, true);
+    const details = t.db.prepare('SELECT input FROM upkeep_pending WHERE chore_id = ?').bind(choreId).first<{ input: string }>()!;
+    assert.equal(JSON.parse(details.input).doneOn, t.today, 'an explicit change still saves');
+    assert.equal((await t.req(`/api/chores/${choreId}/approve`, 'POST', { date: t.today })).status, 200);
+    const log = t.db.prepare('SELECT * FROM upkeep_log WHERE chore_id = ?').bind(choreId).all();
+    assert.equal(log.results.length, 1);
+    assert.deepEqual((await t.req(`/api/chores/${choreId}/complete`, 'POST', { date: t.today }, t.leoKey)).json, { ok: true, pending: false });
+    assert.deepEqual(t.db.prepare('SELECT * FROM upkeep_log WHERE chore_id = ?').bind(choreId).all(), log);
+  } finally { await t.restore(); }
+});
+
+test('upkeep: post-save failure recovers its log without overwriting edits or resurrecting deletion', async () => {
+  const t = await setup();
+  try {
+    const job = (await t.req('/api/upkeep/jobs', 'POST', { title: 'Test smoke alarms', every: 1, unit: 'month', memberId: t.leo.id, chorePoints: 5 })).json;
+    await runUpkeep(t.env, t.env.DB, new Date(`${t.today}T09:30:00Z`), 'UTC', t.ctx);
+    const id = (await t.req(`/api/upkeep/jobs/${job.id}`)).json.handedChoreId;
+    const tick = () => t.req(`/api/chores/${id}/complete`, 'POST', { date: t.today }, t.leoKey);
+    const prepare = t.db.prepare.bind(t.db);
+    t.db.prepare = sql => {
+      if (sql.startsWith('SELECT upkeep_logged')) throw new Error('injected log failure');
+      return prepare(sql);
+    };
+    assert.equal((await tick()).status, 500);
+    t.db.prepare = prepare;
+    assert.equal((await tick()).status, 200);
+    prepare('UPDATE upkeep_log SET notes = ? WHERE chore_id = ?').bind('Checked by Alex', id).run();
+    await tick();
+    assert.equal(prepare('SELECT notes FROM upkeep_log WHERE chore_id = ?').bind(id).first<{ notes: string }>()!.notes, 'Checked by Alex');
+    prepare('DELETE FROM upkeep_log WHERE chore_id = ?').bind(id).run();
+    await tick();
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM upkeep_log WHERE chore_id = ?').bind(id).first<{ n: number }>()!.n, 0);
+  } finally { await t.restore(); }
+});
+
 test('upkeep: restoring a thing preserves individually archived jobs and their backup', async () => {
   const t = await setup();
   try {
@@ -458,3 +509,45 @@ test('upkeep: the export and the photo backup zip bring it all back', async () =
     assert.deepEqual([entry.costCents, entry.notes, entry.files.map((f: any) => f.name)], [3999, 'Model WF-2', ['receipt.png']]);
   } finally { await b.restore(); }
 });
+
+for (const origin of ['before migration', 'old SQL after migration', 'import'] as const) {
+  test(`upkeep approval: pending completion from ${origin} logs upkeep and school once`, async () => {
+    const t = await setup({ beforeProgress: origin === 'before migration' });
+    try {
+      const features = (await t.req('/api/settings')).json.features;
+      await t.req('/api/settings', 'PATCH', { features: { ...features, school: true } });
+      await t.req(`/api/school/kids/${t.leo.id}`, 'PUT', { mode: 'home' });
+      const job = (await t.req('/api/upkeep/jobs', 'POST', { title: 'Test smoke alarms', every: 1, unit: 'month', memberId: t.leo.id, chorePoints: 5 })).json;
+      await runUpkeep(t.env, t.env.DB, new Date(`${t.today}T09:30:00Z`), 'UTC', t.ctx);
+      const choreId = (await t.req(`/api/upkeep/jobs/${job.id}`)).json.handedChoreId;
+      assert.equal((await t.req(`/api/chores/${choreId}`, 'PATCH', { schoolSubjectId: 'ss-reading' })).status, 200);
+      // Deliberately omit progress columns, exactly as an older writer does.
+      t.db.prepare("INSERT INTO chore_completions (id, chore_id, date, member_id, completed_at, points_awarded, status) VALUES (?,?,?,?,?,0,'pending')")
+        .bind(crypto.randomUUID(), choreId, t.today, t.leo.id, new Date().toISOString()).run();
+      if (origin === 'before migration') applyMigrations(t.db, MIGRATIONS_DIR);
+      if (origin === 'import') {
+        const file = (await t.req('/api/export')).json;
+        t.db.prepare('DELETE FROM chore_completions WHERE chore_id = ?').bind(choreId).run();
+        assert.equal((await t.req('/api/import', 'POST', file)).status, 200);
+      }
+      const progress = () => t.db.prepare('SELECT upkeep_logged, school_logged FROM chore_completions WHERE chore_id = ?').bind(choreId).first<{ upkeep_logged: number; school_logged: number }>();
+      assert.deepEqual({ ...progress() }, { upkeep_logged: 1, school_logged: 1 });
+      const approve = () => t.req(`/api/chores/${choreId}/approve`, 'POST', { date: t.today });
+      assert.equal((await approve()).status, 200);
+      const counts = () => ['upkeep_log', 'school_logs'].map(table => t.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE chore_id = ?`).bind(choreId).first<{ n: number }>()!.n);
+      assert.deepEqual(counts(), [1, 1]);
+      assert.equal((await approve()).status, 404);
+      const replay = () => t.req(`/api/chores/${choreId}/complete`, 'POST', { date: t.today }, t.leoKey);
+      assert.equal((await replay()).status, 200);
+      assert.deepEqual(counts(), [1, 1]);
+      t.db.prepare("UPDATE upkeep_log SET notes = 'Checked by Alex' WHERE chore_id = ?").bind(choreId).run();
+      t.db.prepare('UPDATE school_logs SET minutes = 99 WHERE chore_id = ?').bind(choreId).run();
+      await replay();
+      assert.equal(t.db.prepare('SELECT notes FROM upkeep_log WHERE chore_id = ?').bind(choreId).first<{ notes: string }>()!.notes, 'Checked by Alex');
+      assert.equal(t.db.prepare('SELECT minutes FROM school_logs WHERE chore_id = ?').bind(choreId).first<{ minutes: number }>()!.minutes, 99);
+      for (const table of ['upkeep_log', 'school_logs']) t.db.prepare(`DELETE FROM ${table} WHERE chore_id = ?`).bind(choreId).run();
+      await replay();
+      assert.deepEqual(counts(), [0, 0]);
+    } finally { await t.restore(); }
+  });
+}
