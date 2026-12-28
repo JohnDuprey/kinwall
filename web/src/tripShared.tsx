@@ -10,6 +10,7 @@ import { todayKeyInTz } from './date.ts'
 import { t } from './i18n.ts'
 import { onMinute } from './minuteTick.ts'
 import { timezoneList, tzCity, tzInfo, tzName, tzOrder } from './timezone.ts'
+import type { FlightNumber } from './trips.ts'
 import type { Member } from './types.ts'
 
 export const TRIPS_CHANGED = 'kinwall:trips'
@@ -111,3 +112,9 @@ export function Labeled({ label, children }: { label: string; children: (id: str
 }
 
 export { Choose } from './PickField.tsx'
+
+/** A flight's airline and number; a link to its live status when there is one (opens outside the
+ * app, in the phone apps' in-app browser). */
+export function FlightNumberText({ n }: { n: FlightNumber }) {
+  return n.url ? <a className="text-link trip-track" href={n.url} target="_blank" rel="noopener noreferrer" aria-label={t('Track {flight}', { flight: n.label })}>{n.label}<span aria-hidden="true"> ↗</span></a> : <>{n.label}</>
+}

@@ -3,7 +3,7 @@
 // final choice and, separately, Booked or Confirmed with family. Prices show as listed and are never
 // added up. A family home needs only a name. Booking details come from the server only to devices
 // this trip allows.
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Segmented } from './a11y.tsx'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
@@ -15,7 +15,8 @@ import { t, tn } from './i18n.ts'
 import { changedFields, costLabel, longDay, nights, pollOptionFor, sortableByPrice, STAY_EMOJI, stayOfVote, tally, tripWhen } from './trips.ts'
 import { Choose, errText, StayPhoto, useActingAs, useTripWho } from './tripShared.tsx'
 import type { TripApi } from './Trips.tsx'
-import type { LinkPreview, PriceBasis, StayBooking, StayCost, StayDetails, StayGroup, StayKind, StayOption, StayOptionInput, TripCan } from './trip-types.ts'
+import { useCalendarAsk } from './TripCalendar.tsx'
+import type { LinkPreview, PriceBasis, StayBooking, StayCost, StayDetails, StayGroup, StayKind, StayOption, StayOptionInput, Trip, TripCan } from './trip-types.ts'
 
 /** Stays in their own order, then by when you arrive (no date last). */
 export const byStayOrder = (a: StayGroup, b: StayGroup) => a.sort - b.sort || (a.checkIn ?? '9999').localeCompare(b.checkIn ?? '9999')
@@ -25,6 +26,7 @@ const kindLabel = (k: StayKind) => k === 'rental' ? t('Rental home') : k === 'ho
 export function StaysPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const { trip } = t_
   const [group, setGroup] = useState<StayGroup | 'new' | null>(null)
+  const ask = useCalendarAsk(t_, can, c => setGroup(trip.stayGroups.find(g => g.options.some(o => o.id === c.id)) ?? null))
   return <>
     <div className="meals-heading"><div><h2 className="page-title">{t('Places to stay')}</h2><p className="field-hint">{trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
       {can.addStays && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setGroup('new')}><PlusIcon /> {t('Add a stay')}</button></div>}
@@ -32,12 +34,13 @@ export function StaysPage({ t_, can }: { t_: TripApi; can: TripCan }) {
     {!can.addStays && <p className="field-hint">{t('Only grown-ups add places to stay. You can vote when a vote is open.')}</p>}
     {!trip.stayGroups.length && <div className="state-card"><p>{t('No stays yet. A stay is where you sleep for some nights: a stop on the way, or the whole trip.')}</p>
       {can.addStays && <button className="btn btn-primary trip-fit" onClick={() => setGroup('new')}><PlusIcon /> {t('Add a stay')}</button>}</div>}
-    {[...trip.stayGroups].sort(byStayOrder).map(g => <StayGroupSection key={g.id} g={g} t_={t_} can={can} single={trip.stayGroups.length === 1} onEdit={() => setGroup(g)} />)}
+    {[...trip.stayGroups].sort(byStayOrder).map(g => <StayGroupSection key={g.id} g={g} t_={t_} can={can} ask={ask} single={trip.stayGroups.length === 1} onEdit={() => setGroup(g)} />)}
     {group && <StayGroupSheet group={group === 'new' ? null : group} t_={t_} onClose={() => setGroup(null)} />}
+    {ask.sheet}
   </>
 }
 
-function StayGroupSection({ g, t_, can, single, onEdit }: { g: StayGroup; t_: TripApi; can: TripCan; single: boolean; onEdit: () => void }) {
+function StayGroupSection({ g, t_, can, ask, single, onEdit }: { g: StayGroup; t_: TripApi; can: TripCan; ask: ReturnType<typeof useCalendarAsk>; single: boolean; onEdit: () => void }) {
   const { trip, save, busy } = t_
   const { members, settings } = useApp()
   const dialog = useDialog()
@@ -96,14 +99,14 @@ function StayGroupSection({ g, t_, can, single, onEdit }: { g: StayGroup; t_: Tr
     <div className="trip-stay-cards">{options.map(o => <StayCard key={o.id} o={o} g={g} busy={busy} chosen={g.chosenOptionId === o.id}
       votes={g.poll?.votes.filter(v => stayOfVote(g.poll!, v.optionId) === o.id && g.poll!.voterIds.includes(v.memberId)).map(v => v.memberId) ?? []}
       canVote={open && can.vote && !!acting.who && !!g.poll?.voterIds.includes(acting.who)} mine={myVote === o.id} onVote={() => void vote(o.id)} canChoose={can.choose} onChoose={() => void choose(o)} onUnchoose={() => void choose(null)}
-      onEdit={can.edit ? () => setAdding(o) : undefined} />)}</div>
-    {adding && <PlaceSheet option={adding === 'new' ? null : adding} group={g} t_={t_} onClose={() => setAdding(null)} />}
+      calendar={g.chosenOptionId === o.id ? ask.status(`stay:${o.id}`) : null} onEdit={can.edit ? () => setAdding(o) : undefined} />)}</div>
+    {adding && <PlaceSheet option={adding === 'new' ? null : adding} group={g} t_={t_} onClose={() => setAdding(null)} onBooked={ask.booked} />}
   </section>
 }
 
-function StayCard({ o, g, busy, chosen, votes, canVote, mine, onVote, canChoose, onChoose, onUnchoose, onEdit }: {
+function StayCard({ o, g, busy, chosen, votes, canVote, mine, onVote, canChoose, onChoose, onUnchoose, calendar, onEdit }: {
   o: StayOption; g: StayGroup; busy: boolean; chosen: boolean; votes: string[]; canVote: boolean; mine: boolean
-  onVote: () => void; canChoose: boolean; onChoose: () => void; onUnchoose: () => void; onEdit?: () => void
+  onVote: () => void; canChoose: boolean; onChoose: () => void; onUnchoose: () => void; calendar: ReactNode; onEdit?: () => void
 }) {
   const { members } = useApp()
   const name = (id: string | null) => members.find(m => m.id === id)?.name ?? t('someone')
@@ -134,6 +137,7 @@ function StayCard({ o, g, busy, chosen, votes, canVote, mine, onVote, canChoose,
         {d.manageUrl && <p><a href={d.manageUrl} target="_blank" rel="noopener noreferrer">{t('Manage booking')}</a></p>}
       </div>}
       {!d && o.hasDetails && <p className="field-hint">{t('🔒 Booking details are for grown-ups.')}</p>}
+      {calendar}
       <div className="trip-stay-btns">
         {o.sourceUrl && <a className="btn btn-secondary trip-fit" href={o.sourceUrl} target="_blank" rel="noopener noreferrer"><ExternalIcon width={18} height={18} /> {o.siteName ? t('Open on {site}', { site: o.siteName }) : t('Open listing')}</a>}
         {canVote && <button type="button" className="btn btn-secondary trip-fit outing-level" aria-pressed={mine} disabled={busy} onClick={onVote}>{mine ? t('✓ Your vote') : t('Vote for this')}</button>}
@@ -214,7 +218,7 @@ function fromMinor(p: StayOption['price']): string {
 
 /** Add or edit a place to stay: from a link (read into an editable preview; nothing is saved until
  * Add, and a link that can't be read still saves) or by hand. A family home needs only a name. */
-function PlaceSheet({ option, group, t_: { trip, save }, onClose }: { option: StayOption | null; group: StayGroup; t_: TripApi; onClose: () => void }) {
+function PlaceSheet({ option, group, t_: { trip, save }, onClose, onBooked }: { option: StayOption | null; group: StayGroup; t_: TripApi; onClose: () => void; onBooked: (next: Trip, key: string) => void }) {
   const { settings } = useApp()
   const who = useTripWho()
   const dialog = useDialog()
@@ -265,9 +269,14 @@ function PlaceSheet({ option, group, t_: { trip, save }, onClose }: { option: St
     setBusy(true); setError('')
     const edits = option ? changedFields(option as unknown as Record<string, unknown>, body as Record<string, unknown>) : body
     if (option && !Object.keys(edits).length) { setBusy(false); onClose(); return }
-    const ok = await save(rev => option ? api.updateTripPart(trip.id, 'stays', option.id, rev, edits) : api.addTripPart(trip.id, 'stays', rev, body), t('Saved: {name}', { name: body.name! }))
+    let next = null as Trip | null
+    const ok = await save(async rev => (next = await (option ? api.updateTripPart(trip.id, 'stays', option.id, rev, edits) : api.addTripPart(trip.id, 'stays', rev, body))), t('Saved: {name}', { name: body.name! }))
     setBusy(false)
-    if (ok) onClose()
+    if (!ok) return
+    onClose()
+    // The chosen place just marked Booked asks about the calendar; any other place can't go on it.
+    const saved = next as Trip | null
+    if (saved && option && group.chosenOptionId === option.id && option.booking !== 'booked' && body.booking === 'booked') onBooked(saved, `stay:${option.id}`)
   }
   const remove = async () => {
     if (!option || !await dialog.confirm({ title: t('Delete “{name}”?', { name: option.name }), confirmLabel: t('Delete'), danger: true })) return

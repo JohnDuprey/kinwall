@@ -128,7 +128,7 @@ A vote also shows in the Board's **Today at a glance**, the bell and the Polls l
 
 **Choose this one** (a grown-up) marks the place ★ **Chosen**. A grown-up can choose a place that isn't in the lead; Kinwall asks once to be sure. **Undo choice** clears it. Actually changing anything about the chosen place other than its booking, notes or booking details (its name, kind, town, link, picture, cost or how many it sleeps) clears the choice too, so a choice never quietly means something else. Saving the sheet without changing those keeps the choice and any vote.
 
-Booking is separate: in the place's **Edit**, set **Booking** to **Booked** after you've booked it elsewhere, or **Canceled**. A family home has **With the family**: **Confirmed with family**, with no booking or payment step.
+Booking is separate: in the place's **Edit**, set **Booking** to **Booked** after you've booked it elsewhere, or **Canceled**. A family home has **With the family**: **Confirmed with family**, with no booking or payment step. Marking the chosen place **Booked** asks whether to add it to the calendar (see [On our calendar](#on-our-calendar)).
 
 ## Getting there
 
@@ -139,6 +139,7 @@ Each leg can keep: how, a name, from and to, when it leaves and arrives, **the t
 * Times show in the zone where they happen: "7:05 AM EDT → 9:12 AM CDT". **+1** marks arriving the next day on the arrival clock. A leg across the date line can arrive "earlier" than it left.
 * Leave a zone as **Not sure** rather than guessing. Kinwall then shows the time as "(local time)" and never assumes your home time zone.
 * Booked shows only when a grown-up marks it. Kinwall doesn't check airlines.
+* A flight's airline and number ("JetBlue 469") is a link to its live status. For the larger US, Canadian and international airlines it opens the flight on FlightAware; for any other airline, or when the airline and the code typed in the number don't match, it opens a web search for the flight's status. It's built from the airline and number only, and works with a code in the number too ("B6 469" with no airline). It shows in **Getting there**, on **Next up** and on a calendar event added from the leg.
 
 ## Day plan
 
@@ -160,7 +161,17 @@ Older `part=packing` links still open Lists.
 
 ## On our calendar
 
-Nothing goes on the calendar until a grown-up picks it in **On our calendar**: the whole trip as an all-day event (first to last day), legs with a date, time and time zone, chosen places to stay with dates, and activities with a date, time and time zone (an activity's zone starts as the first stop's time zone that's set). Places you didn't choose never go on. If adding to a synced calendar fails (it needs reconnecting, say), that row says so; tick it again and **Add** tries only what's missing, never a duplicate. If the calendar didn't answer clearly, the row says **⏳ Not sure it was added**: check the calendar. Kinwall won't add it again by itself, so it can't end up there twice.
+Nothing goes on the calendar until a grown-up picks it in **On our calendar**: the whole trip as an all-day event (first to last day), legs with a date, time and time zone, chosen places to stay with dates, and activities with a date, time and time zone (an activity's zone starts as the first stop's time zone that's set). Places you didn't choose never go on. If adding to a synced calendar fails (it needs reconnecting, say), that row says so; tick it again and **Add** tries only what's missing, never a duplicate. If the calendar didn't answer clearly, the row says **⏳ Not sure it was added**: check the calendar. Kinwall won't add it again by itself, so it can't end up there twice. A leg needs both ends, leaving and arriving, each with a date, time and time zone; a place to stay needs its first and last day. A row that's missing one says what, and can't be ticked yet.
+
+### Asking after you book
+
+When a grown-up saves a flight, train, bus, ferry or rental car as **Booked** (a new one, or one that wasn't booked), or marks the chosen place to stay **Booked**, Kinwall asks **Add these to the calendar?** ("Add this" for one). It lists the one just booked and the trip's other booked legs and chosen booked places that aren't on the calendar yet, all ticked, with the calendar to add them to. Nothing is added until you tap **Add**. Editing something that was already booked doesn't ask.
+
+* **Not now**, or closing the sheet, means Kinwall doesn't ask about those again on that device. Each booked leg and chosen booked place still shows **✓ On the calendar**, or a **📅 Add to calendar** button that opens the same sheet for it.
+* One that's missing a time, a time zone or a date says what's missing, with **Add the time** (or **Add the dates** for a place) to open it. In a list it shows unticked until it's filled in.
+* It asks only on devices that can add to the calendar, never on a kid's device or a wall screen, and not for a trip that's called off, put away or over, or when there's no calendar that takes new events.
+* If the trip isn't for everyone, the sheet says that everyone who sees the calendar will see the events.
+* If some don't go on, the sheet says which, and **Add** tries only those again. Something **⏳ Not sure it was added** is never offered again.
 
 Events made from a trip are ordinary events, with the trip near the top of the event linking back to it. One made from a leg also shows when it departs and arrives, each in its own time zone, its carrier and booking, and its notes (never booking details). See [Events](events.md#the-detail-sheet). Changing or deleting the trip never changes or deletes them.
 

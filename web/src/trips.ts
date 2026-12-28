@@ -5,7 +5,8 @@ import { DAY, formatDate, intlLocale, t, tn } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
 import { exactInstant, type TravelDay } from './travelContext.ts'
 import { tzInfo, tzName } from './timezone.ts'
-import type { CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripItem, TripLeg, TripSummary } from './trip-types.ts'
+import { flightAwareId } from './airlines.ts'
+import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripItem, TripLeg, TripSummary } from './trip-types.ts'
 
 const day = (d: string) => new Date(`${d}T12:00:00`)
 export const longDay = (d: string) => formatDate(day(d), DAY)
@@ -250,7 +251,7 @@ function dateIn(now: number, tz: string | null): string | null {
   try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) } catch { return null }
 }
 
-export type DepartureCard = { countdown: string; headline: string; emoji: string; title: string; sub: string; then: { emoji: string; title: string; sub: string } | null }
+export type DepartureCard = { countdown: string; headline: string; emoji: string; title: string; number: FlightNumber | null; sub: string; then: { emoji: string; title: string; sub: string } | null }
 
 /** The Next up card when the next thing is a leg: departure first. The countdown is in calendar days
  * (on the departure place's clock) until it's 24 hours off, then hours and minutes to the moment;
@@ -276,7 +277,9 @@ export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now:
       ? (time ? t(pub ? 'Departs tomorrow at {time}' : 'Leave tomorrow at {time}', vars) : pub ? t('Departs tomorrow') : t('Leave tomorrow'))
       : (time ? t(pub ? 'Departs {date} at {time}' : 'Leave {date} at {time}', vars) : t(pub ? 'Departs {date}' : 'Leave {date}', vars))
   const arrive = c.arrive && (c.plusDays ? t('Arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('Arrives {time}', { time: c.arrive }))
-  const sub = [[l.carrier, l.number].filter(Boolean).join(' '), arrive].filter(Boolean).join(' · ')
+  const label = [l.carrier, l.number].filter(Boolean).join(' ')
+  const number = label ? flightTrack(l) ?? { label, url: null } : null
+  const sub = arrive || ''
   // The leg the ride leads to: later by the moment when both are known, else by the clock, else by the list's order.
   const later = (b: TripLeg) => {
     const ia = exactInstant(l.departDate, l.departTime, l.departTz), ib = exactInstant(b.departDate, b.departTime, b.departTz)
@@ -291,7 +294,7 @@ export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now:
     const title = after.mode === 'flight' ? t('Flight departs {time}', { time }) : after.mode === 'train' ? t('Train departs {time}', { time }) : after.mode === 'bus' ? t('Bus departs {time}', { time }) : t('Ferry departs {time}', { time })
     then = { emoji: LEG_EMOJI[after.mode], title, sub: legName(after) }
   }
-  return { countdown, headline, emoji: LEG_EMOJI[l.mode], title: legName(l), sub, then }
+  return { countdown, headline, emoji: LEG_EMOJI[l.mode], title: legName(l), number, sub, then }
 }
 
 /** What a trip's id stands for, in words: a stop, a stay, a leg or a plan item. */
@@ -363,3 +366,74 @@ export function clockLine(clock: TravelDay, trip: Pick<Trip, 'stops' | 'legs'>, 
   return known ? t('Home time ({zone}): the plan doesn’t say which time zone you’re in right now · {time}', { zone: tzName(homeZone, now), time })
     : t('Home time ({zone}): add stops with their time zones to follow the local day · {time}', { zone: tzName(homeZone, now), time })
 }
+
+// ---- flight status --------------------------------------------------------------------------------
+
+/** A leg's airline and number as typed ("JetBlue 469"), with where to track it when there is one. */
+export type FlightNumber = { label: string; url: string | null }
+
+/** Where to check a flight: FlightAware when the airline and number name it exactly (JBU469), else a
+ * web search for its status. Only a flight with a number and an airline, or a number that carries
+ * its own code ("B6 469"); built from those two fields only. */
+export function flightTrack(l: Pick<TripLeg, 'mode' | 'carrier' | 'number'>): { label: string; url: string } | null {
+  const number = l.number?.trim(), carrier = l.carrier?.trim() || null
+  if (l.mode !== 'flight' || !number || !(carrier || /^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])[\s-]*\d/i.test(number))) return null
+  const label = [carrier, number].filter(Boolean).join(' ')
+  const id = flightAwareId(carrier, number)
+  return { label, url: id ? `https://www.flightaware.com/live/flight/${id}` : `https://www.google.com/search?q=${encodeURIComponent(label)}%20flight%20status` }
+}
+
+// ---- booked travel on the calendar -------------------------------------------------------------
+
+/** Legs a family books with someone: not a drive or an "other" leg. */
+export const bookableLeg = (l: Pick<TripLeg, 'mode'>) => l.mode !== 'drive' && l.mode !== 'other'
+
+const needs = (parts: string[]) => t('It needs {what} to go on the calendar.', { what: new Intl.ListFormat(intlLocale(), { type: 'conjunction' }).format(parts) })
+
+/** What a leg still needs before it can go on the calendar, in words, or null when it's ready. The
+ * server needs both ends exactly (a date, a time and a time zone) and the arrival after the departure. */
+export function legCalendarGap(l: Pick<TripLeg, 'departDate' | 'departTime' | 'departTz' | 'arriveDate' | 'arriveTime' | 'arriveTz'>): string | null {
+  const parts = [
+    !l.departDate && t('the date it leaves'), !l.departTime && t('the time it leaves'), !l.departTz && t('the time zone it leaves from'),
+    !l.arriveDate && t('the date it arrives'), !l.arriveTime && t('the time it arrives'), !l.arriveTz && t('the time zone it arrives in'),
+  ].filter((x): x is string => !!x)
+  if (parts.length) return needs(parts)
+  const a = exactInstant(l.departDate, l.departTime, l.departTz), b = exactInstant(l.arriveDate, l.arriveTime, l.arriveTz)
+  if (!a || !b || b <= a) return t('It arrives before it leaves. Check the times and time zones.')
+  return null
+}
+
+/** What a stay still needs before it can go on the calendar: its first and last day. */
+export function stayCalendarGap(g: Pick<StayGroup, 'checkIn' | 'checkOut'>): string | null {
+  const parts = [!g.checkIn && t('the day you arrive'), !g.checkOut && t('the day you leave')].filter((x): x is string => !!x)
+  if (parts.length) return needs(parts)
+  return g.checkOut! <= g.checkIn! ? t('The day you leave is before the day you arrive. Check the dates.') : null
+}
+
+/** One booked thing that can go on the calendar: `key` is "leg:<id>" or "stay:<option id>". */
+export type CalendarCandidate = { key: string; kind: 'leg' | 'stay'; id: string; emoji: string; title: string; when: string; gap: string | null; link: CalendarLink | null }
+
+/** Booked legs a family books and booked chosen stays, in trip order, with their calendar state. A
+ * booked stay that isn't the chosen one can't go on the calendar, so it isn't here. */
+export function bookedForCalendar(trip: Pick<Trip, 'legs' | 'stayGroups' | 'calendar'>): CalendarCandidate[] {
+  const linkOf = (kind: 'leg' | 'stay', id: string) => trip.calendar.items.find(i => i.kind === kind && i.id === id)?.link ?? null
+  const legs = trip.legs.filter(l => l.booking === 'booked' && bookableLeg(l))
+    .sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
+    .map((l): CalendarCandidate => ({ key: `leg:${l.id}`, kind: 'leg', id: l.id, emoji: LEG_EMOJI[l.mode], title: legName(l), when: [l.departDate && longDay(l.departDate), legClock(l).depart].filter(Boolean).join(' · '), gap: legCalendarGap(l), link: linkOf('leg', l.id) }))
+  const stays = trip.stayGroups.flatMap(g => g.options.filter(o => o.id === g.chosenOptionId && o.booking === 'booked')
+    .map((o): CalendarCandidate => ({ key: `stay:${o.id}`, kind: 'stay', id: o.id, emoji: STAY_EMOJI[o.kind], title: o.name, when: g.checkIn ? tripWhen({ startDate: g.checkIn, endDate: g.checkOut, dateNote: null }) : '', gap: stayCalendarGap(g), link: linkOf('stay', o.id) })))
+  return [...legs, ...stays]
+}
+
+/** What to ask about right after `key` was booked: it first, then the trip's other booked things
+ * not on the calendar. Never one that's there, or might be (pending), or that was set aside with
+ * Not now (`skip`). Nothing when the one just booked isn't to be asked about. */
+export function calendarAsk(trip: Pick<Trip, 'legs' | 'stayGroups' | 'calendar'>, key: string, skip: Set<string>): CalendarCandidate[] {
+  const open = bookedForCalendar(trip).filter(c => (!c.link || c.link.state === 'failed') && !skip.has(c.key))
+  const first = open.find(c => c.key === key)
+  return first ? [first, ...open.filter(c => c !== first)] : []
+}
+
+/** Whether to offer the calendar at all for this trip: not one that's called off, put away or over. */
+export const calendarAskOpen = (trip: Pick<TripSummary, 'canceledAt' | 'archivedAt' | 'startDate' | 'endDate'>, today: string) =>
+  !trip.canceledAt && !trip.archivedAt && tripPhase(trip, today) !== 'past'

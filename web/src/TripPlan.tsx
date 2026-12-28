@@ -2,7 +2,7 @@
 // never options to compare: each clock is shown in the zone where it happens. The day plan shows
 // only what's tied to this trip: legs and stays from their own records, trip activities, and
 // outings, meals and events linked from their own areas (never every meal on those dates).
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
@@ -12,10 +12,11 @@ import { Face } from './Face'
 import { PlusIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
 import { t, tn } from './i18n.ts'
-import { dayPlan, legClock, LEG_EMOJI, longDay } from './trips.ts'
-import { Choose, errText, Faces, Labeled, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
+import { bookableLeg, dayPlan, flightTrack, legClock, LEG_EMOJI, longDay } from './trips.ts'
+import { Choose, errText, Faces, FlightNumberText, Labeled, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
+import { useCalendarAsk } from './TripCalendar.tsx'
 import { PlanLine, type TripApi } from './Trips.tsx'
-import type { LegDetails, LegInput, LegMode, MarkKind, TripActivity, TripCan, TripItem, TripLeg } from './trip-types.ts'
+import type { LegDetails, LegInput, LegMode, MarkKind, Trip, TripActivity, TripCan, TripItem, TripLeg } from './trip-types.ts'
 import type { EventInstance, Outing } from './types.ts'
 import type { Meal } from './meal-types.ts'
 
@@ -26,22 +27,27 @@ export function TravelPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const { trip } = t_
   const { members } = useApp()
   const [editing, setEditing] = useState<TripLeg | 'new' | null>(null)
+  const ask = useCalendarAsk(t_, can, c => setEditing(trip.legs.find(l => l.id === c.id) ?? null))
   const legs = [...trip.legs].sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
   return <>
     <div className="meals-heading"><div><h2 className="page-title">{t('Getting there')}</h2><p className="field-hint">{trip.legs.length ? `${tn(trip.legs.length, '{n} leg', '{n} legs')} · ${t('{n} booked', { n: trip.counts.legsBooked })}` : t('Flights, drives, trains and rental cars, in order.')}</p></div>
       {can.edit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a leg')}</button></div>}
     </div>
     {!legs.length && <p className="state-card">{can.edit ? t('Add each part of the journey: the flight out, the rental car, the drive between stops, the way home.') : t('Nothing here yet.')}</p>}
-    <ul className="trip-legs">{legs.map(l => <LegRow key={l.id} l={l} members={members} onEdit={can.edit ? () => setEditing(l) : undefined} />)}</ul>
+    <ul className="trip-legs">{legs.map(l => <LegRow key={l.id} l={l} members={members} calendar={ask.status(`leg:${l.id}`)} onEdit={can.edit ? () => setEditing(l) : undefined} />)}</ul>
     <p className="field-hint">{t('Times stay in their own time zone, and “+1” marks a next-day arrival. Booked shows only when a grown-up marks it; Kinwall doesn’t check airlines.')}</p>
-    {editing && <LegSheet leg={editing === 'new' ? null : editing} t_={t_} onClose={() => setEditing(null)} />}
+    {editing && <LegSheet leg={editing === 'new' ? null : editing} t_={t_} onClose={() => setEditing(null)} onBooked={ask.booked} />}
+    {ask.sheet}
   </>
 }
 
-function LegRow({ l, members, onEdit }: { l: TripLeg; members: ReturnType<typeof useApp>['members']; onEdit?: () => void }) {
+function LegRow({ l, members, calendar, onEdit }: { l: TripLeg; members: ReturnType<typeof useApp>['members']; calendar: ReactNode; onEdit?: () => void }) {
   const c = legClock(l)
   const title = l.title || [l.from, l.to].filter(Boolean).join(' → ') || modeLabel(l.mode)
-  const when = [l.departDate && longDay(l.departDate), [l.carrier, l.number].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+  const label = [l.carrier, l.number].filter(Boolean).join(' ')
+  const number = label ? <FlightNumberText n={flightTrack(l) ?? { label, url: null }} /> : null
+  const day = l.departDate && longDay(l.departDate)
+  const when = (day || number) && <>{day}{day && number && ' · '}{number}</>
   const badge = l.booking === 'booked' ? t('✓ Booked') : l.booking === 'canceled' ? t('✕ Canceled') : ['drive', 'other'].includes(l.mode) ? t('Plan only') : t('Not booked yet')
   return <li className="trip-leg">
     <span className="outing-emoji" aria-hidden="true">{LEG_EMOJI[l.mode]}</span>
@@ -57,13 +63,14 @@ function LegRow({ l, members, onEdit }: { l: TripLeg; members: ReturnType<typeof
         {l.details.manageUrl && <p><a href={l.details.manageUrl} target="_blank" rel="noopener noreferrer">{t('Manage booking')}</a></p>}
       </div>}
       {!l.details && l.hasDetails && <span className="field-hint">{t('🔒 Booking details are for grown-ups.')}</span>}
+      {calendar}
     </div>
     {onEdit && <button type="button" className="btn btn-secondary trip-fit" onClick={onEdit} aria-label={t('Edit {name}', { name: title })}>{t('Edit')}</button>}
   </li>
 }
 
 type LegDraft = Omit<LegInput, 'details'> & { details: LegDetails }
-function LegSheet({ leg, t_: { trip, save }, onClose }: { leg: TripLeg | null; t_: TripApi; onClose: () => void }) {
+function LegSheet({ leg, t_: { trip, save }, onClose, onBooked }: { leg: TripLeg | null; t_: TripApi; onClose: () => void; onBooked: (next: Trip, key: string) => void }) {
   const { members } = useApp()
   const who = useTripWho()
   const dialog = useDialog()
@@ -86,9 +93,15 @@ function LegSheet({ leg, t_: { trip, save }, onClose }: { leg: TripLeg | null; t
     const { details, ...rest } = d
     const body: LegInput = { ...rest, ...(!leg && { sort: Math.max(-1, ...trip.legs.map(l => l.sort)) + 1 }), ...((!leg || touched) && who.parent && { details: Object.values(details).some(Boolean) ? details : null }) }
     setBusy(true); setError('')
-    const ok = await save(rev => leg ? api.updateTripPart(trip.id, 'legs', leg.id, rev, body) : api.addTripPart(trip.id, 'legs', rev, body), t('Saved: {name}', { name: d.title || [d.from, d.to].filter(Boolean).join(' → ') || modeLabel(d.mode!) }))
+    let next = null as Trip | null
+    const ok = await save(async rev => (next = await (leg ? api.updateTripPart(trip.id, 'legs', leg.id, rev, body) : api.addTripPart(trip.id, 'legs', rev, body))), t('Saved: {name}', { name: d.title || [d.from, d.to].filter(Boolean).join(' → ') || modeLabel(d.mode!) }))
     setBusy(false)
-    if (ok) onClose()
+    if (!ok) return
+    onClose()
+    // Only a real change to Booked asks about the calendar: a new leg saved as Booked, or one that wasn't.
+    const saved = next as Trip | null
+    const id = leg?.id ?? saved?.legs.find(l => !trip.legs.some(o => o.id === l.id))?.id
+    if (saved && id && d.booking === 'booked' && leg?.booking !== 'booked' && bookableLeg({ mode: d.mode! })) onBooked(saved, `leg:${id}`)
   }
   const remove = async () => {
     if (!leg || !await dialog.confirm({ title: t('Delete “{name}”?', { name: leg.title || modeLabel(leg.mode) }), confirmLabel: t('Delete'), danger: true })) return

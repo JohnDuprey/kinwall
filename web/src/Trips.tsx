@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { api, getKey } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
-import { CheckRow, Switch, LoadError, Segmented } from './a11y.tsx'
+import { Switch, LoadError, Segmented } from './a11y.tsx'
 import Sheet from './Sheet.tsx'
 import PickField from './PickField.tsx'
 import { BackButton, EmptyState, PageHeading } from './PageHeading.tsx'
@@ -23,15 +23,16 @@ import { t, tn } from './i18n.ts'
 import { hashQuery } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
 import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
-import { CARE_EMOJI, dayPlan, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
-import { Choose, errText, Faces, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
+import { CARE_EMOJI, dayPlan, legCalendarGap, stayCalendarGap, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
+import { Choose, errText, Faces, FlightNumberText, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
 import { StopsPage, stopsSummary } from './TripStops.tsx'
 import { PlanPage, TravelPage } from './TripPlan.tsx'
 import { CarePage } from './TripCare.tsx'
+import { CalendarCheck, notEveryoneNote, useWritableCalendars } from './TripCalendar.tsx'
 import { tripClock } from './travelContext.ts'
 import { tzName } from './timezone.ts'
-import type { CalendarEntry, List } from './types.ts'
+import type { List } from './types.ts'
 import type { DateChangePreview, MarkKind, TripAudience, Trip, TripInput, TripStatus, TripSummary } from './trip-types.ts'
 import './meals.css'
 import './outings.css'
@@ -414,7 +415,7 @@ function DepartureNext({ c }: { c: DepartureCard }) {
     <h2 id="trip-next-h" className="trip-depart-top"><span>{t('Next up')}</span> <span className="trip-depart-count">{c.countdown}</span></h2>
     <p className="trip-depart-when">{c.headline}</p>
     <p className="trip-depart-what"><span aria-hidden="true">{c.emoji} </span>{c.title}</p>
-    {c.sub && <p className="trip-depart-sub">{c.sub}</p>}
+    {(c.number || c.sub) && <p className="trip-depart-sub">{c.number && <FlightNumberText n={c.number} />}{c.number && c.sub && ' · '}{c.sub}</p>}
     {c.then && <div className="trip-depart-then">
       <span aria-hidden="true">{c.then.emoji}</span>
       <div><p className="trip-depart-what">{c.then.title}</p><p className="trip-depart-sub">{c.then.sub}</p></div>
@@ -670,32 +671,16 @@ function TripListsPage({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; can
 
 /** Add to our calendar: only what a grown-up ticks. Trying again adds only what's missing. */
 function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
-  const [calendars, setCalendars] = useState<CalendarEntry[] | null>(null)
-  const [calendarId, setCalendarId] = useState('')
+  const { calendars, calendarId, setCalendarId, error: loadError } = useWritableCalendars()
   const [error, setError] = useState('')
   const linkOf = (kind: 'leg' | 'stay' | 'item', id: string) => trip.calendar.items.find(i => i.kind === kind && i.id === id)?.link ?? null
-  const legs = trip.legs.filter(l => l.departDate && l.departTime && l.departTz && l.booking !== 'canceled')
+  const legs = trip.legs.filter(l => l.departDate && l.booking !== 'canceled')
   const stays = trip.stayGroups.filter(g => g.chosenOptionId && g.checkIn).map(g => ({ g, o: g.options.find(o => o.id === g.chosenOptionId)! }))
   const items = trip.items.filter(i => i.kind === 'activity' && i.date && i.time && i.tz)
   const [picked, setPicked] = useState<Set<string>>(() => new Set([...(trip.startDate && !trip.calendar.span ? ['span'] : [])]))
-  useEffect(() => {
-    let canceled = false
-    api.getCalendars().then(cals => {
-      if (canceled) return
-      const writable = cals.filter(c => c.writable && c.enabled && c.canEditEvents !== false)
-      setCalendars(writable); setCalendarId((writable.find(c => c.default) ?? writable[0])?.id ?? '')
-    }).catch(e => { if (!canceled) setError(errText(e, t('Could not load calendars.'))) })
-    return () => { canceled = true }
-  }, [])
   const toggle = (k: string) => setPicked(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
-  const box = (key: string, label: ReactNode, link: Trip['calendar']['span'], disabledWhy?: string) => <li key={key} className="trip-cal-row">
-    <CheckRow checked={link?.state === 'added' || picked.has(key)} onChange={() => toggle(key)} label={label} disabled={!!disabledWhy || link?.state === 'added' || link?.state === 'pending'} />
-    {link?.state === 'added' && <span className="chip chip-static">{t('✓ On the calendar')}</span>}
-    {link?.state === 'failed' && <span className="field-error">{link.error || t('Couldn’t add this one.')}</span>}
-    {link?.state === 'pending' && <span className="chip chip-static">{t('⏳ Not sure it was added')}</span>}
-    {link?.state === 'pending' && <span className="field-hint">{link.error || t('Check the calendar before adding it again.')} {t('Kinwall won’t add it again by itself, so it can’t end up there twice.')}</span>}
-    {disabledWhy && <span className="field-hint">{disabledWhy}</span>}
-  </li>
+  const box = (key: string, label: ReactNode, link: Trip['calendar']['span'], disabledWhy?: string | null) =>
+    <CalendarCheck key={key} label={label} link={link} checked={picked.has(key)} onToggle={() => toggle(key)} disabledWhy={disabledWhy} />
   const add = () => {
     if (!calendarId) { setError(t('Pick a calendar.')); return }
     const ids = (prefix: string) => [...picked].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length))
@@ -705,18 +690,18 @@ function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
   const failed = trip.calendar.items.filter(i => i.link.state === 'failed').length + (trip.calendar.span?.state === 'failed' ? 1 : 0)
   return <>
     <div className="meals-heading"><div><h2 className="page-title">{t('On our calendar')}</h2><p className="field-hint">{t('Nothing goes on the calendar until you pick it. If something fails, trying again adds only what’s missing.')}</p></div></div>
-    {error && <p className="field-error" role="alert">{error}</p>}
-    {trip.audience !== 'everyone' && <p className="field-hint">{t('🔒 Not everyone sees this trip, but events on a calendar are seen by everyone who sees that calendar.')}</p>}
+    {(error || loadError) && <p className="field-error" role="alert">{error || loadError}</p>}
+    {trip.audience !== 'everyone' && <p className="field-hint">{notEveryoneNote()}</p>}
     {!calendars ? <p role="status">{t('Loading calendars…')}</p> : <>
       <Labeled label={t('Calendar')}>{id => <PickField id={id} label={t('Calendar')} value={calendarId ? [calendarId] : []} onChange={v => setCalendarId(v[0] ?? '')}
         options={calendars.map(c => ({ value: c.id, label: c.name }))} />}</Labeled>
       <ul className="trip-cal-list">
         {box('span', <><strong>{trip.emoji || '🧳'} {trip.title}</strong> · {t('all day, {when}', { when: tripWhen(trip) })}</>, trip.calendar.span, trip.startDate ? undefined : t('Add the trip’s dates first.'))}
-        {legs.map(l => { const c = legClock(l); return box(`leg:${l.id}`, <>{LEG_EMOJI[l.mode]} {l.title || [l.from, l.to].filter(Boolean).join(' → ')} · {tripWhen({ startDate: l.departDate, endDate: null, dateNote: null })} {c.depart}</>, linkOf('leg', l.id)) })}
-        {stays.map(({ g, o }) => box(`stay:${o.id}`, <>{STAY_EMOJI[o.kind]} {o.name} · {tripWhen({ startDate: g.checkIn, endDate: g.checkOut, dateNote: null })}</>, linkOf('stay', o.id)))}
+        {legs.map(l => { const c = legClock(l); return box(`leg:${l.id}`, <>{LEG_EMOJI[l.mode]} {l.title || [l.from, l.to].filter(Boolean).join(' → ')} · {tripWhen({ startDate: l.departDate, endDate: null, dateNote: null })} {c.depart}</>, linkOf('leg', l.id), legCalendarGap(l)) })}
+        {stays.map(({ g, o }) => box(`stay:${o.id}`, <>{STAY_EMOJI[o.kind]} {o.name} · {tripWhen({ startDate: g.checkIn, endDate: g.checkOut, dateNote: null })}</>, linkOf('stay', o.id), stayCalendarGap(g)))}
         {items.map(i => box(`item:${i.id}`, <>⭐ {i.kind === 'activity' ? i.title : ''} · {tripWhen({ startDate: i.date, endDate: null, dateNote: null })} {i.time && formatTime(i.time)}</>, linkOf('item', i.id)))}
       </ul>
-      {(trip.legs.some(l => l.departDate && (!l.departTime || !l.departTz)) || trip.items.some(i => i.kind === 'activity' && i.date && (!i.time || !i.tz))) && <p className="field-hint">{t('A leg or an activity needs its date, time and time zone to go on the calendar.')}</p>}
+      {trip.items.some(i => i.kind === 'activity' && i.date && (!i.time || !i.tz)) && <p className="field-hint">{t('A leg or an activity needs its date, time and time zone to go on the calendar.')}</p>}
       {failed > 0 && <p className="field-hint">{t('Something didn’t go on. Tick it again and tap Add to try once more.')}</p>}
       <div className="trip-actions"><button className="btn btn-primary trip-fit" disabled={busy || !picked.size} onClick={add}>{tn(picked.size, 'Add {n} event', 'Add {n} events')}</button></div>
     </>}

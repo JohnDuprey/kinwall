@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
+import { bookedForCalendar, calendarAsk, calendarAskOpen, flightTrack, legCalendarGap, stayCalendarGap, viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
 import type { StayGroup, StayOption, Trip, TripLeg, TripSummary } from '../src/trip-types.ts'
 
 const TODAY = '2026-11-23'
@@ -283,7 +283,7 @@ test('departureCard: weeks out, the ride leads with "Leave", and the flight it c
   const c = card([uber, jb469, jb607], '2026-12-28T12:00:00Z', '2026-12-28')!
   assert.equal(c.countdown, 'In 35 days')
   assert.equal(c.headline, 'Leave Mon, Feb 1 at 10:30 AM EST')
-  assert.deepEqual([c.emoji, c.title, c.sub], ['🧭', 'Uber to Logan', 'Arrives 11:30 AM EST'])
+  assert.deepEqual([c.emoji, c.title, c.sub, c.number], ['🧭', 'Uber to Logan', 'Arrives 11:30 AM EST', null])
   assert.deepEqual(c.then, { emoji: '✈️', title: 'Flight departs 1:45 PM EST', sub: 'Boston (BOS) → Fort Lauderdale (FLL)' })
 })
 
@@ -304,11 +304,13 @@ test('departureCard: once the ride leaves the flight leads, then the next flight
   const flight = card([uber, jb469, jb607], '2027-02-01T15:31:00Z', '2027-02-01')!
   assert.equal(flight.countdown, 'In 3 hr 14 min')
   assert.equal(flight.headline, 'Departs today at 1:45 PM EST')
-  assert.deepEqual([flight.emoji, flight.title, flight.sub], ['✈️', 'Boston (BOS) → Fort Lauderdale (FLL)', 'JetBlue 469 · Arrives 5:21 PM EST'])
+  assert.deepEqual([flight.emoji, flight.title, flight.sub], ['✈️', 'Boston (BOS) → Fort Lauderdale (FLL)', 'Arrives 5:21 PM EST'])
+  assert.deepEqual(flight.number, { label: 'JetBlue 469', url: 'https://www.flightaware.com/live/flight/JBU469' })
   assert.equal(flight.then, null)
   const second = card([uber, jb469, jb607], '2027-02-01T19:00:00Z', '2027-02-01')!
   assert.equal(second.headline, 'Departs today at 6:13 PM EST')
-  assert.equal(second.sub, 'JetBlue 607 · Arrives 8:48 PM PST')
+  assert.equal(second.sub, 'Arrives 8:48 PM PST')
+  assert.equal(second.number?.label, 'JetBlue 607')
   assert.equal(card([uber, jb469, jb607], '2027-02-02T00:00:00Z', '2027-02-01'), null)
 })
 
@@ -317,7 +319,7 @@ test('departureCard: no ride, the flight leads; a next-day arrival keeps its +1'
   assert.equal(c.headline, 'Departs Mon, Feb 1 at 1:45 PM EST')
   assert.equal(c.then, null)
   const red = card([{ ...jb469, arriveDate: '2027-02-02', arriveTime: '00:20' }], '2026-12-28T12:00:00Z', '2026-12-28')!
-  assert.equal(red.sub, 'JetBlue 469 · Arrives 12:20 AM EST (+1)')
+  assert.equal(red.sub, 'Arrives 12:20 AM EST (+1)')
 })
 
 test('departureCard: a missing zone shows days only, never guessed hours', () => {
@@ -392,4 +394,93 @@ test('departureNext: only legs leaving today; a later day stays with nextUp', ()
   const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-07', legs: [uber, jb469] })).days.flatMap(d => d.entries)
   assert.equal(departureNext(entries, Date.parse('2027-01-31T12:00:00Z'), { today: '2027-01-31', timeZone: NY }), null)
   assert.equal(departureNext(entries, Date.parse('2027-02-01T13:00:00Z'), { today: '2027-02-01', timeZone: NY })?.id, 'uber')
+})
+
+// ---- adding booked travel to the calendar ---------------------------------------------------------
+
+const flight = leg({ id: 'f1', mode: 'flight', from: 'Boston', to: 'Harbor Point', departDate: '2027-02-01', departTime: '13:45', departTz: 'America/New_York', arriveDate: '2027-02-01', arriveTime: '17:21', arriveTz: 'America/New_York', booking: 'booked' })
+
+test('legCalendarGap: both ends need a date, time and time zone, and it must arrive after it leaves', () => {
+  assert.equal(legCalendarGap(flight), null)
+  assert.equal(legCalendarGap({ ...flight, arriveTime: null, arriveTz: null }), 'It needs the time it arrives and the time zone it arrives in to go on the calendar.')
+  assert.equal(legCalendarGap({ ...flight, departTz: null }), 'It needs the time zone it leaves from to go on the calendar.')
+  assert.equal(legCalendarGap({ ...flight, arriveTime: '12:00' }), 'It arrives before it leaves. Check the times and time zones.')
+})
+
+test('stayCalendarGap: a stay needs its first and last night', () => {
+  assert.equal(stayCalendarGap({ checkIn: '2027-02-01', checkOut: '2027-02-03' }), null)
+  assert.equal(stayCalendarGap({ checkIn: '2027-02-01', checkOut: null }), 'It needs the day you leave to go on the calendar.')
+  assert.equal(stayCalendarGap({ checkIn: null, checkOut: null }), 'It needs the day you arrive and the day you leave to go on the calendar.')
+})
+
+test('bookedForCalendar: booked legs a family books and chosen booked stays, with their calendar state', () => {
+  const lodge = option({ id: 'lodge', name: 'Pine Ridge Lodge', booking: 'booked' })
+  const other = option({ id: 'other', name: 'Other inn', booking: 'booked' })
+  const tr = trip({
+    legs: [flight, leg({ id: 'drive', mode: 'drive', booking: 'booked' }), leg({ id: 'open', mode: 'train' }), { ...flight, id: 'gone', booking: 'canceled' }, { ...flight, id: 'car', mode: 'rental', arriveTime: null }],
+    stayGroups: [group({ id: 'g1', checkIn: '2027-02-01', checkOut: '2027-02-03', chosenOptionId: 'lodge', options: [lodge, other] })],
+    calendar: { span: null, items: [{ kind: 'leg', id: 'f1', link: { eventId: 'e', calendarId: 'c', state: 'added', error: null } }] },
+  })
+  const all = bookedForCalendar(tr)
+  assert.deepEqual(all.map(c => c.key), ['leg:f1', 'leg:car', 'stay:lodge'])
+  assert.equal(all[0].link?.state, 'added')
+  assert.ok(all[1].gap)
+  assert.equal(all[2].gap, null)
+})
+
+test('calendarAsk: the one just booked first, then other booked ones not on the calendar, never pending or set aside', () => {
+  const link = (state: 'added' | 'failed' | 'pending') => ({ eventId: null, calendarId: 'c', state, error: null })
+  const tr = trip({
+    legs: [flight, { ...flight, id: 'f2' }, { ...flight, id: 'f3' }, { ...flight, id: 'f4' }, { ...flight, id: 'f5' }],
+    calendar: { span: null, items: [{ kind: 'leg', id: 'f2', link: link('added') }, { kind: 'leg', id: 'f3', link: link('pending') }, { kind: 'leg', id: 'f4', link: link('failed') }] },
+  })
+  assert.deepEqual(calendarAsk(tr, 'leg:f5', new Set()).map(c => c.key), ['leg:f5', 'leg:f1', 'leg:f4'])
+  assert.deepEqual(calendarAsk(tr, 'leg:f5', new Set(['leg:f1'])).map(c => c.key), ['leg:f5', 'leg:f4'])
+  // Set aside, already there or not sure: nothing to ask.
+  assert.deepEqual(calendarAsk(tr, 'leg:f5', new Set(['leg:f5'])), [])
+  assert.deepEqual(calendarAsk(tr, 'leg:f2', new Set()), [])
+  assert.deepEqual(calendarAsk(tr, 'leg:f3', new Set()), [])
+})
+
+test('calendarAskOpen: not for a trip that\'s called off, put away or over', () => {
+  const tr = trip({ startDate: '2027-02-01', endDate: '2027-02-07' })
+  assert.equal(calendarAskOpen(tr, '2027-01-01'), true)
+  assert.equal(calendarAskOpen(tr, '2027-02-07'), true)
+  assert.equal(calendarAskOpen(tr, '2027-02-08'), false)
+  assert.equal(calendarAskOpen({ ...tr, canceledAt: '2027-01-01T00:00:00Z' }, '2027-01-01'), false)
+  assert.equal(calendarAskOpen({ ...tr, archivedAt: '2027-01-01T00:00:00Z' }, '2027-01-01'), false)
+  assert.equal(calendarAskOpen(trip({}), '2027-01-01'), true) // no dates yet
+})
+
+const fa = (id: string) => `https://www.flightaware.com/live/flight/${id}`
+const google = (q: string) => `https://www.google.com/search?q=${encodeURIComponent(`${q} flight status`)}`
+const track = (carrier: string | null, number: string | null, mode: TripLeg['mode'] = 'flight') => flightTrack(leg({ mode, carrier, number }))
+
+test('flightTrack: FlightAware by the three-letter code, from the airline as people type it', () => {
+  assert.deepEqual(track('JetBlue', '469'), { label: 'JetBlue 469', url: fa('JBU469') })
+  assert.equal(track('jet blue airways', '469')!.url, fa('JBU469'))
+  assert.equal(track('Delta Air Lines', '0042')!.url, fa('DAL42'))
+  assert.equal(track('Aeroméxico', '12A')!.url, fa('AMX12A'))
+  assert.equal(track('United', '1')!.url, fa('UAL1'))
+  assert.equal(track('B6', '469')!.url, fa('JBU469'))
+  // A code already in the number is mapped, never doubled.
+  assert.deepEqual(track(null, 'B6 469'), { label: 'B6 469', url: fa('JBU469') })
+  assert.equal(track(null, 'JBU469')!.url, fa('JBU469'))
+  assert.equal(track('JetBlue', 'B6-469')!.url, fa('JBU469'))
+  assert.equal(track(null, 'AA100')!.url, fa('AAL100'))
+})
+
+test('flightTrack: a search instead when it can\'t be exact', () => {
+  assert.equal(track('Delta', 'B6 469')!.url, google('Delta B6 469')) // the airline and the code disagree
+  assert.equal(track('Skyline Air', '482')!.url, google('Skyline Air 482')) // not in the table
+  assert.equal(track('Jet', '469')!.url, google('Jet 469')) // never from part of a name
+  assert.equal(track('JetBlue', 'about 469')!.url, google('JetBlue about 469')) // not a flight number
+  assert.equal(track(null, 'ZZ 469')!.url, google('ZZ 469'))
+  assert.equal(track('Aer Lingus & Co', '#12')!.url, 'https://www.google.com/search?q=Aer%20Lingus%20%26%20Co%20%2312%20flight%20status')
+})
+
+test('flightTrack: only a flight with a number and an airline, or a number with its code', () => {
+  assert.equal(track(null, '469'), null)
+  assert.equal(track('JetBlue', null), null)
+  assert.equal(track('Amtrak', '171', 'train'), null)
 })
