@@ -133,7 +133,8 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
     <form id={formId} onSubmit={e => { e.preventDefault(); void save() }}>
       <MealPlanFacts meal={draft} recipe={selectedRecipe} />
       {/* An order night's orders have their own view (Orders.tsx OrderNightSheet); eating out somewhere else keeps them here, on top. */}
-      {showOrders && <OrderSummary meal={linkedMeal} restaurant={restaurant} me={me} onChanged={ordersChanged} onOrder={() => setOrdering(true)} />}
+      {/* How as picked here, so switching to or from Eating there shows straight away. */}
+      {showOrders && <OrderSummary meal={admin ? { ...linkedMeal, orderType: draft.orderType ?? null } : linkedMeal} restaurant={restaurant} me={me} onChanged={ordersChanged} onOrder={() => setOrdering(true)} />}
       {admin ? <fieldset className="meal-fieldset" disabled={busy}>
         <div className="field"><label htmlFor={`${formId}-kind`}>{t('What are we eating?')}</label><Choose hideLabel label={t('What are we eating?')} id={`${formId}-kind`} value={draft.mealKind} onChange={next => setDraft(d => ({ ...d, mealKind: next as MealKind, readyId: null, ...(next === 'dining_out' ? { prepOn: null } : {}) }))}
           options={[

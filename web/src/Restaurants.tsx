@@ -8,7 +8,7 @@ import { EaterAvatars } from './MealSheet.tsx'
 import { SLOT_WORD, mealDayLabel } from './meal-date.ts'
 import { t, tm, tn } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
-import { ORDER_TYPE_LABEL, ordersInLabel } from './orders.ts'
+import { ORDER_TYPE_LABEL, upcomingStatus } from './orders.ts'
 import { mapHref, menuOptions, menuSections, optionName, parsePrice, priceLabel, telHref } from './restaurants.ts'
 import { Switch, LoadError, reducedMotion } from './a11y.tsx'
 import type { MenuItem, MenuItemInput, Restaurant, RestaurantInput } from './meal-types.ts'
@@ -75,7 +75,7 @@ export function RestaurantSheet({ restaurant, admin, onClose, onEdit, onSaved, o
       <div className="sheet-links">
         {restaurant.upcoming?.map(u => <button key={u.mealId} type="button" className="sheet-link" onClick={() => onOpenMeal?.(u.mealId, u.date)}>
           <CalendarIcon /><span>{t('{day} {meal}', { day: mealDayLabel(u.date, { weekday: 'long' }), meal: tm(SLOT_WORD[u.slot]) })}{u.plannedTime ? ` · ${formatTime(u.plannedTime)}` : ''}
-            <small>{[u.orderType && tm(ORDER_TYPE_LABEL[u.orderType]), u.status === 'planned' ? ordersInLabel(u.orderCount, u.eaterIds.length) : `✓ ${t('Ordered')}`].filter(Boolean).join(' · ')}</small></span>
+            <small>{[u.orderType && tm(ORDER_TYPE_LABEL[u.orderType]), upcomingStatus(u)].filter(Boolean).join(' · ')}</small></span>
           <EaterAvatars ids={u.eaterIds} members={members} /><ChevronRight />
         </button>)}
         {admin && onPlan && !restaurant.archived && <button type="button" className="sheet-link" onClick={() => onPlan(restaurant)}><PlusIcon /><span>{t('Plan a night here')}</span><ChevronRight /></button>}

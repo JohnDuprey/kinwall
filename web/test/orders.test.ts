@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { itemsLabel, orderLines, orderPeople, ordersLabel, orderText, ownOrderer, toggleAddon, hasAddon, usualFor, waitingOn } from '../src/orders.ts'
+import { itemsLabel, ordersAtTable, ordersSoFar, upcomingStatus, orderLines, orderPeople, ordersLabel, orderText, ownOrderer, toggleAddon, hasAddon, usualFor, waitingOn } from '../src/orders.ts'
 import type { MealOrder } from '../src/meal-types.ts'
 
 const members = [{ id: 'm1', name: 'Alex' }, { id: 'm2', name: 'Sam' }, { id: 'm3', name: 'Maya' }, { id: 'm4', name: 'Leo' }]
@@ -53,4 +53,29 @@ test('orders: an add-on goes in the item note and comes back out', () => {
   assert.equal(toggleAddon('No onions, + Bacon, + Avocado', 'Bacon'), 'No onions, + Avocado')
   assert.equal(toggleAddon('+ Bacon', 'Bacon'), null)
   assert.ok(hasAddon('No onions, + Bacon', 'Bacon')); assert.ok(!hasAddon('Bacon please', 'Bacon')); assert.ok(!hasAddon(null, 'Bacon'))
+})
+
+test('orders: eating there with nothing ordered ahead is quiet in the planner, Board and Coming up', () => {
+  const base = { mealKind: 'dining_out' as const, status: 'planned' as const, eaterIds: ['m2', 'm4'] }
+  assert.equal(ordersAtTable({ ...base, orderType: 'dine_in', orders: [] }), true)
+  assert.equal(ordersAtTable({ ...base, orderType: 'dine_in', orders: [order('m2', [], 'Thinking')] }), true) // just a note
+  assert.equal(ordersAtTable({ ...base, orderType: 'dine_in', orders: [order('m2', [item('Dumplings')])] }), false)
+  assert.equal(ordersAtTable({ ...base, status: 'prepared', orderType: 'dine_in', orders: [] }), false)
+  assert.equal(ordersAtTable({ ...base, orderType: 'pickup', orders: [] }), false)
+  assert.equal(ordersAtTable({ ...base, orderType: null, orders: [] }), false)
+  // The planner and Board: a count once the first order's in, never for eating there without one.
+  assert.equal(ordersSoFar({ ...base, orderType: 'dine_in', orders: [] }), null)
+  assert.equal(ordersSoFar({ ...base, orderType: 'dine_in', orders: [order('m2', [], 'Thinking')] }), null)
+  assert.equal(ordersSoFar({ ...base, orderType: 'dine_in', orders: [order('m2', [item('Dumplings')])] }), '1 of 2 orders in')
+  assert.equal(ordersSoFar({ ...base, orderType: 'pickup', orders: [order('m2', [], 'Thinking')] }), '0 of 2 orders in') // pickup: as before
+  assert.equal(ordersSoFar({ ...base, orderType: 'pickup', orders: [] }), null)
+  assert.equal(ordersSoFar({ ...base, status: 'prepared', orderType: 'pickup', orders: [order('m2', [item('Soda')])] }), null)
+  assert.equal(ordersSoFar({ ...base, mealKind: 'recipe', orderType: null, orders: [order('m2', [item('Soda')])] }), null)
+  // A restaurant's Coming up.
+  const night = { orderType: 'dine_in' as const, status: 'planned' as const, orderCount: 0, eaterIds: ['m2', 'm4'] }
+  assert.equal(upcomingStatus(night), 'Planned')
+  assert.equal(upcomingStatus({ ...night, orderCount: 1 }), '1 of 2 orders in')
+  assert.equal(upcomingStatus({ ...night, status: 'prepared' }), '✓ Ordered')
+  assert.equal(upcomingStatus({ ...night, orderType: 'delivery' }), '0 of 2 orders in')
+  assert.equal(upcomingStatus({ ...night, orderType: null }), '0 of 2 orders in')
 })

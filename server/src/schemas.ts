@@ -626,6 +626,7 @@ export const EventInstanceSchema = z
       status: z.enum(['planned', 'prepared']).openapi({ description: 'planned, or prepared (shown as Cooked; Ordered for eating out)' }),
       mealKind: z.enum(['recipe', 'freeform', 'dining_out']),
       restaurantId: z.string().nullable().openapi({ description: 'Set for an order night (eating out from a restaurant in the binder)' }),
+      orderType: z.enum(['dine_in', 'pickup', 'delivery']).nullable().openapi({ description: "How the family's getting it, eating out (null when not set). Eating there (dine_in) with no orders in isn't waiting on anyone's order" }),
       eaterCount: z.number().openapi({ description: "Who's eating (0 when nobody is picked)" }),
       orderCount: z.number().openapi({ description: 'Orders in so far, each with at least one item (order nights)' }),
     }).nullable().optional().openapi({ description: "The planned meal this event is linked to, so the calendar can mark it without a request per event (the whole meal is GET /api/events/{id}/meal). GET /api/events only; null for other events" }),

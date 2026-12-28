@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Which sheet a tapped planned meal opens: its recipe, or the meal's details.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STATUS_LABEL, isOrderNight, mealEventStatus, mealRecipe, statusLabel } from '../src/meal-date.ts'
+import { STATUS_LABEL, collectsOrders, isOrderNight, mealEventStatus, mealRecipe, statusLabel } from '../src/meal-date.ts'
 
 test('mealRecipe: a recipe meal opens its recipe from the library; anything else opens the meal sheet', () => {
   const tacos = { id: 'r1', name: 'Tacos' }
@@ -17,6 +17,23 @@ test('isOrderNight: eating out from a binder restaurant opens the order view', (
   assert.equal(isOrderNight({ mealKind: 'dining_out', restaurantId: 'r1' }), true)
   assert.equal(isOrderNight({ mealKind: 'dining_out', restaurantId: null }), false) // "somewhere else": the meal sheet
   assert.equal(isOrderNight({ mealKind: 'recipe', restaurantId: 'r1' }), false)
+})
+
+test('collectsOrders: eating there waits for orders only once someone orders ahead or it is ordered', () => {
+  const night = { mealKind: 'dining_out' as const, restaurantId: 'r1', status: 'planned' as const, orderCount: 0 }
+  assert.equal(collectsOrders({ ...night, orderType: 'dine_in' }), false) // ordering at the table: nobody's chased
+  assert.equal(collectsOrders({ ...night, orderType: 'dine_in', orderCount: 1 }), true) // someone ordered ahead: as before
+  assert.equal(collectsOrders({ ...night, orderType: 'dine_in', status: 'prepared' }), true) // already marked ordered
+  assert.equal(collectsOrders({ ...night, orderType: 'pickup' }), true)
+  assert.equal(collectsOrders({ ...night, orderType: 'delivery' }), true)
+  assert.equal(collectsOrders({ ...night, orderType: null }), true) // how isn't set: as before
+  assert.equal(collectsOrders(night), true)
+  assert.equal(collectsOrders({ ...night, orderType: 'pickup', restaurantId: null }), false) // not an order night
+  assert.equal(collectsOrders({ ...night, mealKind: 'recipe' }), false)
+  // A full meal counts its orders with something in them; an order that's only a note isn't one.
+  const order = (items: unknown[]) => ({ memberId: 'm1', items, note: 'Thinking', updatedAt: '' })
+  assert.equal(collectsOrders({ ...night, orderCount: undefined, orderType: 'dine_in', orders: [order([])] }), false)
+  assert.equal(collectsOrders({ ...night, orderCount: undefined, orderType: 'dine_in', orders: [order([{ name: 'Dumplings' }])] }), true)
 })
 
 test('statusLabel: plain words for what the family did; the API values stay', () => {
@@ -36,6 +53,11 @@ test('mealEventStatus: what a meal event says on the calendar', () => {
   assert.equal(mealEventStatus({ ...pizza, eaterCount: 0, orderCount: 1 }).text, '1 order in')
   assert.deepEqual(mealEventStatus({ ...pizza, status: 'prepared' }), { done: true, text: '✓ Ordered', compact: '🍽️✓' })
   assert.equal(mealEventStatus({ ...pizza, restaurantId: null }).text, 'Planned') // eating out somewhere else: no orders to count
+  const there = { ...pizza, orderType: 'dine_in' as const, orderCount: 0 }
+  assert.deepEqual(mealEventStatus(there), { done: false, text: 'Eating there', compact: '🍽️' }) // not "0 of 4 orders in", past or not
+  assert.equal(mealEventStatus({ ...there, orderCount: 1 }).text, '1 of 4 orders in')
+  assert.equal(mealEventStatus({ ...there, status: 'prepared' }).text, '✓ Ordered')
+  assert.equal(mealEventStatus({ ...pizza, orderType: 'pickup', orderCount: 0 }).text, '0 of 4 orders in')
 })
 
 test('planDay: Plan meal starts today in this week, else on the week shown', async () => {

@@ -166,9 +166,10 @@ let meals: Meal[] = menu.flatMap((day, dayIndex) => day.map((key, slotIndex) => 
   const chosen = recipes.find(r => r.id === `demo-${key}`)
   return {
     id: `demo-meal-${dayIndex}-${DAILY_SLOTS[slotIndex]}`, date: dates[dayIndex], slot: dayIndex === 6 && slotIndex === 0 ? 'brunch' : DAILY_SLOTS[slotIndex], // the week ends with a pancake brunch
-    title: chosen?.name ?? (key === 'leftovers' ? 'Leftover taco bowls' : key === 'takeout' ? 'Corner Slice' : 'Lunch at the neighborhood cafe'),
+    title: chosen?.name ?? (key === 'leftovers' ? 'Leftover taco bowls' : key === 'takeout' ? 'Corner Slice' : 'Maple Street Diner'),
     mealKind: chosen ? 'recipe' : key === 'leftovers' ? 'freeform' : 'dining_out', recipeId: chosen?.id ?? null,
-    restaurantId: key === 'takeout' ? 'demo-corner-slice' : null, orderType: key === 'takeout' ? 'pickup' : null, orders: [],
+    // Saturday's lunch out is eating there: nobody's asked for an order until someone orders ahead.
+    restaurantId: key === 'takeout' ? 'demo-corner-slice' : key === 'cafe' ? 'demo-maple-diner' : null, orderType: key === 'takeout' ? 'pickup' : key === 'cafe' ? 'dine_in' : null, orders: [],
     recipeSnapshot: chosen ? { name: chosen.name, defaultServings: chosen.defaultServings, ingredients: chosen.ingredients.map(i => ({ ...i })) } : null,
     servings: key === 'tacos' ? 6 : 4, assigneeMemberId: dayIndex % 2 === 0 ? 'm1' : 'm2', cookIds: key === 'tacos' ? ['m1', 'm3'] : [dayIndex % 2 === 0 ? 'm1' : 'm2'], eaterIds: slotIndex === 2 && key !== 'tacos' ? ['m1', 'm2', 'm3', 'm4'] : [],
     notes: key === 'leftovers' ? 'Use the reserved taco filling and toppings from Tuesday.' : key === 'takeout' ? 'Pizza night! Pick up on the way home from practice.' : key === 'cafe' ? 'Meet after the morning activities; no groceries needed.' : key === 'tacos' ? 'Taco Tuesday! Six servings so there is filling for Wednesday lunch.' : chosen!.preparationNotes,
@@ -278,7 +279,7 @@ for (const [mealId, eventId] of [['demo-meal-0-dinner', 'demo-meal-ev-0'], ['dem
 }
 /** GET /api/events' `meal` on each linked event (server/src/prepBy.ts). */
 export const mockEventMeals = () => new Map(meals.filter(m => m.calendarEventId).map(m => [m.calendarEventId!, {
-  id: m.id, status: m.status, mealKind: m.mealKind, restaurantId: m.restaurantId ?? null, eaterCount: m.eaterIds.length, orderCount: (m.orders ?? []).filter(o => o.items.length).length,
+  id: m.id, status: m.status, mealKind: m.mealKind, restaurantId: m.restaurantId ?? null, orderType: m.orderType ?? null, eaterCount: m.eaterIds.length, orderCount: (m.orders ?? []).filter(o => o.items.length).length,
 }]))
 /** The server's read-only lastOrders / upcoming on a restaurant (server/src/routes/restaurants.ts). */
 function withNights(r: Restaurant): Restaurant {
@@ -286,7 +287,7 @@ function withNights(r: Restaurant): Restaurant {
   const mine = meals.filter(m => m.restaurantId === r.id)
   const lastOrders = mine.filter(m => m.status !== 'planned').sort((a, b) => b.date.localeCompare(a.date)).flatMap(m => (m.orders ?? []).filter(o => o.items.length).map(o => ({ memberId: o.memberId, mealId: m.id, date: m.date, items: o.items })))
     .filter((o, i, all) => all.findIndex(x => x.memberId === o.memberId) === i)
-  const upcoming = mine.filter(m => m.date >= today).sort((a, b) => a.date.localeCompare(b.date)).map(m => ({ mealId: m.id, date: m.date, slot: m.slot, plannedTime: m.plannedTime, orderType: m.orderType ?? null, status: m.status, eaterIds: m.eaterIds, orderCount: m.orders?.length ?? 0 }))
+  const upcoming = mine.filter(m => m.date >= today).sort((a, b) => a.date.localeCompare(b.date)).map(m => ({ mealId: m.id, date: m.date, slot: m.slot, plannedTime: m.plannedTime, orderType: m.orderType ?? null, status: m.status, eaterIds: m.eaterIds, orderCount: (m.orders ?? []).filter(o => o.items.length).length }))
   return { ...r, lastOrders, upcoming }
 }
 /** GET /api/events/{id}/meal. */

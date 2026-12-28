@@ -5781,5 +5781,7 @@
   "the time it leaves": "la hora de salida",
   "the time zone it arrives in": "la zona horaria de llegada",
   "the time zone it leaves from": "la zona horaria de salida",
-  "Track {flight}": "Seguir {flight}"
+  "Track {flight}": "Seguir {flight}",
+  "Collect orders ahead": "Reunir los pedidos antes",
+  "Add my order ahead": "Añadir mi pedido antes"
 }

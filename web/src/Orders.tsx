@@ -6,7 +6,7 @@ import Sheet from './Sheet.tsx'
 import { Face } from './Face'
 import { CartIcon, CheckIcon, EditIcon, MinusIcon, PhoneIcon, PlusIcon } from './icons.tsx'
 import { MenuList } from './Restaurants.tsx'
-import { hasAddon, itemsLabel, orderLines, orderPeople, ordersLabel, orderText, ORDER_TYPE_LABEL, ORDER_TYPE_ICON, ownOrderer, toggleAddon, usualFor, waitingOn } from './orders.ts'
+import { hasAddon, itemsLabel, orderLines, orderPeople, ordersAtTable, ordersLabel, orderText, ORDER_TYPE_LABEL, ORDER_TYPE_ICON, ownOrderer, toggleAddon, usualFor, waitingOn } from './orders.ts'
 import { addonsFor, optionName, telHref } from './restaurants.ts'
 import { useDialog } from './dialog.tsx'
 import type { Meal, MenuItem, OrderItem, Restaurant } from './meal-types.ts'
@@ -14,6 +14,7 @@ import type { Me } from './types.ts'
 import { SLOT_WORD, mealDayLabel } from './meal-date.ts'
 import { intlLocale, t, tm, tn } from './i18n.ts'
 import { formatTime } from './timeFormat.ts'
+import { todayKeyInTz } from './date.ts'
 
 const locked = (meal: Meal, me: Me | null) => meal.status !== 'planned' && me?.scope !== 'admin'
 
@@ -34,7 +35,7 @@ export function useMealRestaurant(meal: Meal | null) {
 export function OrderSummary({ meal, restaurant, me, onChanged, onOrder }: {
   meal: Meal; restaurant: Restaurant | null; me: Me | null; onChanged: (meal: Meal) => void; onOrder: () => void
 }) {
-  const { members, toast } = useApp()
+  const { members, settings, toast } = useApp()
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const admin = me?.scope === 'admin'
@@ -64,6 +65,16 @@ export function OrderSummary({ meal, restaurant, me, onChanged, onOrder }: {
     {(!locked(meal, me) || admin) && <button type="button" className={own && !ordered ? 'btn btn-primary' : 'btn btn-secondary'} disabled={busy} onClick={onOrder}>{own ? (orders.some(o => o.memberId === own) ? t('Change my order') : t('Add my order')) : lines.length ? t('Change orders') : t('Add orders')}</button>}
     {admin && !ordered && (waiting.length > 0 || !meal.eaterIds.length) && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void ask()}>{t('Ask for orders')}</button>}
     {admin && <button type="button" className={ordered ? 'btn btn-secondary' : 'btn btn-primary'} disabled={busy} onClick={() => ordered ? reopen() : void run(() => api.updateMeal(meal.id, { status: 'prepared' }), t('Marked ordered'), reopen)}>{ordered ? t('Open orders again') : t('Mark ordered')}</button>}
+  </div>
+  // A night that's over has nothing left to collect.
+  const over = meal.date < todayKeyInTz(settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+  // Eating there with nothing ordered ahead: no count or chasing, just Call and a quiet way to collect orders anyway.
+  if (ordersAtTable(meal)) return over && (own || !tel) ? null : <div className="order-quiet">
+    {!own && tel && <a className="btn btn-secondary" href={tel}><PhoneIcon /> {t('Call {name}', { name: restaurant!.name })}</a>}
+    {!over && <div className="order-quiet-links">
+      <button type="button" className="link-btn" onClick={onOrder}>+ {own ? t('Add my order ahead') : t('Collect orders ahead')}</button>
+      {admin && <button type="button" className="link-btn" disabled={busy} onClick={() => void ask()}>{t('Ask for orders')}</button>}
+    </div>}
   </div>
   return <section className="order-summary" aria-label={t('Orders')}>
     <div className="order-head">
@@ -113,7 +124,7 @@ export function OrderSheet({ meal: initial, restaurant, me, onClose, onSaved }: 
   }
   const person = members.find(m => m.id === picking)
   return <Sheet title={t('Orders: {title}', { title: meal.title })} onClose={onClose} actions={<button className="btn btn-primary" onClick={onClose}>{t('Done')}</button>}>
-    <p className="field-hint">{meal.orderType ? `${tm(ORDER_TYPE_LABEL[meal.orderType])}. ` : ''}{ordersLabel(meal)}. {readOnly ? t('It’s ordered, so ask a grown-up to change an order.') : !own ? t('Tap a person to add their order.') : ''}</p>
+    <p className="field-hint">{meal.orderType ? `${tm(ORDER_TYPE_LABEL[meal.orderType])}. ` : ''}{ordersAtTable(meal) ? '' : `${ordersLabel(meal)}. `}{readOnly ? t('It’s ordered, so ask a grown-up to change an order.') : !own ? t('Tap a person to add their order.') : ''}</p>
     <ul className="order-people">{people.map(m => {
       const order = meal.orders?.find(o => o.memberId === m.id)
       const usual = !readOnly ? usualFor(restaurant, m.id, meal) : null

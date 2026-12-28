@@ -1,8 +1,8 @@
 import { addDays, startOfWeek } from 'date-fns'
 import { dateKey } from './date.ts'
-import type { MealKind, MealSlot, MealStatus, RecipeIngredient, RecipeKind, RecipePreview } from './meal-types.ts'
+import type { MealKind, MealSlot, MealStatus, OrderType, RecipeIngredient, RecipeKind, RecipePreview } from './meal-types.ts'
 import { asShown, showsFor, type Shown } from './family.ts'
-import { ordersInLabel } from './orders.ts'
+import { ORDER_TYPE_LABEL, ordersAtTable, ordersInLabel, type OrderNightish } from './orders.ts'
 import { typeValue } from './recipe-search.ts'
 import { dateRange, formatDate, intlLocale, MONTH_DAY, msg, t, tm, tn } from './i18n.ts'
 import { germanUnitFor } from '../../server/src/recipe-units.ts'
@@ -18,11 +18,14 @@ export const STATUS_LABEL: Record<MealStatus, string> = { planned: msg('Planned'
 export const statusLabel = (meal: { status: MealStatus; mealKind: MealKind }) => meal.status === 'prepared' && meal.mealKind === 'dining_out' ? t('Ordered') : tm(STATUS_LABEL[meal.status])
 /** Eating out from a binder restaurant: tapping it opens the order view, with Edit meal a tap away. */
 export const isOrderNight = (meal: { mealKind: MealKind; restaurantId?: string | null }) => meal.mealKind === 'dining_out' && !!meal.restaurantId
+/** An order night that's gathering orders (counts, "Still waiting on", Mark ordered): not one eating there
+ * with no orders yet, until someone orders ahead. Pickup, delivery and no "how" yet always are. */
+export const collectsOrders = (meal: OrderNightish & { mealKind: MealKind }) => isOrderNight(meal) && !ordersAtTable(meal)
 /** A meal's calendar event (GET /api/events `meal`): "✓ Cooked" / "✓ Ordered" once done, an order night's
- * "3 of 4 orders in" before then, else "Planned". `compact` is for month cells: 🍽️, with ✓ once done. */
-export function mealEventStatus(meal: { status: MealStatus; mealKind: MealKind; restaurantId: string | null; eaterCount: number; orderCount: number }) {
+ * "3 of 4 orders in" before then ("Eating there" when ordering at the table), else "Planned". `compact` is for month cells: 🍽️, with ✓ once done. */
+export function mealEventStatus(meal: { status: MealStatus; mealKind: MealKind; restaurantId: string | null; orderType?: OrderType | null; eaterCount: number; orderCount: number }) {
   const done = meal.status === 'prepared'
-  const text = done ? `✓ ${statusLabel(meal)}` : isOrderNight(meal) ? ordersInLabel(meal.orderCount, meal.eaterCount) : t('Planned')
+  const text = done ? `✓ ${statusLabel(meal)}` : collectsOrders(meal) ? ordersInLabel(meal.orderCount, meal.eaterCount) : isOrderNight(meal) ? tm(ORDER_TYPE_LABEL.dine_in) : t('Planned')
   return { done, text, compact: done ? '🍽️✓' : '🍽️' }
 }
 /** Local noon avoids midnight DST transitions; date-fns advances calendar days, not 24-hour spans. */

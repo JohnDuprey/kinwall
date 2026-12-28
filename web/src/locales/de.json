@@ -7112,5 +7112,7 @@
   "the time it leaves": "die Abfahrtszeit",
   "the time zone it arrives in": "die Zeitzone der Ankunft",
   "the time zone it leaves from": "die Zeitzone der Abfahrt",
-  "Track {flight}": "{flight} verfolgen"
+  "Track {flight}": "{flight} verfolgen",
+  "Collect orders ahead": "Bestellungen vorab sammeln",
+  "Add my order ahead": "Meine Bestellung vorab eintragen"
 }

@@ -80,7 +80,7 @@ test('events: a meal\'s event says how the meal is going (status, order night, o
 
   const list = await json('/api/events?from=2030-01-01T00:00:00Z&to=2030-01-02T00:00:00Z');
   const by = (t: string) => list.find((e: any) => e.title.includes(t));
-  assert.deepEqual(by('Soup').meal, { id: soup.id, status: 'prepared', mealKind: 'freeform', restaurantId: null, eaterCount: 0, orderCount: 0 });
-  assert.deepEqual(by('Pizza').meal, { id: pizza.id, status: 'planned', mealKind: 'dining_out', restaurantId: place.id, eaterCount: 2, orderCount: 1 }, 'an empty order (just a note) isn\'t in yet');
+  assert.deepEqual(by('Soup').meal, { id: soup.id, status: 'prepared', mealKind: 'freeform', restaurantId: null, orderType: null, eaterCount: 0, orderCount: 0 });
+  assert.deepEqual(by('Pizza').meal, { id: pizza.id, status: 'planned', mealKind: 'dining_out', restaurantId: place.id, orderType: null, eaterCount: 2, orderCount: 1 }, 'an empty order (just a note) isn\'t in yet');
   assert.equal(by('Soccer').meal, null);
 });
