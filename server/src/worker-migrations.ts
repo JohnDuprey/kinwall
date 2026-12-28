@@ -1,3 +1,4 @@
+import m0192 from '../migrations/0192_completion_log_progress.sql';
 import m0191 from '../migrations/0191_pair_unpair_proof.sql';
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
@@ -386,4 +387,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0189_pantry_occasions.sql', sql: m0189 },
   { name: '0190_recipe_share_links.sql', sql: m0190 },
   { name: '0191_pair_unpair_proof.sql', sql: m0191 },
+  { name: '0192_completion_log_progress.sql', sql: m0192 },
 ];

@@ -389,3 +389,75 @@ test('completion replay: the same queued operation can complete again after undo
     assert.equal(t.events().filter(e => e.type === 'chore.pending').length, 3);
   } finally { await t.restore(); }
 });
+
+test('completion recovery: school failure after save recovers once and preserves edited or deleted history', async () => {
+  const t = await setup();
+  try {
+    const features = (await t.req('/api/settings')).json.features;
+    await t.req('/api/settings', 'PATCH', { features: { ...features, school: true } });
+    await t.req(`/api/school/kids/${t.leo.id}`, 'PUT', { mode: 'home' });
+    const c = await t.chore({ title: 'Reading', schoolSubjectId: 'ss-reading' });
+    const prepare = t.db.prepare.bind(t.db);
+    t.db.prepare = sql => {
+      if (sql.startsWith('SELECT school_logged')) throw new Error('injected post-save failure');
+      return prepare(sql);
+    };
+    assert.equal((await t.tick(c.id, t.leoKey)).status, 500);
+    t.db.prepare = prepare;
+    const completion = prepare('SELECT completed_at, status, points_awarded FROM chore_completions WHERE chore_id = ?').bind(c.id).first();
+    assert.equal((await t.tick(c.id, t.leoKey)).status, 200);
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM school_logs WHERE chore_id = ?').bind(c.id).first<{ n: number }>()!.n, 1);
+    prepare('UPDATE school_logs SET minutes = 99 WHERE chore_id = ?').bind(c.id).run();
+    await t.tick(c.id, t.leoKey);
+    assert.equal(prepare('SELECT minutes FROM school_logs WHERE chore_id = ?').bind(c.id).first<{ minutes: number }>()!.minutes, 99);
+    prepare('DELETE FROM school_logs WHERE chore_id = ?').bind(c.id).run();
+    await t.tick(c.id, t.leoKey);
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM school_logs WHERE chore_id = ?').bind(c.id).first<{ n: number }>()!.n, 0);
+    assert.deepEqual(prepare('SELECT completed_at, status, points_awarded FROM chore_completions WHERE chore_id = ?').bind(c.id).first(), completion);
+  } finally { await t.restore(); }
+});
+
+test('completion recovery: failed checklist reset is not retried over later ticks', async () => {
+  const t = await setup();
+  try {
+    const list = (await t.req('/api/lists', 'POST', { name: 'Clean room', kind: 'reusable' })).json;
+    const [item] = (await t.req(`/api/lists/${list.id}/items`, 'POST', { title: 'Make bed' })).json;
+    await t.req(`/api/lists/${list.id}/items/${item.id}`, 'PATCH', { done: true });
+    const c = await t.chore({ title: 'Clean room', listId: list.id });
+    const prepare = t.db.prepare.bind(t.db);
+    t.db.prepare = sql => {
+      if (sql.startsWith('UPDATE lists SET last_done_at')) throw new Error('injected reset failure');
+      return prepare(sql);
+    };
+    assert.equal((await t.tick(c.id, t.leoKey)).status, 500);
+    t.db.prepare = prepare;
+    await t.req(`/api/lists/${list.id}/items/${item.id}`, 'PATCH', { done: false });
+    await t.req(`/api/lists/${list.id}/items/${item.id}`, 'PATCH', { done: true });
+    assert.equal((await t.tick(c.id, t.leoKey)).status, 200);
+    assert.equal(prepare('SELECT done FROM list_items WHERE id = ?').bind(item.id).first<{ done: number }>()!.done, 1);
+  } finally { await t.restore(); }
+});
+
+test('completion recovery: a pending transfer retries interrupted school-log removal', async () => {
+  const t = await setup();
+  try {
+    const features = (await t.req('/api/settings')).json.features;
+    await t.req('/api/settings', 'PATCH', { features: { ...features, school: true } });
+    await t.req(`/api/school/kids/${t.maya.id}`, 'PUT', { mode: 'home' });
+    await t.req(`/api/members/${t.leo.id}`, 'PATCH', { needsApproval: true });
+    const wall = (await t.req('/api/keys', 'POST', { name: 'Kitchen wall', scope: 'display' })).json.key;
+    const c = await t.chore({ title: 'Reading', memberId: null, schoolSubjectId: 'ss-reading' });
+    await t.req(`/api/chores/${c.id}/complete`, 'POST', { date: t.today, memberId: t.maya.id });
+    const prepare = t.db.prepare.bind(t.db);
+    t.db.prepare = sql => {
+      if (sql.startsWith('DELETE FROM school_logs')) throw new Error('injected removal failure');
+      return prepare(sql);
+    };
+    const tick = () => t.req(`/api/chores/${c.id}/complete`, 'POST', { date: t.today, memberId: t.leo.id }, wall);
+    assert.equal((await tick()).status, 500);
+    t.db.prepare = prepare;
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM school_logs WHERE chore_id = ?').bind(c.id).first<{ n: number }>()!.n, 1);
+    assert.equal((await tick()).json.pending, true);
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM school_logs WHERE chore_id = ?').bind(c.id).first<{ n: number }>()!.n, 0);
+  } finally { await t.restore(); }
+});

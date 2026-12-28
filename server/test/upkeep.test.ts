@@ -377,6 +377,30 @@ test('upkeep: completion replays preserve pending details; changed details still
   } finally { await t.restore(); }
 });
 
+test('upkeep: post-save failure recovers its log without overwriting edits or resurrecting deletion', async () => {
+  const t = await setup();
+  try {
+    const job = (await t.req('/api/upkeep/jobs', 'POST', { title: 'Test smoke alarms', every: 1, unit: 'month', memberId: t.leo.id, chorePoints: 5 })).json;
+    await runUpkeep(t.env, t.env.DB, new Date(`${t.today}T09:30:00Z`), 'UTC', t.ctx);
+    const id = (await t.req(`/api/upkeep/jobs/${job.id}`)).json.handedChoreId;
+    const tick = () => t.req(`/api/chores/${id}/complete`, 'POST', { date: t.today }, t.leoKey);
+    const prepare = t.db.prepare.bind(t.db);
+    t.db.prepare = sql => {
+      if (sql.startsWith('SELECT upkeep_logged')) throw new Error('injected log failure');
+      return prepare(sql);
+    };
+    assert.equal((await tick()).status, 500);
+    t.db.prepare = prepare;
+    assert.equal((await tick()).status, 200);
+    prepare('UPDATE upkeep_log SET notes = ? WHERE chore_id = ?').bind('Checked by Alex', id).run();
+    await tick();
+    assert.equal(prepare('SELECT notes FROM upkeep_log WHERE chore_id = ?').bind(id).first<{ notes: string }>()!.notes, 'Checked by Alex');
+    prepare('DELETE FROM upkeep_log WHERE chore_id = ?').bind(id).run();
+    await tick();
+    assert.equal(prepare('SELECT COUNT(*) AS n FROM upkeep_log WHERE chore_id = ?').bind(id).first<{ n: number }>()!.n, 0);
+  } finally { await t.restore(); }
+});
+
 test('upkeep: restoring a thing preserves individually archived jobs and their backup', async () => {
   const t = await setup();
   try {
