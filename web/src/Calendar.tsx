@@ -119,15 +119,17 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
   const [chipHost, setChipHost] = useState<HTMLElement | null>(null)
   const tz = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const home = place === 'home'
-  // Home opens on the Board. Calendar opens the view its link names (#/calendar/month), else the one
+  // Home opens on the Board, or Newscast when its link says so (#/home?view=newscast: a screen that
+  // opens to Newscast, calendarViews.ts startHash). Calendar opens the view its link names (#/calendar/month), else the one
   // this device used last, else Schedule on a phone (a 7-day grid is unreadable that narrow) and Week
   // on anything bigger. A device can lock the view (This display → Lock view): the switcher goes and
   // it never changes.
   const [chosenView, setViewMode] = useState<ViewMode>(() => {
     const demo = MOCK ? sessionStorage.getItem('kinwall.demoView') : null
-    return home ? (isHomeView(demo) ? demo : 'board') : linkedCalendarView(location.hash) ?? lastCalendarView(isPhone)
+    return home ? (isHomeView(demo) ? demo : hashQuery(location.hash).get('view') === 'newscast' ? 'newscast' : 'board') : linkedCalendarView(location.hash) ?? lastCalendarView(isPhone)
   })
   const locked = home ? isHomeView(device.lockView) : isCalendarView(device.lockView)
+  const restsOnNewscast = !device.lockView && device.startPage === 'newscast'
   // Newscast turned off (Settings → Features): its tab goes, and a screen showing or locked to it shows the Board.
   const newscastOn = settings.features.newscast !== false
   const viewMode: ViewMode = ((v: ViewMode) => v === 'newscast' && !newscastOn ? 'board' : v)(locked ? device.lockView! : chosenView)
@@ -291,10 +293,11 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
   }, [pendingEventId, events])
 
   useEffect(() => {
-    const onIdle = () => { setDetail(null); setEditState(null); setCheckIn(null); if (home) setViewMode('board'); setAnchor(new Date()) } // back to the default view
+    // Back to the default view: Newscast on a screen that opens to it, else the Board.
+    const onIdle = () => { setDetail(null); setEditState(null); setCheckIn(null); if (home) setViewMode(restsOnNewscast ? 'newscast' : 'board'); setAnchor(new Date()) }
     window.addEventListener(IDLE_RESET_EVENT, onIdle)
     return () => window.removeEventListener(IDLE_RESET_EVENT, onIdle)
-  }, [home])
+  }, [home, restsOnNewscast])
   // Past midnight, a view that was showing today shows the new today (Now / Next, transition warnings
   // and the day's events follow); a day someone paged to stays put.
   useEffect(() => onDayChange(was => setAnchor(a => rollToToday(a, was))), [])

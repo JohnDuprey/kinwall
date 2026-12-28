@@ -17,6 +17,7 @@ export interface AppCtx {
   parentPhone: boolean // a parent device that's a phone and not a wall screen: compact by default (density.ts)
   parentDevice: boolean // full access (admin key): may add, edit and delete chores; wall screens and kids' devices only tick them off
   wallScreen: boolean // a shared display or a device explicitly in wall or cast mode
+  nav: { key: string; href: string; label: string }[] // this device's nav (App navItems): what it can open to (calendarViews.ts startPages)
   refreshTick: number
   reloadCore: () => void
   toast: (msg: string, persist?: boolean, action?: ToastAction) => void // persist: stays until tapped (errors, results)
