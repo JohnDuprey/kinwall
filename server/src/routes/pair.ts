@@ -8,7 +8,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { stored } from '../i18n.ts';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
-import { actorOf, createApiKey, deviceKindOwner, timingSafeEqual } from '../auth.ts';
+import { actorOf, createApiKey, deviceKindOwner, resolveKey, timingSafeEqual } from '../auth.ts';
 import { ownerName, securityEventStmts } from './security-events.ts';
 import { encrypt, decrypt } from '../crypto.ts';
 import { emit } from '../bus.ts';
@@ -177,7 +177,7 @@ pairRoutes.openapi(
 
 const PairPollInputSchema = z.object({ pairingId: z.string(), pollToken: z.string() }).openapi('PairPollInput');
 const PairPollResponseSchema = z
-  .object({ status: z.enum(['pending', 'approved']), key: z.string().optional(), kind: DeviceKindSchema.nullable().optional().openapi({ description: "With the key: what the device is, so a wall screen turns on Use as a wall screen by itself" }) })
+  .object({ status: z.enum(['pending', 'approved']), key: z.string().optional(), unpairToken: z.string().optional(), kind: DeviceKindSchema.nullable().optional().openapi({ description: "With the key: what the device is, so a wall screen turns on Use as a wall screen by itself" }) })
   .openapi('PairPollResponse');
 
 pairRoutes.openapi(
@@ -207,7 +207,41 @@ pairRoutes.openapi(
 
     const key = await decrypt(c.env, pairing.encrypted_key, pairing.id);
     const kind = (await c.env.DB.prepare('SELECT device_kind FROM api_keys WHERE id = ?').bind(pairing.key_id).first<{ device_kind: 'wall' | 'kid' | null }>())?.device_kind ?? null;
-    await c.env.DB.prepare('DELETE FROM pairings WHERE id = ?').bind(pairing.id).run();
-    return c.json({ status: 'approved' as const, key, kind }, 200);
+    // The polling secret was issued only to this browser; concurrent polls keep the same proof.
+    const unpairToken = pollToken;
+    await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE api_keys SET unpair_token_hash = ? WHERE id = ?').bind(pairing.poll_token_hash, pairing.key_id),
+      c.env.DB.prepare('DELETE FROM pairings WHERE id = ?').bind(pairing.id),
+    ]);
+    return c.json({ status: 'approved' as const, key, kind, unpairToken }, 200);
+  },
+);
+
+pairRoutes.openapi(
+  createRoute({
+    method: 'delete', path: '/api/pair/self', tags: ['Displays'],
+    summary: 'End only this browser pairing, with its pairing-only proof. Keys with linked widgets or Watches are kept.',
+    security: [{ Bearer: [] }],
+    request: { body: { content: { 'application/json': { schema: z.object({ unpairToken: z.string().min(1).max(100) }) } } } },
+    responses: {
+      200: { description: 'unpaired, or shared key kept', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } },
+      403: { description: 'not this browser pairing', content: { 'application/json': { schema: ErrorSchema } } },
+    },
+  }),
+  async (c) => {
+    const me = await resolveKey(c);
+    const db = c.env.DB;
+    const row = me?.id ? await db.prepare('SELECT unpair_token_hash FROM api_keys WHERE id = ?').bind(me.id).first<{ unpair_token_hash: string | null }>() : null;
+    if (!row?.unpair_token_hash || !timingSafeEqual(row.unpair_token_hash, await sha256Hex(c.req.valid('json').unpairToken))) {
+      return c.json({ error: 'not this browser pairing' }, 403);
+    }
+    // Check children in the delete itself: never cascade a browser sign-out into its widgets/Watch.
+    await db.batch([
+      db.prepare('DELETE FROM api_keys WHERE id = ? AND unpair_token_hash = ? AND NOT EXISTS (SELECT 1 FROM api_keys child WHERE child.parent_key_id = ?)')
+        .bind(me!.id, row.unpair_token_hash, me!.id),
+      ...securityEventStmts(db, { kind: 'key.removed', summary: stored('security', 'Device "{name}" removed and signed out', { name: me!.name }), by: await actorOf(c), device: me!.name }, new Date(), true),
+    ]);
+    emit(c, 'settings.changed', { keyId: me!.id });
+    return c.json({ ok: true }, 200);
   },
 );

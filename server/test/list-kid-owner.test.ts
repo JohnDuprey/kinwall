@@ -177,3 +177,10 @@ test('kid device: adds use the catalog but never teach it; catalog edits are ref
   assert.notEqual(await memory(), before);
   assert.equal((await raw('PUT', '/api/lists/remembered/bread', { category: 'Bakery' }, wallKey)).status, 200);
 });
+
+test('kid device: a repeated item id cannot return another kid’s item', async () => {
+  const { raw, family, hers, mine, leoKey } = await setup();
+  const add = (id: string) => raw('POST', `/api/lists/${family.id}/items`, { id, title: 'Retry' }, leoKey);
+  assert.equal((await add(hers.id)).status, 403);
+  assert.equal((await add(mine.id)).status, 201);
+});

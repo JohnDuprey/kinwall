@@ -572,3 +572,77 @@ test('lists: itemsRev goes up when a list\'s items or steps change, and only tha
   const detail = await json(await request(`/api/lists/${a.id}`));
   assert.equal(detail.list.itemsRev, last.A);
 });
+
+test('lists: concurrent retries return one original item and its original steps', async () => {
+  const env = makeEnv();
+  const db = env.DB;
+  let readers = 0;
+  let release!: () => void;
+  const barrier = new Promise<void>(resolve => { release = resolve; });
+  env.DB = new Proxy(db, { get(target, prop) {
+    if (prop !== 'prepare') { const value = Reflect.get(target, prop, target); return typeof value === 'function' ? value.bind(target) : value; }
+    return (sql: string) => {
+      const stmt = target.prepare(sql);
+      if (!sql.startsWith('SELECT id, list_id FROM list_items WHERE id IN')) return stmt;
+      return { bind(...args: unknown[]) {
+        const bound = stmt.bind(...args);
+        return { async all() {
+          const result = await bound.all();
+          if (++readers === 3) release();
+          await barrier;
+          return result;
+        } };
+      } };
+    };
+  } });
+  const request = makeApp(env);
+  const list = await json(await request('/api/lists', { method: 'POST', body: JSON.stringify({ name: 'Our Family groceries', kind: 'shopping' }) }));
+  const id = crypto.randomUUID();
+  const add = (title: string) => request(`/api/lists/${list.id}/items`, { method: 'POST', body: JSON.stringify({ id, title, steps: ['Check pantry'] }) });
+  const responses = await Promise.all([add('Milk'), add('Eggs'), add('Bread')]);
+  assert.deepEqual(responses.map(r => r.status), [201, 201, 201]);
+  const answers = await Promise.all(responses.map(json));
+  for (const answer of answers) assert.deepEqual(answer, answers[0]);
+  const detail = await json(await request(`/api/lists/${list.id}`));
+  assert.equal(detail.items.length, 1);
+  assert.equal(detail.items[0].steps.length, 1);
+});
+
+test('lists: the same client UUID is isolated between households', async () => {
+  const id = crypto.randomUUID();
+  for (const title of ['Milk', 'Eggs']) {
+    const request = makeApp(makeEnv());
+    const list = await json(await request('/api/lists', { method: 'POST', body: JSON.stringify({ name: 'Groceries', kind: 'shopping' }) }));
+    const response = await request(`/api/lists/${list.id}/items`, { method: 'POST', body: JSON.stringify({ id, title }) });
+    assert.equal(response.status, 201);
+    assert.equal((await json(response))[0].title, title);
+  }
+});
+
+
+test('lists: a replay whose item disappears returns a conflict, never null', async () => {
+  for (const move of [false, true]) {
+    const env = makeEnv();
+    const request = makeApp(env);
+    const list = await json(await request('/api/lists', { method: 'POST', body: JSON.stringify({ name: 'Groceries', kind: 'shopping' }) }));
+    const other = await json(await request('/api/lists', { method: 'POST', body: JSON.stringify({ name: 'Weekend', kind: 'todo' }) }));
+    const id = crypto.randomUUID();
+    const input = { id, title: 'Milk' };
+    await request(`/api/lists/${list.id}/items`, { method: 'POST', body: JSON.stringify(input) });
+    const db = env.DB;
+    env.DB = new Proxy(db, { get(target, prop) {
+      if (prop === 'prepare') return (sql: string) => {
+        if (sql === 'SELECT * FROM list_items WHERE id = ? AND list_id = ?') {
+          if (move) target.prepare('UPDATE list_items SET list_id = ? WHERE id = ?').bind(other.id, id).run();
+          else target.prepare('DELETE FROM list_items WHERE id = ?').bind(id).run();
+        }
+        return target.prepare(sql);
+      };
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } });
+    const response = await request(`/api/lists/${list.id}/items`, { method: 'POST', body: JSON.stringify(input) });
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), { error: 'item no longer on this list' });
+  }
+});

@@ -256,6 +256,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
 
   { method: 'POST', pattern: /^\/api\/device-keys$/ }, // an app's widgets / watch key (everyday access only)
   { method: 'DELETE', pattern: /^\/api\/device-keys\/self$/ },
+  { method: 'DELETE', pattern: /^\/api\/pair\/self$/ },
   { method: 'PUT', pattern: /^\/api\/live-activities\/tokens$/ }, // the iPhone app's Live Activity tokens, for its own device
   { method: 'DELETE', pattern: /^\/api\/live-activities\/tokens$/ },
   { method: 'GET', pattern: /^\/api\/me$/ },
@@ -452,6 +453,7 @@ const CONNECTED_APP_DENIED: { method: RegExp; pattern: RegExp; error?: string }[
   { method: /^(POST)$/, pattern: /^\/api\/passkeys\/register-token$/ },
   { method: /^(PATCH|DELETE)$/, pattern: /^\/api\/passkeys\/[^/]+$/ },
   { method: /^(POST)$/, pattern: /^\/api\/pair\/approve$/ },
+  { method: /^(DELETE)$/, pattern: /^\/api\/pair\/self$/ },
   { method: /^(PUT)$/, pattern: /^\/api\/me\/owner$/ },
   { method: /^(PUT|DELETE)$/, pattern: /^\/api\/providers\/[^/]+$/ },
   { method: /^(POST)$/, pattern: /^\/api\/oauth\/[^/]+\/start$/ }, // connecting a calendar account: a parent, in their own browser

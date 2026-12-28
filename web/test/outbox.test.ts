@@ -182,3 +182,16 @@ test('outbox: a kept copy remembers when it was read, so an offline screen can s
   assert.deepEqual(await outbox.cacheGet('https://home.example/api/board'), { b: 1 })
   assert.equal(await outbox.cacheEntry('https://home.example/api/none'), undefined)
 })
+
+
+test('save limits never exhaust safe queued replays', async () => {
+  await outbox.clearOffline();
+  await outbox.enqueue({ tag: TAG, method: 'POST', path: 'api/lists/L/items', body: { id: 'retry', title: 'Milk' } });
+  for (let n = 0; n < 25; n++) {
+    const result = await outbox.flush(TAG, async () => { throw err(408) });
+    assert.equal(result.dropped.length, 0);
+    assert.equal(outbox.pendingOps(TAG).length, 1);
+    assert.equal(outbox.pendingOps(TAG)[0].tries, 0);
+  }
+  assert.equal((await outbox.flush(TAG, async () => {})).sent, 1);
+});

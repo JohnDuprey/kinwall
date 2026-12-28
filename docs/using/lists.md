@@ -413,3 +413,14 @@ Devices with **List updates** on get "List updated — *Groceries* has new items
 * Discussion: `GET /api/notes?target=list_item:<id>`, `POST /api/notes` `{target, body, memberId?}`, `PATCH/DELETE /api/notes/{id}`; items in `GET /api/lists/{id}` carry `noteCount`. MCP: `list_notes`, `add_note`, `update_note`.
 * Display keys (wall screens, kids' devices, widget keys) can't change a list itself: `PATCH /api/lists/{id}` from one may set only `sortBy`, `groupBy` and `keepChecked`, anything else is `403` ("Ask a grown-up to change this list."), and `DELETE /api/lists/{id}` and `PUT /api/lists/order` are `403`. They may create lists. Otherwise display keys have full access to items, steps and discussions, except that a kid's own device (a display key owned by a member) changes only items assigned to that member or to nobody, or on a list whose `memberIds` include them: ticking, editing, deleting, moving, steps, a `skipExisting` add that would reopen a ticked item, and `reset` / `clear-completed` with `itemIds` are `403` ("This device can only do that for Leo.") for anyone else's item. Without `itemIds`, `reset` and `clear-completed` on such a device sweep only those items. Adding items is open to every device. A kid's own device never writes the catalogs: its adds, edits, moves and finished trips remember nothing, and `POST /api/lists/remembered` and `PUT /api/lists/remembered/{key}` are `403` there.
 * Export and import include each list's sort, type (`catalog`), **Keep checked items in place** and last done, each item's priority, aisle, steps and who added and checked off each one, the remembered places, the remembered item names, the catalog categories (`itemTags`, added to an item's categories on import), each with its `catalog`, and each store's aisle order with its `catalog` (`groceries` for files from before). Older export files import with Manual sort, the kind's default for keeping checked items, and the [name rule](#list-types) for list types and catalogs.
+
+### When a save takes too long
+
+Ordinary saves stop waiting after 30 seconds. Kinwall keeps your typed text and asks you to check
+whether the change was saved: the server may have saved it before the reply stopped arriving.
+Check the list before trying again. Uploads, imports and other deliberately slow operations keep
+their own waiting times. Offline list changes with their own item IDs continue through the safe
+retry queue.
+
+Queued offline changes stay queued when the server takes too long to answer, even after repeated
+waits. A timeout does not mean the server refused the change.

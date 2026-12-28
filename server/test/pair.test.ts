@@ -299,3 +299,28 @@ test("someone's own device can show the whole family, still as them and still on
   const leoBack = await (await admin(`/api/members/${leo.id}`, { method: 'PATCH', body: JSON.stringify({ grownUp: false }) })).json() as any;
   assert.equal(leoBack.seesFamily, false);
 });
+
+test('pairing: only the browser with its own pairing proof can end its unshared key', async () => {
+  const env = makeEnv();
+  const admin = makeApp(env);
+  const anon = makeAnon(env);
+  const pair = async () => {
+    const start = await (await anon('/api/pair', { method: 'POST' })).json() as any;
+    await admin('/api/pair/approve', { method: 'POST', body: JSON.stringify({ code: start.code, name: 'Our Family tablet' }) });
+    return await (await anon('/api/pair/poll', { method: 'POST', body: JSON.stringify(start) })).json() as any;
+  };
+  const a = await pair(), b = await pair();
+  assert.equal(typeof a.unpairToken, 'string');
+  const end = (key: string, token: string) => makeApp(env, key)('/api/pair/self', { method: 'DELETE', body: JSON.stringify({ unpairToken: token }) });
+  assert.equal((await end(a.key, b.unpairToken)).status, 403);
+  assert.equal((await makeApp(env, b.key)('/api/me')).status, 200);
+  const manual = await (await admin('/api/keys', { method: 'POST', body: JSON.stringify({ name: 'Our Family automation' }) })).json() as any;
+  assert.equal((await end(manual.key, a.unpairToken)).status, 403);
+  await makeApp(env, b.key)('/api/device-keys', { method: 'POST', body: JSON.stringify({ name: 'Our Family widgets' }) });
+  assert.equal((await end(b.key, b.unpairToken)).status, 200);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM security_events WHERE kind = 'key.removed'").first<any>())!.n, 0);
+  assert.equal((await makeApp(env, b.key)('/api/me')).status, 200, 'a shared parent key stays valid');
+  assert.equal((await end(a.key, a.unpairToken)).status, 200);
+  assert.equal((await makeApp(env, a.key)('/api/me')).status, 401);
+  assert.equal((await env.DB.prepare("SELECT count(*) AS n FROM security_events WHERE kind = 'key.removed'").first<any>())!.n, 1);
+});

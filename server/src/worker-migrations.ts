@@ -1,3 +1,4 @@
+import m0191 from '../migrations/0191_pair_unpair_proof.sql';
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
 import m0181 from '../migrations/0181_read_source_refinements.sql';
@@ -384,4 +385,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0188_wrapped_cache_refresh.sql', sql: m0188 },
   { name: '0189_pantry_occasions.sql', sql: m0189 },
   { name: '0190_recipe_share_links.sql', sql: m0190 },
+  { name: '0191_pair_unpair_proof.sql', sql: m0191 },
 ];

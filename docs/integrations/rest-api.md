@@ -930,3 +930,47 @@ Chore and Upkeep job input/output adds `petIds: string[]`, independent of human 
 `GET /api/pets/{id}/care?date=YYYY-MM-DD` returns the household day, pet-linked chores, visible Upkeep jobs and permitted nonmedical Upkeep history. It never includes medicines or health records. `GET /api/pets/{id}/starters` lists optional type-based suggestions; `POST` accepts `{tasks: [{key,title,emoji,rrule,dueTime,memberId,points}]}` and adds each selected key once for that pet. Only fixed daily/weekly starter repeats are accepted; ordinary chores remain fully editable afterward. All routes declare their schemas in OpenAPI.
 
 Pet medicines use existing medication/refill routes and existing health permissions. Their times must be clock times. Existing exports default older members to person and preserve pet identity, caregivers and multiple care subjects.
+
+## Retrying a list-item add
+
+`POST /api/lists/{id}/items` accepts one item object or an array of up to 1,000 items and always
+returns an array with status **201**. Give each intended new item an optional JSON `id` containing
+a UUID (36-character canonical form), alongside its required `title` (1–500 characters, not blank).
+Generate the UUID once, keep it across retries, and use a fresh UUID for each new add. No special
+header is needed. Without `id`, every request can create another item.
+
+For example, a Watch can send:
+
+```json
+{ "id": "5b0c1a52-6a7e-4c1e-9f55-2f1f4b1f3d11", "title": "Milk" }
+```
+
+On a retry, an ID already on this list returns the original item's **current** state, including
+its steps and any edits or ticks made since creation. The retry's replacement title or other
+fields do not overwrite it. Concurrent requests with the same ID create one item and return that
+item. This also works in a mixed batch; only genuinely new items are added. The ID must appear
+only once per request (**400** otherwise); an ID used on another list in this household gives
+**409**. Existing-item returns still enforce the caller's current item and linked-calendar write
+permissions (**403** if blocked). Household databases are isolated, so IDs are household-scoped.
+Input validation still applies to each retry.
+
+This reuses the existing client-made item ID mechanism, including the web offline outbox; it adds
+no receipt store or retention period. Deduplication lasts while the item exists. If it was deleted,
+the same ID can create it again. `skipExisting=1` is a separate name-matching feature: when it
+returns a differently identified existing item, it does not reserve your proposed ID. Clients
+requiring UUID retry behavior should omit `skipExisting`.
+
+Older servers with client-made ID support already return an existing item for sequential retries,
+but can fail a simultaneous retry with **500**. Servers predating that field ignore it and make a
+new server-generated ID; verify the response ID before relying on retries, and do not automatically
+retry against those versions. There is no new capability-negotiation header.
+
+## Browser unpairing
+
+An approved `POST /api/pair/poll` response now includes an optional `unpairToken`. Keep it only
+alongside the exact key returned to the browser by that pairing. `DELETE /api/pair/self`, with
+that key as Bearer authorization and JSON `{ "unpairToken": "..." }`, ends only the calling key;
+it accepts no target key ID. A missing or mismatched proof gives **403**. A key with linked
+widgets/Watch keys is kept; **200** `{ "ok": true }` allows local unpairing either way. Older
+pairings and manually created keys have no proof. Older servers lack this route; clients must
+still clear local state on failure or timeout.

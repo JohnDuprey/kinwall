@@ -19,6 +19,14 @@ Parents don't pair their own phones: they sign in with a passkey instead, then p
 
 **Private journals:** a kid's own device opens that kid's [private journal](../using/journal.md#private-journals). A grown-up's paired device never opens theirs, so whoever approves a code can't read it; only the grown-up's own passkey phone does. Pairing a device for someone, or changing whose it is, is logged in [Security activity](#security-activity). For a grown-up, it also adds a 🔒 note to their own devices ("Maya's phone now belongs to Maya").
 
+### Unpairing this browser
+
+**Settings → This display → Unpair this device** forgets this browser's sign-in and offline copies.
+For a browser paired since this update, it also ends that browser's own key on the server when
+reachable. Pasted keys, older pairings without a recorded origin, and keys linked to widgets or
+a Watch are kept. If the server is unreachable, unpairing still finishes locally; a parent can
+remove the old device under **Settings → Access** later.
+
 ### The device list
 
 The list is grouped into **Shared screens**, **Personal devices** (each one's picker says whose), and **Not set yet** for screens paired before Kinwall asked whose they were. The device itself can't change whose it is; each one in the list has a picker to change it here, and a change says what the device is now ("Kitchen wall is now Maya's device" or "… is now shared by everyone"). Removing a device signs it out.
