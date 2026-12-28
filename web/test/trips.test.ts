@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
+import { viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
 import type { StayGroup, StayOption, Trip, TripLeg, TripSummary } from '../src/trip-types.ts'
 
 const TODAY = '2026-11-23'
@@ -364,4 +364,32 @@ test('departureCard: nothing for a check-in or an activity', () => {
   const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-03', stayGroups: [group({ checkIn: '2027-02-01', checkOut: '2027-02-03' })] })).days.flatMap(d => d.entries)
   assert.equal(departureCard(entries, entries[0], Date.parse('2026-12-28T12:00:00Z'), '2026-12-28'), null)
   assert.equal(departureCard(entries, null, 0, '2026-12-28'), null)
+})
+
+test('departureNext: on a travel day the next leg leads even when an untimed check-out comes first', () => {
+  const LA = 'America/Los_Angeles'
+  const home = leg({ id: 'home', from: 'Las Vegas (LAS)', to: 'Boston (BOS)', carrier: 'JetBlue', number: '1', departDate: '2027-02-06', departTime: '15:20', departTz: LA, arriveDate: '2027-02-06', arriveTime: '23:40', arriveTz: NY, sort: 5 })
+  const ride = leg({ id: 'ride', mode: 'other', title: 'Ride to the airport', departDate: '2027-02-06', departTime: '13:00', departTz: LA, sort: 4 })
+  const stay = group({ checkIn: '2027-02-01', checkOut: '2027-02-06' })
+  const clock = { today: '2027-02-06', timeZone: LA }
+  const at = (legs: TripLeg[], now: string) => {
+    const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-06', legs, stayGroups: [stay] })).days.flatMap(d => d.entries)
+    const t0 = Date.parse(now)
+    assert.equal(nextUp(entries, t0, clock)?.kind, 'checkout') // nextUp itself is unchanged
+    return departureCard(entries, departureNext(entries, t0, clock), t0, clock.today)
+  }
+  const morning = at([home], '2027-02-06T17:00:00Z')!
+  assert.equal(morning.headline, 'Departs today at 3:20 PM PST')
+  assert.equal(morning.countdown, 'In 6 hr 20 min')
+  assert.equal(at([home], '2027-02-06T23:30:00Z'), null)
+  const withRide = at([ride, home], '2027-02-06T17:00:00Z')!
+  assert.equal(withRide.headline, 'Leave today at 1:00 PM PST')
+  assert.equal(withRide.then?.title, 'Flight departs 3:20 PM PST')
+  assert.equal(at([ride, home], '2027-02-06T21:30:00Z')!.headline, 'Departs today at 3:20 PM PST')
+})
+
+test('departureNext: only legs leaving today; a later day stays with nextUp', () => {
+  const entries = dayPlan(trip({ startDate: '2027-02-01', endDate: '2027-02-07', legs: [uber, jb469] })).days.flatMap(d => d.entries)
+  assert.equal(departureNext(entries, Date.parse('2027-01-31T12:00:00Z'), { today: '2027-01-31', timeZone: NY }), null)
+  assert.equal(departureNext(entries, Date.parse('2027-02-01T13:00:00Z'), { today: '2027-02-01', timeZone: NY })?.id, 'uber')
 })

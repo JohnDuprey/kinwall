@@ -22,7 +22,7 @@ import { formatTime } from './timeFormat.ts'
 import { t, tn } from './i18n.ts'
 import { hashQuery } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
-import { careSummary, checkLine, clockLine, departureCard, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
+import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
 import { CARE_EMOJI, dayPlan, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
 import { Choose, errText, Faces, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
@@ -292,9 +292,10 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
   }
   const entries = plan.days.flatMap(d => d.entries)
   const next = phase !== 'past' ? nextUp(entries, now, clock) : null
-  // A leg leads with when it leaves: before the trip, and on a travel day above today's plan.
-  const depart = departureCard(entries, next, now, clock.today)
-  const departCard = depart && (phase !== 'underway' || next?.date === clock.today) ? <DepartureNext c={depart} /> : null
+  // A leg leads with when it leaves: before the trip, and on a travel day above today's plan (the
+  // next leg leaving today, even when an untimed check-out is next on the plan).
+  const depart = phase === 'underway' ? departureCard(entries, departureNext(entries, now, clock), now, clock.today) : departureCard(entries, next, now, clock.today)
+  const departCard = depart ? <DepartureNext c={depart} /> : null
   const checks = trip.status !== 'idea' && trip.startDate && !trip.canceledAt ? trip.checks ?? null : null
   const stays = trip.stayGroups.map(g => {
     const chosen = g.options.find(o => o.id === g.chosenOptionId)

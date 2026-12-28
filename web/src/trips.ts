@@ -233,6 +233,12 @@ export function nextUp(entries: PlanEntry[], now: number, clock: { today: string
   return ahead[0]?.e ?? null
 }
 
+/** On a travel day, the next leg leaving today: what the departure card shows while the trip is under
+ * way, even when an untimed check-out or activity is what's next on the plan. null when none is left. */
+export function departureNext(entries: PlanEntry[], now: number, clock: { today: string; timeZone: string }): PlanEntry | null {
+  return nextUp(entries.filter(e => e.kind === 'leg' && e.date === clock.today), now, clock)
+}
+
 /** A leg's name: its own title, else where it goes ("Boston → Denver"). */
 export const legName = (l: Pick<TripLeg, 'title' | 'from' | 'to'>) => l.title || [l.from, l.to].filter(Boolean).join(' → ') || t('A leg')
 
