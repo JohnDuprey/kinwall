@@ -22,8 +22,8 @@ import { formatTime } from './timeFormat.ts'
 import { t, tn } from './i18n.ts'
 import { hashQuery } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
-import { careSummary, checkLine, clockLine, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
-import { CARE_EMOJI, dayPlan, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
+import { careSummary, checkLine, clockLine, departureCard, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
+import { CARE_EMOJI, dayPlan, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
 import { Choose, errText, Faces, Labeled, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
 import { StopsPage, stopsSummary } from './TripStops.tsx'
@@ -290,7 +290,11 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
   if (canEdit && trip.startDate && trip.memberIds.length && !trip.awayPeriodIds.length && phase !== 'past') {
     decisions.push({ key: 'away', emoji: '🏠', title: t('While we’re away'), sub: t('Away days aren’t set up. Chores would still be due.'), href: `#/away?trip=${encodeURIComponent(trip.id)}`, action: t('Set up') })
   }
-  const next = phase !== 'past' ? nextUp(plan.days.flatMap(d => d.entries), now, clock) : null
+  const entries = plan.days.flatMap(d => d.entries)
+  const next = phase !== 'past' ? nextUp(entries, now, clock) : null
+  // A leg leads with when it leaves: before the trip, and on a travel day above today's plan.
+  const depart = departureCard(entries, next, now, clock.today)
+  const departCard = depart && (phase !== 'underway' || next?.date === clock.today) ? <DepartureNext c={depart} /> : null
   const checks = trip.status !== 'idea' && trip.startDate && !trip.canceledAt ? trip.checks ?? null : null
   const stays = trip.stayGroups.map(g => {
     const chosen = g.options.find(o => o.id === g.chosenOptionId)
@@ -336,6 +340,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
     {/* Wide screens: today on the left, what needs a look on the right. */}
     <div className="trip-overview">
       <div className="trip-col">
+        {departCard}
         {phase === 'underway' && <section className="trip-card trip-today" aria-labelledby="trip-today-h">
           <h2 id="trip-today-h">{t('Today on the trip')} <small>· {tripDayLabel(trip, clock.today)}</small></h2>
           <p className="trip-clock"><span><span aria-hidden="true">🕒 </span>{clockLine(clock, trip, new Date(now), who.tz)}</span>
@@ -353,7 +358,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
           </div>}
         </section>}
 
-        {next && phase !== 'underway' && <section className="trip-card trip-next" aria-labelledby="trip-next-h">
+        {next && phase !== 'underway' && !depart && <section className="trip-card trip-next" aria-labelledby="trip-next-h">
           <h2 id="trip-next-h">{t('Next up')} <small>· {tripCountdown({ startDate: next.date }, clock.today) ?? ''}</small></h2>
           <ul className="trip-plan-list"><PlanLine e={next} withDate /></ul>
         </section>}
@@ -399,6 +404,21 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
     {editing && <TripEditSheet trip={trip} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} save={save} tz={settings.timezone ?? undefined} />}
     {clockEdit && <ClockSheet trip={trip} save={save} onClose={() => setClockEdit(false)} />}
   </>
+}
+
+/** Next up when it's a leg: the departure as the headline, then the leg, then the flight (train,
+ * bus, ferry) a ride leads to. */
+function DepartureNext({ c }: { c: DepartureCard }) {
+  return <section className="trip-card trip-next trip-depart" aria-labelledby="trip-next-h">
+    <h2 id="trip-next-h" className="trip-depart-top"><span>{t('Next up')}</span> <span className="trip-depart-count">{c.countdown}</span></h2>
+    <p className="trip-depart-when">{c.headline}</p>
+    <p className="trip-depart-what"><span aria-hidden="true">{c.emoji} </span>{c.title}</p>
+    {c.sub && <p className="trip-depart-sub">{c.sub}</p>}
+    {c.then && <div className="trip-depart-then">
+      <span aria-hidden="true">{c.then.emoji}</span>
+      <div><p className="trip-depart-what">{c.then.title}</p><p className="trip-depart-sub">{c.then.sub}</p></div>
+    </div>}
+  </section>
 }
 
 /** The time now, each minute (and on coming back to the tab), so today on a trip turns over at
