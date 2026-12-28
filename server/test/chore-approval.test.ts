@@ -316,3 +316,76 @@ test('approval: a wall screen can\'t get a kid an approved completion by ticking
     await t.restore();
   }
 });
+
+test('completion replay: an approved tick keeps its points, time, school log and success response', async () => {
+  const t = await setup();
+  try {
+    const features = (await t.req('/api/settings')).json.features;
+    assert.equal((await t.req('/api/settings', 'PATCH', { features: { ...features, school: true } })).status, 200);
+    assert.equal((await t.req(`/api/school/kids/${t.leo.id}`, 'PUT', { mode: 'home', approveLogs: true })).status, 200);
+    const c = await t.chore({ title: 'Reading', needsApproval: true, schoolSubjectId: 'ss-reading' });
+    assert.equal((await t.tick(c.id, t.leoKey)).json.pending, true);
+    assert.equal((await t.req(`/api/chores/${c.id}/approve`, 'POST', { date: t.today })).status, 200);
+    await t.flush();
+    const before = t.db.prepare('SELECT * FROM chore_completions WHERE chore_id = ?').bind(c.id).first();
+    const logs = t.db.prepare('SELECT * FROM school_logs WHERE chore_id = ?').bind(c.id).all();
+    assert.equal(logs.results.length, 1);
+    const changes = t.db.prepare('SELECT total_changes() AS n').first();
+    const events = t.events();
+    assert.deepEqual(await t.tick(c.id, t.leoKey), { status: 200, json: { ok: true, pending: false } });
+    await t.flush();
+    assert.deepEqual(t.db.prepare('SELECT * FROM chore_completions WHERE chore_id = ?').bind(c.id).first(), before);
+    assert.deepEqual(t.db.prepare('SELECT * FROM school_logs WHERE chore_id = ?').bind(c.id).all(), logs);
+    assert.deepEqual(t.db.prepare('SELECT total_changes() AS n').first(), changes, 'a replay writes nothing');
+    assert.deepEqual(t.events(), events);
+  } finally { await t.restore(); }
+});
+
+test('completion replay: reusable checklist resets and completion webhooks happen once', async () => {
+  const t = await setup();
+  try {
+    const list = (await t.req('/api/lists', 'POST', { name: 'Clean room', kind: 'reusable' })).json;
+    const [item] = (await t.req(`/api/lists/${list.id}/items`, 'POST', { title: 'Make bed', done: true })).json;
+    await t.req(`/api/lists/${list.id}/items/${item.id}`, 'PATCH', { done: true });
+    const c = await t.chore({ title: 'Clean room', listId: list.id });
+    assert.equal((await t.tick(c.id, t.leoKey)).status, 200);
+    assert.equal(t.db.prepare('SELECT done FROM list_items WHERE id = ?').bind(item.id).first<{ done: number }>()!.done, 0);
+    assert.deepEqual(await t.tick(c.id, t.leoKey), { status: 200, json: { ok: true, pending: false } }, 'reset checklist does not block a replay');
+    await t.req(`/api/lists/${list.id}/items/${item.id}`, 'PATCH', { done: true });
+    assert.equal((await t.tick(c.id, t.leoKey)).status, 200);
+    assert.equal(t.db.prepare('SELECT done FROM list_items WHERE id = ?').bind(item.id).first<{ done: number }>()!.done, 1, 'new checklist progress survives');
+    await t.flush();
+    assert.equal(t.events().filter(e => e.type === 'chore.completed').length, 1);
+  } finally { await t.restore(); }
+});
+
+test('completion replay: concurrent approved and pending duplicates act once', async () => {
+  const t = await setup();
+  try {
+    for (const needsApproval of [false, true]) {
+      const c = await t.chore({ title: 'Make bed', needsApproval });
+      const results = await Promise.all(Array.from({ length: 5 }, () => t.tick(c.id, t.leoKey)));
+      for (const result of results) assert.deepEqual(result, { status: 200, json: { ok: true, pending: needsApproval } });
+      await t.flush();
+      assert.equal(t.events().filter(e => e.data.id === c.id && e.type === (needsApproval ? 'chore.pending' : 'chore.completed')).length, 1);
+      assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM chore_completions WHERE chore_id = ?').bind(c.id).first<{ n: number }>()!.n, 1);
+    }
+    assert.equal(t.pushes('parent-phone'), 1);
+  } finally { await t.restore(); }
+});
+
+test('completion replay: the same queued operation can complete again after undo and rejection', async () => {
+  const t = await setup();
+  try {
+    const c = await t.chore({ title: 'Make bed', needsApproval: true });
+    const tick = () => t.req(`/api/chores/${c.id}/complete`, 'POST', { date: t.today, operationId: 'same-queued-tick' }, t.leoKey);
+    assert.equal((await tick()).json.pending, true);
+    assert.equal((await t.req(`/api/chores/${c.id}/complete?date=${t.today}`, 'DELETE', undefined, t.leoKey)).status, 200);
+    assert.equal((await tick()).json.pending, true);
+    assert.equal((await t.req(`/api/chores/${c.id}/reject`, 'POST', { date: t.today, note: 'Please smooth the blanket' })).status, 200);
+    assert.equal((await tick()).json.pending, true);
+    assert.equal((await t.day(c.id)).rejection, null);
+    await t.flush();
+    assert.equal(t.events().filter(e => e.type === 'chore.pending').length, 3);
+  } finally { await t.restore(); }
+});

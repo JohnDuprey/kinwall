@@ -21,7 +21,7 @@ import { resetListItems } from './lists.ts';
 import { actorOf, changedBy, deviceOwner, ownDevice, ownerBlock, requestKey, viewMembers } from '../auth.ts';
 import { notifyChoreApproval, notifyChoreCreated } from '../notify.ts';
 import { MealDateSchema } from '../meal-schemas.ts';
-import { logFromChore, savePendingChore, unlogFromChore, type DoneInput } from '../upkeep.ts';
+import { logFromChore, unlogFromChore, type DoneInput } from '../upkeep.ts';
 import { schoolFromChore, unschoolFromChore } from './school.ts';
 
 export const choresRoutes = createRouter();
@@ -646,8 +646,8 @@ export function lateCompletionPoints(points: number, late: boolean, creditPercen
  * tick and by activity playtime (routes/plugins.ts), which passes `timedPlay` so a chore already
  * done that day is left alone. A wall screen or kid's device (display key) ticking a chore that
  * needs a parent's OK writes a 'pending' completion instead: no points and no chore.completed until
- * POST /api/chores/{id}/approve. Returns true when an approved completion was written, 'pending'
- * for a pending one, false when timedPlay found one already, the number of open checklist items
+ * POST /api/chores/{id}/approve. Returns true for an approved completion (including a replay),
+ * 'pending' for a pending one, false when timedPlay found one already, the number of open checklist items
  * when that gates it, 'not found', or { blocked } when a member's own device tries it for
  * someone else (their chore, crediting them, or taking over their completion).
  */
@@ -695,11 +695,12 @@ async function completeOngoing(c: Context<{ Bindings: Env }>, source: ChoreRow, 
 export async function completeChore(c: Context<{ Bindings: Env }>, id: string, date: string, memberId: string | undefined, timedPlay = false, upkeepInput?: DoneInput, operation: OngoingOperation = {}): Promise<CompletionResult> {
   // A member's own device credits them when no one is named (an Anyone chore, like the app does).
   memberId ??= (await deviceOwner(c)) ?? undefined;
-  const [choreRes, settingsRes,...awayRes] = await c.env.DB.batch<unknown>([
+  const [choreRes, settingsRes, completionRes,...awayRes] = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(
       `SELECT c.*, (SELECT needs_approval FROM members WHERE id = COALESCE(?, c.member_id)) AS member_needs_approval, (SELECT member_id FROM chore_completions WHERE chore_id = c.id AND date = ?) AS done_by, (SELECT COUNT(*) FROM chore_completions WHERE chore_id = c.id AND date != ?) AS other_days, (SELECT enabled FROM plugins WHERE id = c.plugin_id) AS plugin_enabled, (SELECT id FROM upkeep_jobs WHERE handed_chore_id = c.id) AS upkeep_job FROM chores c WHERE ${schoolworkVisibleSql("c")} AND c.id = ? AND c.archived = 0`,
     ).bind(memberId ?? null, date, date, id),
     c.env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('timezone', 'lateCompletionCredit')"),
+    c.env.DB.prepare('SELECT status, member_id, (SELECT input FROM upkeep_pending WHERE chore_id = ? AND date = ?) AS input FROM chore_completions WHERE chore_id = ? AND date = ?').bind(id, date, id, date),
     ...awayStatements(c.env.DB,date,date),
   ]);
   const chore = choreRes.results[0] as (ChoreRow & { approve_timed_play: number; member_needs_approval: number | null; done_by: string | null; other_days: number; plugin_enabled: number | null; upkeep_job: string | null }) | undefined;
@@ -738,13 +739,26 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   if (chore.ongoing) return completeOngoing(c, chore, date, memberId, operation);
   // So does a grown-up's own full-access device (their phone), which otherwise acts for anyone.
   if (!memberId && !chore.member_id) memberId = (await ownDevice(c)) ?? undefined;
+  const who = memberId ?? chore.member_id;
+  const upkeepDetails = chore.upkeep_job ? JSON.stringify({ doneOn: date, createdBy: who, createdKeyId: (await requestKey(c))?.id ?? null, ...upkeepInput }) : null;
+  // A lost reply can be retried after the checklist was reset or a parent approved the tick.
+  // Keep the current status and earned points. Explicit upkeep details may still be edited.
+  type PriorCompletion = { status: string; member_id: string | null; input: string | null };
+  const replay = async (fresh = false): Promise<CompletionResult | null> => {
+    const prior = fresh ? await c.env.DB.prepare('SELECT status, member_id, (SELECT input FROM upkeep_pending WHERE chore_id = ? AND date = ?) AS input FROM chore_completions WHERE chore_id = ? AND date = ?')
+      .bind(id, date, id, date).first<PriorCompletion>() : completionRes.results[0] as PriorCompletion | undefined;
+    if (!prior || !(timedPlay || chore.source_id || (prior.member_id === who && (!upkeepInput || prior.input === upkeepDetails)))) return null;
+    return timedPlay ? false : prior.status === 'pending' ? 'pending' : true;
+  };
+  const existing = await replay();
+  if (existing !== null) return existing;
   // A scheduled chore from a past day gets ticked without reading or resetting the current
   // checklist. Otherwise the member's items and the unassigned ones must be complete.
   const forMember = chore.member_id ?? memberId ?? null;
   let checklistKind: string | null = null;
   if (chore.list_id && (date >= today || chore.source_id)) {
     const list = await checklistOf(c, chore.list_id, forMember);
-    if (list && list.remaining > 0) return list.remaining;
+    if (list && list.remaining > 0) return (await replay(true)) ?? list.remaining;
     checklistKind = list?.kind ?? null;
   }
   // Parent devices (admin keys) are approved straight away. Timed play follows the chore's own
@@ -755,7 +769,6 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   const needsOk = timedPlay ? !!chore.approve_timed_play : activityGone || !!(chore.needs_approval ?? chore.member_needs_approval);
   const pending = needsOk && display;
   const pointsAwarded = pending ? 0 : lateCompletionPoints(chore.points, date < today, Number(settings.get('lateCompletionCredit') ?? 50));
-  const who = memberId ?? chore.member_id;
   // Re-ticking an existing completion (e.g. to change who did it) keeps the points and status it
   // already has, unless it now names someone else whose tick needs a parent's OK: that one waits.
   const waits = "excluded.status = 'pending' AND chore_completions.member_id IS NOT excluded.member_id";
@@ -765,17 +778,26 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   const capacityArgs = period && goal ? [id, date, id, chore.due_date! > period.from ? chore.due_date! : period.from, period.to, goal.times] : [];
   const awayVersion=(awayRes[3].results[0] as {version:number}).version;
   let writeResults:{results:unknown[]}[];
+  // Only a changed row returns a result and runs the effects below, even for concurrent retries.
   try{writeResults = await c.env.DB.batch<unknown>([
     c.env.DB.prepare(`SELECT json(CASE WHEN (${AWAY_VERSION_SQL}) = ? AND EXISTS(SELECT 1 FROM chores WHERE id=? AND member_id IS ?) THEN 'true' ELSE 'duty_changed' END)`).bind(awayVersion,id,originalMember),
     c.env.DB.prepare(
-      `INSERT INTO chore_completions (id, chore_id, date, member_id, completed_at, points_awarded, status) SELECT ?,?,?,?,?,?,?${capacity} ON CONFLICT(chore_id, date) DO ${timedPlay || chore.source_id ? 'NOTHING' : `UPDATE SET status = CASE WHEN ${waits} THEN 'pending' ELSE status END, points_awarded = CASE WHEN ${waits} THEN 0 ELSE points_awarded END, member_id = excluded.member_id, completed_at = excluded.completed_at`} RETURNING status, points_awarded`,
-    ).bind(crypto.randomUUID(), id, date, who, new Date().toISOString(), pointsAwarded, pending ? 'pending' : 'approved', ...capacityArgs),
+      `INSERT INTO chore_completions (id, chore_id, date, member_id, completed_at, points_awarded, status) SELECT ?,?,?,?,?,?,?${capacity} ON CONFLICT(chore_id, date) DO ${timedPlay || chore.source_id ? 'NOTHING' : `UPDATE SET status = CASE WHEN ${waits} THEN 'pending' ELSE status END, points_awarded = CASE WHEN ${waits} THEN 0 ELSE points_awarded END, member_id = excluded.member_id, completed_at = excluded.completed_at WHERE chore_completions.member_id IS NOT excluded.member_id OR (? IS NOT NULL AND NOT EXISTS (SELECT 1 FROM upkeep_pending WHERE chore_id = ? AND date = ? AND input = ?))`} RETURNING status, points_awarded`,
+    ).bind(crypto.randomUUID(), id, date, who, new Date().toISOString(), pointsAwarded, pending ? 'pending' : 'approved', ...capacityArgs, ...(!timedPlay && !chore.source_id ? [upkeepInput ? upkeepDetails : null, id, date, upkeepDetails] : [])),
+    // Save pending details in the claim transaction, so concurrent identical requests see them.
+    ...(chore.upkeep_job ? [c.env.DB.prepare("INSERT INTO upkeep_pending (chore_id, date, input) SELECT ?,?,? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ? AND status = 'pending') ON CONFLICT(chore_id, date) DO UPDATE SET input = excluded.input")
+      .bind(id, date, upkeepDetails, id, date)] : []),
     c.env.DB.prepare('DELETE FROM chore_rejections WHERE chore_id = ? AND date = ? AND EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ?)').bind(id, date, id, date), // ticked again: the "Not yet" note goes
     c.env.DB.prepare('DELETE FROM chore_dismissals WHERE chore_id = ? AND date = ? AND EXISTS (SELECT 1 FROM chore_completions WHERE chore_id = ? AND date = ?)').bind(id, date, id, date), // ticked after all: no longer "not done"
+    c.env.DB.prepare('SELECT status FROM chore_completions WHERE chore_id = ? AND date = ?').bind(id, date),
   ]);}catch(error){if(String(error).includes('malformed JSON'))return {notDue:stored('error','The chore duties changed. Refresh the plan before ticking it off.')};throw error;}
   const writtenRes=writeResults[1];
   const written = writtenRes.results[0] as { status: string; points_awarded: number } | undefined;
-  if (!written) return goal && !timedPlay ? { notDue: stored('error', 'This goal is full for this interval. Undo a completion to make room.') } : false;
+  if (!written) {
+    const current = writeResults.at(-1)!.results[0] as { status: string } | undefined;
+    if (current) return timedPlay ? false : current.status === 'pending' ? 'pending' : true;
+    return goal && !timedPlay ? { notDue: stored('error', 'This goal is full for this interval. Undo a completion to make room.') } : false;
+  }
   // A reusable checklist starts fresh for the next time the chore comes round - just this
   // member's items and the shared ones, so a sibling's ticks on the same list survive.
   if (chore.list_id && checklistKind === 'reusable') {
@@ -784,7 +806,6 @@ export async function completeChore(c: Context<{ Bindings: Env }>, id: string, d
   }
   if (written.status === 'pending') {
     if (chore.school_subject_id) await unschoolFromChore(c, id, date);
-    if (chore.upkeep_job) await savePendingChore(c.env.DB, id, date, { doneOn: date, createdBy: who, createdKeyId: (await requestKey(c))?.id ?? null, ...upkeepInput });
     emit(c, 'chore.pending', { id, date, title: chore.title, memberId: who });
     const name = who ? (await c.env.DB.prepare('SELECT name FROM members WHERE id = ?').bind(who).first<{ name: string }>())?.name : null;
     notifyChoreApproval(c.env, execCtx(c), 'parents', `approve:${id}:${date}`, {

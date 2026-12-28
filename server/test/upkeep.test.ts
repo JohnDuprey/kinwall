@@ -353,6 +353,30 @@ test('upkeep: rejection discards the pending day before a parent logs the work',
   } finally { await t.restore(); }
 });
 
+test('upkeep: completion replays preserve pending details; changed details still save', async () => {
+  const t = await setup();
+  try {
+    await t.req(`/api/members/${t.leo.id}`, 'PATCH', { needsApproval: true });
+    const job = (await t.req('/api/upkeep/jobs', 'POST', { title: 'Test the smoke alarms', every: 1, unit: 'month', memberId: t.leo.id, chorePoints: 5 })).json;
+    await runUpkeep(t.env, t.env.DB, new Date(`${t.today}T09:30:00Z`), 'UTC', t.ctx);
+    const choreId = (await t.req(`/api/upkeep/jobs/${job.id}`)).json.handedChoreId;
+    const doneOn = addDays(t.today, -1);
+    const done = () => t.req(`/api/upkeep/jobs/${job.id}/done`, 'POST', { doneOn }, t.leoKey);
+    for (const r of await Promise.all([done(), done(), done()])) assert.equal(r.json.pending, true);
+    const pending = t.db.prepare('SELECT * FROM upkeep_pending WHERE chore_id = ?').bind(choreId).first();
+    assert.equal((await t.req(`/api/chores/${choreId}/complete`, 'POST', { date: t.today }, t.leoKey)).json.pending, true);
+    assert.deepEqual(t.db.prepare('SELECT * FROM upkeep_pending WHERE chore_id = ?').bind(choreId).first(), pending, 'a plain retry preserves the actual upkeep day');
+    assert.equal((await t.req(`/api/upkeep/jobs/${job.id}/done`, 'POST', { doneOn: t.today }, t.leoKey)).json.pending, true);
+    const details = t.db.prepare('SELECT input FROM upkeep_pending WHERE chore_id = ?').bind(choreId).first<{ input: string }>()!;
+    assert.equal(JSON.parse(details.input).doneOn, t.today, 'an explicit change still saves');
+    assert.equal((await t.req(`/api/chores/${choreId}/approve`, 'POST', { date: t.today })).status, 200);
+    const log = t.db.prepare('SELECT * FROM upkeep_log WHERE chore_id = ?').bind(choreId).all();
+    assert.equal(log.results.length, 1);
+    assert.deepEqual((await t.req(`/api/chores/${choreId}/complete`, 'POST', { date: t.today }, t.leoKey)).json, { ok: true, pending: false });
+    assert.deepEqual(t.db.prepare('SELECT * FROM upkeep_log WHERE chore_id = ?').bind(choreId).all(), log);
+  } finally { await t.restore(); }
+});
+
 test('upkeep: restoring a thing preserves individually archived jobs and their backup', async () => {
   const t = await setup();
   try {
