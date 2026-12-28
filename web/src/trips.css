@@ -66,14 +66,15 @@ a.outing-row { text-decoration: none; }
 
 /* A day's lines: time, emoji, what and where it came from */
 .trip-plan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.trip-plan-line { display: grid; grid-template-columns: minmax(84px, max-content) 32px 1fr; align-items: start; gap: 4px 10px; min-height: 44px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg-alt); }
-.trip-plan-time { font-size: 0.875rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-dim); padding-top: 2px; }
+.trip-plan-line, .trip-plan-link { --trip-time-w: 6.75rem; grid-template-columns: var(--trip-time-w) 32px 1fr; } /* one time column, so every row's icon lines up; fits "10:30 AM EST" */
+.trip-plan-line { display: grid; align-items: start; gap: 4px 10px; min-height: 44px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--bg-alt); }
+.trip-plan-time { min-width: 0; overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-dim); padding-top: 2px; }
 .trip-plan-emoji { font-size: 1.25rem; text-align: center; }
 .trip-plan-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .trip-plan-main strong { overflow-wrap: anywhere; }
 .trip-plan-main span { color: var(--text-dim); font-size: 0.875rem; font-weight: 600; }
 .trip-plan-tap { padding: 0; }
-.trip-plan-link { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(84px, max-content) 32px 1fr; align-items: start; gap: 4px 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
+.trip-plan-link { grid-column: 1 / -1; display: grid; align-items: start; gap: 4px 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
 .trip-day { margin: 0 0 18px; }
 .trip-day h2 { margin: 18px 0 8px; font-size: 1.0625rem; }
 .trip-day h2 small { font-weight: 700; color: var(--text-dim); }
@@ -153,7 +154,7 @@ a.outing-row { text-decoration: none; }
 .trip-problems { margin: 8px 0 0; padding-left: 20px; }
 
 @media (max-width: 600px) {
-  .trip-plan-line, .trip-plan-link { grid-template-columns: 64px 28px 1fr; gap: 2px 8px; }
+  .trip-plan-line, .trip-plan-link { --trip-time-w: 4.5rem; grid-template-columns: var(--trip-time-w) 28px 1fr; gap: 2px 8px; }
   .trip-leg { flex-wrap: wrap; }
   .trip-leg > .btn { margin-left: 56px; }
 }
