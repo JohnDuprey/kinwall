@@ -89,3 +89,11 @@ test('saveState: a save that takes long says it is still trying (a frozen server
   assert.equal(saveStateChangesIn({ inFlight: 1, savedAt: 0, failedAt: 0, now: at + STILL_MS, since: at }), null)
   assert.equal(saveState({ inFlight: 0, savedAt: at + STILL_MS + 5, failedAt: 0, now: at + STILL_MS + 10, since: at }), 'saved', 'it ends when the save does')
 })
+
+test('a timed-out save clears the spinner and says its outcome is uncertain', () => {
+  const times = { inFlight: 0, savedAt: at - 1, failedAt: 0, uncertainAt: at, now: at }
+  assert.equal(saveState(times), 'uncertain')
+  assert.equal(saveStateChangesIn(times), FAILED_MS)
+  assert.equal(saveState({ ...times, now: at + FAILED_MS }), 'idle')
+  assert.equal(saveState({ ...times, savedAt: at + 1, now: at + 1 }), 'saved')
+})

@@ -1,3 +1,4 @@
+import { hasSaveDeadline, saveDeadline, SaveTimeout } from './saveDeadline.ts'
 import { rememberPairing, endPairing } from './pairedBrowser.ts'
 import type { PetCare, PetStarter, Wrapped } from './types.ts'
 import type { PlanningDraft, WeeklyPlanning } from './weekly-planning.ts'
@@ -178,6 +179,7 @@ function apiUrl(path: string): string {
 // Background polling is all GET, and the pairing screen's poll isn't a change, so neither shows.
 let savesInFlight = 0
 let lastSavedAt = 0
+let lastUncertainAt = 0
 let lastFailedAt = 0
 let savingSince = 0 // when savesInFlight last went from 0 to 1
 const saveListeners = new Set<() => void>()
@@ -189,11 +191,17 @@ function trackSave<T>(p: Promise<T>, failures = true): Promise<T> {
   notifySaves()
   return p.then(
     v => { lastSavedAt = Date.now(); return v },
-    e => { if (failures) lastFailedAt = Date.now(); throw e },
+    e => {
+      if (failures) {
+        if (e instanceof ApiError && e.status === 408) lastUncertainAt = Date.now()
+        else lastFailedAt = Date.now()
+      }
+      throw e
+    },
   ).finally(() => { savesInFlight--; notifySaves() })
 }
 
-const saveTimes = () => ({ inFlight: savesInFlight, savedAt: lastSavedAt, failedAt: lastFailedAt, now: Date.now(), since: savingSince })
+const saveTimes = () => ({ inFlight: savesInFlight, uncertainAt: lastUncertainAt, savedAt: lastSavedAt, failedAt: lastFailedAt, now: Date.now(), since: savingSince })
 
 /** 'saving' while any change is in flight, then 'saved' for a moment after a successful one, or
  * 'failed' for a little longer when the last one didn't go through. */
@@ -332,6 +340,15 @@ async function req<T>(path: string, { quiet, ...opts }: RequestInit & { useAdmin
 }
 
 async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean }): Promise<T> {
+  if (!hasSaveDeadline(path, opts)) return sendRequest<T>(path, opts)
+  try { return await saveDeadline(signal => sendRequest<T>(path, { ...opts, signal }), opts.signal) }
+  catch (e) {
+    if (e instanceof SaveTimeout) throw new ApiError(408, t("The server took too long to answer. Your change may have been saved. Your text is still here; check before trying again."))
+    throw e
+  }
+}
+
+async function sendRequest<T>(path: string, opts: RequestInit & { useAdmin?: boolean }): Promise<T> {
   if (MOCK && /^api\/weekly-plan([/?]|$)/.test(path)) {
     const { mockWeeklyPlanningRequest } = await import('./mock-weekly-planning.ts')
     return mockWeeklyPlanningRequest(path, opts) as Promise<T>
@@ -385,7 +402,8 @@ async function send<T>(path: string, opts: RequestInit & { useAdmin?: boolean })
         ...init.headers,
       },
     })
-  } catch {
+  } catch (e) {
+    if (init.signal?.aborted) throw e
     if (change) reads.changed()
     // No response at all: no network (or the server is unreachable). Status 0 tells callers apart.
     setOffline(true)

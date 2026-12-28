@@ -1219,6 +1219,7 @@ function SaveIndicator() {
       {state === 'saving' ? <><span className="spinner" aria-hidden="true" />{t('Saving…')}</>
         : state === 'still' ? <><span className="spinner" aria-hidden="true" />{t('Still saving… No need to tap again.')}</>
         : state === 'saved' ? <>✓ {t('Saved')}</>
+        : state === 'uncertain' ? <><span aria-hidden="true">?</span> {t('Check whether your change was saved')}</>
         : state === 'failed' ? <><span aria-hidden="true">✕</span> {t('Not saved')}</> : null}
     </div>
   )

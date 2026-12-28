@@ -1,3 +1,4 @@
+import { saveDeadline } from '../src/saveDeadline.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { act, createElement as h, useState } from 'react'
@@ -62,7 +63,7 @@ test('sheet idle holds follow current text, successful saves and nested sheets',
   }
 })
 
-test('a list item note holds after a failed post and releases after a successful post or clearing', async () => {
+test('a list item note holds after a timed-out post and releases after a successful post or clearing', async () => {
   const dom = installDOM()
   const { createRoot } = await import('react-dom/client')
   const Sheet = loadSheet()
@@ -73,7 +74,7 @@ test('a list item note holds after a failed post and releases after a successful
     './api.ts': { ApiError: class extends Error {}, api: {
       getNotes: async () => notes,
       addNote: async (_target: string, body: string) => {
-        if (fail) throw Error('QA failed save')
+        if (fail) await saveDeadline(async () => new Promise(() => {}), undefined, 5)
         notes.push({ id: 'note', body, memberId: 'maya', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
       },
     } },
