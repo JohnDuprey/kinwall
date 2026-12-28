@@ -217,10 +217,16 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
       const id = q.get('event')
       if (!id || home || !isHere(false)) return
       const at = q.get('at')
-      if (at) setAnchor(at.length === 10 ? new Date(at + 'T00:00:00') : new Date(at))
+      const day = (s: string) => s.length === 10 ? new Date(s + 'T00:00:00') : new Date(s)
+      if (at) setAnchor(day(at))
       setViewMode(v => (v === 'month' ? 'schedule' : v))
       setPendingEventId(id)
       clearQuery()
+      // The link's day can be old (a trip keeps the day an event was linked on): the event's own day
+      // wins, once, unless it repeats (then the link names the occurrence). Gone or not for this
+      // device: say so rather than wait.
+      api.getEvent(id).then(ev => { if (!ev.rrule && !ev.seriesId && (!at || day(at).toDateString() !== day(ev.start).toDateString())) setAnchor(day(ev.start)) })
+        .catch(() => { setPendingEventId(p => p === id ? null : p); toast(t('Couldn’t open that event. It may have been deleted.'), true) })
     }
     read()
     window.addEventListener('hashchange', read)

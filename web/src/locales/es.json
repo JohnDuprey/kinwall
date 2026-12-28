@@ -5784,5 +5784,6 @@
   "Track {flight}": "Seguir {flight}",
   "Collect orders ahead": "Reunir los pedidos antes",
   "Add my order ahead": "Añadir mi pedido antes",
-  "Couldn’t open that meal. It may have been deleted.": "No se pudo abrir esa comida. Puede que se haya borrado."
+  "Couldn’t open that meal. It may have been deleted.": "No se pudo abrir esa comida. Puede que se haya borrado.",
+  "Couldn’t open that event. It may have been deleted.": "No se pudo abrir ese evento. Puede que se haya borrado."
 }

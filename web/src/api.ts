@@ -791,6 +791,7 @@ export const api = {
     return get<EventInstance[]>(`api/events?${q}`)
   },
   createEvent: (body: Partial<EventInstance>) => MOCK ? mock.createEvent(body) : post<EventInstance>('api/events', body),
+  getEvent: (id: string) => MOCK ? mock.getEvent(id) : get<EventInstance>('api/events/' + U(id)),
   updateEvent: (id: string, body: Partial<EventInstance> & { scope?: 'occurrence' | 'series' }) =>
     MOCK ? mock.updateEvent(id, body) : patch<EventInstance>(`api/events/${id}`, body),
   deleteEvent: (id: string) => MOCK ? mock.deleteEvent(id) : del(`api/events/${id}`),
