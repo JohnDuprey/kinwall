@@ -637,6 +637,7 @@ export const api = {
   saveToOutings: (outing: OutingInput & { title: string }) => post<{ summary: string; link: string }>('api/share', { kind: 'outing', outing }),
   getMeals: (from: string, to: string) => get<Meal[]>(`api/meals?${new URLSearchParams({ from, to })}`),
   createMeal: (body: MealInput) => post<Meal>('api/meals', body),
+  getMeal: (id: string) => get<Meal>('api/meals/' + U(id)),
   updateMeal: (id: string, body: Partial<MealInput> & { refreshRecipe?: boolean }) => patch<Meal>(`api/meals/${encodeURIComponent(id)}`, body),
   deleteMeal: (id: string) => del(`api/meals/${encodeURIComponent(id)}`),
   swapMeal: (id: string, otherId: string) => post<Meal[]>(`api/meals/${encodeURIComponent(id)}/swap`, { otherId }),

@@ -520,8 +520,9 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
     return { ok: true }
   }
   const old = meals.find(m => m.id === id)
-  if (method === 'GET') return meals.filter(m => m.date >= url.searchParams.get('from')! && m.date <= url.searchParams.get('to')!)
+  if (method === 'GET' && !id) return meals.filter(m => m.date >= url.searchParams.get('from')! && m.date <= url.searchParams.get('to')!)
   if (id && !old) throw new Error('Meal not found')
+  if (method === 'GET' && !action) return { ...old }
   const demoKid = mock.demoKid
   if (action === 'orders' && sub) {
     if (old!.status !== 'planned' && demoKid()) throw new Error('This order is in already. Ask a grown-up to change it.')

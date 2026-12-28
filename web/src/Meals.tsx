@@ -3,6 +3,7 @@ import { pickSummary } from './pick.ts'
 import { AddButton, useFabAdd } from './PageHeading.tsx'
 import { Choose } from './PickField.tsx'
 import { withHashParam } from './hashQuery.ts'
+import { mealLinkStep } from './mealLink.ts'
 import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { filterSortLabel, LoadError, reducedMotion, Segmented } from './a11y.tsx'
@@ -36,7 +37,7 @@ import type { Me } from './types.ts'
 import './meals.css'
 
 export default function Meals() {
-  const { settings, members, refreshTick, reloadCore, shownMemberIds, helperDevice } = useApp()
+  const { settings, members, refreshTick, reloadCore, shownMemberIds, helperDevice, toast } = useApp()
   const timezone = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = todayKeyInTz(timezone)
   const [anchor, setAnchor] = useState(today)
@@ -89,6 +90,10 @@ export default function Meals() {
   const [tick, setTick] = useState(0)
   const [pendingMeal, setPendingMeal] = useState<string | null>(null)
   const [pendingOrders, setPendingOrders] = useState(false) // #/meals?meal=<id>&orders=1: "Ask for orders" opens the order sheet
+  // Each meal link, counted, so one not in this week is looked up (and its week shown) once per link.
+  const [mealLinkSeq, setMealLinkSeq] = useState(0)
+  const [mealLinkLooked, setMealLinkLooked] = useState(-1)
+  const mealLinkFetching = useRef(-1)
   const [pendingRecipe, setPendingRecipe] = useState<string | null>(null) // #/meals?recipe=<id> (Spotlight, Siri)
   const [pendingPlan, setPendingPlan] = useState<string | null>(null) // #/meals?plan=<ready item id> (the Board's Ready to cook sheet)
   const [pendingPlace, setPendingPlace] = useState<string | null>(null) // #/meals?restaurant=<id> (the Add to Kinwall Shortcut)
@@ -105,7 +110,7 @@ export default function Meals() {
       if (!location.hash.startsWith('#/meals')) return
       const date = query.get('date')
       if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))) setAnchor(date)
-      if (query.get('meal')) { setPendingMeal(query.get('meal')); setPendingOrders(query.get('orders') === '1'); setView('week') }
+      if (query.get('meal')) { setPendingMeal(query.get('meal')); setPendingOrders(query.get('orders') === '1'); setMealLinkSeq(n => n + 1); setView('week') }
       if (query.get('recipe')) setPendingRecipe(query.get('recipe'))
       if (query.get('plan')) { setPendingPlan(query.get('plan')); setView('week') }
       if (query.get('restaurant')) setPendingPlace(query.get('restaurant'))
@@ -210,6 +215,18 @@ export default function Meals() {
   const currentRecipe = recipeSheet?.recipe && (recipes.find(r => r.id === recipeSheet.recipe?.id) ?? recipeSheet.recipe)
   // A linked meal (#/meals?meal=: notifications, Spotlight, Siri) opens like a tap here, once access and the library are known.
   const linkedMeal = me && pendingMeal && (recipesLoaded || recipeError) ? meals?.find(meal => meal.id === pendingMeal) : null
+  // Not in this week (no date in the link, or the meal moved since): read it and show its own week,
+  // once. Deleted or not for this device: say so and stay on this week.
+  const mealLink = mealLinkStep(pendingMeal, meals ?? null, mealLinkLooked === mealLinkSeq)
+  useEffect(() => {
+    const seq = mealLinkSeq
+    if (mealLink === 'drop') { setPendingMeal(null); setPendingOrders(false) }
+    if (mealLink !== 'look' || !pendingMeal || mealLinkFetching.current === seq) return
+    mealLinkFetching.current = seq
+    // Its week (the one showing, if this week's list was just out of date: read it again).
+    api.getMeal(pendingMeal).then(meal => { if (meal.date >= from && meal.date <= to) setTick(n => n + 1); else { setMealLinkLooked(seq); setAnchor(meal.date) } })
+      .catch(() => { setMealLinkLooked(seq); setPendingMeal(null); setPendingOrders(false); toast(t('Couldn’t open that meal. It may have been deleted.'), true) })
+  }, [mealLink, pendingMeal, mealLinkSeq]) // eslint-disable-line react-hooks/exhaustive-deps -- once per link step; from/to are read when it looks
   const shownMeal = openMeal ?? linkedMeal
   const bySlot = new Map<string, Meal[]>()
   for (const meal of (meals ?? []).filter(meal => mealForMember(meal, shownMemberIds, !helperDevice))) { const key = `${meal.date}:${meal.slot}`; bySlot.set(key, [...(bySlot.get(key) ?? []), meal]) }
