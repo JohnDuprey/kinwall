@@ -35,6 +35,7 @@ The full list of changes in every version is in the [changelog](https://github.c
   **in total** per kid ("up to 2 in total"), as well as a day or a week. The countdown's contents on
   the grown-ups' overview stay hidden until you tap **Show what's coming**.
 * **Energy battery**: great sleep can start at 100%. Past days use their own sleep history, events keep their full length across midnight and clock changes, and finished chores count on the day they were done. Heads-ups wait for actual plans, and past bars say they are recalculated from recent answers.
+* **Activities**: they no longer open to a blank screen on a device with Reduce Motion turned on.
 
 ## 1.5.0
 

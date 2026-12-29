@@ -32,24 +32,9 @@ import { Face } from './Face'
 import { useBackClose } from './backStack.ts'
 import { activityBackAction } from './activityNavigation.ts'
 import { intlLocale, lang, playerLang, t, tc, tn } from './i18n.ts'
+import { themeForPlugin } from './pluginTheme.ts'
 
 type Msg = { kinwall: 1; id?: number; type: string; key?: string; value?: unknown; shared?: boolean; text?: unknown; rate?: unknown; lang?: unknown; item?: unknown }
-
-function themeForPlugin() {
-  // Resolve each token to a real color: some are expressions (color-mix, var()) a plugin can't use.
-  const probe = document.createElement('span')
-  document.body.append(probe)
-  const color = (name: string) => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color }
-  const theme = {
-    bg: color('--bg'), card: color('--card'), text: color('--text'), dim: color('--text-dim'),
-    accent: color('--accent-strong'), accentInk: color('--accent-ink'), // the pair Kinwall's own buttons use
-    border: color('--border'),
-    font: getComputedStyle(document.body).fontFamily,
-    dark: document.documentElement.getAttribute('data-theme') === 'dark',
-  }
-  probe.remove()
-  return theme
-}
 
 // Activity chores: Kinwall times play, not the plugin, in 15-second steps that count only with an
 // interaction in them (playtime.ts); the count goes to the server every HEARTBEAT_MS, when the
