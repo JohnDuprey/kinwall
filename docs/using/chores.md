@@ -365,6 +365,30 @@ or break streaks. They appear on Chores rather than the Board's scheduled chore 
 person's snapshot. They have no repeat schedule, flexible goal, fixed assignee or activity.
 A checklist can still be required; a reusable checklist resets after each tick.
 
+## Only required on school days
+
+Some chores only matter on a school day, like **Pack your backpack**. With
+[School](school.md) on and at least one of the chore's people a kid in School, the chore editor has
+an **Only required on school days** switch (off to start). It isn't offered for **Keep available
+for anyone** chores or for a number of times per interval, which already let the kid pick the days.
+
+On a school day or a half day the chore is due as usual. On that kid's weekends, days off and
+summer (as their [school calendars and a grown-up's day marks](school.md#days-off-and-early-release)
+say) it still shows on Chores, the Board and the kid's device, with a small **Optional** label. It
+can still be ticked off for its points, and parent approval works as usual. On those days it:
+
+* is never late and never missed, so there's no **Not done** for it;
+* isn't in the date strip, the progress rings, "left today" or any done/total count, ticked or not;
+* sends no reminders and isn't in the daily summary;
+* doesn't break a streak or use up a grace day, and doesn't hold
+  [Free time](routine-mode.md#what-counts), even when it's one of the required chores.
+
+The chore's repeat schedule still decides which days it's on at all. Copies for several people
+share the switch, and each copy follows its own kid's school days. A "just one of them" chore is
+optional only when none of its people have school that day. An Anyone chore, a person who isn't a
+kid in School, or School turned off: the chore is always required. [Away days](#away-days) still
+win: a chore paused while someone is away stays paused.
+
 ## Schoolwork alongside chores
 
 With [School](school.md#schoolwork) on, homework, lessons, tests and projects also appear in each kid’s daily chores. Schoolwork is grouped together after each kid’s ordinary chores, under one **Schoolwork** heading. Pick **Schoolwork** in the category filter to show just that group. A backpack badge names the kind so homework, lessons, tests and projects are easy to tell apart. Tick it off here or in School; both show the same completion and log the same school time. Schoolwork waiting for a parent’s OK carries the same badge in **To approve**. Editing it opens the School editor with its subject, kind and school-time settings. The date strip includes schoolwork, skipping days off unless it is still due or already ticked.

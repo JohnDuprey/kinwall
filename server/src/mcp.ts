@@ -1014,16 +1014,18 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     'list_chores',
     {
       title: 'List chores for a day',
-      description: 'List chores due on a date (household timezone), with each chore\'s completion state. Defaults to today.',
+      description: 'List chores due on a date (household timezone), with each chore\'s completion state. A chore with optional: true is only required on school days and has no school that day: it can still be done for its points but is not counted. Defaults to today.',
       inputSchema: { date: z.string().optional().describe('YYYY-MM-DD, household timezone. Default: today.') },
     },
     async ({ date }) => {
       const day = date ?? await todayInHousehold(env);
       const res = await call(app, env, auth, 'GET', `/api/chores/day?date=${encodeURIComponent(day)}`);
       if (res.status >= 400) return errorResult(res.json, 'failed to list chores');
-      const chores = res.json as { completed: boolean }[];
-      const done = chores.filter((c) => c.completed).length;
-      return okResult(`${day}: ${done}/${plural(chores.length, 'chore')} complete.`, { date: day, chores });
+      const chores = res.json as { completed: boolean; optional?: boolean }[];
+      // Optional today (only required on school days): listed, but not in the count.
+      const required = chores.filter((c) => !c.optional), extra = chores.length - required.length;
+      const done = required.filter((c) => c.completed).length;
+      return okResult(`${day}: ${done}/${plural(required.length, 'chore')} complete${extra ? `, ${extra} optional` : ''}.`, { date: day, chores });
     },
   );
 
@@ -1056,6 +1058,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         subject: z.string().optional().describe('Schoolwork: a School subject by name (Math, Reading…) or id. Needs School turned on to see it there.'),
         schoolKind: z.enum(['lesson', 'homework', 'test', 'project']).optional().describe('Schoolwork: what kind. Default lesson.'),
         schoolMinutes: z.number().int().min(1).max(1440).optional().describe('Schoolwork: minutes of School time logged when it is ticked off. Default the timer, else 30.'),
+        schoolDaysOnly: z.boolean().optional().describe("Only required on school days: on a kid's weekends, days off and summer (School on) the chore still shows, marked optional, earning its points if done but never late, nagged or counted. Not for schoolwork, ongoing chores or repeat goals; an Anyone chore stays required."),
       },
     },
     async ({ member, members, list, activity, minutes, subject, ...input }) => {
@@ -1111,6 +1114,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         minutes: z.number().int().min(1).max(60).optional().describe('Minutes of play the activity needs, 1-60.'),
         needsApproval: z.boolean().nullable().optional().describe("Ticks from wall screens and kids' devices wait for a parent's OK: true/false overrides the person's default, null follows it."),
         approveTimedPlay: z.boolean().optional().describe("Activity chores: also wait for a parent's OK when timed play completes it (default: auto-approve)."),
+        schoolDaysOnly: z.boolean().optional().describe("Only required on school days: on a kid's weekends, days off and summer (School on) the chore still shows, marked optional, earning its points if done but never late, nagged or counted. Not for schoolwork, ongoing chores or repeat goals; an Anyone chore stays required."),
       },
     },
     async ({ choreId, member, members, list, activity, minutes, ...input }) => {

@@ -101,7 +101,7 @@ export async function readAwayPeriods(
 // A single SQL snapshot is also rechecked inside the saving transaction. New chores/absence edits
 // between preview, validation, and commit therefore invalidate the entire save, on Node and D1.
 const SOURCE_SQL = `SELECT json_array(
- (SELECT json_group_array(json_object('id',id,'member',member_id,'rrule',rrule,'date',due_date,'active',active,'eligible',eligible_member_ids,'goal',repeat_goal,'title',title,'school',school_kind,'subject',school_subject_id,'daysOff',school_days_off,'approval',needs_approval)) FROM (SELECT * FROM chores ORDER BY id)),
+ (SELECT json_group_array(json_object('id',id,'member',member_id,'rrule',rrule,'date',due_date,'active',active,'eligible',eligible_member_ids,'goal',repeat_goal,'title',title,'school',school_kind,'subject',school_subject_id,'daysOff',school_days_off,'daysOnly',school_days_only,'approval',needs_approval)) FROM (SELECT * FROM chores ORDER BY id)),
  (SELECT json_group_array(json_object('id',id,'up',updated_at,'revision',revision)) FROM (SELECT * FROM away_periods ORDER BY id)),
  (SELECT json_group_array(json_object('id',id,'grown',grown_up)) FROM (SELECT * FROM members ORDER BY id)),
  (SELECT json_group_array(json_object('id',member_id,'to',to_school_by,'from',from_school_by)) FROM (SELECT * FROM school_kids ORDER BY member_id)),

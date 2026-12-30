@@ -689,6 +689,7 @@ export const ChoreSchema = z
     schoolKind: z.enum(['lesson', 'homework', 'test', 'project']).nullable().default(null).openapi({ description: 'Schoolwork: what kind; null for an ordinary chore.' }),
     schoolMinutes: z.number().int().nullable().default(null).openapi({ description: 'Schoolwork: minutes logged when it is ticked off (default the timer, else 30).' }),
     schoolDaysOff: z.boolean().default(false).openapi({ description: "Schoolwork: still due on the kid's days off and in summer (homework over a break). Otherwise it's left out on days with no school." }),
+    schoolDaysOnly: z.boolean().default(false).openapi({ description: "An ordinary chore (not schoolwork, ongoing or a repeat goal) only required on school days and half days. On a weekend, day off or in summer for its kid (School on, the person a kid in School) it still shows, marked optional (ChoreDay.optional): ticking it earns its points, but it's never late or missed, sends no reminders, doesn't count toward totals or streaks and doesn't hold Free time. A one-of chore is optional only when none of its people have school; an Anyone chore is always required. Copies for several people share it, each following its own kid's days." }),
     eligibleMemberIds: z.array(z.string()).nullable().default(null).openapi({ description: '"Just one of them": an Anyone chore (memberId null) only these people can do. The first of them to tick it finishes it for the day and gets the points. null = anyone.' }),
     groupId: z.string().nullable().default(null).openapi({ description: 'Set on a chore for several people: each has their own copy, and the copies share this id. Editing one changes them all (except memberId and sort); deleting one deletes them all.' }),
   })
@@ -722,6 +723,7 @@ export const ChoreInputSchema = z
     schoolKind: z.enum(['lesson', 'homework', 'test', 'project']).nullable().optional(),
     schoolMinutes: z.number().int().min(1).max(1440).nullable().optional(),
     schoolDaysOff: z.boolean().optional(),
+    schoolDaysOnly: z.boolean().optional().openapi({ description: 'Only required on school days (see Chore.schoolDaysOnly). Ignored, and saved false, for schoolwork, ongoing chores and repeat goals.' }),
   })
   .openapi('ChoreInput');
 
@@ -745,6 +747,7 @@ export const ChoreDaySchema = ChoreSchema.extend({
   pending: z.boolean().openapi({ description: "Ticked from a wall screen or kid's device, waiting for a parent's OK: no points yet." }),
   rejection: z.object({ note: z.string().nullable(), at: z.string() }).nullable().openapi({ description: "A parent's \"Not yet\" for this day, until it's ticked again." }),
   dismissed: z.boolean().openapi({ description: 'A parent marked this missed day not done (PUT /api/chores/{id}/dismissal): no points, and not counted as left. Ticking it off clears it.' }),
+  optional: z.boolean().optional().openapi({ description: "Only required on school days, and there's no school today for its kid (schoolDaysOnly): shown, and tickable for its points, but not late, not left and not counted in totals. Left out: false." }),
   completedAt: z.string().nullable(),
   completedBy: z.string().nullable(),
   checklist: z.object({ listId: z.string(), name: z.string(), total: z.number(), done: z.number() }).nullable().openapi({ description: 'Progress on the linked checklist, when the chore has one.' }),
@@ -1768,17 +1771,17 @@ export const BoardSchema = z
     items: z.array(SnapshotItemSchema), // anyone's open items due by `to` (incl. overdue), plus undated urgent/high
     chores: z.array(
       z.object({ memberId: z.string().nullable(), name: z.string().nullable(), avatar: z.string().nullable(), color: z.string().nullable(), remaining: z.number(), total: z.number(), pending: z.number() }), // pending: of remaining, ticked and waiting for a parent's OK
-    ).openapi({ description: "Each person's chores today, not counting schoolwork." }),
+    ).openapi({ description: "Each person's chores today, not counting schoolwork or chores that are optional today (timedChores/otherChores optional)." }),
     schoolwork: z.array(
       z.object({ memberId: z.string().nullable(), name: z.string().nullable(), avatar: z.string().nullable(), color: z.string().nullable(), remaining: z.number(), total: z.number(), pending: z.number() }),
     ).openapi({ description: "Each kid's schoolwork today (School), counted like chores. Empty while School is off." }),
     // Today's chores with a start time or a timer, each on its own: the Board's Today card shows them as rows among the day's events.
     timedChores: z.array(
-      z.object({ id: z.string(), title: z.string(), emoji: z.string().nullable(), memberId: z.string().nullable(), dueTime: z.string().nullable(), timerMinutes: z.number().nullable(), done: z.boolean(), pending: z.boolean(), school: z.boolean().openapi({ description: 'Schoolwork (opens School).' }) }),
+      z.object({ id: z.string(), title: z.string(), emoji: z.string().nullable(), memberId: z.string().nullable(), dueTime: z.string().nullable(), timerMinutes: z.number().nullable(), done: z.boolean(), pending: z.boolean(), school: z.boolean().openapi({ description: 'Schoolwork (opens School).' }), optional: z.boolean().optional().openapi({ description: 'Only required on school days, and there is no school today (Chore.schoolDaysOnly): shown, never late, not in chores counts. Left out: false.' }) }),
     ),
     // Today's other open chores and schoolwork (no start time or timer), schoolwork first: the Board's Today card fills spare room with them.
     otherChores: z.array(
-      z.object({ id: z.string(), title: z.string(), emoji: z.string().nullable(), memberId: z.string().nullable(), dueTime: z.string().nullable(), timerMinutes: z.number().nullable(), done: z.boolean(), pending: z.boolean(), school: z.boolean() }),
+      z.object({ id: z.string(), title: z.string(), emoji: z.string().nullable(), memberId: z.string().nullable(), dueTime: z.string().nullable(), timerMinutes: z.number().nullable(), done: z.boolean(), pending: z.boolean(), school: z.boolean(), optional: z.boolean().optional() }),
     ),
     // Late chores from the last 7 days, not ticked, oldest first: a one-off's day, or a repeating chore's last time before today (not a goal chore). Tick one off for its `date`.
     overdueChores: z.array(

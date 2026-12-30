@@ -558,6 +558,7 @@ export interface Chore {
   schoolKind?: SchoolKind | null
   schoolMinutes?: number | null
   schoolDaysOff?: boolean // still due on the kid's days off and in summer (homework over a break)
+  schoolDaysOnly?: boolean // an ordinary chore only required on school days: optional on a kid's days with no school
 }
 
 /** A saved chore in the chore library (server: routes/chore-library.ts). Parent devices only. */
@@ -591,6 +592,7 @@ export interface ChoreDay extends Chore {
   pending?: boolean // ticked on a wall screen or kid's device, waiting for a parent's OK (no points yet)
   rejection?: { note: string | null; at: string } | null // a parent's "Not yet", until it's ticked again
   dismissed?: boolean // a missed day a parent marked not done: no points, not left; ticking it clears it
+  optional?: boolean // only required on school days, and no school today: shown and tickable, never late, not counted
   completedAt: string | null
   completedBy: string | null
   handoff?: { fromMemberId: string; until: string } | null // someone's away and handed this to the person it's listed under, until (inclusive) that day
@@ -1227,7 +1229,7 @@ export interface Snapshot {
 /** A chore whose day passed without a tick (for a repeating one, its last time); ticking it off uses its `date`. */
 export interface OverdueChore { id: string; title: string; emoji: string | null; memberId: string | null; eligibleMemberIds?: string[] | null; points: number; date: string }
 /** GET /api/board?days=N - the whole family's bulletin board, today through `to`. */
-export interface TimedChore { id: string; title: string; emoji: string | null; memberId: string | null; dueTime: string | null; timerMinutes: number | null; done: boolean; pending: boolean; school?: boolean }
+export interface TimedChore { id: string; title: string; emoji: string | null; memberId: string | null; dueTime: string | null; timerMinutes: number | null; done: boolean; pending: boolean; school?: boolean; optional?: boolean }
 
 export interface Board {
   mealKitCount?: number

@@ -99,19 +99,22 @@ async function boardChores(db: KinwallDb, today: string, tz: string) {
     const goalStates = await goalProgressFor(db, rows, today);
     const since = addDays(today, -DISPLAY_DAYS_BACK), yesterday = addDays(today, -1);
     const away = await loadAway(db, since, today);
-    const noSchool = await schoolworkOff(db, today, today, rows, away);
-    const dueToday = rows.filter(row => dueOnDate(row, today, tz) && (completedToday.has(row.id) || pendingToday.has(row.id) || !noSchool(row, today)) && (!goalStates.get(row.id)?.full || completedToday.has(row.id) || pendingToday.has(row.id))).map(row => effectiveChore(row, today, away));
+    const noSchool = await schoolworkOff(db, since, today, rows, away);
+    // Optional today (only required on school days): shown, but in no count.
+    const optionalToday = new Set(rows.filter(row => noSchool.optional(row, today)).map(row => row.id));
+    const dueToday = rows.filter(row => dueOnDate(row, today, tz) && (completedToday.has(row.id) || pendingToday.has(row.id) || optionalToday.has(row.id) || !noSchool(row, today)) && (!goalStates.get(row.id)?.full || completedToday.has(row.id) || pendingToday.has(row.id))).map(row => effectiveChore(row, today, away));
     const lastDue = rows.flatMap(r => {
       if (r.school_kind) return [];
       const date = r.repeat_goal ? null : [...dueDates(r, since, yesterday, tz)].filter(d => !away.duty(r, d).excused).sort().pop();
-      return date && date >= since && date < today ? [{ r: effectiveChore(r, date, away), date }] : [];
+      // An optional day is never late.
+      return date && date >= since && date < today && !noSchool.optional(r, date) ? [{ r: effectiveChore(r, date, away), date }] : [];
     });
     const ticked = !lastDue.length ? new Set<string>() : new Set((await db.prepare(
       "SELECT chore_id FROM chore_completions WHERE (chore_id, date) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)) UNION ALL SELECT chore_id FROM chore_dismissals WHERE (chore_id, date) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))",
     ).bind(JSON.stringify(lastDue.map(({ r, date }) => [r.id, date]))).all<{ chore_id: string }>()).results.map(x => x.chore_id));
     const overdueChores = lastDue.filter(({ r }) => !ticked.has(r.id)).sort((a, b) => a.date.localeCompare(b.date))
       .map(({ r, date }) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, eligibleMemberIds: eligibleOf(r), points: r.points, date }));
-    return { dueToday, completedToday, pendingToday, overdueChores };
+    return { dueToday, completedToday, pendingToday, optionalToday, overdueChores };
   });
 }
 
@@ -285,9 +288,10 @@ snapshotRoutes.openapi(
 
     const birthdays = birthdaysInRange(members, all, dates, birthdayCats);
 
-    const { dueToday, completedToday, pendingToday, overdueChores } = settings.features.chores
+    const { dueToday, completedToday, pendingToday, optionalToday, overdueChores } = settings.features.chores
       ? await boardChores(db, today, tz)
-      : { dueToday: [] as ChoreRow[], completedToday: new Set<string>(), pendingToday: new Set<string>(), overdueChores: [] };
+      : { dueToday: [] as ChoreRow[], completedToday: new Set<string>(), pendingToday: new Set<string>(), optionalToday: new Set<string>(), overdueChores: [] };
+    const optional = (r: ChoreRow) => (optionalToday.has(r.id) ? { optional: true } : {});
     const memberById = new Map(members.map((m) => [m.id, m]));
     // Each person's count, chores and schoolwork apart: schoolwork opens School, chores the Chores tab.
     const isWork = (r: ChoreRow) => !!(r.school_subject_id || r.school_kind);
@@ -299,17 +303,17 @@ snapshotRoutes.openapi(
         return { memberId, name: m?.name ?? null, avatar: m?.avatar ?? null, color: m?.color ?? null, remaining: rows.filter((r) => !completedToday.has(r.id)).length, total: rows.length, pending: rows.filter((r) => pendingToday.has(r.id)).length };
       }).filter((c) => c.total > 0);
     };
-    const chores = !settings.features.chores ? [] : counts(dueToday.filter((r) => !isWork(r)));
+    const chores = !settings.features.chores ? [] : counts(dueToday.filter((r) => !isWork(r) && !optionalToday.has(r.id)));
     const schoolwork = !settings.features.chores ? [] : counts(dueToday.filter(isWork));
     // A start time that isn't "HH:MM" (an older free-text one from the API) isn't a time to sort by.
     const timedChores = !settings.features.chores ? [] : dueToday
       .filter((r) => (r.due_time && HHMM.test(r.due_time)) || r.timer_minutes)
-      .map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, dueTime: r.due_time && HHMM.test(r.due_time) ? r.due_time : null, timerMinutes: r.timer_minutes ?? null, done: completedToday.has(r.id), pending: pendingToday.has(r.id), school: isWork(r) }));
+      .map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, dueTime: r.due_time && HHMM.test(r.due_time) ? r.due_time : null, timerMinutes: r.timer_minutes ?? null, done: completedToday.has(r.id), pending: pendingToday.has(r.id), school: isWork(r), ...optional(r) }));
     // The rest of today's open chores and schoolwork (no start time or timer), each on its own: the
     // Board's Today card fills spare room with them.
     const otherChores = !settings.features.chores ? [] : dueToday
       .filter((r) => !((r.due_time && HHMM.test(r.due_time)) || r.timer_minutes) && !completedToday.has(r.id) && !pendingToday.has(r.id))
-      .map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, dueTime: null, timerMinutes: null, done: false, pending: false, school: isWork(r) }))
+      .map((r) => ({ id: r.id, title: r.title, emoji: r.emoji, memberId: r.member_id, dueTime: null, timerMinutes: null, done: false, pending: false, school: isWork(r), ...optional(r) }))
       .sort((a, b) => Number(b.school) - Number(a.school)); // schoolwork first: it's the day's must-dos
     const steps = groupSteps(stepsRes.results as unknown as ListItemStepRow[]);
     const itemRows = settings.features.lists ? itemsRes.results as unknown as (ListItemRow & { list_name: string; list_emoji: string | null })[] : [];

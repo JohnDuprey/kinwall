@@ -558,7 +558,8 @@ const chores: Chore[] = [
   { id: 'ch7', title: 'Bedtime routine', emoji: '🌙', memberId: 'm4', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: '20:00', active: true, sort: 7, listId: 'l6', pluginId: null, pluginMinutes: null },
   // An activity chore: tapping the card plays Spelling practice as Maya, and 10 minutes of it ticks it.
   { id: 'ch9', title: 'Practice piano', emoji: '🎹', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: dateOnly(-7), repeatGoal: { times: 3, every: 1, unit: 'week', weekStart: 0 }, dueTime: '16:00', timerMinutes: 20, active: true, sort: 9, listId: null, pluginId: null, pluginMinutes: null },
-  { id: 'ch8', title: 'Spelling practice', emoji: '🐝', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 8, listId: null, pluginId: 'spelling', pluginMinutes: 10 },
+  // Only required on school days: with School on, it's optional on Maya's weekends, days off and summer.
+  { id: 'ch8', title: 'Spelling practice', emoji: '🐝', memberId: 'm3', points: 5, rrule: 'FREQ=DAILY', dueDate: null, dueTime: null, active: true, sort: 8, listId: null, pluginId: 'spelling', pluginMinutes: 10, schoolDaysOnly: true },
 ]
 // VITE_MOCK_HELPER=1 (off by default, never in the demo build): Pat, a helper who looks after Maya and
 // Leo, with a pickup, a chore and a grown-ups-only evening, for trying Helpers (Settings → Family).
@@ -1202,6 +1203,15 @@ const boardCounts = (list: Chore[], owners: (string | null)[], today: string) =>
   const m = members.find(x => x.id === id)
   return { memberId: id, name: m?.name ?? null, avatar: m?.avatar ?? null, color: m?.color ?? null, total: mine.length, remaining: mine.filter(c => !completions.has(`${c.id}:${today}`) || !!completions.get(`${c.id}:${today}`)?.pending).length }
 }).filter(c => c.total > 0)
+// "Only required on school days" (server school-days.ts): optional on a day with no school for its
+// kid, or for every one of a one-of chore's people. mock-school.ts says which days those are; it loads
+// only while School is on and a chore uses it, so the Board stays as it was otherwise.
+let mockSchool: typeof import('./mock-school.ts') | null = null
+const loadMockSchool = async () => { if (settings.features.school && !mockSchool && chores.some(c => c.schoolDaysOnly)) mockSchool = await import('./mock-school.ts') }
+const optionalOn = (c: Chore, d: string) => {
+  const people = c.memberId ? [c.memberId] : c.eligibleMemberIds ?? []
+  return !!c.schoolDaysOnly && !!settings.features.school && !!mockSchool && !c.schoolKind && !c.ongoing && !c.repeatGoal && people.length > 0 && people.every(m => mockSchool!.noSchoolOn(m, d))
+}
 const schoolworkVisible = (c: Chore) => !(c.schoolSubjectId || c.schoolKind) || !!settings.features.school
 const FEATURES_KEY = 'kinwall.demoFeatures'
 try { Object.assign(settings.features, JSON.parse(sessionStorage.getItem(FEATURES_KEY) ?? '{}')) } catch { /* starts with the defaults */ }
@@ -1525,7 +1535,7 @@ export const mock = {
   },
 
   getSnapshot: async (memberId: string, range: 'day' | 'week'): Promise<Snapshot> => mockSnapshot(memberId, range),
-  getBoard: async (days: number): Promise<Board> => mockBoard(days),
+  getBoard: async (days: number): Promise<Board> => { await loadMockSchool(); return mockBoard(days) },
   // The demo shows the online sources with a fixed sample (it never calls Wikipedia or Open Trivia DB).
   getTidbits: async (): Promise<OnlineTidbits> => ({
     date: new Date().toISOString().slice(0, 10),
@@ -1654,12 +1664,13 @@ export const mock = {
 
   getRoutineChores: async (memberId: string) => chores.filter(chore => schoolworkVisible(chore) && chore.active && chore.memberId === memberId && (chore.rrule || chore.repeatGoal || ![...completions].some(([key, value]) => key.startsWith(`${chore.id}:`) && !value.pending))).map(chore => ({ id: chore.id, title: chore.title, oneTime: !chore.rrule && !chore.repeatGoal })),
   getChoreCounts: async (from: string, to: string): Promise<ChoreDateCount[]> => {
+    await loadMockSchool()
     const counts: ChoreDateCount[] = []
     for (let date = from; date <= to; date = new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
       const grouped = new Map<string | null, ChoreDateCount>()
       for (const c of chores.filter(c => schoolworkVisible(c) && c.active && (c.sourceId ? completions.has(`${c.id}:${date}`) : dueOn(c, date)))) {
         const comp = completions.get(`${c.id}:${date}`)
-        if (!comp && mockGoalProgress(c, date)?.full) continue
+        if ((!comp && mockGoalProgress(c, date)?.full) || optionalOn(c, date)) continue
         const count = grouped.get(c.memberId) ?? { date, memberId: c.memberId, total: 0, remaining: 0, pending: 0, dismissed: 0 }
         count.total++
         if (!comp && choreDismissals.has(`${c.id}:${date}`)) count.dismissed!++
@@ -1673,6 +1684,7 @@ export const mock = {
   },
   getChoresDay: async (date: string): Promise<ChoreDay[]> => {
     const plugins = await installedPlugins()
+    await loadMockSchool()
     return chores.filter(c => schoolworkVisible(c) && c.active && (c.sourceId ? completions.has(`${c.id}:${date}`) : c.ongoing ? date >= (c.dueDate ?? dateKey(new Date())) : dueOn(c, date))).map(c => {
       const comp = completions.get(`${c.id}:${date}`)
       const list = c.listId ? lists.find(l => l.id === c.listId) : undefined
@@ -1680,7 +1692,7 @@ export const mock = {
       const p = c.pluginId ? plugins.find(x => x.id === c.pluginId) : undefined
       const activity = c.pluginId ? { pluginId: c.pluginId, name: p?.name ?? null, emoji: p?.emoji ?? null, available: !!p?.enabled, needSeconds: (c.pluginMinutes ?? 5) * 60, doneSeconds: playtime.get(`${date}:${c.memberId}:${c.pluginId}`) ?? 0 } : null
       const rejection = comp ? null : choreRejections.get(`${c.id}:${date}`) ?? null
-      return { ...c, rejection, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
+      return { ...c, rejection, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), ...(optionalOn(c, date) ? { optional: true } : {}), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
     })
   },
   getChores: async () => chores.filter(c => schoolworkVisible(c) && !c.sourceId).map(c => ({ ...c })),
@@ -1688,7 +1700,7 @@ export const mock = {
     const eligibleMemberIds = oneOf && (memberIds?.length ?? 0) > 1 ? memberIds! : null
     const owners = eligibleMemberIds ? [null] : memberIds ? (memberIds.length ? memberIds : [null]) : [body.memberId ?? null]
     const groupId = owners.length > 1 ? uid() : null
-    const made = owners.map(memberId => ({ schoolSubjectId: body.schoolSubjectId ?? null, schoolKind: body.schoolSubjectId ? body.schoolKind ?? 'lesson' : null, schoolMinutes: body.schoolSubjectId ? body.schoolMinutes ?? null : null, category: body.category ?? null, ongoing: body.ongoing ?? false, id: uid(), title: body.title ?? 'New chore', emoji: body.emoji ?? '⭐', memberId, points: body.points ?? 5, repeatGoal: body.repeatGoal ?? null, rrule: body.rrule ?? null, dueDate: body.dueDate ?? null, dueTime: body.dueTime ?? null, active: true, sort: chores.length, listId: body.listId ?? null, pluginId: body.pluginId ?? null, pluginMinutes: body.pluginId ? body.pluginMinutes ?? 5 : null, needsApproval: body.needsApproval ?? null, libraryId: body.libraryId ?? null, timerMinutes: body.timerMinutes ?? null, groupId, eligibleMemberIds }))
+    const made = owners.map(memberId => ({ schoolDaysOnly: !!body.schoolDaysOnly && !body.schoolSubjectId && !body.ongoing && !body.repeatGoal, schoolSubjectId: body.schoolSubjectId ?? null, schoolKind: body.schoolSubjectId ? body.schoolKind ?? 'lesson' : null, schoolMinutes: body.schoolSubjectId ? body.schoolMinutes ?? null : null, category: body.category ?? null, ongoing: body.ongoing ?? false, id: uid(), title: body.title ?? 'New chore', emoji: body.emoji ?? '⭐', memberId, points: body.points ?? 5, repeatGoal: body.repeatGoal ?? null, rrule: body.rrule ?? null, dueDate: body.dueDate ?? null, dueTime: body.dueTime ?? null, active: true, sort: chores.length, listId: body.listId ?? null, pluginId: body.pluginId ?? null, pluginMinutes: body.pluginId ? body.pluginMinutes ?? 5 : null, needsApproval: body.needsApproval ?? null, libraryId: body.libraryId ?? null, timerMinutes: body.timerMinutes ?? null, groupId, eligibleMemberIds }))
     chores.push(...made); bump(); return made[0]
   },
   // Like the server: the copies of a chore for several people follow, and memberIds sets who has one.
@@ -2649,19 +2661,19 @@ function mockBoard(days: number): Board {
     items: !settings.features.lists ? [] : openItems(today, () => true).filter(i => (i.dueDate && i.dueDate <= to) || i.priority === 'high' || i.priority === 'urgent'),
     // Like the server: today's other open chores and schoolwork, schoolwork first, for Today's spare room.
     otherChores: !settings.features.chores ? [] : todays.filter(c => !c.dueTime && !c.timerMinutes && !c.ongoing && !completions.has(`${c.id}:${today}`))
-      .map(c => ({ id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, dueTime: null, timerMinutes: null, done: false, pending: false, school: !!c.schoolKind }))
+      .map(c => ({ id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, dueTime: null, timerMinutes: null, done: false, pending: false, school: !!c.schoolKind, ...(optionalOn(c, today) ? { optional: true } : {}) }))
       .sort((a, b) => Number(b.school) - Number(a.school)),
     // Like the server: chores and schoolwork counted apart.
-    chores: !settings.features.chores ? [] : boardCounts(todays.filter(c => !c.schoolKind), owners, today),
+    chores: !settings.features.chores ? [] : boardCounts(todays.filter(c => !c.schoolKind && !optionalOn(c, today)), owners, today),
     schoolwork: !settings.features.chores ? [] : boardCounts(todays.filter(c => !!c.schoolKind), owners, today),
     timedChores: !settings.features.chores ? [] : todays.filter(c => c.dueTime || c.timerMinutes).map(c => {
       const comp = completions.get(`${c.id}:${today}`)
-      return { id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, dueTime: c.dueTime, timerMinutes: c.timerMinutes ?? null, done: !!comp && !comp.pending, pending: !!comp?.pending, school: !!c.schoolKind }
+      return { id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, dueTime: c.dueTime, timerMinutes: c.timerMinutes ?? null, done: !!comp && !comp.pending, pending: !!comp?.pending, school: !!c.schoolKind, ...(optionalOn(c, today) ? { optional: true } : {}) }
     }),
     // Like the server: a one-off past its day, or a repeating chore's last time before today (not a goal), in the last 7 days.
     overdueChores: !settings.features.chores ? [] : chores.filter(c => !c.schoolKind && c.active).flatMap(c => {
       const date = !c.rrule ? c.dueDate : c.repeatGoal ? null : [1, 2, 3, 4, 5, 6, 7].map(n => inDays(-n)).find(d => dueOn(c, d))
-      return date && date >= inDays(-7) && date < today && !completions.has(`${c.id}:${date}`) && !choreDismissals.has(`${c.id}:${date}`) ? [{ id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, eligibleMemberIds: c.eligibleMemberIds ?? null, points: c.points, date }] : []
+      return date && date >= inDays(-7) && date < today && !optionalOn(c, date) && !completions.has(`${c.id}:${date}`) && !choreDismissals.has(`${c.id}:${date}`) ? [{ id: c.id, title: c.title, emoji: c.emoji, memberId: c.memberId, eligibleMemberIds: c.eligibleMemberIds ?? null, points: c.points, date }] : []
     }).sort((a, b) => a.date.localeCompare(b.date)),
     birthdays,
     meals: [], // api.ts adds the demo menu (mock-meals.ts)

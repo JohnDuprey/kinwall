@@ -36,3 +36,8 @@ test('a missed day marked not done is not left', () => {
   assert.equal(choreCountLabel({ total: 2, remaining: 0, pending: 0, dismissed: 2 }), 'All chores marked not done')
   assert.equal(choreCountLabel({ total: 2, remaining: 0, pending: 0, dismissed: 1 }), 'All chores done')
 })
+
+test('a chore that is optional today (only required on school days) is in no count, ticked or not', () => {
+  const rows = [{ memberId: 'maya', completed: false, optional: true }, { memberId: 'maya', completed: true, optional: true }, { memberId: 'maya', completed: false }]
+  assert.deepEqual(countChoreDay(rows, null, true), { total: 1, remaining: 1, pending: 0, dismissed: 0 })
+})

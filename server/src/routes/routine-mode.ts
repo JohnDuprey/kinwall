@@ -35,7 +35,8 @@ export const ROUTINE_BONUS_SQL = 'SELECT id, source, starts_at, ends_at, minutes
 export const ROUTINE_BANKED_SQL = "SELECT id, free_minutes FROM reward_redemptions WHERE member_id = ? AND status = 'approved' AND free_minutes IS NOT NULL ORDER BY requested_at";
 export const routineModeRoutes = createRouter();
 /** A child's chores on a day: their own and any handed to them (away days), without ones they're
- * away from, and those due that day (school-off days dropped unless already ticked). Routine mode and
+ * away from, and those due that day (school-off days dropped unless already ticked, optional days
+ * always). Routine mode and
  * the holiday countdown's chores gate (countdown.ts) both count these. */
 export async function childChoresOn(db: KinwallDb, memberId: string, date: string, timezone: string) {
   return cachedChoreRead(db, JSON.stringify(['routine', memberId, date, timezone]), async () => {
@@ -44,7 +45,8 @@ export async function childChoresOn(db: KinwallDb, memberId: string, date: strin
   const incoming=(await db.prepare(`SELECT c.*,cc.status AS completion_status,0 AS approved_once FROM chores c JOIN away_rules r ON r.chore_id=c.id LEFT JOIN chore_completions cc ON cc.chore_id=c.id AND cc.date=? WHERE r.kind='handoff' AND r.to_member_id=? AND r.start_date<=? AND r.end_date>=? AND c.active=1 AND c.archived=0`).bind(date,memberId,date,date).all<ChoreRow & {completion_status:string|null;approved_once:number}>()).results;
   const active=[...new Map([...baseActive,...incoming].map(r=>[r.id,r])).values()].filter(r=>away.forMember(r,date,memberId));
   const noSchool = await schoolworkOff(db, date, date, active, away);
-  const chores = active.filter(row => dueOnDate(row, date, timezone) && (row.completion_status === 'approved' || row.completion_status === 'pending' || !noSchool(row, date))).map(row => ({ id: row.id, title: row.title, oneTime: oneTimeRoutineChore(row), completed: row.completion_status === 'approved', pending: row.completion_status === 'pending' }));
+  // Optional today (only required on school days): never holds Free time, ticked or not.
+  const chores = active.filter(row => dueOnDate(row, date, timezone) && !noSchool.optional(row, date) && (row.completion_status === 'approved' || row.completion_status === 'pending' || !noSchool(row, date))).map(row => ({ id: row.id, title: row.title, oneTime: oneTimeRoutineChore(row), completed: row.completion_status === 'approved', pending: row.completion_status === 'pending' }));
   return { active, incoming, chores };
   });
 }

@@ -220,7 +220,7 @@ function ChoreCard({ chore, editing, late, onToggle, onEdit, onNotDone }: { chor
         <SchoolworkBadge kind={chore.schoolKind} />
         <div className={`chore-title ${chore.completed ? 'done' : ''}`}>{chore.title}</div>
         {careFor && <div className="chore-pts">{t('For {pets}', { pets: careFor })}</div>}
-        <div className="chore-pts">{[startsAt, handoff, by && t('Done by {name}', { name: by }), oneOf, t('{n} pts', { n: chore.points }), schedule, checklist].filter(Boolean).join(' · ')}{notDoneLink && <> · {notDoneLink}</>}</div>
+        <div className="chore-pts">{[chore.optional && t('Optional'), startsAt, handoff, by && t('Done by {name}', { name: by }), oneOf, t('{n} pts', { n: chore.points }), schedule, checklist].filter(Boolean).join(' · ')}{notDoneLink && <> · {notDoneLink}</>}</div>
         {goalText && <div className="chore-pts">{goalText}</div>}
         {goalBlocked && <div className="chore-waiting">{goalProgress!.done >= goalProgress!.target ? t('Goal reached') : t('Waiting for OK')}</div>}
         {goalProgress && goalProgress.pending > 0 && <div className="chore-waiting">{t('{n} waiting for OK this interval', { n: goalProgress.pending })}</div>}
@@ -233,7 +233,7 @@ function ChoreCard({ chore, editing, late, onToggle, onEdit, onNotDone }: { chor
     </>
   )
   const check = <div className={`chore-check ${chore.completed ? 'done' : pending ? 'pending' : ''}`}>{chore.completed ? <CheckIcon width={18} height={18} /> : pending && <span aria-hidden="true">⏳</span>}</div>
-  const said = [schoolKindLabel(chore.schoolKind), pending && t("waiting for a parent's OK"), notYet, notDone].filter(Boolean)
+  const said = [schoolKindLabel(chore.schoolKind), chore.optional && t('optional today'), pending && t("waiting for a parent's OK"), notYet, notDone].filter(Boolean)
   const editOnRightClick = (e: React.MouseEvent) => { e.preventDefault(); onEdit() }
   // Edit chores mode (parent devices): the whole card opens the editor, a pencil where the check was.
   if (editing) {
@@ -478,7 +478,7 @@ export default function Chores() {
   // A missed day in the last week, on a parent's device: mark it not done (no points, not left) or undo
   // that, as from the Board's late list.
   const canMarkNotDone = parentDevice && key < today && key >= dateKey(addDays(new Date(`${today}T00:00`), -7))
-  const markable = (c: ChoreDay) => canMarkNotDone && !c.completed && !c.pending && !c.ongoing && !c.repeatGoal && !c.sourceId
+  const markable = (c: ChoreDay) => canMarkNotDone && !c.completed && !c.pending && !c.ongoing && !c.optional && !c.repeatGoal && !c.sourceId
   const setNotDone = async (c: ChoreDay, dismissed: boolean) => {
     try {
       await api.setChoreDismissed(c.id, key, dismissed)
@@ -608,7 +608,7 @@ export default function Chores() {
             const columnChores = chores.filter(c => inCategory(c) && (col.id === '__anyone' ? inAnyone(c) : c.memberId === col.id))
             const list = editing ? [...columnChores].sort((a, b) => a.sort - b.sort) : choreOrder(columnChores)
             const groups = schoolworkGroups(list)
-            const required = list.filter(c => !c.ongoing)
+            const required = list.filter(c => !c.ongoing && !c.optional)
             const done = required.filter(c => c.completed || c.goalProgress?.full).length
             const pct = required.length ? done / required.length : 0
             return (
@@ -636,7 +636,7 @@ export default function Chores() {
                       onDragOver={e => { if (canOrder && draggedChore.current && movable.some(x => x.id === draggedChore.current)) e.preventDefault() }}
                       onDrop={e => { e.preventDefault(); const from = draggedChore.current; draggedChore.current = null; if (canOrder && from) void reorder(movable, from, c.id) }}>
                       {(!group.schoolwork || row === 0) && choreCategory(c) && <span className="chore-category-name">{choreCategory(c)}</span>}
-                      <ChoreCard chore={c} editing={editing && parentDevice && !c.sourceId} late={!c.ongoing && isToday && isLate(c.dueTime, now)} onToggle={() => toggle(c)} onEdit={() => { if (parentDevice && !c.sourceId) { if (c.schoolKind) setSchoolwork(c); else setEditChore(c) } }}
+                      <ChoreCard chore={c} editing={editing && parentDevice && !c.sourceId} late={!c.ongoing && !c.optional && isToday && isLate(c.dueTime, now)} onToggle={() => toggle(c)} onEdit={() => { if (parentDevice && !c.sourceId) { if (c.schoolKind) setSchoolwork(c); else setEditChore(c) } }}
                         onNotDone={markable(c) ? () => void setNotDone(c, !c.dismissed) : undefined} />
                       {canOrder && <div className="chore-order-actions">
                         <button className="btn btn-secondary" disabled={ordering || index === 0} aria-label={t('Move {title} up', { title: c.title })} onClick={() => void reorder(movable, c.id, movable[index - 1].id)}>↑<span className="chore-order-word"> {t('Up')}</span></button>
@@ -774,6 +774,10 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
   const [minutes, setMinutes] = useState(chore?.pluginMinutes ?? 5)
   const [needsApproval, setNeedsApproval] = useState<boolean | null>(chore?.needsApproval ?? from?.needsApproval ?? null)
   const [approveTimedPlay, setApproveTimedPlay] = useState(!!chore?.approveTimedPlay)
+  // "Only required on school days": offered while School is on and a chosen person is a kid in School.
+  const [schoolDaysOnly, setSchoolDaysOnly] = useState(!!chore?.schoolDaysOnly)
+  const [schoolKids, setSchoolKids] = useState<string[]>([])
+  useEffect(() => { if (settings.features.school) api.getSchoolKids().then(kids => setSchoolKids(kids.map(k => k.memberId))).catch(() => { /* not offered */ }) }, [settings.features.school])
   const [timerMinutes, setTimerMinutes] = useState<number | null>(chore?.timerMinutes ?? null)
   const [startTime, setStartTime] = useState(chore?.dueTime && /^\d{2}:\d{2}$/.test(chore.dueTime) ? chore.dueTime : '') // an older free-text one isn't kept
   const [plugins, setPlugins] = useState<Plugin[]>([])
@@ -791,11 +795,12 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
   const scheduleValid = ongoing || validSchedule(sched, dueDate) && (!repeatGoal || !!dueDate && validGoal(repeatGoal))
   const assignee = memberIds.length === 1 ? members.find(m => m.id === memberIds[0]) : undefined
   const defaultApproval = !!assignee?.needsApproval
+  const schoolDaysOffered = !!settings.features.school && !ongoing && !repeatGoal && memberIds.some(id => schoolKids.includes(id))
 
   const submit = async () => {
     if (!title.trim() || !isSingleEmoji(emoji) || !scheduleValid || !groupLoaded) return
     const schedule = scheduleBody({ rrule: storedRrule, dueDate: chore?.dueDate ?? draft?.date ?? today }, sched, schedTouched || (!chore && !draft), dueDate)
-    const body = { petIds, title: title.trim(), emoji, points, memberIds: ongoing ? [] : memberIds, oneOf: !ongoing && oneOf && memberIds.length > 1, ...schedule, ...(ongoing ? { rrule: null, dueDate: dueDate || today } : {}), ongoing, category: category.trim() || null, repeatGoal: ongoing ? null : repeatGoal, listId, pluginId: ongoing ? null : pluginId, ...(!ongoing && pluginId ? { pluginMinutes: Math.min(60, Math.max(1, minutes)) } : {}), needsApproval, approveTimedPlay: !!pluginId && approveTimedPlay, timerMinutes: pluginId ? null : timerMinutes, dueTime: startTime || null, ...(from ? { libraryId: from.id } : {}) }
+    const body = { petIds, title: title.trim(), emoji, points, memberIds: ongoing ? [] : memberIds, oneOf: !ongoing && oneOf && memberIds.length > 1, ...schedule, ...(ongoing ? { rrule: null, dueDate: dueDate || today } : {}), ongoing, category: category.trim() || null, repeatGoal: ongoing ? null : repeatGoal, listId, pluginId: ongoing ? null : pluginId, ...(!ongoing && pluginId ? { pluginMinutes: Math.min(60, Math.max(1, minutes)) } : {}), needsApproval, approveTimedPlay: !!pluginId && approveTimedPlay, timerMinutes: pluginId ? null : timerMinutes, dueTime: startTime || null, schoolDaysOnly: settings.features.school ? schoolDaysOffered && schoolDaysOnly : !!chore?.schoolDaysOnly, ...(from ? { libraryId: from.id } : {}) }
     try {
       if (chore) await api.updateChore(chore.id, body)
       else await api.createChore(body)
@@ -876,6 +881,9 @@ function ChoreEditSheet({ chore, draft, resetTime, onClose, onSaved }: { chore: 
       </div>}
       {ongoing && <div className="field"><label htmlFor="chore-available-from">{t('Starts')}</label><input id="chore-available-from" type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} /></div>}
       {!ongoing && <ChoreScheduleFields value={sched} goal={repeatGoal} onGoal={setRepeatGoal} start={dueDate} today={today} onChange={editSched} onStart={setDueDate} />}
+      {schoolDaysOffered && <div className="field">
+        <Switch checked={schoolDaysOnly} onChange={() => setSchoolDaysOnly(v => !v)} label={t('Only required on school days')} hint={t("On weekends, days off and in summer it still shows, but it's optional.")} id="chore-school-days" />
+      </div>}
       <details className="settings-disclosure" open={!!chore && !!(listId || pluginId || startTime || timerMinutes || needsApproval !== null) || undefined}>
         <summary>{t('More options')}</summary>
         {settings.features.lists && <div className="field">

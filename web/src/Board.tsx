@@ -794,7 +794,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   // summary counts the rest; the Chores card and tiles still count them all.
   const timed = boardChores(data.timedChores ?? [], shownMemberIds, focusMemberId, focusShowsShared)
   const rest = (list: typeof chores, school: boolean) => list.map(c => {
-    const own = timed.filter(t => t.memberId === c.memberId && !!t.school === school)
+    const own = timed.filter(t => t.memberId === c.memberId && !!t.school === school && !t.optional) // optional ones aren't in the counts
     return { ...c, remaining: c.remaining - own.filter(t => !t.done).length, total: c.total - own.length }
   }).filter(c => c.total > 0)
   // Schoolwork is counted on its own (it opens School); the timed ones are Today's rows like chores.
@@ -1338,8 +1338,8 @@ function EventLine({ e, tz, byId, onTap, past, boardNow }: { e: SnapshotEvent; t
 /** A chore on Today: one with a start time or timer among the events, or (`filler`) another of today's
  *  chores or schoolwork in room that's left. Schoolwork opens School. */
 function ChoreLine({ c, who, filler }: { c: TimedChore; who?: Member; filler?: boolean }) {
-  const late = isLate(c.dueTime, new Date().toTimeString().slice(0, 5))
-  const when = [c.dueTime ? (late ? t('{time} (late)', { time: formatTime(c.dueTime) }) : formatTime(c.dueTime)) : c.school ? t('Schoolwork') : filler ? t('Chore') : t('Today'), c.timerMinutes && durationLabel(c.timerMinutes)].filter(Boolean).join(' · ')
+  const late = !c.optional && isLate(c.dueTime, new Date().toTimeString().slice(0, 5))
+  const when = [c.dueTime ? (late ? t('{time} (late)', { time: formatTime(c.dueTime) }) : formatTime(c.dueTime)) : c.school ? t('Schoolwork') : filler ? t('Chore') : t('Today'), c.timerMinutes && durationLabel(c.timerMinutes), c.optional && t('Optional')].filter(Boolean).join(' · ')
   const main = <>
     <span className="board-bar" style={{ background: who?.color ?? 'var(--border)' }} aria-hidden="true" />
     <span className="snap-main" aria-hidden="true">
@@ -1348,7 +1348,7 @@ function ChoreLine({ c, who, filler }: { c: TimedChore; who?: Member; filler?: b
     </span>
     {who && <span className="board-avatars" aria-hidden="true"><Avatar m={who} /></span>}
   </>
-  const label = (c.school ? t('Schoolwork: {details}', { details: [c.dueTime && formatTime(c.dueTime), late && t('late'), c.title, c.timerMinutes && t('{time} timer', { time: durationLabel(c.timerMinutes) }), who?.name ?? (!c.memberId && t('anyone'))].filter(Boolean).join(', ') }) : t('Chore: {details}', { details: [c.dueTime && formatTime(c.dueTime), late && t('late'), c.title, c.timerMinutes && t('{time} timer', { time: durationLabel(c.timerMinutes) }), who?.name ?? (!c.memberId && t('anyone'))].filter(Boolean).join(', ') }))
+  const label = (c.school ? t('Schoolwork: {details}', { details: [c.dueTime && formatTime(c.dueTime), late && t('late'), c.title, c.timerMinutes && t('{time} timer', { time: durationLabel(c.timerMinutes) }), who?.name ?? (!c.memberId && t('anyone'))].filter(Boolean).join(', ') }) : t('Chore: {details}', { details: [c.dueTime && formatTime(c.dueTime), late && t('late'), c.title, c.timerMinutes && t('{time} timer', { time: durationLabel(c.timerMinutes) }), who?.name ?? (!c.memberId && t('anyone')), c.optional && t('optional today')].filter(Boolean).join(', ') }))
   if (!c.timerMinutes) return <li className={filler ? 'board-filler' : undefined}><a className="snap-row board-event board-chore-line" href={c.school ? '#/school' : '#/chores'} aria-label={label}>{main}</a></li>
   return (
     <li className={filler ? 'board-filler' : undefined}><div className="snap-row board-event board-chore-line" role="group" aria-label={label}>

@@ -173,6 +173,19 @@ export async function mockSchoolRequest(path: string, options: RequestInit) {
   return { ok: true }
 }
 
+/** No school for a kid in School on a day: a grown-up's day-off mark, summer or a weekend (the
+ * calendars' day rules aren't read here: they need the demo's events). Used by mock.ts for chores
+ * that are only required on school days. */
+export function noSchoolOn(memberId: string, d: string): boolean {
+  const k = kids.find(x => x.memberId === memberId)
+  if (!k) return false
+  const mark = marks[`${memberId}:${d}`]
+  if (mark) return mark === 'off'
+  const year = schoolYearRange(schoolYearOf(d, k.yearStart), k.yearStart)
+  if (k.lastDay && k.lastDay >= year.from && k.lastDay <= year.to && d > k.lastDay) return true
+  return !k.schoolDays.includes(new Date(`${d}T12:00:00`).getDay())
+}
+
 // School days, simplified from the server's school-days.ts: the family's day rules over each kid's
 // school calendars, a grown-up's marks, weekends, summer after the last day, and the countdown.
 let marks: Record<string, 'school' | 'half' | 'off'> = {}
