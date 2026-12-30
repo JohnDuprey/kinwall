@@ -1198,7 +1198,7 @@ export interface PushSubscription {
   lastSuccessAt: string | null
 }
 
-export interface WeatherDay { date: string; code: number; emoji: string; text: string; high: number; low: number; rainChance: number | null }
+export interface WeatherDay { date: string; code: number; emoji: string; text: string; high: number | null; low: number | null; celsius?: { high: number | null; low: number | null }; rainChance: number | null }
 export interface Weather {
   location: string
   unit: 'celsius' | 'fahrenheit'

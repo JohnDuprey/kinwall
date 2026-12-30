@@ -2636,13 +2636,14 @@ function openItems(today: string, keep: (i: ListItem) => boolean) {
 /** A fixed week of forecast, starting today. */
 function mockWeather(dates: string[]) {
   if (!settings.location) return null
-  const f = settings.temperatureUnit === 'fahrenheit', t = (n: number) => f ? n : Math.round((n - 32) * 5 / 9)
+  const f = settings.temperatureUnit === 'fahrenheit', c = (n: number) => (n - 32) * 5 / 9
+  const t = (n: number) => f ? n : Math.round(c(n))
   const forecast: [number, number, number, number][] = [[2, 68, 52, 10], [61, 61, 50, 80], [0, 72, 54, 0], [3, 66, 51, 5], [80, 63, 49, 60], [0, 70, 53, 0], [1, 71, 55, 5]]
   const WX: Record<number, [string, string]> = { 0: ['☀️', 'Clear'], 1: ['🌤️', 'Mostly clear'], 2: ['⛅', 'Partly cloudy'], 3: ['☁️', 'Cloudy'], 61: ['🌧️', 'Light rain'], 80: ['🌦️', 'Showers'] }
   return {
     location: settings.location.name, unit: settings.temperatureUnit,
     now: { temp: t(64), code: 2, emoji: '⛅', text: 'Partly cloudy', rainChance: 10 },
-    days: dates.slice(0, forecast.length).map((date, i) => { const [code, hi, lo, rain] = forecast[i]; return { date, code, emoji: WX[code][0], text: WX[code][1], high: t(hi), low: t(lo), rainChance: rain } }),
+    days: dates.slice(0, forecast.length).map((date, i) => { const [code, hi, lo, rain] = forecast[i]; return { date, code, emoji: WX[code][0], text: WX[code][1], high: t(hi), low: t(lo), celsius: { high: c(hi), low: c(lo) }, rainChance: rain } }),
   }
 }
 
