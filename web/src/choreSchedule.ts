@@ -90,7 +90,11 @@ export function scheduleBody(original: { rrule: string | null; dueDate: string |
 export function scheduleDates(rule: string | null, anchor: string, from: string, count = 5): string[] {
   if (!validDate(anchor) || !validDate(from)) return []
   if (!rule) return anchor >= from ? [anchor] : []
-  if (rruleToForm(rule).custom) return []
+  const f = rruleToForm(rule)
+  if (f.custom) return []
+  // rrule walks every step from the anchor, like the server's expand(): stop at about 137 years of days.
+  const steps = (Date.parse(from) - Date.parse(anchor)) / (86400000 * { daily: 1, weekly: 7, monthly: 28, yearly: 365 }[f.repeat as Exclude<Repeat, 'once'>] * f.interval)
+  if (steps > 50000) return []
   try {
     const start = new Date(`${from}T00:00:00Z`)
     const end = new Date(start); end.setUTCFullYear(Math.min(9999, end.getUTCFullYear() + 400))

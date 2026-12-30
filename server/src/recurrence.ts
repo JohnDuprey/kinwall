@@ -77,6 +77,12 @@ export type Instance = { start: string; end: string };
 
 /** The most instances one series gives per expansion: a stored rule can't make a read unbounded. */
 export const MAX_SERIES_INSTANCES = 1000;
+/** The most steps (days, weeks, months or years) a read walks from a series' start: about 137 years
+ * of a daily repeat. A series that started longer ago than that has no instances. */
+const MAX_STEPS = 50_000;
+/** The longest INTERVAL per FREQ (YEARLY, MONTHLY, WEEKLY, DAILY): the chore editor's 9999, and at
+ * most one 400-year calendar cycle, which occursFrom relies on. */
+const MAX_INTERVAL = [400, 4800, 9999, 9999];
 
 /**
  * Expand an RRULE string between [from, to) for a series, in household timezone `tz`.
@@ -91,6 +97,7 @@ export function expand(rruleString: string, start: string, end: string, allDay: 
   const startParts = allDay ? dateOnlyParts(start) : zonedParts(new Date(start), tz);
   const dtstart = floatingDate(startParts);
   if (!occursFrom(rruleString, dtstart)) return [];
+  const opts = RRule.parseString(rruleString);
   const durationMs = allDay
     ? (dateOnlyToUtcMs(dateOnlyParts(end)) - dateOnlyToUtcMs(startParts)) || 24 * 60 * 60 * 1000
     : new Date(end).getTime() - new Date(start).getTime();
@@ -100,8 +107,11 @@ export function expand(rruleString: string, start: string, end: string, allDay: 
   const floatTo = allDay ? floatingDate(dateOnlyParts(toDateOnlyString(to))) : floatingDate(zonedParts(to, tz));
   floatFrom.setUTCDate(floatFrom.getUTCDate() - 1);
   floatTo.setUTCDate(floatTo.getUTCDate() + 1);
+  // rrule walks every step from the start to the window: a daily series said to start in the year
+  // 1000 would cost seconds on every read. Months count as 28 days so the estimate never runs short.
+  const stepMs = [365, 28, 7, 1][opts.freq!] * 24 * 60 * 60 * 1000 * (opts.interval ?? 1);
+  if ((floatTo.getTime() - dtstart.getTime()) / stepMs > MAX_STEPS) return [];
 
-  const opts = RRule.parseString(rruleString);
   const rule = new RRule({ ...opts, dtstart });
 
   const occurrences = rule.between(floatFrom, floatTo, true, (_, n) => n < MAX_SERIES_INSTANCES);
@@ -182,12 +192,20 @@ function toDateOnlyString(d: Date): string {
 }
 
 /** True if rrule's parser accepts the string with a valid FREQ (it throws on garbage), daily or
- * slower: nothing in Kinwall repeats within a day, and FREQ=SECONDLY is 86,400 instances a day. */
+ * slower: nothing in Kinwall repeats within a day, and FREQ=SECONDLY is 86,400 instances a day.
+ * INTERVAL is a whole number from 1 (rrule loops forever on a zero, negative or fractional one) to
+ * MAX_INTERVAL, and COUNT a whole number from 1. expand() checks this too, so a bad rule already
+ * stored is skipped on read. */
 export function isValidRrule(s: string): boolean {
   try {
+    // Each part once, each with a value: rrule quietly keeps the last of a repeated one.
+    const keys = s.replace(/^RRULE:/i, '').split(';').filter(Boolean).map((part) => /^([^=]+)=[^=]+$/.exec(part)?.[1]);
+    if (keys.some((k) => !k) || new Set(keys).size !== keys.length) return false;
     const opts = RRule.parseString(s);
     new RRule(opts);
     if (opts.freq == null) return false; // rrule silently defaults a missing FREQ to YEARLY
+    const whole = (v: unknown, max: number) => v == null || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max);
+    if (!whole(opts.interval, MAX_INTERVAL[opts.freq] ?? 0) || !whole(opts.count, Number.MAX_SAFE_INTEGER)) return false;
     if (opts.freq > RRule.DAILY || opts.byhour != null || opts.byminute != null || opts.bysecond != null) return false;
     const list = (v: unknown) => (v == null ? [] : Array.isArray(v) ? v : [v]);
     if (list(opts.bymonth).some((m) => !(Number(m) >= 1 && Number(m) <= 12))) return false;
