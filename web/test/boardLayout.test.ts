@@ -111,3 +111,9 @@ test('layout columns: each card keeps its share of a wall\'s column, and each co
   const l = L(false, ['clock', 'today'], ['tidbit', 'tidbit2'])
   assert.deepEqual(layoutAreas(l, () => true).columns, l.columns, 'render each column independently')
 })
+
+test('the What to wear card is one a layout can add', () => {
+  const l = addCard(L(true, ['clock'], []), 'wear')
+  assert.deepEqual(l.columns[1].map(x => x.id), ['wear'])
+  assert.deepEqual(normalizeLayout(l).columns[1].map(x => x.id), ['wear'])
+})
