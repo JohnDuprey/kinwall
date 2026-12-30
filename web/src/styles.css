@@ -3280,6 +3280,10 @@ button.board-empty-tap { display: block; width: 100%; text-align: left; backgrou
 .board-photo { grid-area: photo; }
 .board-checklist { grid-area: checklist; }
 .board-checklist-emoji { background: var(--bg-alt); }
+.board-wear { grid-area: wear; }
+.board-wear-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-weight: 800; }
+.board-wear-list li { display: flex; align-items: center; gap: 10px; }
+.board-wear-emoji { font-size: 1.75em; line-height: 1; }
 .board-tidbit { grid-area: tidbit; min-height: auto; } /* a second and third card set their own area inline */
 .board-tidbit > .snap-heading { margin-bottom: 4px; }
 /* Board layout editor (BoardEditor.tsx): the columns side by side on a wide screen, each card as tall as its share. */

@@ -54,3 +54,10 @@ test('board presets: the Checklist card keeps the list it shows', async () => {
   assert.equal(res.status, 200);
   assert.deepEqual(((await (await request('/api/settings')).json()) as any).boardPresets, [bedtime]);
 });
+
+test('board presets: the What to wear card can be in one', async () => {
+  const { request } = setup();
+  const mornings = { id: 'p_mornings', name: 'Mornings', layout: { tiles: false, columns: [[{ id: 'wear', size: 'm', density: 'big' }]] } };
+  assert.equal((await request('/api/settings', 'PATCH', { boardPresets: [mornings] })).status, 200);
+  assert.deepEqual(((await (await request('/api/settings')).json()) as any).boardPresets, [mornings]);
+});

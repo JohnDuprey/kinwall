@@ -38,6 +38,7 @@ import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
 import { boardCardChoices, packBoardColumn, packAboveFab, glanceColumn, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { wearFor } from './wear.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
 import { durationLabel as untilLabel } from './NowNext.tsx'
@@ -782,8 +783,10 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   // The Checklist card: its list, else the first reusable one; gone (or none), the card goes too.
   const checklistId = layout?.columns.flat().find(c => c.id === 'checklist')?.listId
   const checklist = lists.find(l => l.id === checklistId) ?? (checklistId ? undefined : lists.find(l => l.kind === 'reusable'))
+  // The What to wear card: from today's forecast, so it goes when there's no weather.
+  const wear = w && wToday ? wearFor(wToday, w.unit) : []
   const can = (a: BoardCardId | 'tiles') => a === 'tiles' ? tiles.length > 0 && !chips && !tilesInStrip : !cardOn(a, f) ? false
-    : a === 'checklist' ? !!checklist : occasionAreas.includes(a) ? true : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] || a === glance : true
+    : a === 'checklist' ? !!checklist : a === 'wear' ? wear.length > 0 : occasionAreas.includes(a) ? true : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] || a === glance : true
   const custom = layout && layoutAreas(layout, can)
   const shown = custom ? custom.shown : ['clock', 'tiles', 'today', 'meals', 'photo', 'coming', 'due', 'chores', ...quoteSlots].filter(a =>
     a === 'due' ? f.lists && full : a === 'chores' ? f.chores && full : can(a as BoardCardId | 'tiles'))
@@ -1060,6 +1063,12 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
             </ul>
           )}
         </section>}
+
+        {has('wear') && <Card title={t('What to wear')} area="wear" density={dense('wear')}>
+          <ul className="board-wear-list">
+            {wear.map(x => <li key={x.id}><span className="board-wear-emoji" aria-hidden="true">{x.emoji}</span> {tm(x.label)}</li>)}
+          </ul>
+        </Card>}
 
         {has('today') && <Card title={t('Today')} area="today" density={dense('today')} foot={!slotStrip && <TodaySlot fixed={fixed} items={[...approvalItems, ...todaySlot]} />}>
           {(() => {
