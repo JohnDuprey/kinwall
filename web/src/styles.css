@@ -1208,7 +1208,10 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 }
 .chore-entry { display: grid; gap: 6px; min-width: 0; }
 /* A kid's list in sections: For Free time, Also today, Optional today (choreSections). */
-.chore-section-head { margin: 4px 0 -2px; padding-inline: 4px; font-size: 0.75rem; font-weight: 800; color: var(--text-dim); overflow-wrap: anywhere; hyphens: auto; }
+.chore-section-head { margin: calc(var(--gap) * 0.75) 0 -2px; padding-inline: 4px; font-size: 1rem; font-weight: 800; color: var(--text); overflow-wrap: anywhere; hyphens: auto; }
+/* Stronger than the category names (Kitchen, Schoolwork) inside it: larger, full color, space above
+   but none extra above the first. */
+.chore-section-head:first-of-type { margin-top: 0; }
 /* Free time under a kid's name: where they stand, and a bar of the chores it needs. */
 .chore-free-time {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; min-height: 44px;
