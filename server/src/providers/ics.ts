@@ -1,7 +1,7 @@
 // Read-only ICS URL subscription provider (Google "secret address", Outlook "published
 // calendar", iCloud public calendar, or any plain .ics URL).
 import ICAL from 'ical.js';
-import { isValidRrule, rruleOccurs, zonedTimeToUtc } from '../recurrence.ts';
+import { feedRepeatEnds, zonedTimeToUtc } from '../recurrence.ts';
 import { FEED_TIMEOUT_MS, MAX_FEED_BYTES, feedFetch, readCapped, type FeedEnv } from '../outbound.ts';
 import { stored } from '../i18n.ts';
 import { notesText } from './notes.ts';
@@ -270,19 +270,13 @@ export async function expandICS(
 
 // ical.js looks for a repeat's next date with no limit, so one whose dates never come (Mondays
 // counted every 7 days from a Friday) or come centuries apart would stop the whole sync. Each RRULE
-// must pass the checks Kinwall's own repeats do (recurrence.ts), on the event's own wall-clock
-// start; an event whose rule doesn't is skipped, like one whose rule ical.js can't read. That
-// includes repeats more often than daily, which Kinwall doesn't show.
+// is checked on the event's own wall-clock start (recurrence.ts feedRepeatEnds); an event whose rule
+// fails is skipped, like one whose rule ical.js can't read.
 function repeatsFinish(master: ICAL.Component, start: ICAL.Time): boolean {
   const pad = (n: number, width = 2) => String(n).padStart(width, '0');
   const day = `${pad(start.year, 4)}-${pad(start.month)}-${pad(start.day)}`;
   const at = start.isDate ? day : `${day}T${pad(start.hour)}:${pad(start.minute)}:${pad(start.second)}Z`;
-  return master.getAllProperties('rrule').every((prop) => {
-    const rule = String(prop.getFirstValue());
-    // Only the pattern can make ical.js search forever; UNTIL (in UTC, unlike this wall-clock start) and COUNT only end it.
-    const pattern = rule.split(';').filter((part) => !/^(UNTIL|COUNT)=/i.test(part)).join(';');
-    return isValidRrule(rule) && rruleOccurs(pattern, at, start.isDate, 'UTC');
-  });
+  return master.getAllProperties('rrule').every((prop) => feedRepeatEnds(String(prop.getFirstValue()), at, start.isDate));
 }
 
 // The feed without the VEVENTs ical.js can't parse on their own (each is tried alone).

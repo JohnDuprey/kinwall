@@ -45,6 +45,9 @@ out.feed = (await parseIcsEvents(${JSON.stringify(feed([
   ['never', '20270101T100000Z', 'FREQ=DAILY;INTERVAL=7;BYDAY=MO', 'Never'], // counted from a Friday
   ['far', '20270101T100000Z', 'FREQ=DAILY;INTERVAL=999999999', 'Far apart'],
   ['minutes', '20270101T100000Z', 'FREQ=MINUTELY;BYMONTH=2;BYMONTHDAY=30', 'Every minute'],
+  ['hours', '20270101T100000Z', 'FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=30', 'Every hour'],
+  ['week-of-hours', '20270101T100000Z', 'FREQ=HOURLY;INTERVAL=168;BYDAY=MO', 'Every 168 hours'],
+  ['timed-never', '20270101T100000Z', 'FREQ=DAILY;INTERVAL=7;BYDAY=MO;BYHOUR=9', 'Never at 9'],
   ['unreadable', '20270101T100000Z', 'FREQ=YEARLY;BYYEARDAY=400', 'Unreadable'],
   ['weekly', '20270104T100000Z', 'FREQ=WEEKLY;BYDAY=MO', 'Soccer'],
   ['once', '20270112T100000Z', null, 'Dentist'],
@@ -86,7 +89,7 @@ test('repeats: rules that never finish are refused, skipped when stored, and lea
   assert.deepEqual(out.stored, { events: [200, ['Science Fair']], board: 200, chores: 200 });
 });
 
-test('repeats: rules real calendars send still expand', async () => {
+test('repeats: rules real calendars and feeds send still expand', async () => {
   const jan = [new Date('2027-01-01T00:00:00Z'), new Date('2027-02-01T00:00:00Z')] as const;
   const dates = (rule: string, start: string, range: readonly [Date, Date] = jan) => {
     assert.equal(isValidRrule(rule), true, rule);
@@ -102,6 +105,15 @@ test('repeats: rules real calendars send still expand', async () => {
   // A daily reminder since 1990, and a birthday since 1900, still show.
   assert.deepEqual(dates('FREQ=DAILY', '1990-01-01', [new Date('2027-01-10T00:00:00Z'), new Date('2027-01-11T00:00:00Z')]), ['2027-01-10']);
   assert.deepEqual(dates('FREQ=YEARLY', '1900-01-10', [new Date('2027-01-10T00:00:00Z'), new Date('2027-01-11T00:00:00Z')]), ['2027-01-10']);
+
+  // Feeds may repeat at set times or within a day: the same as before these checks.
+  const meds = (rrule: string) => parseIcsEvents(feed([['meds', '20270104T090000Z', rrule, 'Medicine']]).replace('DTEND:20270104T090000Z', 'DTEND:20270104T100000Z'), new Date('2027-01-04T00:00:00Z'), new Date('2027-01-12T00:00:00Z'), 'UTC');
+  for (const [rrule, count] of [
+    ['FREQ=DAILY;BYHOUR=9;BYMINUTE=0', 8],
+    ['FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0;BYSECOND=0', 2],
+    ['FREQ=DAILY;BYHOUR=8,20', 15],
+    ['FREQ=HOURLY;INTERVAL=8', 23],
+  ] as const) assert.equal((await meds(rrule)).length, count, rrule);
 
   const fifth = await parseIcsEvents(feed([['fifth', '20270129T100000Z', 'FREQ=MONTHLY;BYDAY=5FR', 'Book club']]), new Date('2027-01-01T00:00:00Z'), new Date('2027-05-01T00:00:00Z'), 'UTC');
   assert.deepEqual(fifth.map((e) => e.start.slice(0, 10)), ['2027-01-29', '2027-04-30']);
