@@ -10,6 +10,12 @@ export type BonusGrant = { id: string; source: 'parent' | 'reward'; startsAt: st
 /** Today's unrevoked grants, and the minutes of each saved Free time reward, oldest first. */
 export type BonusInput = { grants: BonusGrant[]; banked: number[] };
 const MINUTE = 60_000;
+/** The chores Free time needs: every one when no selection is saved (null), else the selected ids
+ * and one-time chores by name. Also marks them on the Chores page (GET /api/chores/day freeTime). */
+export function requiredRoutineChores<T extends Pick<RoutineChore, 'id' | 'title' | 'oneTime'>>(policy: Pick<RoutinePolicy, 'requiredChoreIds' | 'requiredOneTimeChoreNames'>, chores: T[]): T[] {
+  const names = new Set((policy.requiredOneTimeChoreNames ?? []).map(routineChoreName));
+  return policy.requiredChoreIds == null ? chores : chores.filter(chore => policy.requiredChoreIds!.includes(chore.id) || (chore.oneTime && names.has(routineChoreName(chore.title))));
+}
 /** Conditions use the household clock, never a child-provided date or completion list. Free time
  * is the chain of windows (before the start, start to cutoff once chores are done, and grants)
  * that `now` is in; a grant that touches the end of the chain extends it. */
@@ -22,8 +28,7 @@ export function evaluateRoutine(policy: RoutinePolicy, chores: RoutineChore[], t
   const [sh, sm] = schedule.start.split(':').map(Number);
   const start = zonedTimeToUtc({ y, mo: mo - 1, d, h: sh, mi: sm, s: 0 }, timezone);
   const cutoff = zonedTimeToUtc({ y, mo: mo - 1, d, h, mi, s: 0 }, timezone);
-  const names = new Set((policy.requiredOneTimeChoreNames ?? []).map(routineChoreName));
-  const required = policy.requiredChoreIds == null ? chores : chores.filter(chore => policy.requiredChoreIds!.includes(chore.id) || (chore.oneTime && names.has(routineChoreName(chore.title))));
+  const required = requiredRoutineChores(policy, chores);
   const remaining = required.filter(chore => !chore.completed);
   const beforeStart = now < start;
   const afterCutoff = now >= cutoff;

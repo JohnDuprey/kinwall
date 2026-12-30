@@ -341,7 +341,9 @@ On a parent's device, turn on **Actions → Edit chores**. **+ → New chore** a
 a tablet or wall display, or beside it (↑ and ↓) on a phone. The order is saved
 for future days too. Each person's linked copy keeps its own order. A saved order takes
 priority over start times; done chores still move below unfinished chores when you leave
-editing. Chores with the same order use their start time, then their original order.
+editing. Chores with the same order use their start time, then their original order. In a list
+with [Free time sections](#chores-for-free-time), a chore moves within its own section, and the
+other sections keep their order.
 
 ## Shared chore categories
 
@@ -364,6 +366,53 @@ These responsibilities are optional: they do not add unfinished daily work, beco
 or break streaks. They appear on Chores rather than the Board's scheduled chore list or a
 person's snapshot. They have no repeat schedule, flexible goal, fixed assignee or activity.
 A checklist can still be required; a reusable checklist resets after each tick.
+
+## Only required on school days
+
+Some chores only matter on a school day, like **Pack your backpack**. With
+[School](school.md) on and at least one of the chore's people a kid in School, the chore editor has
+an **Only required on school days** switch (off to start). It isn't offered for **Keep available
+for anyone** chores or for a number of times per interval, which already let the kid pick the days.
+
+On a school day or a half day the chore is due as usual. On that kid's weekends, days off and
+summer (as their [school calendars and a grown-up's day marks](school.md#days-off-and-early-release)
+say) it still shows on Chores, the Board and the kid's device: on Chores under **Optional today**,
+with a dashed circle to tick, and on the Board with a small **Optional** label. It
+can still be ticked off for its points, and parent approval works as usual. On those days it:
+
+* is never late and never missed, so there's no **Not done** for it;
+* isn't in the date strip, the progress rings, "left today" or any done/total count, ticked or not;
+* sends no reminders and isn't in the daily summary;
+* doesn't break a streak or use up a grace day, and doesn't hold
+  [Free time](routine-mode.md#what-counts), even when it's one of the required chores.
+
+The chore's repeat schedule still decides which days it's on at all. Copies for several people
+share the switch, and each copy follows its own kid's school days. A "just one of them" chore is
+optional only when none of its people have school that day. An Anyone chore, a person who isn't a
+kid in School, or School turned off: the chore is always required. [Away days](#away-days) still
+win: a chore paused while someone is away stays paused.
+
+## Chores for Free time
+
+For a kid with [routine mode](routine-mode.md) on, Chores splits their list so it's clear what
+Free time needs:
+
+* **🔒 For Free time**: the chores that hold Free time today (every chore of theirs, or the ones a
+  grown-up picked under [Required chores](routine-mode.md#required-chores)). Schoolwork keeps its
+  badge here.
+* **Also today**: the rest of their chores.
+* **Optional today**: chores [only required on school days](#only-required-on-school-days) on a day
+  with no school.
+
+A section only shows when it has chores, and the family's order and categories still apply inside
+each one. A done chore stays in its section. A kid with neither Free time nor optional chores sees
+their list as before, with no headings.
+
+Today, a **Free time** line under the kid's name says where they stand, with a bar: "2 of 3 chores
+left", how many wait for a grown-up's OK (those still count as left), **Ready for free time!**, or,
+outside its hours, **Free time is available** or **Free time is finished for today**. Bonus Free
+time never counts as chores done. On a grown-up's device or the kid's own, tapping it opens the
+Free time page; a wall screen opens the kid's profile. Another kid's device sees only its own.
 
 ## Schoolwork alongside chores
 

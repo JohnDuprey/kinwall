@@ -131,11 +131,11 @@ const parse = <T>(s: string | null, fallback: T): T => { try { return s ? JSON.p
 
 /** Each kid's days data for [from, to]: their calendars' events those days, and the "last day" events
  * of the school years they fall in (one small query on the titles), so the last day and summer are known. */
-export async function loadSchoolDays(db: KinwallDb, from: string, to: string, memberIds?: string[]): Promise<{ kids: Map<string, KidDays>; settings: SchoolSettings; tz: string }> {
+export async function loadSchoolDays(db: KinwallDb, from: string, to: string, memberIds?: string[]): Promise<{ kids: Map<string, KidDays>; settings: SchoolSettings; tz: string; schoolOn: boolean }> {
   const [kidsRes, marksRes, settingsRes] = await db.batch<unknown>([
     db.prepare('SELECT member_id, school_days, year_start, last_day, calendar_ids FROM school_kids'),
     db.prepare('SELECT member_id, date, kind FROM school_day_marks WHERE date BETWEEN ? AND ?').bind(from, to),
-    db.prepare("SELECT key, value FROM settings WHERE key IN ('school', 'timezone', 'language')"),
+    db.prepare("SELECT key, value FROM settings WHERE key IN ('school', 'timezone', 'language', 'features')"),
   ]);
   const settingsRows = new Map((settingsRes.results as { key: string; value: string }[]).map(r => [r.key, r.value]));
   const lang = settingsRows.get('language');
@@ -163,24 +163,50 @@ export async function loadSchoolDays(db: KinwallDb, from: string, to: string, me
     events: parse<string[]>(r.calendar_ids, []).flatMap(c => events.get(c) ?? []),
     marks: Object.fromEntries(marks.filter(m => m.member_id === r.member_id).map(m => [m.date, m.kind])),
   } satisfies KidDays]));
-  return { kids, settings, tz };
+  return { kids, settings, tz, schoolOn: parse<{ school?: unknown }>(settingsRows.get('features') ?? null, {}).school === true };
 }
 
-/** Whether a schoolwork row has no school on a day from `from` to `to` (a day off or summer for its
- * kid), so it's left out that day; schoolwork still due on days off, and ordinary chores, never are. */
-export async function schoolworkOff(db: KinwallDb, from: string, to: string, rows: { id: string; member_id: string | null; eligible_member_ids?:string|null; school_subject_id?: string | null; school_kind?: string | null; school_days_off?: number | null }[], context?:AwayContext): Promise<(row: { id: string }, date: string) => boolean> {
+type OffRow = { id: string; member_id: string | null; eligible_member_ids?: string | null; school_subject_id?: string | null; school_kind?: string | null; school_days_off?: number | null; school_days_only?: number | null; ongoing?: number | null; repeat_goal?: string | null };
+type RowDay = (row: { id: string }, date: string) => boolean;
+/** An ordinary chore that's "only required on school days" (migration 0193). */
+export const schoolDaysOnly = (r: OffRow) => !!r.school_days_only && !r.school_subject_id && !r.school_kind && !r.ongoing && !r.repeat_goal;
+
+/** Whether a row needn't be done on a day from `from` to `to`: its person is away, it's schoolwork on
+ * a day off or in summer for its kid (unless still due on days off), or it's optional that day.
+ * `.optional` says the last: an ordinary chore only required on school days, on a day with no school
+ * (a weekend, day off or summer) for its kid, or for every one of a one-of chore's people; it still
+ * shows, marked optional, so lists keep it while counts, reminders, streaks and Free time skip it.
+ * School off, a person not in School and Anyone chores: always required. */
+export async function schoolworkOff(db: KinwallDb, from: string, to: string, rows: OffRow[], context?:AwayContext): Promise<RowDay & { optional: RowDay }> {
   const away=context??await loadAway(db,from,to), byId=new Map(rows.map(r=>[r.id,r]));
+  const excused: RowDay = (row,date) => {const r=byId.get(row.id);return !!r&&away.duty(r,date).excused;};
   const work = new Map(rows.filter(r => (r.school_subject_id || r.school_kind) && !r.school_days_off && r.member_id).map(r => [r.id, r.member_id as string]));
-  if (!work.size) return (row,date) => {const r=byId.get(row.id);return !!r&&away.duty(r,date).excused;};
-  const { kids, settings, tz } = await loadSchoolDays(db, from, to, [...new Set(work.values())]);
+  const only = new Set(rows.filter(schoolDaysOnly).map(r => r.id));
+  if (!work.size && !only.size) return Object.assign(excused, { optional: () => false });
+  // Optional days follow whoever has the chore that day (a handoff too), so every kid's days are read.
+  const { kids, settings, tz, schoolOn } = await loadSchoolDays(db, from, to, only.size ? undefined : [...new Set(work.values())]);
   const seen = new Map<string, DayKind>();
-  return (row, date) => {
-    const r=byId.get(row.id);if(r&&away.duty(r,date).excused)return true;
-    const member = work.get(row.id), kid = member && kids.get(member);
-    if (!kid) return false;
+  const kindOf = (member: string, date: string) => {
+    const kid = kids.get(member);
+    if (!kid) return null;
     const key = `${member}:${date}`;
     let kind = seen.get(key);
     if (!kind) seen.set(key, kind = classifyDay(kid, date, settings.rules, tz).kind);
-    return kind === 'off' || kind === 'summer';
+    return kind;
   };
+  const optional: RowDay = (row, date) => {
+    const r = byId.get(row.id);
+    if (!r || !schoolOn || !only.has(r.id) || (!r.member_id && !r.eligible_member_ids)) return false;
+    const duty = away.duty(r, date);
+    if (duty.excused) return false;
+    const people = duty.memberId ? [duty.memberId] : duty.eligibleMemberIds ?? [];
+    return people.length > 0 && people.every(m => { const k = kindOf(m, date); return k === 'off' || k === 'summer' || k === 'weekend'; });
+  };
+  return Object.assign((row: { id: string }, date: string) => {
+    if (excused(row, date)) return true;
+    const member = work.get(row.id);
+    if (!member) return optional(row, date);
+    const kind = kindOf(member, date);
+    return kind === 'off' || kind === 'summer';
+  }, { optional });
 }

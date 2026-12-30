@@ -34,7 +34,12 @@ By default, every chore assigned to that kid and due today must be done and appr
 waiting for a parent's OK doesn't count yet, and shared chores never count. A day with no assigned
 chores is free until the end time. Undoing a chore pauses the apps again at the next check, and
 each new day starts over with that day's chores. Timed chores and activity chores can be required
-too. To require only some chores, see [Required chores](#required-chores).
+too. A chore [only required on school days](chores.md#only-required-on-school-days) never holds
+Free time on the kid's days with no school, even when it's picked as a required chore. To require
+only some chores, see [Required chores](#required-chores).
+
+On [Chores](chores.md#chores-for-free-time), these chores are listed first under **For Free time**,
+with a Free time line under the kid's name showing how many are left.
 
 Routine mode has no points exchange, reading check or daily screen-time allowance yet. A parent can
 turn it off at any time.

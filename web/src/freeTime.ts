@@ -30,3 +30,16 @@ export function freeTimeEnds(state: Pick<RoutineStatus, 'cutoff' | 'effectiveCut
     ? t('Free time ends at {time}, including bonus time.', { time: clock(state.bonus.until) })
     : t('Free time ends at {time}, using your family’s timezone.', { time: formatTime(state.effectiveCutoff ?? state.cutoff) })
 }
+
+/** The Free time line on Chores, from the day's chores Free time needs (the server's freeTime flag)
+ * and the routine's hours when known (routineHomeStatus). A chore waiting for an OK is still left,
+ * and bonus time never makes the chores count as done. */
+export function freeTimeProgress(chores: { completed: boolean; pending?: boolean }[], status: 'locked' | 'ready' | 'scheduled' | 'bedtime' | 'unknown' | null): { icon: string; text: string; done: number; total: number } {
+  const total = chores.length, left = chores.filter(c => !c.completed).length, waiting = chores.filter(c => !c.completed && c.pending).length
+  const count = tn(left, '{n} of {total} chores left', '{n} of {total} chores left', { total })
+  const [icon, text] = status === 'bedtime' ? ['🌙', t('Free time is finished for today')]
+    : status === 'scheduled' ? ['✓', t('Free time is available')]
+    : !left ? ['✓', t('Ready for free time!')]
+    : ['🔒', waiting ? t('{left}; {pending}', { left: count, pending: tn(waiting, '{n} waiting for OK', '{n} waiting for OK') }) : count]
+  return { icon, text, done: total - left, total }
+}

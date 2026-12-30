@@ -34,6 +34,29 @@ export function choreOrder<C extends { dueTime: string | null; completed: boolea
   return list.map((c, i) => ({ c, i })).sort((a, b) => ticked(a.c) - ticked(b.c) || (a.c.sort ?? 0) - (b.c.sort ?? 0) || (ticked(a.c) ? 0 : time(a.c).localeCompare(time(b.c))) || a.i - b.i).map(x => x.c)
 }
 
+/** A person's chores in sections: what Free time needs (the server's freeTime flag), the rest, then
+ * the optional ones. Ticking never moves a chore between them. With neither Free time nor optional
+ * chores it's one section with no heading, as before; the rest gets a heading only after Free time. */
+export function choreSections<C extends { freeTime?: boolean; optional?: boolean }>(list: C[]): { key: 'freeTime' | 'also' | 'optional'; heading: boolean; chores: C[] }[] {
+  const freeTime = list.filter(c => c.freeTime)
+  const sections: { key: 'freeTime' | 'also' | 'optional'; heading: boolean; chores: C[] }[] = [
+    { key: 'freeTime', heading: true, chores: freeTime },
+    { key: 'also', heading: freeTime.length > 0, chores: list.filter(c => !c.freeTime && !c.optional) },
+    { key: 'optional', heading: true, chores: list.filter(c => !c.freeTime && c.optional) },
+  ]
+  return sections.filter(s => s.chores.length > 0)
+}
+
+/** The family's order (sort) with `from` moved to where `to` is; chores in other sections keep
+ * their places relative to each other. Null when either isn't in the list. */
+export function movedOrder(list: { id: string; sort: number }[], from: string, to: string): string[] | null {
+  const ids = [...list].sort((a, b) => a.sort - b.sort).map(c => c.id)
+  const start = ids.indexOf(from), end = ids.indexOf(to)
+  if (start < 0 || end < 0) return null
+  ids.splice(end, 0, ...ids.splice(start, 1))
+  return ids
+}
+
 /** Whether a tick waits for a parent's OK (as the server decides): never from a parent's device;
  * otherwise an activity chore whose activity is gone always does, else the chore's own setting or
  * its person's. */
