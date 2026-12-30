@@ -37,29 +37,37 @@ export function weatherIn<T extends Weather | null>(w: T, lang: Lang): T {
   return { ...w, now: w.now && { ...w.now, text: describeWeather(w.now.code, lang).text }, days: w.days.map((d) => ({ ...d, text: describeWeather(d.code, lang).text })) };
 }
 
+type Temperature = number | null;
 type OpenMeteo = {
-  daily?: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] };
-  hourly?: { time: string[]; temperature_2m: number[]; weather_code: number[]; precipitation_probability: (number | null)[] };
+  daily?: { time: string[]; weather_code: number[]; temperature_2m_max: Temperature[]; temperature_2m_min: Temperature[]; precipitation_probability_max: (number | null)[] };
+  hourly?: { time: string[]; temperature_2m: Temperature[]; weather_code: number[]; precipitation_probability: (number | null)[] };
 };
 export type Weather = z.infer<typeof WeatherSchema>;
 
 function shape(raw: OpenMeteo, location: string, unit: Weather['unit'], tz: string, now: Date): Weather {
+  const display = (t: number | null) => t === null ? null : Math.round(unit === 'fahrenheit' ? t * 9 / 5 + 32 : t);
   const d = raw.daily;
-  const days = (d?.time ?? []).map((date, i) => ({
-    date,
-    code: d!.weather_code[i],
-    ...describeWeather(d!.weather_code[i]),
-    high: Math.round(d!.temperature_2m_max[i]),
-    low: Math.round(d!.temperature_2m_min[i]),
-    rainChance: d!.precipitation_probability_max[i] ?? null,
-  }));
+  const days = d?.time.map((date, i) => {
+    const code = d.weather_code[i];
+    const celsius = { high: d.temperature_2m_max?.[i] ?? null, low: d.temperature_2m_min?.[i] ?? null };
+    return {
+      date,
+      code,
+      ...describeWeather(code),
+      high: display(celsius.high),
+      low: display(celsius.low),
+      celsius,
+      rainChance: d.precipitation_probability_max[i] ?? null,
+    };
+  }) ?? [];
   // Hourly times are household-local ("2026-09-25T08:00") since we pass timezone=.
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now).map((p) => [p.type, p.value]),
   );
   const h = raw.hourly;
   const i = h?.time.indexOf(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:00`) ?? -1;
-  const current = h && i >= 0 ? { temp: Math.round(h.temperature_2m[i]), code: h.weather_code[i], ...describeWeather(h.weather_code[i]), rainChance: h.precipitation_probability[i] ?? null } : null;
+  const temp = display(h?.temperature_2m?.[i] ?? null);
+  const current = h && temp !== null ? { temp, code: h.weather_code[i], ...describeWeather(h.weather_code[i]), rainChance: h.precipitation_probability[i] ?? null } : null;
   return { location, unit, now: current, days };
 }
 
@@ -70,7 +78,8 @@ export async function getWeather(db: KinwallDb, now = new Date()): Promise<Weath
   if (!loc) return null;
   const tz = settings.timezone ?? hostTimezone();
   const unit = settings.temperatureUnit;
-  const key = `${loc.lat.toFixed(3)},${loc.lon.toFixed(3)},${unit},${tz}`;
+  // Reuse the Celsius cache across display units. Advice needs the same unrounded input in both.
+  const key = `${loc.lat.toFixed(3)},${loc.lon.toFixed(3)},celsius,${tz}`;
   const cached = await db.prepare('SELECT fetched_at, body FROM weather_cache WHERE key = ?').bind(key).first<{ fetched_at: string; body: string }>();
   let body = cached?.body ?? 'null';
   if (!cached || now.getTime() - Date.parse(cached.fetched_at) >= CACHE_MS) {
@@ -84,7 +93,7 @@ export async function getWeather(db: KinwallDb, now = new Date()): Promise<Weath
         hourly: 'temperature_2m,weather_code,precipitation_probability',
         timezone: tz,
         forecast_days: '7',
-        temperature_unit: unit,
+        temperature_unit: 'celsius',
       }).toString();
       const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!res.ok) throw new Error(`Open-Meteo answered ${res.status}`);

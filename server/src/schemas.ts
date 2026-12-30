@@ -1638,8 +1638,9 @@ const WeatherDaySchema = z.object({
   code: z.number(), // WMO weather code
   emoji: z.string(),
   text: z.string(),
-  high: z.number(),
-  low: z.number(),
+  high: z.number().nullable(),
+  low: z.number().nullable(),
+  celsius: z.object({ high: z.number().nullable(), low: z.number().nullable() }), // unrounded
   rainChance: z.number().nullable(), // percent
 });
 

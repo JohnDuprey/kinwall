@@ -11,7 +11,7 @@ import { useBoardMeasure } from './useBoardMeasure.ts'
 import { createPortal } from 'react-dom'
 import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
-import type { Board as BoardData, Milestone, EventInstance, List, ListItem, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore } from './types.ts'
+import type { Board as BoardData, Milestone, EventInstance, List, ListItem, Member, OnlineTidbits, OnThisDayItem, Redemption, SnapshotEvent, TimedChore, WeatherDay } from './types.ts'
 import { rewardsOn } from './types.ts'
 import { zonedDayKey, zonedParts } from './date.ts'
 import { LoadError } from './a11y.tsx'
@@ -38,6 +38,7 @@ import { useSchoolLunchSlot } from './SchoolLunchSlot.tsx'
 import { useLateChoresSlot } from './LateChores.tsx'
 import { BasketIcon, CartIcon } from './icons.tsx'
 import { boardCardChoices, packBoardColumn, packAboveFab, glanceColumn, columnCard, glanceChoices, fabSpace, balanceColumns, type CardHeightChoice, minimumRowSpace, boardColumns, boardAreas, boardChores, boardFixed, boardShort, castFit, boardItems, moreLabel, pollHost, rowsThatFit, slotLayout, tidbitCardsThatFit, tidbitCardsShown, chipFit, type ChipFit, tileChips, tileColumns, todayOrder, chipWords, withTimedChores, stripFit, rankStrip, leadTier, nowAndNext, type StripRank, stripGroups, glanceArea, glanceFit, type StripGroup } from './boardFit.ts'
+import { forecastToday, temperatureRange } from './weatherText.ts'
 import { wearFor } from './wear.ts'
 import { columnRows, type BoardCardSpec, cardOn, layoutAreas, layoutFor, type BoardCardId, type CardDensity } from './boardLayout.ts'
 import { blocksTime, leadIcon, leadOf, leadText, upcomingLeadToday } from './leadTime.ts'
@@ -269,6 +270,25 @@ function Card({ title, area, link, density, foot, what, rows, children }: { titl
       <FitBody title={title} what={what} rows={rows}>{children}</FitBody>
       {foot}
     </section>
+  )
+}
+
+function BoardWeatherRange({ day: { high, low, rainChance }, afterNow }: { day: WeatherDay; afterNow: boolean }) {
+  const hasRange = high != null || low != null
+  if (!hasRange && !rainChance) return null
+  return (
+    <span className="snap-dim board-wx-range">
+      {afterNow && <span className="board-wx-sep" aria-hidden="true"> · </span>}
+      {hasRange && <span className="board-wx-unit">
+        {high != null && <><span className="sr-only">{t('high')} </span>{high}°</>}
+        {high != null && low != null && ' / '}
+        {low != null && <><span className="sr-only">{t('low')} </span>{low}°</>}
+      </span>}
+      {!!rainChance && <>
+        {hasRange && <><span className="board-wx-sep" aria-hidden="true"> ·</span>{' '}</>}
+        <span className="board-wx-unit">💧{rainChance}%</span>
+      </>}
+    </span>
   )
 }
 
@@ -567,6 +587,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const travel = useTripGlance() // who's away today, and a trip under way or coming soon
   const tz = settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const [now, setNow] = useState(() => new Date())
+  const dayKey = zonedDayKey(now.toISOString(), tz)
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const stopClock = onMinute(() => setNow(new Date()))
@@ -581,7 +602,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
       .then(b => { if (!canceled) { setData(b); setError(false) } })
       .catch(() => { if (!canceled) setError(true) }) // keep showing the last board, if any
     return () => { canceled = true }
-  }, [refreshTick, tick])
+  }, [refreshTick, tick, dayKey])
   // For the tiles: grocery lists' open items and reward requests waiting for a parent.
   const f = settings.features
   const wallScreen = !parentDevice && !meMemberId
@@ -702,7 +723,6 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const occasionCards = !layout && roomFor > 1 ? occasionsOn.filter(l => occasionFood[l.id]?.length).slice(0, roomFor) : []
   const cards = tidbitCards(settings.tidbits, device.tidbitCards).slice(0, Math.max(0, tidbitCardsShown({ layout: !!layout, roomFor, fixed, short }) - occasionCards.length))
   const queries = [...new Set(cards.map(c => tidbitQuery(c) === null ? null : own ? tidbitQuery(c)! : ''))].filter((q): q is string => q !== null)
-  const dayKey = `${p.year}-${p.month}-${p.day}`
   const [online, setOnline] = useState<Record<string, OnlineTidbits>>({})
   useEffect(() => {
     let canceled = false
@@ -746,7 +766,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   const today = data.today
   const events = dedupeEvents(data.events).filter(show) // each event once, as on Calendar
   const w = data.weather
-  const wToday = w?.days.find(d => d.date === today)
+  const wToday = w ? forecastToday(w.days, today, dayKey) : undefined
   const [clockTime, clockPeriod] = formatTime(now, clockTimeZone(tz, device)).split(' ')
   const booksDue = data.booksDue ?? [] // an older server sends none
   const later = [...new Set([...events.map(e => e.date), ...data.birthdays.map(b => b.date), ...booksDue.map(b => b.date)])].filter(d => d > today).sort()
@@ -783,7 +803,6 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
   // The Checklist card: its list, else the first reusable one; gone (or none), the card goes too.
   const checklistId = layout?.columns.flat().find(c => c.id === 'checklist')?.listId
   const checklist = lists.find(l => l.id === checklistId) ?? (checklistId ? undefined : lists.find(l => l.kind === 'reusable'))
-  // The What to wear card: from today's forecast, so it goes when there's no weather.
   const wear = w && wToday ? wearFor(wToday, w.unit) : []
   const can = (a: BoardCardId | 'tiles') => a === 'tiles' ? tiles.length > 0 && !chips && !tilesInStrip : !cardOn(a, f) ? false
     : a === 'checklist' ? !!checklist : a === 'wear' ? wear.length > 0 : occasionAreas.includes(a) ? true : tidbitAreas.includes(a) ? !!tidbits[tidbitAreas.indexOf(a)] || a === glance : true
@@ -1045,7 +1064,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
                     <span className="board-wx-now"><span className="board-wx-emoji board-wx-big" aria-hidden="true">{w.now.emoji}</span><strong className="board-wx-temp">{w.now.temp}°</strong></span>
                     {' '}<span className="board-wx-summary"><span className="board-wx-text">{w.now.text}</span><span className="board-wx-place-inline" aria-hidden="true"> · {w.location}</span></span>
                   </>}
-                  {wToday && <span className="snap-dim board-wx-range"><span className="board-wx-sep" aria-hidden="true"> · </span><span className="board-wx-unit"><span className="sr-only">{t('high')} </span>{wToday.high}° / <span className="sr-only">{t('low')} </span>{wToday.low}°</span>{wToday.rainChance ? <><span className="board-wx-sep" aria-hidden="true"> ·</span> <span className="board-wx-unit">💧{wToday.rainChance}%</span></> : ''}</span>}
+                  {wToday && <BoardWeatherRange day={wToday} afterNow={!!w.now} />}
                 </div>
               </div>
             )}
@@ -1057,7 +1076,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
                   <span className="board-forecast-day">{dayName(d.date, { weekday: 'short' })}</span>
                   <span className="board-wx-emoji" aria-hidden="true">{d.emoji}</span>
                   <span className="sr-only">{d.text}, </span>
-                  <span className="board-forecast-range">{d.high}° <span className="snap-dim">{d.low}°</span></span>
+                  <span className="board-forecast-range">{d.high != null && `${d.high}° `}{d.low != null && <span className="snap-dim">{d.low}°</span>}</span>
                 </li>
               ))}
             </ul>
@@ -1065,8 +1084,8 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
         </section>}
 
         {has('wear') && <Card title={t('What to wear')} area="wear" density={dense('wear')}>
-          <ul className="board-wear-list">
-            {wear.map(x => <li key={x.id}><span className="board-wear-emoji" aria-hidden="true">{x.emoji}</span> {tm(x.label)}</li>)}
+          <ul className="snap-list" role="list">
+            {wear.map(x => <li className="snap-row board-wear-row" key={x.id}><span className="snap-emoji" aria-hidden="true">{x.emoji}</span><span className="snap-title">{tm(x.label)}</span></li>)}
           </ul>
         </Card>}
 
@@ -1117,7 +1136,7 @@ function FamilyBoard({ show, onTap, chipHost }: { show: (e: EventInstance) => bo
               <section key={d} className="board-day" aria-label={label}>
                 <h4 className="snap-heading snap-day-heading">
                   <span>{label}</span>
-                  {wd && <span className="snap-day-weather"><span aria-hidden="true">{wd.emoji}</span><span className="sr-only">{wd.text}, </span> {wd.high}°/{wd.low}°</span>}
+                  {wd && <span className="snap-day-weather"><span aria-hidden="true">{wd.emoji}</span><span className="sr-only">{wd.text}, </span> {temperatureRange(wd)}</span>}
                 </h4>
                 <ul className="snap-list board-timeline">
                   {data.birthdays.filter(b => b.date === d).map(b => <BirthdayRow key={`${b.memberId ?? b.eventId}`} b={b} you="" close={noop} />)}

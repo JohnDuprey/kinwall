@@ -1,3 +1,4 @@
+import { temperatureRange } from './weatherText.ts'
 import PetCare from './PetCare.tsx'
 import BirthdayWelcome from './BirthdayWelcome.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -335,7 +336,7 @@ function WeatherStrip({ snap }: { snap: Snapshot }) {
   return (
     <div className="snap-weather" role="group" aria-label={t('Weather in {place}', { place: w.location })}>
       {w.now && <span className="snap-weather-now"><span className="snap-emoji" aria-hidden="true">{w.now.emoji}</span> <strong>{w.now.temp}{deg}</strong> <span className="snap-dim">{t('now')} · {w.now.text}</span></span>}
-      <span><span className="snap-emoji" aria-hidden="true">{today.emoji}</span> <span className="sr-only">{today.text}, </span>{t('High {n}', { n: `${today.high}${deg}` })} · {t('Low {n}', { n: `${today.low}${deg}` })}</span>
+      <span><span className="snap-emoji" aria-hidden="true">{today.emoji}</span> <span className="sr-only">{today.text}, </span>{today.high != null && t('High {n}', { n: `${today.high}${deg}` })}{today.high != null && today.low != null && ' · '}{today.low != null && t('Low {n}', { n: `${today.low}${deg}` })}</span>
       {today.rainChance != null && today.rainChance > 0 && <span>💧 {t('{n}% rain', { n: today.rainChance })}</span>}
       <span className="snap-dim snap-weather-where">{w.location}</span>
     </div>
@@ -431,8 +432,9 @@ function DayView({ snap, tz, close, onToggle, books }: { snap: Snapshot; tz: str
   const today = snap.from
   const next = snap.tomorrow
   const tw = snap.weather?.days.find(d => d.date === next?.date)
+  const tomorrowRange = tw && temperatureRange(tw)
   const glance = next ? [
-    tw && `${tw.emoji} ${tw.text}, ${tw.high}°/${tw.low}°${tw.rainChance ? ` · 💧 ${tw.rainChance}%` : ''}`,
+    tw && `${tw.emoji} ${tw.text}${tomorrowRange ? `, ${tomorrowRange}` : ''}${tw.rainChance ? ` · 💧 ${tw.rainChance}%` : ''}`,
     ...next.birthdays.map(b => `🎂 ${birthdayLine(b, snap.member.id)}`),
     next.events.length ? `🗓 ${next.events.slice(0, 3).map(e => `${e.allDay ? '' : `${formatTime(e.start, tz)} `}${e.title}`).join(', ')}${next.events.length > 3 ? ` ${t('+{n} more', { n: next.events.length - 3 })}` : ''}` : `🗓 ${t('Nothing on the calendar')}`,
     next.items.length > 0 && `📝 ${t('Due: {items}', { items: next.items.slice(0, 3).map(i => i.title).join(', ') })}${next.items.length > 3 ? ` ${t('+{n} more', { n: next.items.length - 3 })}` : ''}`,
@@ -521,7 +523,7 @@ function WeekView({ snap, tz, close }: { snap: Snapshot; tz: string; close: () =
           <section key={date} className="snap-section snap-weekday" aria-label={label}>
             <h3 className="snap-heading snap-day-heading">
               <span>{label}</span>
-              {w && <span className="snap-day-weather"><span aria-hidden="true">{w.emoji}</span><span className="sr-only">{w.text}, </span> {w.high}°/{w.low}°{w.rainChance ? <span className="snap-dim"> · 💧{w.rainChance}%</span> : null}</span>}
+              {w && <span className="snap-day-weather"><span aria-hidden="true">{w.emoji}</span><span className="sr-only">{w.text}, </span> {temperatureRange(w)}{w.rainChance ? <span className="snap-dim"> · 💧{w.rainChance}%</span> : null}</span>}
             </h3>
             <ul className="snap-list">
               {birthdays.map(b => <BirthdayRow key={`${b.memberId ?? b.eventId}`} b={b} you={snap.member.id} close={close} />)}

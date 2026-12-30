@@ -185,7 +185,7 @@ test('board: household-wide feed across members', async () => {
   assert.equal((await req('/api/board?days=15')).status, 400);
 });
 
-test('weather: fetched once an hour per location + unit, US defaults to fahrenheit', async () => {
+test('weather: one forecast per location and time zone regardless of display units, US defaults to fahrenheit', async () => {
   const { json, db } = setup();
   await json('/api/settings', 'PATCH', { timezone: 'UTC' });
   assert.equal(await json('/api/weather'), null, 'no location');
@@ -197,10 +197,10 @@ test('weather: fetched once an hour per location + unit, US defaults to fahrenhe
   assert.equal(calls.length, 1);
   const url = new URL(calls[0]);
   assert.equal(url.origin + url.pathname, 'https://api.open-meteo.com/v1/forecast');
-  assert.deepEqual([url.searchParams.get('temperature_unit'), url.searchParams.get('timezone'), url.searchParams.get('forecast_days')], ['fahrenheit', 'UTC', '7']);
+  assert.deepEqual([url.searchParams.get('temperature_unit'), url.searchParams.get('timezone'), url.searchParams.get('forecast_days')], ['celsius', 'UTC', '7']);
   assert.deepEqual([w.location, w.unit, w.days.length], ['Portland', 'fahrenheit', 7]);
-  assert.deepEqual(w.days[0], { date: today, code: 0, emoji: '☀️', text: 'Clear', high: 21, low: 10, rainChance: 10 });
-  assert.deepEqual(w.now, { temp: 15, code: 2, emoji: '⛅', text: 'Partly cloudy', rainChance: 5 });
+  assert.deepEqual(w.days[0], { date: today, code: 0, emoji: '☀️', text: 'Clear', high: 71, low: 49, celsius: { high: 21.4, low: 9.6 }, rainChance: 10 });
+  assert.deepEqual(w.now, { temp: 59, code: 2, emoji: '⛅', text: 'Partly cloudy', rainChance: 5 });
 
   await json('/api/weather');
   const maya = await json('/api/members', 'POST', { name: 'Maya', color: '#7ED9A6' });
@@ -209,9 +209,10 @@ test('weather: fetched once an hour per location + unit, US defaults to fahrenhe
   assert.deepEqual(snap.weather.days.map((x: any) => x.date), [today, d(1)], 'day snapshot: today + tomorrow');
 
   await json('/api/settings', 'PATCH', { temperatureUnit: 'celsius' });
-  await json('/api/weather');
-  assert.equal(calls.length, 2, 'a different unit is its own cache entry');
-  assert.equal(new URL(calls[1]).searchParams.get('temperature_unit'), 'celsius');
+  const celsius = await json('/api/weather');
+  assert.equal(calls.length, 1, 'changing display units reuses the forecast');
+  assert.equal(celsius.days[0].high, 21);
+  assert.deepEqual(celsius.days[0].celsius, w.days[0].celsius);
 
   // An hour later it refetches; a failure keeps the stale forecast and backs off.
   await db.prepare("UPDATE weather_cache SET fetched_at = '2000-01-01T00:00:00.000Z'").run();
@@ -222,6 +223,17 @@ test('weather: fetched once an hour per location + unit, US defaults to fahrenhe
 
   assert.equal((await json('/api/settings', 'PATCH', { location: null })).location, null);
   assert.equal(await json('/api/weather'), null);
+});
+
+test('weather: missing high or low leaves the weather condition usable', async () => {
+  const { json } = setup();
+  await json('/api/settings', 'PATCH', { timezone: 'UTC', location: { name: 'Portland', lat: 45.5152, lon: -122.6784 } });
+  const forecast = fakeForecast();
+  mockFetch({ ...forecast, daily: { ...forecast.daily, temperature_2m_max: [null, ...forecast.daily.temperature_2m_max.slice(1)], temperature_2m_min: [] } });
+  const { weather } = await json('/api/board');
+  assert.deepEqual(weather.days[0], { date: today, code: 0, emoji: '☀️', text: 'Clear', high: null, low: null, celsius: { high: null, low: null }, rainChance: 10 });
+  assert.equal(weather.days[1].code, 61);
+  assert.equal(weather.days[1].low, null);
 });
 
 test('geocode: proxied through the server', async () => {

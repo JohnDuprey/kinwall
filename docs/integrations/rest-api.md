@@ -891,6 +891,10 @@ changes. Remaining units follow the ready-item rules above; explicit `done` unit
 remain on hand until used or marked done. Full exports/imports include all boxes and their
 explicit Done counts as `mealKits`, including consumed boxes; `left` is never stored.
 
+Weather responses from `GET /api/weather`, `GET /api/board`, and `GET /api/snapshot` include
+daily `high` and `low` in the selected display unit. Either can be `null` when the provider has
+no value for it. The daily `celsius` object holds the corresponding unrounded values.
+
 `GET /api/board` includes `mealKitCount` (0 while Meals is off). Weekly planning recipes carry
 `kits`; kit suggestions carry `kit` with the same dates and counts. Only main-dish kits are
 suggested, oldest first, excluding recipes already planned that week. Weekly apply refuses

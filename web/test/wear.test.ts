@@ -36,3 +36,16 @@ test('Fahrenheit forecasts follow the same rules', () => {
   assert.deepEqual(wearFor(day(45, 31), 'fahrenheit').map(w => w.id), ['coat', 'gloves'])
   assert.deepEqual(wearFor(day(82, 65), 'fahrenheit').map(w => w.id), ['shorts'])
 })
+
+test('a rounded display high does not move a temperature cutoff', () => {
+  const celsius = { high: 8, low: 0 }
+  const forecast = { ...day(46, 32), celsius }
+  assert.deepEqual(wearFor(forecast, 'fahrenheit').map(w => w.id), ['jacket'])
+  assert.deepEqual(wearFor({ ...day(8, 0), celsius }, 'celsius').map(w => w.id), ['jacket'])
+})
+
+test('missing temperatures never stand in for freezing but precipitation still gives advice', () => {
+  assert.deepEqual(wearFor({ ...day(0, 0), high: null, low: null }, 'celsius'), [])
+  assert.deepEqual(wearFor({ ...day(0, 0, 73), high: null, low: null }, 'celsius').map(w => w.id), ['boots'])
+  assert.deepEqual(wearFor({ ...day(6, 0), low: null }, 'celsius').map(w => w.id), ['coat'])
+})
