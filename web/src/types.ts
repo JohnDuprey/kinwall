@@ -593,6 +593,7 @@ export interface ChoreDay extends Chore {
   rejection?: { note: string | null; at: string } | null // a parent's "Not yet", until it's ticked again
   dismissed?: boolean // a missed day a parent marked not done: no points, not left; ticking it clears it
   optional?: boolean // only required on school days, and no school today: shown and tickable, never late, not counted
+  freeTime?: boolean // Free time (routine mode) needs it: the server's pick, kids with routine mode on, today on
   completedAt: string | null
   completedBy: string | null
   handoff?: { fromMemberId: string; until: string } | null // someone's away and handed this to the person it's listed under, until (inclusive) that day

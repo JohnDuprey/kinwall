@@ -32,6 +32,7 @@ import { lang } from './i18n.ts'
 import type { Contact, ContactCategory, ContactInput, ImportPreviewEntry } from './contact-types.ts'
 import { emptyContact } from './contact-types.ts'
 import { duplicateScore, parseVCards } from './vcard.ts'
+import { freeTimeNeeds } from './mock-routine-policy.ts'
 
 const uid = () => crypto.randomUUID()
 const todayISO = () => dateKey(new Date()) // the local day, like the app's (not UTC's, a day ahead in a US evening)
@@ -1692,7 +1693,7 @@ export const mock = {
       const p = c.pluginId ? plugins.find(x => x.id === c.pluginId) : undefined
       const activity = c.pluginId ? { pluginId: c.pluginId, name: p?.name ?? null, emoji: p?.emoji ?? null, available: !!p?.enabled, needSeconds: (c.pluginMinutes ?? 5) * 60, doneSeconds: playtime.get(`${date}:${c.memberId}:${c.pluginId}`) ?? 0 } : null
       const rejection = comp ? null : choreRejections.get(`${c.id}:${date}`) ?? null
-      return { ...c, rejection, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), ...(optionalOn(c, date) ? { optional: true } : {}), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
+      return { ...c, rejection, goalProgress: mockGoalProgress(c, date), completed: !!comp && !comp.pending, pending: !!comp?.pending, dismissed: !comp && choreDismissals.has(`${c.id}:${date}`), ...(optionalOn(c, date) ? { optional: true } : settings.features.chores && date >= dateKey(new Date()) && freeTimeNeeds(c) ? { freeTime: true } : {}), completedAt: comp?.completedAt ?? null, completedBy: comp?.memberId ?? null, checklist: list ? { listId: list.id, name: list.name, total: its.length, done: its.filter(i => i.done).length } : null, activity }
     })
   },
   getChores: async () => chores.filter(c => schoolworkVisible(c) && !c.sourceId).map(c => ({ ...c })),

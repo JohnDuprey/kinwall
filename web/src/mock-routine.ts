@@ -1,10 +1,9 @@
-import { routineChoreName } from './routineChores.ts'
+import { routinePolicy, saveRoutinePolicy } from './mock-routine-policy.ts'
 import { schoolDomain } from './routineWebsites.ts'
 import { mock } from './mock.ts'
 import { demoReports } from './routineDemo.ts'
 import { todayKeyInTz } from './date.ts'
 import type { RoutineBonusGrant, RoutinePolicy, RoutineState } from './routineMode.ts'
-const policies = new Map<string, RoutinePolicy>()
 // Demo bonus Free time: Maya (m3) got 30 minutes from a grown-up ten minutes ago.
 const grants = new Map<string, RoutineBonusGrant[]>([['m3', [{ id: 'demo-grant', source: 'parent', startsAt: new Date(Date.now() - 10 * 60_000).toISOString(), endsAt: new Date(Date.now() + 20 * 60_000).toISOString(), minutes: 30 }]]])
 export async function mockRoutine(memberId: string, policy?: RoutinePolicy): Promise<RoutineState> {
@@ -15,13 +14,13 @@ export async function mockRoutine(memberId: string, policy?: RoutinePolicy): Pro
     if (policy.schoolLinkDomains?.some(domain => !domains.includes(domain))) throw new Error('Website links must also be allowed websites.')
     const available = await mock.getRoutineChores(memberId)
     if (policy.requiredChoreIds?.some(id => !available.some(chore => chore.id === id))) throw new Error('Choose active chores assigned to this child.')
-    policies.set(memberId, { ...policy, allowedWebDomains: [...new Set(domains as string[])] })
+    saveRoutinePolicy(memberId, { ...policy, allowedWebDomains: [...new Set(domains as string[])] })
   }
   const settings = await mock.getSettings(), timezone = settings.timezone ?? 'America/New_York'
-  const p = policies.get(memberId) ?? { enabled: true, appMode: 'selected' as const, cutoff: '23:59', allowedWebsitesOnly: false, allowedWebDomains: ['clever.com', 'www.clever.com', 'student.freckle.com'], schoolLinkDomains: ['clever.com'] }
+  const p = routinePolicy(memberId)
   const date = todayKeyInTz(timezone)
   const chores = (await mock.getChoresDay(date)).filter(c => c.memberId === memberId)
-  const required = p.requiredChoreIds == null ? chores : chores.filter(chore => p.requiredChoreIds!.includes(chore.id) || (!chore.rrule && !chore.repeatGoal && (p.requiredOneTimeChoreNames ?? []).some(name => routineChoreName(name) === routineChoreName(chore.title))))
+  const required = chores.filter(c => c.freeTime) // the day list marks what Free time needs, as the server does
   const remaining = required.filter(c => !c.completed).map(c => ({ id: c.id, title: c.title, completed: c.completed, pending: c.pending ?? false }))
   // Preview only: the production decision and absolute cutoff are computed on the server. Same
   // shape as the server (server/src/routine-mode.ts), so the app can enforce the demo's decisions.

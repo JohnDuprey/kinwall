@@ -36,3 +36,15 @@ test("freeTimeEnds: the day's end in the family's time format, not the stored 24
   assert.equal(freeTimeEnds(base, () => ''), 'Free time ends at 19:30, using your family’s timezone.')
   assert.equal(freeTimeEnds({ ...base, bonus: { active: true, until: '2026-10-22T20:00:00Z', grantedMinutesToday: 30 } }, () => '8:00 PM'), 'Free time ends at 8:00 PM, including bonus time.')
 })
+
+test('the Free time line on Chores: chores left, waiting, ready, and outside its hours', async () => {
+  const { freeTimeProgress } = await import('../src/freeTime.ts')
+  const todo = { completed: false, pending: false }, done = { completed: true, pending: false }, waiting = { completed: false, pending: true }
+  assert.deepEqual(freeTimeProgress([todo, todo, done], 'locked'), { icon: '🔒', text: '2 of 3 chores left', done: 1, total: 3 })
+  assert.equal(freeTimeProgress([waiting, done], 'locked').text, '1 of 2 chores left; 1 waiting for OK', 'waiting for an OK is not done')
+  assert.equal(freeTimeProgress([done, done], 'ready').text, 'Ready for free time!')
+  assert.equal(freeTimeProgress([todo], 'ready').text, '1 of 1 chores left', 'bonus time never claims the chores are done')
+  assert.equal(freeTimeProgress([todo], 'scheduled').text, 'Free time is available')
+  assert.equal(freeTimeProgress([todo], 'bedtime').text, 'Free time is finished for today')
+  assert.equal(freeTimeProgress([], null).text, 'Ready for free time!', 'nothing needed today')
+})

@@ -1207,6 +1207,17 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
   transition: transform 0.12s ease, opacity 0.2s ease;
 }
 .chore-entry { display: grid; gap: 6px; min-width: 0; }
+/* A kid's list in sections: For Free time, Also today, Optional today (choreSections). */
+.chore-section-head { margin: 4px 0 -2px; padding-inline: 4px; font-size: 0.75rem; font-weight: 800; color: var(--text-dim); overflow-wrap: anywhere; hyphens: auto; }
+/* Free time under a kid's name: where they stand, and a bar of the chores it needs. */
+.chore-free-time {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; min-height: 44px;
+  padding: 6px 8px; border-radius: var(--radius-sm); background: var(--card); color: var(--text); text-decoration: none; font-size: 0.8125rem;
+}
+.chore-free-time-name { font-weight: 800; white-space: nowrap; }
+.chore-free-time-text { margin-inline-start: auto; text-align: end; color: var(--text-dim); font-weight: 700; overflow-wrap: anywhere; }
+.chore-free-time-bar { flex: 1 0 100%; height: 6px; border-radius: 3px; background: var(--bg-alt); overflow: hidden; }
+.chore-free-time-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .chore-category-name { color: var(--text-dim); font-size: 0.85em; padding-inline: 4px; overflow-wrap: anywhere; }
 .chore-order-actions { display: flex; gap: 6px; }
 /* Inline in a chore's details line: a full 44px tap area that doesn't make the line taller. */
@@ -1261,6 +1272,8 @@ a.chores-away-line { display: block; min-height: 44px; padding-block: 12px; text
 @keyframes pop { 0% { transform: scale(0); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
 /* Parent approval: ticked but waiting for an OK (an hourglass, not the check), and a calm "Not yet" note. */
 .chore-check.pending { border-color: var(--accent); background: var(--accent-soft); font-size: 1.05rem; }
+/* Optional today (only required on school days): a dashed circle, with the "Optional today" heading above. */
+.chore-check.optional:not(.done, .pending) { border-style: dashed; }
 .chore-waiting { font-size: 0.75rem; font-weight: 800; color: var(--accent-text); }
 .chore-notyet { margin-top: 4px; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font-size: 0.8125rem; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
 .approve-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 12px; }
@@ -4922,7 +4935,7 @@ html:root[data-cast] {
     .setup-choice, .setup-provider-card, .get-started-item
   ):not(:disabled, :focus-visible, .active, .selected, .done, [aria-pressed="true"], [aria-current]):hover { border-color: var(--accent); }
   /* Everything else: a faint wash of the text color over its own background (darker in light, lighter in dark). */
-  :where(.wrapped-icon, .wrapped-btn, .wrapped-banner-close, .wrapped-banner-watch, .news-wrapped, .profile-wrapped, .back-btn, .leaderboard-pill, a.chores-away-line, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
+  :where(.wrapped-icon, .wrapped-btn, .wrapped-banner-close, .wrapped-banner-watch, .news-wrapped, .profile-wrapped, .back-btn, .leaderboard-pill, a.chores-away-line, a.chore-free-time, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
     .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .event-trip-leg > .sheet-link, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {

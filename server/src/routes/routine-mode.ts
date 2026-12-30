@@ -18,7 +18,7 @@ import { dueOnDate, type ChoreRow } from './chores.ts';
 import { todayInTz } from './members.ts';
 import { householdTz } from '../sync.ts';
 import { readFeatures } from './settings.ts';
-import { evaluateRoutine, placeGrant, schoolDomain } from '../routine-mode.ts';
+import { evaluateRoutine, placeGrant, requiredRoutineChores, schoolDomain } from '../routine-mode.ts';
 import { stored } from '../i18n.ts';
 import { emit } from '../bus.ts';
 import { oneTimeRoutineChore, routineChoreNames, routineChoreSelection } from '../routine-chores.ts';
@@ -50,6 +50,27 @@ export async function childChoresOn(db: KinwallDb, memberId: string, date: strin
   return { active, incoming, chores };
   });
 }
+type SavedSelection = { required_chore_ids: string | null; required_one_time_names: string } | null;
+/** A child's saved Free time selection (null ids = every chore), with chores handed to them added. */
+async function routineSelection(db: KinwallDb, memberId: string, policy: SavedSelection, incoming: { id: string }[]) {
+  const ids: string[] | null = policy?.required_chore_ids == null ? null : JSON.parse(policy.required_chore_ids);
+  const selected = ids?.length ? (await db.prepare(ROUTINE_SELECTED_SQL).bind(memberId, JSON.stringify(ids)).all<ChoreRow>()).results : [];
+  const selection = routineChoreSelection(ids, JSON.parse(policy?.required_one_time_names ?? '[]'), selected);
+  if (selection.requiredChoreIds !== null) selection.requiredChoreIds = [...new Set([...selection.requiredChoreIds, ...incoming.map(r => r.id)])];
+  return selection;
+}
+/** Kids with routine mode on and their saved selection, for freeTimeChores. No binds. */
+export const ROUTINE_ON_SQL = "SELECT r.member_id, r.required_chore_ids, r.required_one_time_names FROM routine_mode r JOIN members m ON m.id = r.member_id AND m.grown_up = 0 AND m.kind = 'person' WHERE r.enabled = 1";
+export type RoutineOn = { member_id: string; required_chore_ids: string | null; required_one_time_names: string };
+/** For each of these kids (ROUTINE_ON_SQL), the ids of the chores Free time needs on `date`: the
+ * same ones GET /api/routine-mode counts in total and remaining. */
+export async function freeTimeChores(db: KinwallDb, date: string, timezone: string, kids: RoutineOn[]): Promise<Map<string, Set<string>>> {
+  return new Map(await Promise.all(kids.map(async policy => {
+    const { incoming, chores } = await childChoresOn(db, policy.member_id, date, timezone);
+    const selection = await routineSelection(db, policy.member_id, policy, incoming);
+    return [policy.member_id, new Set(requiredRoutineChores(selection, chores).map(chore => chore.id))] as const;
+  })));
+}
 const Domains = z.array(z.preprocess(value => typeof value === 'string' ? schoolDomain(value) : value, z.string())).max(40).transform(values => [...new Set(values)]);
 const Time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const DaySchedule = z.object({ start: Time, cutoff: Time }).refine(value => value.start < value.cutoff, { message: stored('error', 'Routine mode must start before free time ends.') });
@@ -80,10 +101,7 @@ async function decide(c: Context<{ Bindings: Env }>, memberId: string) {
   const timezone = await householdTz(c.env.DB), date = todayInTz(timezone);
   const policy = await c.env.DB.prepare('SELECT enabled, app_mode, cutoff, allowed_websites_only, allowed_web_domains, school_link_domains, start, day_schedules, required_chore_ids, required_one_time_names, bonus_latest, bonus_before_chores, bonus_daily_cap FROM routine_mode WHERE member_id = ?').bind(memberId).first<{ enabled: number; app_mode: 'selected' | 'all'; cutoff: string; allowed_websites_only: number; allowed_web_domains: string; school_link_domains: string | null; start: string; day_schedules: string | null; required_chore_ids: string | null; required_one_time_names: string; bonus_latest: string | null; bonus_before_chores: number; bonus_daily_cap: number | null }>();
   const { active, incoming, chores } = await childChoresOn(c.env.DB, memberId, date, timezone);
-  const ids: string[] | null = policy?.required_chore_ids == null ? null : JSON.parse(policy.required_chore_ids);
-  const selected = ids?.length ? (await c.env.DB.prepare(ROUTINE_SELECTED_SQL).bind(memberId, JSON.stringify(ids)).all<ChoreRow>()).results : [];
-  const selection = routineChoreSelection(ids, JSON.parse(policy?.required_one_time_names ?? '[]'), selected);
-  if(selection.requiredChoreIds!==null)selection.requiredChoreIds=[...new Set([...selection.requiredChoreIds,...incoming.map(r=>r.id)])];
+  const selection = await routineSelection(c.env.DB, memberId, policy, incoming);
   const [grants, banked] = await c.env.DB.batch<{ id: string; source: 'parent' | 'reward'; starts_at: string; ends_at: string; minutes: number } | { id: string; free_minutes: number }>([c.env.DB.prepare(ROUTINE_BONUS_SQL).bind(memberId, date), c.env.DB.prepare(ROUTINE_BANKED_SQL).bind(memberId)]);
   const bankedRows = banked.results as { id: string; free_minutes: number }[];
   const decision = evaluateRoutine({ enabled: enrollment?.enrolled !== 0 && !!policy?.enabled && (await readFeatures(c.env.DB)).chores, ...selection, appMode: policy?.app_mode ?? 'selected', cutoff: policy?.cutoff ?? '19:30', start: policy?.start ?? '00:00', daySchedules: policy?.day_schedules ? JSON.parse(policy.day_schedules) : undefined, allowedWebsitesOnly: !!policy?.allowed_websites_only, allowedWebDomains: JSON.parse(policy?.allowed_web_domains ?? '[]') as string[], schoolLinkDomains: policy?.school_link_domains == null ? undefined : JSON.parse(policy.school_link_domains) as string[],

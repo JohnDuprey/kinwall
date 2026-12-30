@@ -59,3 +59,23 @@ test("mayUndo: someone's own device undoes only completions credited to them, li
   assert.equal(mayUndo({ memberId: 'maya', completedBy: null }, 'maya'), true, 'waiting for an OK, hers')
   assert.equal(mayUndo({ memberId: 'leo', completedBy: null }, 'maya'), false)
 })
+
+test('chore sections: Free time first, then the rest, then optional; no headings without either', async () => {
+  const { choreSections } = await import('../src/choreDay.ts')
+  const shape = (list: { id: string; freeTime?: boolean; optional?: boolean }[]) => choreSections(list).map(s => [s.key, s.heading, s.chores.map(c => c.id).join()])
+  assert.deepEqual(shape([{ id: 'a' }, { id: 'b' }]), [['also', false, 'a,b']], 'an ordinary list looks as it always did')
+  assert.deepEqual(shape([{ id: 'a' }, { id: 'o', optional: true }]), [['also', false, 'a'], ['optional', true, 'o']], 'only optional ones: the first group has no heading')
+  assert.deepEqual(shape([{ id: 'a' }, { id: 'f', freeTime: true }, { id: 'o', optional: true }]), [['freeTime', true, 'f'], ['also', true, 'a'], ['optional', true, 'o']])
+  assert.deepEqual(shape([{ id: 'f', freeTime: true }]), [['freeTime', true, 'f']])
+})
+
+test('reordering moves a chore in the family order and leaves other sections alone', async () => {
+  const { movedOrder } = await import('../src/choreDay.ts')
+  // a and c are in one section, b and d in another: moving c above a keeps b before d.
+  const list = [{ id: 'a', sort: 1 }, { id: 'b', sort: 2 }, { id: 'c', sort: 3 }, { id: 'd', sort: 4 }]
+  const ids = movedOrder(list, 'c', 'a')!
+  assert.deepEqual(ids, ['c', 'a', 'b', 'd'])
+  assert.ok(ids.indexOf('b') < ids.indexOf('d'))
+  assert.deepEqual(movedOrder(list, 'a', 'c'), ['b', 'c', 'a', 'd'])
+  assert.equal(movedOrder(list, 'a', 'x'), null)
+})

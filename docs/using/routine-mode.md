@@ -38,6 +38,9 @@ too. A chore [only required on school days](chores.md#only-required-on-school-da
 Free time on the kid's days with no school, even when it's picked as a required chore. To require
 only some chores, see [Required chores](#required-chores).
 
+On [Chores](chores.md#chores-for-free-time), these chores are listed first under **For Free time**,
+with a Free time line under the kid's name showing how many are left.
+
 Routine mode has no points exchange, reading check or daily screen-time allowance yet. A parent can
 turn it off at any time.
 

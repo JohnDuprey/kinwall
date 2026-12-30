@@ -11,6 +11,7 @@ import type { Env } from '../env.ts';
 import { hostTimezone } from '../env.ts';
 import type { KinwallDb } from '../db.ts';
 import { todayInTz } from './members.ts';
+import { freeTimeChores, ROUTINE_ON_SQL, type RoutineOn } from './routine-mode.ts';
 import { emit } from '../bus.ts';
 import { expand, isValidRrule, rruleOccurs } from '../recurrence.ts';
 import { goalPeriod, maxGoalTimes, readChoreGoal } from '../chore-goal.ts';
@@ -578,8 +579,10 @@ choresRoutes.openapi(
     const { date } = c.req.valid('query');
 
     // tz, chores and completions are all independent reads - one batch, one round trip.
-    const [tzRes, choresRes, completionsRes, checklistRes, pluginsRes, playRes, rejectionsRes, dismissalsRes,...awayRes] = await c.env.DB.batch<unknown>([
+    const [tzRes, featuresRes, routineRes, choresRes, completionsRes, checklistRes, pluginsRes, playRes, rejectionsRes, dismissalsRes,...awayRes] = await c.env.DB.batch<unknown>([
       c.env.DB.prepare("SELECT value FROM settings WHERE key = 'timezone'"),
+      c.env.DB.prepare("SELECT value FROM settings WHERE key = 'features'"),
+      c.env.DB.prepare(ROUTINE_ON_SQL),
       c.env.DB.prepare(`SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND active = 1 AND source_id IS NULL UNION ALL SELECT * FROM chores WHERE ${schoolworkVisibleSql()} AND source_id IS NOT NULL AND id IN (SELECT chore_id FROM chore_completions WHERE date = ?) ORDER BY sort, created_at`).bind(date),
       c.env.DB.prepare('SELECT * FROM chore_completions WHERE date = ?').bind(date),
       // Checklist progress per chore: the linked list's items owned by the chore's member plus
@@ -611,6 +614,10 @@ choresRoutes.openapi(
     // An ordinary chore only required on school days stays on a day with no school, marked optional.
     const due = scheduled.filter(row => byChore.has(row.id) || !noSchool(row, date) || noSchool.optional(row, date)).map(row=>effectiveChore(row,date,away));
     const goals = await goalProgressFor(c.env.DB, due, date);
+    // What Free time needs (routine mode), from today on: a kid's own device learns only its own.
+    const owner = await deviceOwner(c);
+    const routineKids = (routineRes.results as RoutineOn[]).filter(k => !owner || k.member_id === owner);
+    const freeTime = routineKids.length && date >= todayInTz(tz) && parseFeatures((featuresRes.results[0] as { value: string } | undefined)?.value).chores ? await freeTimeChores(c.env.DB, date, tz, routineKids) : new Map<string, Set<string>>();
 
     return c.json(
       due.map((row) => {
@@ -627,6 +634,7 @@ choresRoutes.openapi(
           rejection: rejection && !completion ? { note: rejection.note, at: rejection.rejected_at } : null,
           dismissed: dismissed.has(row.id) && !completion,
           ...(noSchool.optional(row, date) ? { optional: true } : {}),
+          ...(row.member_id && freeTime.get(row.member_id)?.has(row.id) ? { freeTime: true } : {}),
           completedAt: completion?.completed_at ?? null,
           completedBy: completion?.member_id ?? null,
           checklist: cl ? { listId: cl.list_id, name: cl.name, total: Number(cl.total), done: Number(cl.done) } : null,

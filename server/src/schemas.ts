@@ -748,6 +748,7 @@ export const ChoreDaySchema = ChoreSchema.extend({
   rejection: z.object({ note: z.string().nullable(), at: z.string() }).nullable().openapi({ description: "A parent's \"Not yet\" for this day, until it's ticked again." }),
   dismissed: z.boolean().openapi({ description: 'A parent marked this missed day not done (PUT /api/chores/{id}/dismissal): no points, and not counted as left. Ticking it off clears it.' }),
   optional: z.boolean().optional().openapi({ description: "Only required on school days, and there's no school today for its kid (schoolDaysOnly): shown, and tickable for its points, but not late, not left and not counted in totals. Left out: false." }),
+  freeTime: z.boolean().optional().openapi({ description: "Free time (routine mode) needs this chore: the same chores GET /api/routine-mode/{memberId} counts in total and remaining. Only for kids with routine mode on and for today or later; a kid's own device sees it only on its own chores. Left out: false." }),
   completedAt: z.string().nullable(),
   completedBy: z.string().nullable(),
   checklist: z.object({ listId: z.string(), name: z.string(), total: z.number(), done: z.number() }).nullable().openapi({ description: 'Progress on the linked checklist, when the chore has one.' }),
