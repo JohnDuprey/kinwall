@@ -1,7 +1,7 @@
 // Read-only ICS URL subscription provider (Google "secret address", Outlook "published
 // calendar", iCloud public calendar, or any plain .ics URL).
 import ICAL from 'ical.js';
-import { zonedTimeToUtc } from '../recurrence.ts';
+import { feedRepeatEnds, zonedTimeToUtc } from '../recurrence.ts';
 import { FEED_TIMEOUT_MS, MAX_FEED_BYTES, feedFetch, readCapped, type FeedEnv } from '../outbound.ts';
 import { stored } from '../i18n.ts';
 import { notesText } from './notes.ts';
@@ -162,7 +162,13 @@ export async function expandICS(
   try {
     root = new ICAL.Component(ICAL.parse(icsText));
   } catch {
-    return []; // malformed feed / object -> no events rather than a hard failure
+    // One event ical.js can't read (a repeat on day 400 of the year) fails the whole parse: leave
+    // just that one out. Still unreadable -> no events rather than a hard failure.
+    try {
+      root = new ICAL.Component(ICAL.parse(readableEventsOnly(icsText)));
+    } catch {
+      return [];
+    }
   }
 
   // Register any VTIMEZONE definitions so ICAL.Time resolves TZID offsets (incl. DST).
@@ -213,6 +219,7 @@ export async function expandICS(
 
     let iterator: ICAL.RecurExpansion;
     try {
+      if (!repeatsFinish(master, event.startDate)) continue;
       iterator = event.iterator();
     } catch {
       continue;
@@ -259,6 +266,32 @@ export async function expandICS(
   }
 
   return results;
+}
+
+// ical.js looks for a repeat's next date with no limit, so one whose dates never come (Mondays
+// counted every 7 days from a Friday) or come centuries apart would stop the whole sync. Each RRULE
+// is checked on the event's own wall-clock start (recurrence.ts feedRepeatEnds); an event whose rule
+// fails is skipped, like one whose rule ical.js can't read.
+function repeatsFinish(master: ICAL.Component, start: ICAL.Time): boolean {
+  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+  const day = `${pad(start.year, 4)}-${pad(start.month)}-${pad(start.day)}`;
+  const at = start.isDate ? day : `${day}T${pad(start.hour)}:${pad(start.minute)}:${pad(start.second)}Z`;
+  return master.getAllProperties('rrule').every((prop) => feedRepeatEnds(String(prop.getFirstValue()), at, start.isDate));
+}
+
+// The feed without the VEVENTs ical.js can't parse on their own (each is tried alone).
+function readableEventsOnly(icsText: string): string {
+  const [header, ...chunks] = icsText.split('BEGIN:VEVENT');
+  return header + chunks.map((chunk) => {
+    const end = chunk.indexOf('END:VEVENT');
+    const event = end === -1 ? chunk : chunk.slice(0, end + 'END:VEVENT'.length);
+    try {
+      ICAL.parse(['BEGIN:VCALENDAR', 'BEGIN:VEVENT' + event, 'END:VCALENDAR', ''].join('\r\n'));
+      return 'BEGIN:VEVENT' + chunk;
+    } catch {
+      return chunk.slice(event.length); // keep what follows it: a VTIMEZONE, END:VCALENDAR
+    }
+  }).join('');
 }
 
 function pushSingle(

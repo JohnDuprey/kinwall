@@ -99,3 +99,14 @@ test('incomplete and invalid controls cannot save or crash the summary', () => {
   assert.equal(validSchedule(daily, '2026-02-30'), false)
   assert.equal(validSchedule(daily, ''), true, 'legacy creation-date anchors remain valid')
 })
+
+test('a repeat said to start centuries ago has no dates, rather than walking every day since', () => {
+  const began = performance.now()
+  assert.deepEqual(scheduleDates('FREQ=DAILY', '0100-01-01', '2027-01-10', 1), [])
+  assert.deepEqual(scheduleDates('FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU', '1000-01-01', '2027-01-10', 1), [])
+  assert.ok(performance.now() - began < 100, `took ${Math.round(performance.now() - began)} ms`)
+  // Unusual but real: a daily reminder since 1990, a yearly one since 1900, rules with a bad INTERVAL.
+  assert.deepEqual(scheduleDates('FREQ=DAILY', '1990-01-01', '2027-01-10', 1), ['2027-01-10'])
+  assert.deepEqual(scheduleDates('FREQ=YEARLY', '1900-01-10', '2027-01-01', 1), ['2027-01-10'])
+  for (const rule of ['FREQ=DAILY;INTERVAL=-1', 'FREQ=DAILY;INTERVAL=1.5', 'FREQ=DAILY;INTERVAL=2;INTERVAL=-1']) assert.deepEqual(scheduleDates(rule, '2027-01-01', '2027-01-10', 1), [], rule)
+})

@@ -77,6 +77,12 @@ export type Instance = { start: string; end: string };
 
 /** The most instances one series gives per expansion: a stored rule can't make a read unbounded. */
 export const MAX_SERIES_INSTANCES = 1000;
+/** The most steps (days, weeks, months or years) a read walks from a series' start: about 137 years
+ * of a daily repeat. A series that started longer ago than that has no instances. */
+const MAX_STEPS = 50_000;
+/** The longest INTERVAL per FREQ (YEARLY, MONTHLY, WEEKLY, DAILY; finer ones 9999 too): the chore
+ * editor's 9999, and at most one 400-year calendar cycle, which occursFrom relies on. */
+const MAX_INTERVAL = [400, 4800, 9999, 9999];
 
 /**
  * Expand an RRULE string between [from, to) for a series, in household timezone `tz`.
@@ -91,6 +97,7 @@ export function expand(rruleString: string, start: string, end: string, allDay: 
   const startParts = allDay ? dateOnlyParts(start) : zonedParts(new Date(start), tz);
   const dtstart = floatingDate(startParts);
   if (!occursFrom(rruleString, dtstart)) return [];
+  const opts = RRule.parseString(rruleString);
   const durationMs = allDay
     ? (dateOnlyToUtcMs(dateOnlyParts(end)) - dateOnlyToUtcMs(startParts)) || 24 * 60 * 60 * 1000
     : new Date(end).getTime() - new Date(start).getTime();
@@ -100,8 +107,11 @@ export function expand(rruleString: string, start: string, end: string, allDay: 
   const floatTo = allDay ? floatingDate(dateOnlyParts(toDateOnlyString(to))) : floatingDate(zonedParts(to, tz));
   floatFrom.setUTCDate(floatFrom.getUTCDate() - 1);
   floatTo.setUTCDate(floatTo.getUTCDate() + 1);
+  // rrule walks every step from the start to the window: a daily series said to start in the year
+  // 1000 would cost seconds on every read. Months count as 28 days so the estimate never runs short.
+  const stepMs = [365, 28, 7, 1][opts.freq!] * 24 * 60 * 60 * 1000 * (opts.interval ?? 1);
+  if ((floatTo.getTime() - dtstart.getTime()) / stepMs > MAX_STEPS) return [];
 
-  const opts = RRule.parseString(rruleString);
   const rule = new RRule({ ...opts, dtstart });
 
   const occurrences = rule.between(floatFrom, floatTo, true, (_, n) => n < MAX_SERIES_INSTANCES);
@@ -181,25 +191,60 @@ function toDateOnlyString(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** True if rrule's parser accepts the string with a valid FREQ (it throws on garbage), daily or
- * slower: nothing in Kinwall repeats within a day, and FREQ=SECONDLY is 86,400 instances a day. */
-export function isValidRrule(s: string): boolean {
+const list = (v: unknown) => (v == null ? [] : Array.isArray(v) ? v : [v]);
+
+/** rrule's options for a rule that finishes expanding, or null. rrule's parser throws on garbage;
+ * on top of that each part appears once with a value (rrule quietly keeps the last of a repeated
+ * one), FREQ is given (rrule silently defaults it to YEARLY), INTERVAL is a whole number from 1
+ * (rrule loops forever on a zero, negative or fractional one) to MAX_INTERVAL, and COUNT a whole
+ * number from 1. */
+function finiteRule(s: string) {
   try {
+    const keys = s.replace(/^RRULE:/i, '').split(';').filter(Boolean).map((part) => /^([^=]+)=[^=]+$/.exec(part)?.[1]);
+    if (keys.some((k) => !k) || new Set(keys).size !== keys.length) return null;
     const opts = RRule.parseString(s);
     new RRule(opts);
-    if (opts.freq == null) return false; // rrule silently defaults a missing FREQ to YEARLY
-    if (opts.freq > RRule.DAILY || opts.byhour != null || opts.byminute != null || opts.bysecond != null) return false;
-    const list = (v: unknown) => (v == null ? [] : Array.isArray(v) ? v : [v]);
-    if (list(opts.bymonth).some((m) => !(Number(m) >= 1 && Number(m) <= 12))) return false;
-    // A daily or weekly rule narrowed to days that may never come (the 30th of February, the 3rd
-    // Monday of a day) is scanned day by day to the year 9999 on every read; weekdays and months
-    // are all such a rule needs. Monthly and yearly rules scan in far bigger steps.
+    if (opts.freq == null) return null;
+    const whole = (v: unknown, max: number) => v == null || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max);
+    if (!whole(opts.interval, MAX_INTERVAL[opts.freq] ?? 9999) || !whole(opts.count, Number.MAX_SAFE_INTEGER)) return null;
+    if (list(opts.bymonth).some((m) => !(Number(m) >= 1 && Number(m) <= 12))) return null;
+    // A daily (or finer) or weekly rule narrowed to days that may never come (the 30th of February,
+    // the 3rd Monday of a day) is scanned day by day to the year 9999; weekdays and months are all
+    // such a rule needs. Monthly and yearly rules scan in far bigger steps.
     const byNth = list(opts.byweekday).some((d) => typeof d === 'object' && !!(d as { n?: number }).n);
-    if (opts.freq >= RRule.WEEKLY && (opts.bymonthday != null || opts.byyearday != null || opts.byweekno != null || opts.bysetpos != null || opts.byeaster != null || byNth)) return false;
-    return true;
+    if (opts.freq >= RRule.WEEKLY && (opts.bymonthday != null || opts.byyearday != null || opts.byweekno != null || opts.bysetpos != null || opts.byeaster != null || byNth)) return null;
+    return { ...opts, freq: opts.freq };
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** True for a repeat Kinwall's own events and chores may have: one that finishes expanding
+ * (finiteRule), daily or slower, with no times of day: nothing in Kinwall repeats within a day.
+ * expand() checks this too, so a bad rule already stored is skipped on read. */
+export function isValidRrule(s: string): boolean {
+  const opts = finiteRule(s);
+  return !!opts && opts.freq <= RRule.DAILY && opts.byhour == null && opts.byminute == null && opts.bysecond == null;
+}
+
+/** Whether a calendar feed's repeat (ical.js expands those) finishes: ical.js looks for the next
+ * date with no limit. Wider than isValidRrule, since feeds may repeat at set times or within a day.
+ * Times of day must be real ones. Daily or slower: times only pick among the days the rule gives,
+ * so the days must come (rruleOccurs on the rule without times, UNTIL and COUNT: those only end
+ * it, and UNTIL is in UTC unlike `start`), and BYSETPOS
+ * with times is refused (which ones it picks depends on the times). Hourly or finer: only plain
+ * steps, or steps of one with times of day and nothing else, whose dates surely come within a day.
+ * `start` is the event's own wall-clock start ('YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM:SSZ'). */
+export function feedRepeatEnds(rule: string, start: string, allDay: boolean): boolean {
+  const opts = finiteRule(rule);
+  if (!opts) return false;
+  const times = [[opts.byhour, 23], [opts.byminute, 59], [opts.bysecond, 60]] as const;
+  if (times.some(([v, max]) => list(v).some((n) => !(Number.isInteger(n) && n >= 0 && n <= max)))) return false;
+  const timed = times.some(([v]) => v != null);
+  if (opts.freq > RRule.DAILY) return opts.bymonth == null && opts.byweekday == null && (!timed || (opts.interval ?? 1) === 1);
+  if (timed && opts.bysetpos != null) return false;
+  const days = rule.replace(/^RRULE:/i, '').split(';').filter((part) => !/^(UNTIL|COUNT|BYHOUR|BYMINUTE|BYSECOND)=/i.test(part)).join(';');
+  return rruleOccurs(days, start, allDay, 'UTC');
 }
 
 /** True for a time in the stored format (providers/types.ts): a real YYYY-MM-DD for all-day, else an
