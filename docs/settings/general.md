@@ -1,5 +1,7 @@
 # Settings → General
 
+Below **Search all settings**, tap a card name to jump to its heading. Swipe across the names on a phone. The shortcuts disappear while you search.
+
 Parent devices see both groups of cards below. Wall screens and kids' devices see only **Only on this device**: the family settings are for parents, so a device can't change the family name, timezone, weather, quote sources, appearance or night (it can still pick its own look under **Appearance on this device**, and add a new color scheme there, which is saved to the family's list).
 
 * **For the whole family**: saved on the server, so every screen and phone in the household uses them.

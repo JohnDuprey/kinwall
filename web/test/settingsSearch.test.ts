@@ -1,7 +1,7 @@
 // node --test test/ (npm test). Settings search matching, the tabs it covers, links and the open sections kept per device.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fold, linkTab, matchesAll, SEARCH_ALIASES, queryWords, readOpen, tabsShown, writeOpen } from '../src/settingsSearch.ts'
+import { fold, linkTab, matchesAll, SEARCH_ALIASES, queryWords, readOpen, showJumpChips, tabsShown, writeOpen } from '../src/settingsSearch.ts'
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) } }
 
@@ -65,4 +65,11 @@ test('aliases: what people type finds the card that holds it', () => {
   assert.ok(finds('passkeys', 'password'))
   assert.ok(finds('paired-devices', 'pair'))
   assert.ok(finds('check-ins', 'temp check')) // the old name of the check-in questions
+})
+
+test('jump chips appear on long settings tabs outside search', () => {
+  for (const tab of ['general', 'family', 'access', 'calendars']) {
+    assert.equal(showJumpChips(tab, false), tab !== 'calendars')
+    assert.equal(showJumpChips(tab, true), false)
+  }
 })

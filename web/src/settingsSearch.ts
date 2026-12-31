@@ -90,6 +90,9 @@ export function filterSettings(panel: HTMLElement, query: string): number {
 /** The tabs on screen: the picked one, or while searching every tab this device can see. */
 export const tabsShown = <T>(current: T, tabs: T[], searching: boolean): T[] => searching ? tabs : [current]
 
+export const showJumpChips = (tab: string, searching: boolean): boolean =>
+  !searching && (tab === 'general' || tab === 'family' || tab === 'access')
+
 /** Cards that moved to another tab, so older links (#/settings?tab=access&section=this-device)
  * still land on them. */
 const MOVED: Record<string, string> = { 'this-device': 'general' }
