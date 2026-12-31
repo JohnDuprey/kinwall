@@ -187,9 +187,11 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
       const to = shiftGoalDate(person.endDate, person.returnDayAway ? 0 : -1);
       return { ...person, effectiveFrom: from <= to ? from : null, effectiveTo: from <= to ? to : null };
     });
-    // A link to a trip the caller can't see was left out of its export: keep it rather than clear it.
+    // A trip the caller can't see counts as missing: it can't link to one, and a link it couldn't
+    // see (left out of its export) is kept rather than cleared. A parent's own device hides none.
     const kept = linkedTrips.get(period.id);
-    const tripId = period.tripId && tripIds.has(period.tripId) ? period.tripId : kept && hiddenTrips.has(kept) ? kept : null;
+    const linkable = (id: string | null) => !!id && tripIds.has(id) && (!hiddenTrips.has(id) || id === kept);
+    const tripId = linkable(period.tripId) ? period.tripId : kept && hiddenTrips.has(kept) ? kept : null;
     return { ...period, people, tripId, createdBy: member(period.createdBy) };
   });
   const allPeople = [...existingPeople, ...periods.flatMap(p => p.people.filter(person => person.effectiveFrom && person.effectiveTo).map(person => ({ period_id: p.id, member_id: person.memberId, start_date: person.effectiveFrom!, end_date: person.effectiveTo! })))];

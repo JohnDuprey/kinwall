@@ -83,8 +83,10 @@ all private **home and pet care** records are left out of an ordinary export.
 A connected app's export has only the trips it can open in Kinwall: a trip set to **🔒 Grown-ups
 only** or **👥 Only some people** is left out, with its stay vote, unless **Connected apps can see
 it** is on for that trip. Away days made from it are still in the file, without the trip's id or
-name. A parent's own device always exports every trip. Importing a connected app's file leaves
-those trips, their stay votes and their links on away days as they are.
+name. A parent's own device always exports every trip. Trips are restored only from a grown-up's
+own device, so a connected app's file that has any trips in it is refused (403). Without them, its
+file imports and leaves those trips, their stay votes and their links on away days as they are; it
+can't link away days to a trip it can't see.
 
 To back them up too, call `GET /api/export?includeTripDetails=1` from a grown-up's own device with
 full access (there's no button for it in the app yet). The file then has a `tripDetails` section with those

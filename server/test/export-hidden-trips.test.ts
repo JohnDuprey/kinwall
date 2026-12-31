@@ -82,11 +82,34 @@ test('export: restoring a full or an app export keeps every trip', async () => {
 
   // An app re-importing its own export: the hidden trip, its vote and its away-day link stay put.
   const partial = (await f.req('GET', '/api/export', undefined, f.app)).json;
-  partial.trips = []; // apps can't restore trips (403); the rest goes in
+  assert.ok(partial.trips.length, 'it has the trip shared with connected apps');
+  assert.equal((await f.req('POST', '/api/import', partial, f.app)).status, 403, 'a file with trips is restored only from a grown-up\'s own device');
+  partial.trips = []; // the rest of the file goes in
   const back = await f.req('POST', '/api/import', partial, f.app);
   assert.equal(back.status, 200, back.text);
   const after = await f.req('GET', '/api/export');
   for (const name of NAMES) assert.ok(after.text.includes(name), `${name} still there`);
   assert.equal(after.json.awayPeriods.find((p: any) => p.id === f.awayId).tripId, f.trip.id, 'away days keep their trip');
   assert.equal(after.json.polls.find((p: any) => p.tripId === f.trip.id)?.options.length, 2, 'the stay vote keeps its choices');
+});
+
+test('import: a connected app can\'t link away days to a trip it can\'t see', async () => {
+  const f = await fixture();
+  const template = (await f.req('GET', '/api/export')).json.awayPeriods[0];
+  const period = (id: string, tripId: string | null) => ({ ...template, id, tripId, tripTitle: null, handoffs: [], keepDue: [] });
+  const file = { ...(await f.req('GET', '/api/export', undefined, f.app)).json, trips: [], awayPeriods: [
+    period('fake-away-new-hidden', f.trip.id), // a new period pointing at the hidden trip
+    period(f.awayId, f.trip.id), // already linked to it
+    period('fake-away-new-shared', f.shared.id), // a trip the app can see
+  ] };
+  const res = await f.req('POST', '/api/import', file, f.app);
+  assert.equal(res.status, 200, res.text);
+  const links = Object.fromEntries((await f.req('GET', '/api/export')).json.awayPeriods.map((p: any) => [p.id, p.tripId]));
+  assert.equal(links['fake-away-new-hidden'], null);
+  assert.equal(links[f.awayId], f.trip.id);
+  assert.equal(links['fake-away-new-shared'], f.shared.id);
+  // A parent's own device links it as before.
+  const parent = await f.req('POST', '/api/import', { ...file, awayPeriods: [period('fake-away-parent', f.trip.id)] });
+  assert.equal(parent.status, 200, parent.text);
+  assert.equal((await f.req('GET', '/api/export')).json.awayPeriods.find((p: any) => p.id === 'fake-away-parent').tripId, f.trip.id);
 });
