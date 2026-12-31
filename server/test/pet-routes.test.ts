@@ -15,6 +15,7 @@ const NOT_MEMBERS = new Set([
   'childId', // a trip's own items, stops and stays
   'packId', // a sticker pack
   'cookBy', // a meal kit's cook-by day
+  'linkId', // a family linked in the village ("linKId" isn't a kid)
 ]);
 
 /** Where a pet is the subject, not a person acting: "METHOD /path field". */

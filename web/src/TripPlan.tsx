@@ -12,10 +12,11 @@ import { Face } from './Face'
 import { PlusIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
 import { t, tc, tn } from './i18n.ts'
-import { bookableLeg, dayPlan, flightTrack, legClock, LEG_EMOJI, longDay } from './trips.ts'
+import { bookableLeg, dayPlan, flightTrack, legClock, LEG_EMOJI, longDay, travelSummary, addedByText } from './trips.ts'
 import { Choose, errText, Faces, FlightNumberText, Labeled, Seps, useActingAs, useTripWho, ZoneField } from './tripShared.tsx'
 import { useCalendarAsk } from './TripCalendar.tsx'
 import { PlanLine, type TripApi } from './Trips.tsx'
+import { useFamilyLabel } from './useFamilyLabel.ts'
 import type { LegDetails, LegInput, LegMode, MarkKind, Trip, TripActivity, TripCan, TripItem, TripLeg } from './trip-types.ts'
 import type { EventInstance, Outing } from './types.ts'
 import type { Meal } from './meal-types.ts'
@@ -28,13 +29,23 @@ export function TravelPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const { members } = useApp()
   const [editing, setEditing] = useState<TripLeg | 'new' | null>(null)
   const ask = useCalendarAsk(t_, can, c => setEditing(trip.legs.find(l => l.id === c.id) ?? null))
+  const label = useFamilyLabel()
   const legs = [...trip.legs].sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
+  // Another family's travel (village) is theirs: after ours, under their name, never counted or booked as ours.
+  const ours = legs.filter(l => !l.shared), theirs = legs.filter(l => l.shared)
+  const family = trip.village?.by ? label(trip.village.by) : ''
   return <>
-    <div className="meals-heading"><div><h2 className="page-title">{t('Getting there')}</h2><p className="field-hint">{trip.legs.length ? `${tn(trip.legs.length, '{n} leg', '{n} legs')} · ${t('{n} booked', { n: trip.counts.legsBooked })}` : t('Flights, drives, trains and rental cars, in order.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Getting there')}</h2><p className="field-hint">{legs.length ? travelSummary(trip, family) : t('Flights, drives, trains and rental cars, in order.')}</p></div>
       {can.edit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a leg')}</button></div>}
     </div>
     {!legs.length && <p className="state-card">{can.edit ? t('Add each part of the journey: the flight out, the rental car, the drive between stops, the way home.') : t('Nothing here yet.')}</p>}
-    <ul className="trip-legs">{legs.map(l => <LegRow key={l.id} l={l} members={members} calendar={ask.status(`leg:${l.id}`)} onEdit={can.edit ? () => setEditing(l) : undefined} />)}</ul>
+    {theirs.length > 0 && ours.length > 0 && <h3 className="notes-title">{t('Our travel')}</h3>}
+    {ours.length > 0 && <ul className="trip-legs">{ours.map(l => <LegRow key={l.id} l={l} members={members} calendar={ask.status(`leg:${l.id}`)} onEdit={can.edit ? () => setEditing(l) : undefined} />)}</ul>}
+    {theirs.length > 0 && <>
+      <h3 className="notes-title">{t('Travel: {family}', { family })}</h3>
+      <ul className="trip-legs">{theirs.map(l => <LegRow key={l.id} l={l} members={members} calendar={null} />)}</ul>
+      <p className="field-hint">{t('Booking details stay with {family}.', { family })}</p>
+    </>}
     <p className="field-hint">{t('Times stay in their own time zone, and “+1” marks a next-day arrival. Booked shows only when a grown-up marks it; Kinwall doesn’t check airlines.')}</p>
     {editing && <LegSheet leg={editing === 'new' ? null : editing} t_={t_} onClose={() => setEditing(null)} onBooked={ask.booked} />}
     {ask.sheet}
@@ -47,7 +58,8 @@ function LegRow({ l, members, calendar, onEdit }: { l: TripLeg; members: ReturnT
   const label = [l.carrier, l.number].filter(Boolean).join(' ')
   const number = label ? <FlightNumberText n={flightTrack(l) ?? { label, url: null }} /> : null
   const day = l.departDate && longDay(l.departDate)
-  const badge = l.booking === 'booked' ? t('✓ Booked') : l.booking === 'canceled' ? t('✕ Canceled') : ['drive', 'other'].includes(l.mode) ? t('Plan only') : t('Not booked yet')
+  // Another family's travel has no booking state here: whether they booked it is theirs to know.
+  const badge = l.shared ? null : l.booking === 'booked' ? t('✓ Booked') : l.booking === 'canceled' ? t('✕ Canceled') : ['drive', 'other'].includes(l.mode) ? t('Plan only') : t('Not booked yet')
   return <li className="trip-leg">
     <span className="outing-emoji" aria-hidden="true">{LEG_EMOJI[l.mode]}</span>
     <div className="trip-leg-main">
@@ -59,7 +71,7 @@ function LegRow({ l, members, calendar, onEdit }: { l: TripLeg; members: ReturnT
       {(c.depart || c.arrive) && <span className="trip-leg-clock"><span className="trip-nowrap">{c.depart ?? '—'}</span>{c.arrive && <> <span className="trip-nowrap">→ {c.arrive}{c.plusDays > 0 && <span className="trip-plus" aria-label={tn(c.plusDays, 'the next day', '{n} days later')}> +{c.plusDays}</span>}</span></>}</span>}
       {l.notes && <span className="field-hint">{l.notes}</span>}
       <div className="trip-leg-more">
-      <span className="outing-tags"><span className="chip chip-static">{badge}</span>{l.memberIds.length > 0 && <span className="chip chip-static trip-going"><Faces ids={l.memberIds} members={members} /> {l.memberIds.map(id => members.find(m => m.id === id)?.name).filter(Boolean).join(', ')}</span>}</span>
+      <span className="outing-tags">{badge && <span className="chip chip-static">{badge}</span>}{l.memberIds.length > 0 && <span className="chip chip-static trip-going"><Faces ids={l.memberIds} members={members} /> {l.memberIds.map(id => members.find(m => m.id === id)?.name).filter(Boolean).join(', ')}</span>}</span>
       {l.details && (l.details.confirmation || l.details.manageUrl || l.details.notes) && <div className="trip-details">
         {l.details.confirmation && <p>🎫 {t('Confirmation: {code}', { code: l.details.confirmation })}</p>}
         {l.details.notes && <p>🔒 {l.details.notes}</p>}
@@ -140,7 +152,7 @@ function LegSheet({ leg, t_: { trip, save }, onClose, onBooked }: { leg: TripLeg
         <p className="field-hint">{t('Use the times on the ticket, in each place’s own time. Leave a zone as Not sure rather than guessing.')}</p>
         <div className="meal-form-row">{input('carrier', d.mode === 'rental' ? t('Company') : t('Airline or company'))}{d.mode !== 'drive' && d.mode !== 'rental' && input('number', t('Flight or train number'))}</div>
         <Labeled label={t('Who’s on it')}>{fid => <PickField id={fid} label={t('Who’s on it')} multiple none={t('Nobody picked')} value={d.memberIds ?? []} onChange={v => set('memberIds', v)} options={members.map(m => ({ value: m.id, label: m.name, lead: <Face m={m} /> }))} />}</Labeled>
-        <Choose<TripLeg['booking']> label={t('Booking')} value={d.booking!} onChange={v => set('booking', v)}
+        <Choose<NonNullable<TripLeg['booking']>> label={t('Booking')} value={d.booking!} onChange={v => set('booking', v)}
           options={[{ value: 'none', label: ['drive', 'other'].includes(d.mode!) ? t('Plan only') : t('Not booked yet') }, { value: 'booked', label: t('Booked') }, { value: 'canceled', label: t('Canceled') }]} />
         <div className="field"><label htmlFor={`${id}-notes`}>{t('Notes (optional)')}</label><textarea id={`${id}-notes`} maxLength={2000} placeholder={t('About 3 hours. Leave after checkout.')} value={d.notes ?? ''} onChange={e => text('notes', e.target.value)} />
           <p className="field-hint">{t('Everyone sees notes. Put confirmation numbers in booking details.')}</p></div>
@@ -168,7 +180,7 @@ export function PlanPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const day = (date: string, entries: ReturnType<typeof dayPlan>['outside']) => <section key={date} className="trip-day" aria-labelledby={`day-${date}`}>
     <h2 id={`day-${date}`}>{longDay(date)}</h2>
     {entries.length ? <ul className="trip-plan-list">{entries.map(e => {
-      if (e.kind !== 'item') return <PlanLine key={`${e.kind}-${e.id}`} e={e} />
+      if (e.kind !== 'item') return <PlanLine key={`${e.kind}-${e.id}`} e={e} by={trip.village?.by} />
       const href = hrefOf(e.item)
       return <li key={e.id} className="trip-plan-line trip-plan-tap">
         {href && !(e.item.kind !== 'activity' && e.item.missing) ? <a href={href} className="trip-plan-link"><PlanBits it={e.item} time={e.time} members={members} /></a>
@@ -186,7 +198,7 @@ export function PlanPage({ t_, can }: { t_: TripApi; can: TripCan }) {
     </div>
     {!plan.days.length && <p className="state-card">{t('Add the trip’s dates to see it day by day. Ideas can go below meanwhile.')}</p>}
     {plan.days.map(d => day(d.date, d.entries))}
-    {plan.outside.length > 0 && <section className="trip-day"><h2>{t('Outside the trip’s dates')}</h2><ul className="trip-plan-list">{plan.outside.map(e => <PlanLine key={`${e.kind}-${e.id}`} e={e} withDate />)}</ul></section>}
+    {plan.outside.length > 0 && <section className="trip-day"><h2>{t('Outside the trip’s dates')}</h2><ul className="trip-plan-list">{plan.outside.map(e => <PlanLine key={`${e.kind}-${e.id}`} e={e} withDate by={trip.village?.by} />)}</ul></section>}
     <section className="trip-day trip-ideas" aria-labelledby="trip-ideas-h">
       <h2 id="trip-ideas-h">{t('Things to do there')} <small>{t('not on a day yet')}</small></h2>
       {plan.ideas.length ? <ul className="trip-plan-list">{plan.ideas.map(it => <li key={it.id} className="trip-plan-line trip-plan-tap">
@@ -199,14 +211,16 @@ export function PlanPage({ t_, can }: { t_: TripApi; can: TripCan }) {
 }
 
 function PlanBits({ it, time, members }: { it: TripItem; time: string | null; members: ReturnType<typeof useApp>['members'] }) {
+  const label = useFamilyLabel()
   const by = it.kind === 'activity' && it.suggestedBy ? members.find(m => m.id === it.suggestedBy) : null
+  const added = it.kind === 'activity' ? it.addedBy : undefined // on a trip shared in the village: whose entry
   const stars = it.kind === 'activity' ? it.marks.filter(m => m.kind === 'really').length : 0
   const eyes = it.kind === 'activity' ? it.marks.length - stars : 0
   return <>
     <span className="trip-plan-time">{time ? formatTime(time) : ''}</span>
     <span aria-hidden="true" className="trip-plan-emoji">{it.kind === 'outing' ? '🎟' : it.kind === 'meal' ? '🍽️' : it.kind === 'event' ? '📅' : '⭐'}</span>
     <span className="trip-plan-main"><strong>{it.kind === 'activity' ? it.title : it.label}</strong>
-      <Seps items={[it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : by ? t('{name}’s idea', { name: by.name }) : t('Trip activity'),
+      <Seps items={[it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : added ? addedByText(added, !!it.date, label) : by ? t('{name}’s idea', { name: by.name }) : t('Trip activity'),
         it.kind !== 'activity' && it.missing ? t('No longer there') : null, it.kind === 'activity' && it.place, stars ? `⭐ ${stars}` : null, eyes ? `👀 ${eyes}` : null]} /></span>
   </>
 }
@@ -215,6 +229,7 @@ function PlanBits({ it, time, members }: { it: TripItem; time: string | null; me
  * Everyone marks 👀 / ⭐ as themselves. */
 function ActivitySheet({ item, date, t_: { trip, save }, can, onClose }: { item: TripActivity | null; date: string | null; t_: TripApi; can: TripCan; onClose: () => void }) {
   const { members } = useApp()
+  const label = useFamilyLabel()
   const dialog = useDialog()
   const acting = useActingAs()
   const id = useId()
@@ -228,7 +243,10 @@ function ActivitySheet({ item, date, t_: { trip, save }, can, onClose }: { item:
   const [notes, setNotes] = useState(item?.notes ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const editable = !item || can.edit
+  // On a trip shared in the village each family changes only its own entries; the family that
+  // shared the trip can also take anyone's off (server: travel.ts sharedTripGuard).
+  const editable = !item || (can.edit && item.addedBy?.mine !== false)
+  const removable = !!item && can.edit && (item.addedBy?.mine !== false || !trip.village?.by)
   const submit = async () => {
     if (!title.trim()) { setError(t('Say what it is.')); return }
     const body = { kind: 'activity' as const, title: title.trim(), place: place.trim() || null, url: url.trim() || null, notes: notes.trim() || null, ...(can.edit ? { date: day || null, time: day && time ? time : null, tz: day && time ? tz : null } : { date: null, time: null, tz: null }) }
@@ -275,7 +293,11 @@ function ActivitySheet({ item, date, t_: { trip, save }, can, onClose }: { item:
         <div className="field"><label htmlFor={`${id}-p`}>{t('Where (optional)')}</label><input id={`${id}-p`} type="text" maxLength={200} value={place} onChange={e => setPlace(e.target.value)} /></div>
         <div className="field"><label htmlFor={`${id}-u`}>{t('Link (optional)')}</label><input id={`${id}-u`} type="url" maxLength={2000} value={url} onChange={e => setUrl(e.target.value)} /></div>
         <div className="field"><label htmlFor={`${id}-n`}>{t('Notes (optional)')}</label><textarea id={`${id}-n`} maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} /></div>
-        {item && can.edit && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete from the plan…')}</button></div>}
+        {/* Our entry is sent to the group only once it's on a day (village-trips.ts). */}
+        {trip.village && item?.addedBy?.mine !== false && <p className="field-hint">{day
+          ? t('With {group}, only its name, day, time and place are shared. Notes and links stay with your family.', { group: trip.village.group.name })
+          : t('Until it’s on a day, this stays with your family. Then {group} sees its name, day, time and place. Notes and links always stay with your family.', { group: trip.village.group.name })}</p>}
+        {removable && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Delete from the plan…')}</button></div>}
       </fieldset>
       {error && <p className="field-error" role="alert">{error}</p>}
     </form> : <>
@@ -284,7 +306,9 @@ function ActivitySheet({ item, date, t_: { trip, save }, can, onClose }: { item:
         {item.place && <li><span aria-hidden="true">📍</span><span>{item.place}</span></li>}
         {item.notes && <li><span aria-hidden="true">📝</span><span>{item.notes}</span></li>}
         {item.url && <li><span aria-hidden="true">🔗</span><a href={item.url} target="_blank" rel="noopener noreferrer">{t('More info')}</a></li>}
+        {item.addedBy && !item.addedBy.mine && <li><span aria-hidden="true">🏘️</span><span>{t('Added by {family}', { family: label(item.addedBy) })}</span></li>}
       </ul>}
+      {removable && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" onClick={() => void remove()}>{t('Take it off our plan…')}</button></div>}
     </>}
   </Sheet>
 }

@@ -1,6 +1,28 @@
 import m0192 from '../migrations/0192_completion_log_progress.sql';
 import m0193 from '../migrations/0193_chore_school_days_only.sql';
 import m0194 from '../migrations/0194_phone_encryption.sql';
+import m0195 from '../migrations/0195_village.sql';
+import m0196 from '../migrations/0196_village_group_nonce.sql';
+import m0197 from '../migrations/0197_village_share_ids.sql';
+import m0198 from '../migrations/0198_village_signatures.sql';
+import m0199 from '../migrations/0199_village_trips.sql';
+import m0200 from '../migrations/0200_village_claims.sql';
+import m0201 from '../migrations/0201_village_delivery.sql';
+import m0202 from '../migrations/0202_village_group_blocks.sql';
+import m0203 from '../migrations/0203_village_limits.sql';
+import m0204 from '../migrations/0204_village_author_ids.sql';
+import m0205 from '../migrations/0205_village_write_guards.sql';
+import m0206 from '../migrations/0206_village_fair_delivery.sql';
+import m0207 from '../migrations/0207_village_fair_limits.sql';
+import m0208 from '../migrations/0208_village_counters.sql';
+import m0209 from '../migrations/0209_village_storage_bounds.sql';
+import m0210 from '../migrations/0210_village_names.sql';
+import m0211 from '../migrations/0211_village_trip_invites.sql';
+import m0212 from '../migrations/0212_village_reads.sql';
+import m0213 from '../migrations/0213_rate_limit_expiry.sql';
+import m0214 from '../migrations/0214_village_trip_rosters.sql';
+import m0215 from '../migrations/0215_village_one_trip_share.sql';
+import m0216 from '../migrations/0216_village_places.sql';
 import m0191 from '../migrations/0191_pair_unpair_proof.sql';
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
@@ -392,4 +414,26 @@ export const MIGRATIONS: Migration[] = [
   { name: '0192_completion_log_progress.sql', sql: m0192 },
   { name: '0193_chore_school_days_only.sql', sql: m0193 },
   { name: '0194_phone_encryption.sql', sql: m0194 },
+  { name: '0195_village.sql', sql: m0195 },
+  { name: '0196_village_group_nonce.sql', sql: m0196 },
+  { name: '0197_village_share_ids.sql', sql: m0197 },
+  { name: '0198_village_signatures.sql', sql: m0198 },
+  { name: '0199_village_trips.sql', sql: m0199 },
+  { name: '0200_village_claims.sql', sql: m0200 },
+  { name: '0201_village_delivery.sql', sql: m0201 },
+  { name: '0202_village_group_blocks.sql', sql: m0202 },
+  { name: '0203_village_limits.sql', sql: m0203 },
+  { name: '0204_village_author_ids.sql', sql: m0204 },
+  { name: '0205_village_write_guards.sql', sql: m0205 },
+  { name: '0206_village_fair_delivery.sql', sql: m0206 },
+  { name: '0207_village_fair_limits.sql', sql: m0207 },
+  { name: '0208_village_counters.sql', sql: m0208 },
+  { name: '0209_village_storage_bounds.sql', sql: m0209 },
+  { name: '0210_village_names.sql', sql: m0210 },
+  { name: '0211_village_trip_invites.sql', sql: m0211 },
+  { name: '0212_village_reads.sql', sql: m0212 },
+  { name: '0213_rate_limit_expiry.sql', sql: m0213 },
+  { name: '0214_village_trip_rosters.sql', sql: m0214 },
+  { name: '0215_village_one_trip_share.sql', sql: m0215 },
+  { name: '0216_village_places.sql', sql: m0216 },
 ];

@@ -4,7 +4,7 @@ import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
 import type { KinwallStatement } from '../db.ts';
-import { deviceOwner, ownDevice, requestKey, resolveKey, sha256Hex } from '../auth.ts';
+import { deviceOwner, isConnectedApp, ownDevice, requestKey, resolveKey, sha256Hex } from '../auth.ts';
 import { parseMemberIds, resolveMemberIds } from '../calendar-members.ts';
 import { getVapidPublicKey } from '../webpush.ts';
 import { nativeEndpoint, sendPush } from '../push-delivery.ts';
@@ -454,8 +454,12 @@ pushRoutes.openapi(
     const meds = await medicationFeedFilter(c);
     const who = await feedFilter(c);
     const features = await readFeatures(c.env.DB);
-    if (!features.polls) who.sql += " AND kind != 'poll'"; // polls off: their notes go with them
-    if (!features.outings) who.sql += " AND kind != 'outing'"; // outings off: the same
+    // A feature that's off takes its notes with it; village notes are only ever for parents' devices (village.ts),
+    // never a connected app: they carry other families' event titles and comments.
+    const gone = [!features.polls && 'poll', !features.outings && 'outing', (!features.village || (await requestKey(c))?.scope === 'display' || (await isConnectedApp(c))) && 'village'].filter((k): k is string => !!k);
+    if (gone.length) { who.sql += ` AND kind NOT IN (${gone.map(() => '?').join(', ')})`; who.binds.push(...gone); }
+    // A group waiting on the block question keeps its news out of the list; the question itself stays (village.ts).
+    who.sql += " AND NOT (kind = 'village' AND village_group IN (SELECT group_id FROM village_group_blocks WHERE choice IS NULL) AND NOT EXISTS (SELECT 1 FROM village_group_blocks b WHERE b.group_id = notifications.village_group AND b.family = notifications.village_origin))";
     // Newest first by day, then by insertion order: a medicine note's stored `at` is only its day.
     // Rows hidden after opening (hideLate) are made up from the next batch, so a page stays full.
     // ponytail: `before` compares stored times, so paging can repeat a medicine note at a day's edge; cursor by rowid if that matters.

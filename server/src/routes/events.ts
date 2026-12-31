@@ -1,4 +1,5 @@
 import { stored } from '../i18n.ts';
+import { ownEventChanged } from '../village.ts';
 import type { KinwallDb } from '../db.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
@@ -15,10 +16,12 @@ import { ErrorSchema, EventInputSchema, EventInstanceSchema } from '../schemas.t
 import { deterministicEventId } from '../event-id.ts';
 import { parseMemberIds } from '../calendar-members.ts';
 import { matchCategoryByKeyword, type CategoryRow } from '../calendar-categories.ts';
-import { eventWriteBlock, requestKey } from '../auth.ts';
+import { eventWriteBlock, isConnectedApp, requestKey } from '../auth.ts';
 import { defaultCalendarId } from '../default-calendar.ts';
 import { filterActive, filterShows, parseFilter } from '../calendar-filter.ts';
 import { mealLinksQuery, parseMealLinks, prepAt } from '../prepBy.ts';
+
+const execCtxOf = (c: Ctx) => { try { return c.executionCtx; } catch { return undefined; } }; // Node: no ExecutionContext
 
 export const eventsRoutes = createRouter();
 
@@ -41,6 +44,7 @@ type EventRow = {
   travel_minutes: number | null;
   remind_before_leave: number;
   busy: number; // 1 busy (default), 0 free - migration 0073
+  tz?: string | null; // another family's shared series: the time zone it repeats in (migration 0195)
 };
 
 type CalendarRow = {
@@ -449,7 +453,7 @@ async function buildCtx(db: KinwallDb, cal: CalendarRow, env: Env): Promise<Prov
 // use the provider's ids so a resync never brings them back; a local recurring event is one row, so
 // one of its occurrences is '<id>@<start>' and the series is the row itself.
 function hideKeys(row: Pick<EventRow, 'id' | 'external_id' | 'series_id' | 'rrule'>, cal: Pick<CalendarRow, 'kind'>, instStart: string): { occurrence: string; series: string | null } {
-  const localSeries = cal.kind === 'local' && !!row.rrule;
+  const localSeries = (cal.kind === 'local' || cal.kind === 'village') && !!row.rrule;
   return { occurrence: localSeries ? `${row.id}@${instStart}` : row.external_id ?? row.id, series: localSeries ? row.id : cal.kind === 'local' ? null : row.series_id };
 }
 const hiddenKey = (calendarId: string, scope: 'occurrence' | 'series', key: string) => `${calendarId}\u0000${scope}\u0000${key}`;
@@ -488,7 +492,9 @@ type HiddenReason = 'event' | 'series' | 'filter' | null;
 // they aren't read twice.
 // `purpose`: internal projections; activities keep travel/meal prep, visibility only resolves
 // hidden/filter state. The default calendar response still includes every detail and count.
-export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date, calendarId?: string, opts: { includeHidden?: boolean; rows?: EventRow[]; purpose?: 'activity' | 'visibility' } = {}) {
+// noVillage: leave out other families' events (village.ts), for connected apps (auth.ts isConnectedApp):
+// they aren't this family's to hand to an assistant.
+export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date, calendarId?: string, opts: { includeHidden?: boolean; rows?: EventRow[]; purpose?: 'activity' | 'visibility'; noVillage?: boolean } = {}) {
   // calendars, household timezone, member colors and categories (for keyword matching) are
   // independent reads - one batch.
   const calendarsStmt = calendarId
@@ -512,14 +518,16 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
   const categories = categoriesRes.results as unknown as CategoryRow[];
   const filters = new Map(calendars.map((cal) => [cal.id, parseFilter(cal.filter)]));
 
+  const pendingCalendars = new Set(!opts.noVillage && calendars.some((cal) => cal.kind === 'village') ? (await db.prepare('SELECT calendar_id FROM village_groups WHERE id IN (SELECT group_id FROM village_group_blocks WHERE choice IS NULL)').all<{ calendar_id: string }>()).results.map((r) => r.calendar_id) : []);
   // Expand and check overlap before fetching details, so ended repeats and long events do not
   // bring their history along. Reuse these instances below (including exact local hidden keys).
   const instances: { row: EventRow; cal: CalendarRow; start: string; end: string; occurrenceStart: string | null }[] = [];
   for (const row of opts.rows ?? eventRowsFrom(eventRes)) {
     const cal = calById.get(row.calendar_id);
-    if (!cal) continue;
-    if (cal.kind === 'local' && row.rrule) {
-      for (const inst of expand(row.rrule, row.start, row.end, !!row.all_day, tz, fromDate, toDate)) {
+    if (!cal || pendingCalendars.has(cal.id) || (opts.noVillage && cal.kind === 'village')) continue;
+    if (cal.kind === 'village' && row.rrule && !isValidRrule(row.rrule)) continue;
+    if ((cal.kind === 'local' || cal.kind === 'village') && row.rrule) { // a village event repeats like ours: one row (village.ts)
+      for (const inst of expand(row.rrule, row.start, row.end, !!row.all_day, row.tz || tz, fromDate, toDate)) {
         instances.push({ row, cal, ...inst, occurrenceStart: inst.start });
       }
     } else {
@@ -558,6 +566,7 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
     ] : []),
     ...(!visibilityOnly ? [mealLinksQuery(db, ids)] : []),
     db.prepare("SELECT calendar_id, scope, key FROM event_hidden WHERE (calendar_id, scope, key) IN (SELECT value->>'calendarId', value->>'scope', value->>'key' FROM json_each(?))").bind(hiddenRefs),
+    db.prepare('SELECT event_id, occurrence FROM village_cancelled WHERE event_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)), // village.ts: one meeting of a shared series called off
   ]);
   const [overridesRes, seriesOverridesRes, categoryOverridesRes, categorySeriesOverridesRes] = details;
   const empty = { results: [] as unknown[] };
@@ -567,6 +576,8 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
   const notesRes = includeCounts ? details[detailIndex++] : empty;
   const mealsRes = visibilityOnly ? empty : details[detailIndex++];
   const hiddenRes = details[detailIndex];
+  const cancelledRes = details[detailIndex + 1];
+  const cancelledSet = new Set((cancelledRes.results as { event_id: string; occurrence: string }[]).map((r) => instanceKey(r.event_id, r.occurrence)));
   const hiddenSet = new Set((hiddenRes.results as { calendar_id: string; scope: 'occurrence' | 'series'; key: string }[]).map((r) => hiddenKey(r.calendar_id, r.scope, r.key)));
   const noteCounts = new Map((notesRes.results as { target_id: string; n: number }[]).map((r) => [r.target_id, r.n]));
   const linkedCounts = new Map((linkedRes.results as { event_id: string; n: number }[]).map((r) => [r.event_id, r.n]));
@@ -575,7 +586,7 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
   const seriesOverrides = buildSeriesOverrideMap(seriesOverridesRes.results as SeriesOverrideRow[]);
   const categoryOverrides = buildCategoryOverrideMap(categoryOverridesRes.results as CategoryOverrideRow[]);
   const categorySeriesOverrides = buildCategorySeriesOverrideMap(categorySeriesOverridesRes.results as CategorySeriesOverrideRow[]);
-  const out: (ReturnType<typeof instanceFrom> & { hidden: HiddenReason })[] = [];
+  const out: (ReturnType<typeof instanceFrom> & { hidden: HiddenReason; cancelled?: true })[] = [];
   // Hidden on its own or with its series, else by its calendar's filter (which needs the resolved category).
   const push = (row: EventRow, cal: CalendarRow, inst: ReturnType<typeof instanceFrom>) => {
     const keys = hideKeys(row, cal, inst.start);
@@ -583,7 +594,7 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
       : hiddenSet.has(hiddenKey(cal.id, 'occurrence', keys.occurrence)) ? 'event'
       : filterShows(filters.get(cal.id)!, inst) ? null : 'filter';
     if (hidden && !opts.includeHidden) return;
-    out.push({ ...inst, hidden });
+    out.push({ ...inst, hidden, ...(cancelledSet.has(instanceKey(row.id, inst.start)) ? { cancelled: true } : {}) });
   };
 
   for (const { row: storedRow, cal, start, end, occurrenceStart } of instances) {
@@ -610,7 +621,7 @@ export async function eventInstances(db: KinwallDb, fromDate: Date, toDate: Date
 /** notify.ts reads event rows itself (reminders, transitions, Live Activities, the daily summary):
  * the (event id, start) keys of the instances in [from, to) the family doesn't see, to skip. */
 export async function hiddenInstanceKeys(db: KinwallDb, fromDate: Date, toDate: Date, rows: EventRow[]): Promise<Set<string>> {
-  return new Set((await eventInstances(db, fromDate, toDate, undefined, { includeHidden: true, rows, purpose: 'visibility' })).filter((ev) => ev.hidden).map((ev) => instanceKey(ev.id, ev.start)));
+  return new Set((await eventInstances(db, fromDate, toDate, undefined, { includeHidden: true, rows, purpose: 'visibility' })).filter((ev) => ev.hidden || ev.cancelled).map((ev) => instanceKey(ev.id, ev.start)));
 }
 export const instanceKey = (id: string, start: string) => `${id}\u0000${start}`;
 
@@ -646,7 +657,7 @@ eventsRoutes.openapi(
     if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) return c.json({ error: 'from and to must be ISO dates or date-times' }, 400);
     if (toDate.getTime() - fromDate.getTime() > MAX_RANGE_DAYS * 86400000) return c.json({ error: `from and to can be at most ${MAX_RANGE_DAYS} days apart` }, 400);
     if (includeHidden === 'true' && (await requestKey(c))?.scope !== 'admin') return c.json({ error: "Only parents' devices can see hidden events." }, 403);
-    let filtered = await eventInstances(c.env.DB, fromDate, toDate, calendarId, { includeHidden: includeHidden === 'true' });
+    let filtered = await eventInstances(c.env.DB, fromDate, toDate, calendarId, { includeHidden: includeHidden === 'true', noVillage: await isConnectedApp(c) });
     if (memberId) filtered = filtered.filter((ev) => ev.memberIds.includes(memberId));
     return c.json(filtered, 200);
   },
@@ -845,7 +856,7 @@ async function loadEventAndCalendar(db: KinwallDb, id: string): Promise<{ row: E
  * One hidden occurrence of a repeating Kinwall event leaves the event itself (its other days) in view. */
 async function hiddenFromFamily(db: KinwallDb, row: EventRow, cal: CalendarRow): Promise<boolean> {
   const keys = hideKeys(row, cal, row.start);
-  const oneOfMany = cal.kind === 'local' && !!row.rrule;
+  const oneOfMany = (cal.kind === 'local' || cal.kind === 'village') && !!row.rrule;
   const hidden = await db
     .prepare("SELECT 1 FROM event_hidden WHERE calendar_id = ? AND ((scope = 'series' AND key = ?) OR (scope = 'occurrence' AND key = ?))")
     .bind(cal.id, keys.series, oneOfMany ? null : keys.occurrence)
@@ -882,7 +893,7 @@ eventsRoutes.openapi(
   async (c) => {
     const { id } = c.req.valid('param');
     const found = await loadEventAndCalendar(c.env.DB, id);
-    if (!found || (await hiddenFromDisplay(c, id, found))) return c.json({ error: 'not found' }, 404);
+    if (!found || (found.cal.kind === 'village' && await c.env.DB.prepare('SELECT 1 FROM village_groups WHERE calendar_id = ? AND id IN (SELECT group_id FROM village_group_blocks WHERE choice IS NULL)').bind(found.cal.id).first()) || (found.cal.kind === 'village' && found.row.rrule && !isValidRrule(found.row.rrule)) || (await hiddenFromDisplay(c, id, found)) || (found.cal.kind === 'village' && (await isConnectedApp(c)))) return c.json({ error: 'not found' }, 404);
     const { memberColors, categories, defaultReminderMinutes } = await colorsAndCategories(c.env.DB);
     const { override, seriesOverride, categoryOverride, categorySeriesOverride, travel } = await remoteOverrides(c.env.DB, found.cal, found.row.external_id, found.row.series_id);
     return c.json(
@@ -928,12 +939,21 @@ eventsRoutes.openapi(
 );
 
 /** PATCH /api/events/{id} (also how a meal keeps the event it created in step). */
+// An event we shared with a village group is on other families' calendars too: a wall screen or a
+// kid's device (display keys, which may otherwise edit events) can't change or delete it for them.
+const SHARED_FROM_WALL = stored('error', 'Other families see this event. Change it from a parent’s device.');
+async function sharedFromWall(c: Ctx, cal: Pick<CalendarRow, 'kind'>, id: string): Promise<boolean> {
+  if (cal.kind !== 'local' || (await requestKey(c))?.scope !== 'display') return false;
+  return !!(await c.env.DB.prepare("SELECT 1 FROM village_events WHERE event_id = ? AND owner IS NULL AND kind = 'event'").bind(id).first());
+}
+
 export async function updateEvent(c: Ctx, id: string, body: z.infer<typeof EventPatchSchema>): Promise<Fail<400 | 403 | 404 | 502> | { row: EventRow; cal: CalendarRow; lookups?: Awaited<ReturnType<typeof colorsAndCategories>> }> {
   const found = await loadEventAndCalendar(c.env.DB, id);
   if (!found) return { error: 'not found', status: 404 };
   const { row, cal } = found;
   const block = await eventWriteBlock(c, [cal]);
   if (block) return { error: block, status: 403 };
+  if ([body.title, body.start, body.end, body.allDay, body.location, body.rrule].some((v) => v !== undefined) && (await sharedFromWall(c, cal, id))) return { error: SHARED_FROM_WALL, status: 403 };
 
   const otherFieldsPresent =
     body.title !== undefined ||
@@ -1089,6 +1109,8 @@ export async function updateEvent(c: Ctx, id: string, body: z.infer<typeof Event
     };
   }
   emit(c, 'events.changed', { calendarId: cal.id });
+  // Shared with a village group: the other families see a change to what they're sent (village.ts eventMessage).
+  if (cal.kind === 'local' && [body.title, body.start, body.end, body.allDay, body.location, body.rrule].some((v) => v !== undefined)) await ownEventChanged(c.env, execCtxOf(c), id, false);
   return { row: updatedRow, cal, lookups };
 }
 
@@ -1122,6 +1144,7 @@ export async function deleteEvent(c: Ctx, id: string): Promise<Fail<400 | 403 | 
   const { row, cal } = found;
   const block = await eventWriteBlock(c, [cal]);
   if (block) return { error: block, status: 403 };
+  if (await sharedFromWall(c, cal, id)) return { error: SHARED_FROM_WALL, status: 403 };
 
   if (cal.kind !== 'local') {
     const provider = getProvider(cal.kind as 'ics' | 'google' | 'microsoft' | 'caldav');
@@ -1145,6 +1168,7 @@ export async function deleteEvent(c: Ctx, id: string): Promise<Fail<400 | 403 | 
     c.env.DB.prepare('DELETE FROM event_hidden WHERE calendar_id = ? AND (key = ? OR substr(key, 1, ?) = ?)').bind(cal.id, cal.kind === 'local' ? id : '', id.length + 1, cal.kind === 'local' ? `${id}@` : ''),
   ]);
   emit(c, 'events.changed', { calendarId: cal.id });
+  if (cal.kind === 'local') await ownEventChanged(c.env, execCtxOf(c), id, true); // and leaves the village groups it was shared with
   return { ok: true };
 }
 

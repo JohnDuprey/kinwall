@@ -124,6 +124,7 @@ export interface Features {
   upkeep: boolean // Home upkeep: the tab, its jobs in Due soon, its reminders, chores and supplies (on unless turned off; its routes answer 404 while off)
   school: boolean // School: the tab and its routes (off until a family turns it on; its routes answer 404 while off)
   trips: boolean // Trips: the tab, its Board line and trip polls (off until a family turns it on; its routes answer 404 while off). Away days work either way.
+  village: boolean // Village: linking with other families to share events with groups of them (off until a family turns it on; its routes answer 404 while off)
   checkIns: boolean // Temp check, goal checks, the energy battery, journals and Insights; check-in points need it too
 }
 
@@ -425,7 +426,7 @@ export interface MedicationHistory {
   days: { date: string; doses: { medicationId: string; time: string; dueAt: string; status: DoseStatus; startedAt: string | null; at: string | null; late: boolean; by: string | null; edited: boolean; snoozedUntil?: string | null }[] }[]
 }
 
-export type CalendarKind = 'local' | 'ics' | 'google' | 'microsoft' | 'caldav'
+export type CalendarKind = 'local' | 'ics' | 'google' | 'microsoft' | 'caldav' | 'village' // village: a village group's events from other families (read-only)
 
 export interface CalendarEntry {
   id: string
@@ -481,6 +482,7 @@ export interface EventInstance {
   cookIds?: string[] // a meal's event: who's cooking, the people the prep countdown is for (older servers: cookId)
   /** The planned meal it's linked to (GET /api/events only), for the calendar's 🍽 marker; meal-date.ts mealEventStatus. */
   meal?: { id: string; status: 'planned' | 'prepared'; mealKind: 'recipe' | 'freeform' | 'dining_out'; restaurantId: string | null; orderType?: 'dine_in' | 'pickup' | 'delivery' | null; eaterCount: number; orderCount: number } | null
+  cancelled?: boolean // one occurrence of a repeating village event, called off by the family that shared it
   hidden?: 'event' | 'series' | 'filter' | null // why the family doesn't see it (only with includeHidden, on parents' devices)
 }
 
@@ -1419,4 +1421,19 @@ export interface Wrapped {
   pets: { memberId: string; tasks: number }[] | null
   home: { jobs: number; spentCents: number } | null
   checkIns: { days: number } | null
+}
+// The village (server: routes/village.ts): other families linked with this one, and groups of them.
+export type VillageAnswer = 'yes' | 'maybe' | 'no'
+export type VillageFamily = { url: string; name: string }
+export type VillageLink = { id: string; url: string; name: string; status: 'confirm' | 'waiting' | 'linked' | 'blocked'; createdAt: string }
+export type VillageGroup = { id: string; name: string; color: string; emoji: string | null; mine: boolean; families: VillageFamily[]; linkIds: string[]; categoryId: string | null; calendarId: string | null }
+export type Village = { blocks?: { groupId: string; family: string; name: string; choice: 'stay' | null }[]; address: string | null; name: string; nameConfirmed: boolean; links: VillageLink[]; invites: { id: string; expiresAt: string }[]; groups: VillageGroup[] }
+export type EventVillage = {
+  shared: { id: string; group: Pick<VillageGroup, 'id' | 'name' | 'color' | 'emoji'>; by: VillageFamily | null; via?: VillageFamily | null } | null
+  rsvps: { family: VillageFamily; mine: boolean; answer: VillageAnswer }[]
+  comments: { id: string; family: VillageFamily; mine: boolean; author: string | null; body: string; createdAt: string }[]
+  canShare: boolean
+  cancelled: boolean
+  unread: number // other families' messages newer than this person's (or device's) read mark, kept on our server only
+  readAt: string | null
 }

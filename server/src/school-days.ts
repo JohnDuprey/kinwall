@@ -142,7 +142,9 @@ export async function loadSchoolDays(db: KinwallDb, from: string, to: string, me
   const settings = parseSchoolSettings(settingsRows.get('school'), isLang(lang) ? lang : 'en');
   const tz = settingsRows.get('timezone') ?? hostTimezone();
   const rows = (kidsRes.results as KidRow[]).filter(r => !memberIds || memberIds.includes(r.member_id));
-  const calendars = [...new Set(rows.flatMap(r => parse<string[]>(r.calendar_ids, [])))];
+  const picked = [...new Set(rows.flatMap(r => parse<string[]>(r.calendar_ids, [])))];
+  // Never a village group's calendar (other families' events), even one picked before the route refused it.
+  const calendars = picked.length ? (await db.prepare("SELECT id FROM calendars WHERE kind != 'village' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(picked)).all<{ id: string }>()).results.map(r => r.id) : [];
   const events = new Map<string, DayEvent[]>();
   const add = (cal: string, e: DayEvent) => events.set(cal, [...(events.get(cal) ?? []), e]);
   if (calendars.length) {

@@ -17,41 +17,47 @@ import Sheet from './Sheet.tsx'
 import PickField from './PickField.tsx'
 import { BackButton, EmptyState, PageHeading } from './PageHeading.tsx'
 import { Face } from './Face'
-import { ChevronRight, PlusIcon } from './icons.tsx'
+import { ArchiveIcon, BanIcon, ChevronRight, EditIcon, LogOutIcon, PlusIcon, TrashIcon, UndoIcon, UnlinkIcon, UsersIcon } from './icons.tsx'
 import { formatTime } from './timeFormat.ts'
 import { t, tn } from './i18n.ts'
-import { hashQuery } from './hashQuery.ts'
+import { hashQuery, withHashParam } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
-import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
+import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, addedByText, ownTravel, tripActions, theirEntry, toggledAt, travelSummary, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
 import { CARE_EMOJI, dayPlan, legCalendarGap, stayCalendarGap, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripDraft, tripSections, tripWhen } from './trips.ts'
 import { Choose, errText, Faces, FlightNumberText, Labeled, Seps, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
+import { PlacesPage, WhosComing } from './TripPlaces.tsx'
 import { StopsPage, stopsSummary } from './TripStops.tsx'
 import { PlanPage, TravelPage } from './TripPlan.tsx'
 import { CarePage } from './TripCare.tsx'
 import { CalendarCheck, notEveryoneNote, useWritableCalendars } from './TripCalendar.tsx'
 import { tripClock } from './travelContext.ts'
 import { tzName } from './timezone.ts'
-import type { List } from './types.ts'
+import type { List, VillageFamily } from './types.ts'
 import type { DateChangePreview, MarkKind, TripAudience, Trip, TripStatus, TripSummary } from './trip-types.ts'
 import './meals.css'
 import './outings.css'
 import './trips.css'
 import { familyOf } from './family.ts'
+import { FamiliesPage, LeaveTripSheet, ShareTripSheet, TripAnswerCard, TripInvites, TripMessages, messagesLink, useTripTalk, stopSharingTrip, TripVillageSection } from './Village.tsx'
+import { familiesLine } from './tripFamilies.ts'
+import { useFamilyLabel } from './useFamilyLabel.ts'
 
-export type TripPart = 'stops' | 'stays' | 'travel' | 'plan' | 'care' | 'lists' | 'packing' | 'calendar' | 'details'
-const PARTS: TripPart[] = ['stops', 'stays', 'travel', 'plan', 'care', 'lists', 'packing', 'calendar', 'details']
+export type TripPart = 'stops' | 'stays' | 'travel' | 'plan' | 'care' | 'lists' | 'packing' | 'calendar' | 'details' | 'families' | 'places'
+const PARTS: TripPart[] = ['stops', 'stays', 'travel', 'plan', 'care', 'lists', 'packing', 'calendar', 'details', 'families', 'places']
 
 /** Where the address points: the list, a trip (#/trips?trip=<id>) or one of its parts (&part=stays). */
-function readRoute(): { trip: string | null; part: TripPart | null } {
-  if (!location.hash.startsWith('#/trips')) return { trip: null, part: null }
+function readRoute(): { trip: string | null; part: TripPart | null; place: string | null } {
+  if (!location.hash.startsWith('#/trips')) return { trip: null, part: null, place: null }
   const q = hashQuery(location.hash)
   const part = q.get('part') as TripPart | null
-  return { trip: q.get('trip'), part: part && PARTS.includes(part) ? part : null }
+  // A message notice (&messages=1) opens the trip with its messages, once.
+  if (q.get('messages') && q.get('trip')) { messagesLink.pending = q.get('trip'); history.replaceState(null, '', withHashParam(location.hash, 'messages', null)) }
+  return { trip: q.get('trip'), part: part && PARTS.includes(part) ? part : null, place: q.get('place') }
 }
 /** Goes to the list, a trip or a part: a real address, so Back steps out again. */
-export const tripHref = (trip?: string | null, part?: TripPart | null) =>
-  trip ? `#/trips?${new URLSearchParams({ trip, ...(part && { part }) })}` : '#/trips'
+export const tripHref = (trip?: string | null, part?: TripPart | null, place?: string) =>
+  trip ? `#/trips?${new URLSearchParams({ trip, ...(part && { part }), ...(place && { place }) })}` : '#/trips'
 
 export const STATUS: Record<TripStatus, { emoji: string; label: () => string }> = {
   idea: { emoji: '💭', label: () => t('Idea') },
@@ -76,7 +82,7 @@ export default function Trips() {
     window.addEventListener('hashchange', read)
     return () => window.removeEventListener('hashchange', read)
   }, [])
-  return route.trip ? <TripPage key={route.trip} id={route.trip} part={route.part} /> : <TripList />
+  return route.trip ? <TripPage key={route.trip} id={route.trip} part={route.part} place={route.place} /> : <TripList />
 }
 
 /** The trips, kept fresh: on a change, on the app's refresh, never while Trips is off. */
@@ -97,7 +103,8 @@ export function useTrips() {
 
 function TripList() {
   const who = useTripWho()
-  const { members } = useApp()
+  const { members, settings } = useApp()
+  const [tick] = useTripsTick()
   const { trips, loaded, error, retry } = useTrips()
   const [view, setView] = useState<'ideas' | 'upcoming' | 'past'>('upcoming')
   const [adding, setAdding] = useState(false)
@@ -112,6 +119,7 @@ function TripList() {
     <PageHeading title={t('Trips')} hint={t('Plan trips together, from “someday” to the drive home.')} add={who.parent ? { label: t('Add trip'), onClick: () => setAdding(true) } : null} />
     <Segmented tabs idBase="trips-tab" label={t('Trips sections')} value={view} onChange={setView}
       options={[{ key: 'ideas', label: t('Ideas') }, { key: 'upcoming', label: t('Upcoming') }, { key: 'past', label: t('Past') }]} />
+    {who.parent && settings.features.village && <TripInvites tick={tick} onAccepted={id => { tripsChanged(); location.hash = tripHref(id) }} />}
     <section role="tabpanel" aria-labelledby={`trips-tab-${view}`}>
       {error && <LoadError what="trips" error={error} onRetry={retry} />}
       {!loaded && !error ? <p role="status">{t('Loading trips…')}</p> : <>
@@ -198,6 +206,15 @@ function useTrip(id: string) {
     return () => window.removeEventListener('storage', onStorage)
   }, [retry]) // eslint-disable-line react-hooks/exhaustive-deps -- forget reads refs
   const { trip, error, stale } = tripFor(load, id)
+  // Just accepted another family's trip: read again every few seconds until their plan arrives.
+  // ponytail: quick re-reads stop after two minutes (a sharer offline for longer), then the usual poll fills it in.
+  const waiting = !!trip?.village?.waiting
+  useEffect(() => {
+    if (!waiting) return
+    const started = Date.now()
+    const timer = setInterval(() => { if (Date.now() - started > 120_000) clearInterval(timer); else retry() }, 4000)
+    return () => clearInterval(timer)
+  }, [waiting, id]) // eslint-disable-line react-hooks/exhaustive-deps -- retry only bumps a tick
   const save: TripApi['save'] = async (work, done) => {
     if (!trip) return false
     setBusy(true)
@@ -212,7 +229,7 @@ function useTrip(id: string) {
       if (!still()) { forget(); return false }
       toast(errText(e, t('Could not save.')), true)
       const status = (e as { status?: number }).status
-      if (status === 409) retry()
+      if (status === 409 || status === 429) retry() // changed meanwhile, or refused: show it as it is now
       if (status === 403 || status === 404) setLoad(prev => tripFailed(prev, id, e))
       return false
     } finally { setBusy(false) }
@@ -220,9 +237,10 @@ function useTrip(id: string) {
   return { trip, missing: error, stale, retry, save, busy }
 }
 
-function TripPage({ id, part }: { id: string; part: TripPart | null }) {
+function TripPage({ id, part, place }: { id: string; part: TripPart | null; place: string | null }) {
   const { trip, missing, stale, retry, save, busy } = useTrip(id)
   const who = useTripWho()
+  const { settings } = useApp()
   if (missing && !trip) {
     const gone = (missing as { status?: number }).status === 404
     return <div className="meals-view outings-view trips-view scroll-y">
@@ -234,34 +252,51 @@ function TripPage({ id, part }: { id: string; part: TripPart | null }) {
   const api_: TripApi = { trip, save, busy }
   const can = trip.can ?? { edit: who.parent, addStays: who.parent, choose: who.parent, suggest: true, vote: who.parent || (!!who.kidId && trip.memberIds.includes(who.kidId)) }
   const staleNote = stale && <div className="state-card" role="alert">{t('Couldn’t refresh this trip. What’s shown may be out of date.')} <button className="btn btn-secondary trip-fit" onClick={retry}>{t('Try again')}</button></div>
-  const back = part ? <BackButton href={tripHref(trip.id)} label={`${trip.emoji ? `${trip.emoji} ` : ''}${trip.title}`} /> : <BackButton href={tripHref()} label={t('Trips')} />
+  const villageOn = who.parent && !!settings.features.village
+  const back = part === 'places' ? <BackButton {...(place ? { href: tripHref(trip.id, 'places'), label: t('Pick a place together') } : { href: tripHref(trip.id, 'stays'), label: t('Places to stay') })} /> : part ? <BackButton href={tripHref(trip.id)} label={`${trip.emoji ? `${trip.emoji} ` : ''}${trip.title}`} /> : <BackButton href={tripHref()} label={t('Trips')} />
   return <div className="meals-view outings-view trips-view trip-page scroll-y">
     {back}
     {staleNote}
     {part === 'stops' ? <StopsPage t_={api_} canEdit={can.edit} />
       : part === 'stays' ? <StaysPage t_={api_} can={can} />
+      : part === 'places' ? <PlacesPage t_={api_} placeId={place} />
       : part === 'travel' ? <TravelPage t_={api_} can={can} />
       : part === 'plan' ? <PlanPage t_={api_} can={can} />
       : part === 'care' ? <CarePage t_={api_} />
       : (part === 'lists' || part === 'packing') ? <TripListsPage t_={api_} canEdit={can.edit} />
       : part === 'calendar' && can.edit ? <CalendarPage t_={api_} />
       : part === 'details' && can.edit ? <DetailsPage t_={api_} />
+      : part === 'families' && villageOn ? <FamiliesPage t_={api_} />
       : <Overview t_={api_} canEdit={can.edit} />}
   </div>
 }
 
+const BOOKABLE: string[] = ['flight', 'train', 'bus', 'ferry', 'rental'] // legs someone books (a drive isn't)
+
 /** The trip's overview: header and status, today on the trip (while it's under way), what's next,
  * what needs a decision, then one row per part. */
-function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit: boolean }) {
+function Overview({ t_: { trip, save, busy }, canEdit: canEditParts }: { t_: TripApi; canEdit: boolean }) {
   const who = useTripWho()
+  const label = useFamilyLabel()
+  // Another family's trip shared with us (village): its name, dates and plan are theirs to change.
+  const theirs = !!trip.village?.by
+  const canEdit = canEditParts && !theirs
   const { members, settings, toast } = useApp()
   const dialog = useDialog()
   const [editing, setEditing] = useState(false)
   const [clockEdit, setClockEdit] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [talk, setTalk] = useTripTalk(trip, who.parent && !!settings.features.village)
   const now = useMinute()
   // Today on the trip: the clock where the family is (a stop's or a leg's zone), else home's. Away
   // days and care keep home dates.
-  const clock = tripClock(trip, now, who.tz)
+  // Another family's travel and stays (village) are theirs: nothing here is worked out from them
+  // (Next up, decisions, tonight, the travel-day clock). Their stops stay: that's where the trip goes.
+  const own = ownTravel(trip)
+  const family = trip.village?.by ? label(trip.village.by) : ''
+  const clock = tripClock(own, now, who.tz)
   const phase = tripPhase(trip, clock.today)
   const plan = dayPlan(trip)
   const going = trip.memberIds.length === familyOf(members).length && familyOf(members).length > 1 ? t('Everyone going') : trip.memberIds.length ? tn(trip.memberIds.length, '{n} going', '{n} going') : t('Nobody picked yet')
@@ -273,7 +308,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
     }
   }
   const decisions: { key: string; emoji: string; title: string; sub: string; href: string; action: string }[] = []
-  for (const g of trip.stayGroups) {
+  for (const g of own.stayGroups) {
     const n = tally(g)
     if (g.poll?.status === 'open' && n) {
       const lead = n.leaders.length === 1 ? g.options.find(o => o.id === n.leaders[0])?.name : null
@@ -282,7 +317,7 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
       decisions.push({ key: `pick-${g.id}`, emoji: '🏠', title: t('Choose where to stay in {place}', { place: g.label }), sub: tn(g.options.length, '{n} place to compare', '{n} places to compare'), href: tripHref(trip.id, 'stays'), action: t('Open') })
     }
   }
-  if (canEdit) for (const l of trip.legs) if (l.booking === 'none' && ['flight', 'train', 'bus', 'ferry', 'rental'].includes(l.mode)) {
+  if (canEdit) for (const l of own.legs) if (l.booking === 'none' && BOOKABLE.includes(l.mode)) {
     decisions.push({ key: `leg-${l.id}`, emoji: LEG_EMOJI[l.mode], title: t('{leg} isn’t booked yet', { leg: l.title || [l.from, l.to].filter(Boolean).join(' → ') || t('A leg') }), sub: l.departDate ? tripWhen({ startDate: l.departDate, endDate: null, dateNote: null }) : t('No date yet'), href: tripHref(trip.id, 'travel'), action: t('Open') })
   }
   if (trip.canEditCare && phase !== 'past') for (const c of trip.care ?? []) if (c.status === 'needed') {
@@ -297,28 +332,45 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
   // next leg leaving today, even when an untimed check-out is next on the plan).
   const depart = phase === 'underway' ? departureCard(entries, departureNext(entries, now, clock), now, clock.today) : departureCard(entries, next, now, clock.today)
   const departCard = depart ? <DepartureNext c={depart} /> : null
-  const checks = trip.status !== 'idea' && trip.startDate && !trip.canceledAt ? trip.checks ?? null : null
-  const stays = trip.stayGroups.map(g => {
+  // Worth a look: only when there's something (on their trip, only what we can change: the server's checks).
+  const checks = trip.status !== 'idea' && trip.startDate && !trip.canceledAt && trip.checks?.length ? trip.checks : null
+  // The chosen place by its own name (what both families see), else the stop it's for.
+  const stays = own.stayGroups.map(g => {
     const chosen = g.options.find(o => o.id === g.chosenOptionId)
     const state = chosen?.booking === 'booked' ? t('✓ Booked') : chosen?.booking === 'confirmed_family' ? t('🏡 Confirmed with family') : chosen ? t('★ Chosen') : g.poll?.status === 'open' ? t('voting') : g.options.length ? tn(g.options.length, '{n} idea', '{n} ideas') : t('nothing yet')
-    return `${g.label} ${state}`
+    return `${chosen?.name ?? g.label} ${state}`
   })
+  const theirStops = trip.counts.sharedStops ?? 0
+  // Where the family that shared the trip is staying, by the chosen place's name (only chosen ones are sent).
+  const theirNames = trip.stayGroups.filter(g => g.shared).map(g => g.options.find(o => o.id === g.chosenOptionId)?.name ?? g.label)
+  const theirStays = theirNames.length ? t('{family}: {places}', { family, places: theirNames.join(', ') }) : null
   const onCal = (trip.calendar.span ? 1 : 0) + trip.calendar.items.filter(i => i.link.state === 'added').length
-  const rows: { part: TripPart | 'away'; emoji: string; title: string; sub: string; href: string }[] = [
-    ...(canEdit || trip.stops.length ? [{ part: 'stops' as const, emoji: '📍', title: t('Stops'), sub: stopsSummary(trip) ? `${tn(trip.stops.length, '{n} stop', '{n} stops')} · ${stopsSummary(trip)}` : t('One place, or add stops for a road trip'), href: tripHref(trip.id, 'stops') }] : []),
-    { part: 'stays', emoji: '🏠', title: t('Places to stay'), sub: stays.length ? [trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') : null, ...stays].filter(Boolean).join(' · ') : t('None yet'), href: tripHref(trip.id, 'stays') },
-    { part: 'travel', emoji: '🧭', title: t('Getting there'), sub: trip.legs.length ? [tn(trip.legs.length, '{n} leg', '{n} legs'), t('{n} booked', { n: trip.counts.legsBooked }), t('times in each place’s own time zone')].join(' · ') : t('No legs yet'), href: tripHref(trip.id, 'travel') },
-    { part: 'plan', emoji: '🗓️', title: t('Day plan'), sub: [plan.days.length ? tn(plan.days.length, '{n} day', '{n} days') : t('No dates yet'), tn(trip.counts.planned, '{n} thing planned', '{n} things planned'), tn(trip.counts.ideas, '{n} idea to sort', '{n} ideas to sort')].join(' · '), href: tripHref(trip.id, 'plan') },
-    ...(trip.canSeeCare ? [{ part: 'care' as const, emoji: '🐾', title: t('Home and pet care'), sub: `🔒 ${careSummary(trip.care ?? [], !!trip.careUnavailable)}`, href: tripHref(trip.id, 'care') }] : []),
-    { part: 'lists', emoji: '📋', title: t('Lists'), sub: trip.packingListIds.length ? tn(trip.packingListIds.length, '{n} linked list', '{n} linked lists') : t('Packing, groceries and things to do'), href: tripHref(trip.id, 'lists') },
-    ...(canEdit ? [
-      { part: 'calendar' as const, emoji: '📅', title: t('On our calendar'), sub: onCal ? tn(onCal, '{n} event added', '{n} events added') : t('Not added yet · you choose what goes on'), href: tripHref(trip.id, 'calendar') },
-      { part: 'details' as const, emoji: '🔒', title: t('Booking details'), sub: [trip.detailsAudience === 'everyone' ? t('Everyone in the family') : t('Grown-ups only'), trip.detailsOnWall ? t('on the wall') : t('not on the wall')].join(' · '), href: tripHref(trip.id, 'details') },
-      { part: 'away' as const, emoji: '✈️', title: t('Away days'), sub: trip.awayPeriodIds.length ? tn(trip.awayPeriodIds.length, '{n} set up', '{n} set up') : t('Not set up'), href: trip.awayPeriodIds.length === 1 ? `#/away?period=${encodeURIComponent(trip.awayPeriodIds[0])}` : `#/away?trip=${encodeURIComponent(trip.id)}` },
+  // The four parts people open most are tiles; the rest are small links under them, each keeping the
+  // state worth knowing at a glance (already on the calendar, away days set up).
+  const tiles: { part: TripPart; emoji: string; title: string; sub: string; href: string }[] = [
+    // Captions short enough for one line on a phone: no day count, and no "0 ideas" or "0 booked".
+    { part: 'plan', emoji: '🗓️', title: t('Day plan'), sub: [plan.days.length ? null : t('No dates yet'), tn(trip.counts.planned, '{n} thing planned', '{n} things planned'), trip.counts.ideas ? tn(trip.counts.ideas, '{n} idea to sort', '{n} ideas to sort') : null].filter(Boolean).join(' · '), href: tripHref(trip.id, 'plan') },
+    { part: 'travel', emoji: '🧭', title: t('Getting there'), sub: trip.legs.length ? travelSummary(trip, family, own.legs.some(l => BOOKABLE.includes(l.mode))) : t('No legs yet'), href: tripHref(trip.id, 'travel') },
+    { part: 'stays', emoji: '🏠', title: t('Places to stay'), sub: stays.length || theirStays ? [stays.length > 1 ? tn(stays.length, '{n} stop', '{n} stops') : null, ...stays, theirStays].filter(Boolean).join(' · ') : t('None yet'), href: tripHref(trip.id, 'stays') },
+    ...(canEditParts || trip.stops.length ? [{ part: 'stops' as const, emoji: '📍', title: t('Stops'), sub: stopsSummary(trip) ? [trip.counts.stops ? tn(trip.counts.stops, '{n} stop', '{n} stops') : null, theirStops ? tn(theirStops, '{family}: {n} stop', '{family}: {n} stops', { family }) : null, stopsSummary(trip)].filter(Boolean).join(' · ') : t('One place, or add stops for a road trip'), href: tripHref(trip.id, 'stops') }] : []),
+    // A shared trip's families and answers (parents' devices): one row, however many families.
+    ...(talk?.shared ? [{ part: 'families' as const, emoji: '👪', title: t('Families'), sub: familiesLine(talk), href: tripHref(trip.id, 'families') }] : []),
+  ]
+  const links: { key: string; emoji: string; title: string; state?: string | null; href: string }[] = [
+    { key: 'lists', emoji: '📋', title: t('Lists'), state: trip.packingListIds.length ? tn(trip.packingListIds.length, '{n} linked list', '{n} linked lists') : null, href: tripHref(trip.id, 'lists') },
+    ...(trip.canSeeCare ? [{ key: 'care', emoji: '🐾', title: t('Home and pet care'), state: trip.care?.length || trip.careUnavailable ? `🔒 ${careSummary(trip.care ?? [], !!trip.careUnavailable)}` : null, href: tripHref(trip.id, 'care') }] : []),
+    // About our own family, so on another family's trip too: our calendar, who sees our booking details, our away days.
+    ...(canEditParts ? [
+      onCal ? { key: 'calendar', emoji: '📅', title: t('On our calendar'), state: tn(onCal, '{n} event added', '{n} events added'), href: tripHref(trip.id, 'calendar') } : { key: 'calendar', emoji: '📅', title: t('Add to our calendar'), href: tripHref(trip.id, 'calendar') },
+      { key: 'details', emoji: '🔒', title: t('Booking details'), state: trip.detailsAudience === 'everyone' ? t('Everyone in the family') : t('Grown-ups only'), href: tripHref(trip.id, 'details') },
+      trip.awayPeriodIds.length ? { key: 'away', emoji: '✈️', title: t('Away days'), state: tn(trip.awayPeriodIds.length, '{n} set up', '{n} set up'), href: trip.awayPeriodIds.length === 1 ? `#/away?period=${encodeURIComponent(trip.awayPeriodIds[0])}` : `#/away?trip=${encodeURIComponent(trip.id)}` } : { key: 'away', emoji: '✈️', title: t('Set up away days'), href: `#/away?trip=${encodeURIComponent(trip.id)}` },
     ] : []),
   ]
+  // One More menu for the trip's own actions, with the same permissions and confirmations as before.
+  const ourShare = who.parent && settings.features.village && trip.village && !trip.village.by ? trip.village : null
+  const menu = tripActions(canEdit, !!ourShare, theirs && who.parent && !!settings.features.village)
   // Tonight: a chosen place (not a canceled one) whose nights cover today, else a stay still to choose.
-  const covering = phase === 'underway' ? trip.stayGroups.filter(g => g.checkIn && g.checkOut && g.checkIn <= clock.today && clock.today < g.checkOut) : []
+  const covering = phase === 'underway' ? own.stayGroups.filter(g => g.checkIn && g.checkOut && g.checkIn <= clock.today && clock.today < g.checkOut) : []
   const chosenIn = (g: Trip['stayGroups'][number]) => g.options.find(o => o.id === g.chosenOptionId && o.booking !== 'canceled')
   const tonight = covering.find(chosenIn) ?? covering.find(g => !g.chosenOptionId) ?? null
   const tonightOption = tonight ? chosenIn(tonight) : undefined
@@ -327,27 +379,34 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
     <header className="trip-head">
       <div className="trip-head-main">
         <h2 className="page-title"><span aria-hidden="true">{trip.emoji || '🧳'} </span>{trip.title}</h2>
-        <p className="trip-head-meta">
-          <span className="chip chip-static">📅 {tripWhen(trip)}</span>
-          {trip.location && <span className="chip chip-static">📍 {trip.location}</span>}
-          <span className="chip chip-static trip-going"><Faces ids={trip.memberIds} members={members} /> {going}</span>
-          <span className="chip chip-static">{statusChip(trip, who.today)}</span>
-          {audienceChip(trip) && <span className="chip chip-static">{audienceChip(trip)}</span>}
-        </p>
+        <p className="trip-head-line"><Seps items={[tripWhen(trip), trip.location && <span className="trip-head-place">{trip.location}</span>, !trip.village?.waiting && statusChip(trip, who.today), trip.archivedAt ? t('📦 Put away') : null]} /></p>
+        {(trip.memberIds.length > 0 || audienceChip(trip)) && <p className="trip-head-line">
+          {trip.memberIds.length > 0 && <span className="trip-going"><Faces ids={trip.memberIds} members={members} /> {going}</span>}
+          {trip.memberIds.length > 0 && audienceChip(trip) && ' · '}
+          {audienceChip(trip)}
+        </p>}
       </div>
-      {canEdit && <button type="button" className="btn btn-secondary" aria-haspopup="dialog" disabled={busy} onClick={() => setEditing(true)}>{t('Edit trip')}</button>}
+      {(talk || menu.length > 0) && <div className="trip-head-actions">
+        {talk && <TripMessages trip={trip} talk={talk} setTalk={setTalk} />}
+        {menu.length > 0 && <button type="button" className="btn btn-secondary trip-more" aria-haspopup="dialog" aria-label={t('More for {title}', { title: trip.title })} disabled={busy} onClick={() => setMoreOpen(true)}><span aria-hidden="true">⋯</span></button>}
+      </div>}
     </header>
+    {trip.village?.waiting && <p className="state-card" role="status">{trip.village.by
+      ? t('The plan is on its way from {family}. It shows here as soon as it arrives.', { family: label(trip.village.by) })
+      : t('The plan is on its way. It shows here as soon as it arrives.')}</p>}
     {trip.description && <p className="meal-prose trip-about">{trip.description}</p>}
 
-    {/* Wide screens: today on the left, what needs a look on the right. */}
+    {/* One full-width row per card, only the ones with something in them: Next up (or today), then
+        what needs a decision, then what's worth a look. */}
     <div className="trip-overview">
-      <div className="trip-col">
+        <TripAnswerCard trip={trip} talk={talk} setTalk={setTalk} />
+        {talk?.shared && canEditParts && <WhosComing t_={{ trip, save, busy }} answer={talk.rsvps.find(r => r.mine)?.answer ?? null} overview />}
         {departCard}
         {phase === 'underway' && <section className="trip-card trip-today" aria-labelledby="trip-today-h">
           <h2 id="trip-today-h">{t('Today on the trip')} <small>· {tripDayLabel(trip, clock.today)}</small></h2>
-          <p className="trip-clock"><span><span aria-hidden="true">🕒 </span>{clockLine(clock, trip, new Date(now), who.tz)}</span>
+          <p className="trip-clock"><span><span aria-hidden="true">🕒 </span>{clockLine(clock, own, new Date(now), who.tz)}</span>
             {canEdit && <button type="button" className="btn btn-secondary trip-fit" onClick={() => setClockEdit(true)}>{t('Change')}</button>}</p>
-          {today.length ? <ul className="trip-plan-list">{today.map(e => <PlanLine key={`${e.kind}-${e.id}`} e={e} />)}</ul> : <p className="field-hint">{t('Nothing planned for today. Enjoy it.')}</p>}
+          {today.length ? <ul className="trip-plan-list">{today.map(e => <PlanLine key={`${e.kind}-${e.id}`} e={e} by={trip.village?.by} />)}</ul> : <p className="field-hint">{t('Nothing planned for today. Enjoy it.')}</p>}
           {tonight && <div className="trip-tonight">
             <h3>{t('Tonight')}</h3>
             <p><span aria-hidden="true">{tonightOption ? STAY_EMOJI[tonightOption.kind] : '🏠'} </span><strong>{tonightOption?.name ?? t('{place} stay · not chosen yet', { place: tonight.label })}</strong>{tonightOption?.town && ` · ${tonightOption.town}`}</p>
@@ -356,16 +415,14 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
           </div>}
           {next && next.date !== clock.today && <div className="trip-tonight">
             <h3>{t('Next up')}</h3>
-            <ul className="trip-plan-list"><PlanLine e={next} withDate /></ul>
+            <ul className="trip-plan-list"><PlanLine e={next} withDate by={trip.village?.by} /></ul>
           </div>}
         </section>}
 
         {next && phase !== 'underway' && !depart && <section className="trip-card trip-next" aria-labelledby="trip-next-h">
           <h2 id="trip-next-h">{t('Next up')} <small>· {tripCountdown({ startDate: next.date }, clock.today) ?? ''}</small></h2>
-          <ul className="trip-plan-list"><PlanLine e={next} withDate /></ul>
+          <ul className="trip-plan-list"><PlanLine e={next} withDate by={trip.village?.by} /></ul>
         </section>}
-      </div>
-      <div className="trip-col">
         {decisions.length > 0 && <section className="trip-card" aria-labelledby="trip-decide-h">
           <h2 id="trip-decide-h">{t('Needs a decision')} <span className="trip-count">{decisions.length}</span></h2>
           <ul className="trip-decisions">{decisions.map(d => <li key={d.key}>
@@ -376,36 +433,64 @@ function Overview({ t_: { trip, save, busy }, canEdit }: { t_: TripApi; canEdit:
         </section>}
 
         {checks && <section className="trip-card" aria-labelledby="trip-checks-h">
-          <h2 id="trip-checks-h">{t('Worth a look')} {checks.length > 0 && <span className="trip-count">{checks.length}</span>}</h2>
-          {checks.length ? <>
-            <p className="field-hint">{t('Things in the plan that may not line up. Many are fine on purpose; nothing changes unless you change it.')}</p>
-            <ul className="trip-decisions trip-checks">{checks.map((c, i) => { const line = checkLine(c, trip); return <li key={`${c.code}-${i}`}>
-              <span className="trip-decision-emoji" aria-hidden="true">{line.emoji}</span>
-              <span className="trip-decision-main"><strong>{line.title}</strong><span>{line.sub}</span></span>
-              <a className="btn btn-secondary trip-fit" href={tripHref(trip.id, c.part)} aria-label={`${t('Look')}: ${line.title}`}>{t('Look')}</a>
-            </li> })}</ul>
-          </> : <p className="field-hint">{t('Nothing to look at in what’s been added so far.')}</p>}
+          <h2 id="trip-checks-h">{t('Worth a look')} <span className="trip-count">{checks.length}</span></h2>
+          <p className="field-hint">{theirs ? t('Your own plans that may not line up with the trip. Many are fine on purpose; nothing changes unless you change it.') : t('Things in the plan that may not line up. Many are fine on purpose; nothing changes unless you change it.')}</p>
+          <ul className="trip-decisions trip-checks">{checks.map((c, i) => { const line = checkLine(c, trip); return <li key={`${c.code}-${i}`}>
+            <span className="trip-decision-emoji" aria-hidden="true">{line.emoji}</span>
+            <span className="trip-decision-main"><strong>{line.title}</strong><span>{line.sub}</span></span>
+            <a className="btn btn-secondary trip-fit" href={tripHref(trip.id, c.part)} aria-label={`${t('Look')}: ${line.title}`}>{t('Look')}</a>
+          </li> })}</ul>
         </section>}
-      </div>
     </div>
 
-    <nav className="trip-parts" aria-label={t('Parts of this trip')}>
-      {rows.map(r => <a key={r.part} className="outing-row trip-part-row" href={r.href}>
-        <span className="outing-emoji" aria-hidden="true">{r.emoji}</span>
-        <span className="outing-row-main"><strong>{r.title}</strong><span className="outing-row-meta">{r.sub}</span></span>
-        <ChevronRight />
-      </a>)}
+    <nav className="trip-parts-nav" aria-label={t('Parts of this trip')}>
+      <div className="trip-parts">
+        {tiles.map(r => <a key={r.part} className="outing-row trip-part-row" href={r.href}>
+          <span className="outing-emoji" aria-hidden="true">{r.emoji}</span>
+          <span className="outing-row-main"><strong>{r.title}</strong><span className="outing-row-meta">{r.sub}</span></span>
+          <ChevronRight />
+        </a>)}
+      </div>
+      <ul className="trip-more-links">{links.map(l => <li key={l.key}><a className="trip-more-link" href={l.href}>
+        <span aria-hidden="true">{l.emoji}</span><span>{l.title}{l.state && <small> · {l.state}</small>}</span>
+      </a></li>)}</ul>
     </nav>
     {!trip.canSeeDetails && <p className="field-hint trip-note">{t('You can see this trip’s plans. Booking details are for grown-ups unless they share them.')}</p>}
     {trip.status === 'idea' && <TripMarks trip={trip} save={save} />}
-    {canEdit && <div className="sheet-danger-zone">
-      <button type="button" className="link-btn" disabled={busy} onClick={() => void more('cancel')}>{trip.canceledAt ? t('Bring it back') : t('Not this time')}</button>
-      <button type="button" className="link-btn" disabled={busy} onClick={() => void more('archive')}>{trip.archivedAt ? t('Put it back on the list') : t('Put away')}</button>
-      <button type="button" className="link-btn link-danger" disabled={busy} onClick={() => void more('delete')}>{t('Delete trip…')}</button>
-    </div>}
+    {who.parent && settings.features.village && <TripVillageSection trip={trip} save={save} />}
+    {moreOpen && <Sheet title={trip.title} variant="dialog" className="menu-sheet" onClose={() => setMoreOpen(false)}>
+      <MenuRows close={() => setMoreOpen(false)} groups={[
+        [
+          menu.includes('edit') && { icon: <EditIcon />, label: t('Edit trip'), dialog: true, run: () => setEditing(true) },
+          menu.includes('share') && { icon: <UsersIcon />, label: t('Change what’s shared'), dialog: true, run: () => setSharing(true) },
+        ],
+        [
+          menu.includes('cancel') && { icon: trip.canceledAt ? <UndoIcon /> : <BanIcon />, label: trip.canceledAt ? t('Bring it back') : t('Not this time'), run: () => void more('cancel') },
+          menu.includes('archive') && { icon: trip.archivedAt ? <UndoIcon /> : <ArchiveIcon />, label: trip.archivedAt ? t('Put it back on the list') : t('Put away'), run: () => void more('archive') },
+        ],
+        [
+          menu.includes('stop') && { icon: <UnlinkIcon />, label: t('Stop sharing…'), danger: true, run: () => void stopSharingTrip(trip, save, dialog) },
+          menu.includes('leave') && { icon: <LogOutIcon />, label: t('Leave trip…'), danger: true, dialog: true, run: () => setLeaving(true) },
+          menu.includes('delete') && { icon: <TrashIcon />, label: t('Delete trip…'), danger: true, run: () => void more('delete') },
+        ],
+      ]} />
+    </Sheet>}
+    {leaving && <LeaveTripSheet trip={trip} onClose={() => setLeaving(false)} onLeft={id => { tripsChanged(); location.hash = id ? tripHref(id) : tripHref() }} />}
+    {sharing && <ShareTripSheet trip={trip} groups={[]} save={save} onClose={() => setSharing(false)} />}
     {editing && <TripEditSheet trip={trip} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} save={save} tz={settings.timezone ?? undefined} />}
     {clockEdit && <ClockSheet trip={trip} save={save} onClose={() => setClockEdit(false)} />}
   </>
+}
+
+type MenuRow = { icon: ReactNode; label: string; run: () => void; danger?: boolean; dialog?: boolean }
+/** A menu's rows, each group one inset panel (the shared .sheet-links), its line icon leading.
+ * Picking one closes the menu first. */
+function MenuRows({ groups, close }: { groups: (MenuRow | false)[][]; close: () => void }) {
+  const shown = groups.map(g => g.filter((r): r is MenuRow => !!r)).filter(g => g.length)
+  return <>{shown.map((g, i) => <div key={i} className="sheet-links">
+    {g.map(r => <button key={r.label} type="button" className={`sheet-link${r.danger ? ' sheet-link-danger' : ''}`} aria-haspopup={r.dialog ? 'dialog' : undefined}
+      onClick={() => { close(); r.run() }}>{r.icon}<span>{r.label}</span></button>)}
+  </div>)}</>
 }
 
 /** Next up when it's a leg: the departure as the headline, then the leg, then the flight (train,
@@ -479,25 +564,30 @@ function TripMarks({ trip, save }: { trip: Trip; save: TripApi['save'] }) {
 }
 
 /** One line of a day: the time (in that place's zone for a leg), what it is and where it came from. */
-export function PlanLine({ e, withDate = false }: { e: ReturnType<typeof dayPlan>['days'][number]['entries'][number]; withDate?: boolean }) {
+export function PlanLine({ e, withDate = false, by }: { e: ReturnType<typeof dayPlan>['days'][number]['entries'][number]; withDate?: boolean; by?: VillageFamily | null }) {
+  const label = useFamilyLabel()
   const when = (time: string | null) => time ?? ''
+  // Another family's travel or stay (village) stands alone here, so it carries their name (shown on
+  // phones too, where where-it-came-from is hidden).
+  const theirs = by && theirEntry(e) ? t('🏘️ {family}', { family: label(by) }) : null
   const day = withDate ? tripWhen({ startDate: e.date, endDate: null, dateNote: null }) : null
   if (e.kind === 'leg') {
     const c = legClock(e.leg)
     return <li className="trip-plan-line"><span className="trip-plan-time">{when(c.depart)}</span>
       <span aria-hidden="true" className="trip-plan-emoji">{LEG_EMOJI[e.leg.mode]}</span>
       <span className="trip-plan-main"><strong>{e.leg.title || [e.leg.from, e.leg.to].filter(Boolean).join(' → ')}</strong>
-        <Seps items={[day, c.arrive && (c.plusDays ? t('arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('arrives {time}', { time: c.arrive }))]} from={t('From Getting there')} /></span></li>
+        <Seps items={[theirs, day, c.arrive && (c.plusDays ? t('arrives {time} (+{n})', { time: c.arrive, n: c.plusDays }) : t('arrives {time}', { time: c.arrive }))]} from={theirs ? undefined : t('From Getting there')} /></span></li>
   }
   if (e.kind === 'checkin' || e.kind === 'checkout') {
     const name = e.option?.name ?? t('{place} stay · not chosen yet', { place: e.group.label })
     return <li className="trip-plan-line"><span className="trip-plan-time">{when(null)}</span>
       <span aria-hidden="true" className="trip-plan-emoji">{e.kind === 'checkin' ? '🔑' : '👋'}</span>
-      <span className="trip-plan-main"><strong>{e.kind === 'checkin' ? t('Arrive: {name}', { name }) : t('Leave: {name}', { name })}</strong><Seps items={[day]} from={t('From Places to stay')} /></span></li>
+      <span className="trip-plan-main"><strong>{e.kind === 'checkin' ? t('Arrive: {name}', { name }) : t('Leave: {name}', { name })}</strong><Seps items={[theirs, day]} from={theirs ? undefined : t('From Places to stay')} /></span></li>
   }
   if (e.kind !== 'item') return null
   const it = e.item
-  const source = it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : t('Trip activity')
+  const added = it.kind === 'activity' ? it.addedBy : undefined
+  const source = it.kind === 'outing' ? t('From Outings') : it.kind === 'meal' ? t('From Meals') : it.kind === 'event' ? t('From the calendar') : addedByText(added, !!it.date, label) ?? t('Trip activity')
   return <li className="trip-plan-line"><span className="trip-plan-time">{when(e.time ? formatTime(e.time) : null)}</span>
     <span aria-hidden="true" className="trip-plan-emoji">{it.kind === 'outing' ? '🎟' : it.kind === 'meal' ? '🍽️' : it.kind === 'event' ? '📅' : '⭐'}</span>
     <span className="trip-plan-main"><strong>{it.kind === 'activity' ? it.title : it.label}</strong><Seps items={[day, it.kind !== 'activity' && it.missing ? t('No longer there') : source]} /></span></li>
@@ -516,6 +606,9 @@ function TripEditSheet({ trip, onClose, onSaved, save, tz }: { trip: Trip | null
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD(x => ({ ...x, [k]: v }))
   const text = (k: 'emoji' | 'location' | 'description' | 'dateNote', v: string) => set(k, v.trim() ? v : null)
   const datesMoved = !!trip && (trip.startDate !== d.startDate || trip.endDate !== d.endDate)
+  const dialog = useDialog()
+  // Our shared trip made visible to fewer than everyone stops being shared when it's saved.
+  const stopsSharing = !!trip?.village && !trip.village.by && d.audience !== 'everyone'
   const submit = async (reviewed = false) => {
     if (!d.title.trim()) { setError(t('Give it a name.')); return }
     if (!d.startDate && d.endDate) { setError(t('Add the first day too, or leave the last day empty.')); return }
@@ -523,6 +616,7 @@ function TripEditSheet({ trip, onClose, onSaved, save, tz }: { trip: Trip | null
     const body = { ...d, title: d.title.trim() }
     setError('')
     if (trip && save) {
+      if (stopsSharing && !reviewed && !await dialog.confirm({ title: t('Stop sharing “{name}”?', { name: trip.title }), body: t('Only some of your family will see it, so it stops being shared with {group}. It leaves the other families’ Trips, with its answers and comments, and what they added to your day plan goes too.', { group: trip.village!.group.name }), confirmLabel: t('Save and stop sharing'), danger: true })) return
       if (datesMoved && !reviewed) {
         setBusy(true)
         try {
@@ -561,6 +655,7 @@ function TripEditSheet({ trip, onClose, onSaved, save, tz }: { trip: Trip | null
         <p className="field-hint">{d.audience === 'grownups' ? t('For a surprise: kids’ devices and wall screens don’t see this trip at all. Booking details have their own setting.')
           : d.audience === 'people' ? t('For a surprise: only these people’s own devices see this trip. Devices with full access always do; wall screens don’t.')
           : t('Everyone sees the plans. Booking details have their own setting.')}</p>
+        {stopsSharing && <p className="state-card" role="note">🏘️ {t('This trip is shared with {group}. Saving stops sharing it: it leaves the other families’ Trips.', { group: trip!.village!.group.name })}</p>}
         {d.audience && d.audience !== 'everyone' && <Switch checked={!!d.connectedApps} onChange={() => set('connectedApps', !d.connectedApps)} label={t('Connected apps can see it')} id={`${id}-apps-label`} hint={t('An assistant connected to Kinwall may answer anyone in the family who asks it. Booking details stay private either way.')} />}
         <h3>{t('When')}</h3>
         <div className="meal-form-row">
@@ -671,9 +766,10 @@ function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
   const { calendars, calendarId, setCalendarId, error: loadError } = useWritableCalendars()
   const [error, setError] = useState('')
   const linkOf = (kind: 'leg' | 'stay' | 'item', id: string) => trip.calendar.items.find(i => i.kind === kind && i.id === id)?.link ?? null
-  const legs = trip.legs.filter(l => l.departDate && l.booking !== 'canceled')
-  const stays = trip.stayGroups.filter(g => g.chosenOptionId && g.checkIn).map(g => ({ g, o: g.options.find(o => o.id === g.chosenOptionId)! }))
-  const items = trip.items.filter(i => i.kind === 'activity' && i.date && i.time && i.tz)
+  const own = ownTravel(trip) // only our own travel and stays go on our calendar
+  const legs = own.legs.filter(l => l.departDate && l.booking !== 'canceled')
+  const stays = own.stayGroups.filter(g => g.chosenOptionId && g.checkIn).map(g => ({ g, o: g.options.find(o => o.id === g.chosenOptionId)! }))
+  const items = trip.items.filter(i => i.kind === 'activity' && i.addedBy?.mine !== false && i.date && i.time && i.tz)
   const [picked, setPicked] = useState<Set<string>>(() => new Set([...(trip.startDate && !trip.calendar.span ? ['span'] : [])]))
   const toggle = (k: string) => setPicked(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const box = (key: string, label: ReactNode, link: Trip['calendar']['span'], disabledWhy?: string | null) =>
@@ -688,6 +784,7 @@ function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
   return <>
     <div className="meals-heading"><div><h2 className="page-title">{t('On our calendar')}</h2><p className="field-hint">{t('Nothing goes on the calendar until you pick it. If something fails, trying again adds only what’s missing.')}</p></div></div>
     {(error || loadError) && <p className="field-error" role="alert">{error || loadError}</p>}
+    {trip.village?.by && <p className="field-hint">{t('Only the trip’s dates and what your family added. Other families never see your calendar.')}</p>}
     {trip.audience !== 'everyone' && <p className="field-hint">{notEveryoneNote()}</p>}
     {!calendars ? <p role="status">{t('Loading calendars…')}</p> : <>
       <Labeled label={t('Calendar')}>{id => <PickField id={id} label={t('Calendar')} value={calendarId ? [calendarId] : []} onChange={v => setCalendarId(v[0] ?? '')}
@@ -698,7 +795,7 @@ function CalendarPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
         {stays.map(({ g, o }) => box(`stay:${o.id}`, <>{STAY_EMOJI[o.kind]} {o.name} · {tripWhen({ startDate: g.checkIn, endDate: g.checkOut, dateNote: null })}</>, linkOf('stay', o.id), stayCalendarGap(g)))}
         {items.map(i => box(`item:${i.id}`, <>⭐ {i.kind === 'activity' ? i.title : ''} · {tripWhen({ startDate: i.date, endDate: null, dateNote: null })} {i.time && formatTime(i.time)}</>, linkOf('item', i.id)))}
       </ul>
-      {trip.items.some(i => i.kind === 'activity' && i.date && (!i.time || !i.tz)) && <p className="field-hint">{t('A leg or an activity needs its date, time and time zone to go on the calendar.')}</p>}
+      {trip.items.some(i => i.kind === 'activity' && i.addedBy?.mine !== false && i.date && (!i.time || !i.tz)) && <p className="field-hint">{t('A leg or an activity needs its date, time and time zone to go on the calendar.')}</p>}
       {failed > 0 && <p className="field-hint">{t('Something didn’t go on. Tick it again and tap Add to try once more.')}</p>}
       <div className="trip-actions"><button className="btn btn-primary trip-fit" disabled={busy || !picked.size} onClick={add}>{tn(picked.size, 'Add {n} event', 'Add {n} events')}</button></div>
     </>}
@@ -711,6 +808,7 @@ function DetailsPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
   const everyone = trip.detailsAudience === 'everyone'
   return <>
     <div className="meals-heading"><div><h2 className="page-title">{t('Booking details')}</h2><p className="field-hint">{t('Rental and family-home street addresses, door, lockbox and Wi-Fi codes, confirmation numbers, booking links and host contacts.')}</p></div></div>
+    {trip.village?.by && <p className="field-hint">{t('These are for what your own family added. Other families never see them.')}</p>}
     <div className="field"><label id="trip-aud">{t('Who can see booking details')}</label>
       <Segmented label={t('Who can see booking details')} value={trip.detailsAudience} disabled={busy}
         options={[{ key: 'grownups' as const, label: t('🔒 Grown-ups only') }, { key: 'everyone' as const, label: t('👨‍👩‍👧 Everyone in the family') }]}

@@ -36,6 +36,7 @@ import { EventOuting, OutingsButton } from './Outings.tsx'
 import { EventTrip, useTripLinks } from './tripLinks.tsx'
 import { legMatchesEvent, withoutTripLine } from './eventTrip.ts'
 import { LEG_EMOJI } from './trips.ts'
+import { EventVillageSection, messagesLink, useEventVillage } from './Village.tsx'
 import { EventHealthVisit } from './Trackers.tsx'
 import { PriorityBadge } from './PriorityBadge.tsx'
 import { isSingleEmoji } from './emoji.ts'
@@ -219,6 +220,7 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
       const q = new URLSearchParams(location.hash.split('?')[1] || '')
       const id = q.get('event')
       if (!id || home || !isHere(false)) return
+      if (q.get('messages')) messagesLink.pending = id // a message notice: open the event with its messages
       const at = q.get('at')
       const day = (s: string) => s.length === 10 ? new Date(s + 'T00:00:00') : new Date(s)
       if (at) setAnchor(day(at))
@@ -684,7 +686,7 @@ function eventLabel(ev: EventInstance, tz: string, members: ChipMember[], catego
   const who = new Intl.ListFormat(intlLocale()).format(members.filter(m => ev.memberIds.includes(m.id)).map(m => m.name))
   const category = ev.categoryId ? categories.find(c => c.id === ev.categoryId)?.name : undefined
   const head = `${ev.allDay ? allDayEventRange(ev) : isLongTimed(ev, tz) ? timedEventRange(ev, tz) : day ? eventTimeOnDate(ev, day, tz) : formatTime(ev.start, tz)} ${ev.title}`
-  return [ev.hidden ? t('Hidden: {event}', { event: head }) : head, ev.busy === false && t('free'), who, ev.location, category, ((l) => l && leadBy(l, formatTime(l.at, tz), true))(leadOf(ev)), ev.noteCount && tn(ev.noteCount, '{n} note', '{n} notes'), ev.meal && t('meal: {status}', { status: mealEventStatus(ev.meal).text.replace('✓ ', '') })].filter(Boolean).join(', ')
+  return [ev.hidden ? t('Hidden: {event}', { event: head }) : ev.cancelled ? t('Called off: {event}', { event: head }) : head, ev.busy === false && t('free'), who, ev.location, category, ((l) => l && leadBy(l, formatTime(l.at, tz), true))(leadOf(ev)), ev.noteCount && tn(ev.noteCount, '{n} note', '{n} notes'), ev.meal && t('meal: {status}', { status: mealEventStatus(ev.meal).text.replace('✓ ', '') })].filter(Boolean).join(', ')
 }
 
 /** Solid category color (overrides member color entirely) when the event has one, else: solid
@@ -735,10 +737,10 @@ function CategoryMark({ mark }: { mark: string }) {
 /** Title text (truncating), optionally prefixed with a category emoji, plus - for striped
  * multi-member or categorized events - an inline avatar row and a translucent backing pill so
  * text stays readable over the stripes/category color. */
-function EventTitle({ title, avatars, emoji, pill, hidden, free, meal, maxFaces = Infinity, memberDots = false }: { title: string; avatars: ChipMember[]; emoji?: string | null; pill?: boolean; hidden?: boolean; free?: boolean; meal?: EventInstance['meal']; maxFaces?: number; memberDots?: boolean }) {
+function EventTitle({ title, avatars, emoji, pill, hidden, cancelled, free, meal, maxFaces = Infinity, memberDots = false }: { title: string; avatars: ChipMember[]; emoji?: string | null; pill?: boolean; hidden?: boolean; cancelled?: boolean; free?: boolean; meal?: EventInstance['meal']; maxFaces?: number; memberDots?: boolean }) {
   // A planned meal's 🍽 (✓ once cooked or ordered) stands in for a 🍽 category emoji rather than doubling it.
   if (meal && emoji?.startsWith('🍽')) emoji = null
-  const text = <>{hidden && <HiddenMark />}{free && <FreeMark />}{meal && <><span className="event-emoji">{mealEventStatus(meal).compact}</span> </>}{emoji ? <><CategoryMark mark={emoji} /> {title}</> : title}</>
+  const text = <>{hidden && <HiddenMark />}{cancelled && <CancelledMark />}{free && <FreeMark />}{meal && <><span className="event-emoji">{mealEventStatus(meal).compact}</span> </>}{emoji ? <><CategoryMark mark={emoji} /> {title}</> : title}</>
   if (avatars.length === 0) return <span className="event-title-text">{text}</span>
   if (memberDots && avatars.length > 1) return <>
     <span className="event-title-text">{text}</span>
@@ -761,7 +763,9 @@ function EventTitle({ title, avatars, emoji, pill, hidden, free, meal, maxFaces 
 const HiddenMark = () => <span className="ev-hidden-mark"><EyeOffIcon width={12} height={12} />{t('Hidden ·')}</span>
 /** Show as free: outlined and striped instead of filled (.ev-free), and says "Free" (never color alone). */
 const FreeMark = () => <span className="ev-free-mark">{t('Free ·')}</span>
-const evClass = (ev: EventInstance) => (ev.hidden ? ' ev-hidden' : '') + (ev.busy === false ? ' ev-free' : '')
+/** One meeting of a shared repeating event called off (village.ts): struck through (.ev-cancelled) and says so. */
+const CancelledMark = () => <span className="ev-cancelled-mark">{t('Called off ·')}</span>
+const evClass = (ev: EventInstance) => (ev.hidden ? ' ev-hidden' : '') + (ev.cancelled ? ' ev-cancelled' : '') + (ev.busy === false ? ' ev-free' : '')
 
 function AllDayEventBar({ bar, dayKeys, tz, members, categories, onTap }: { bar: AllDayBar; dayKeys: string[]; tz: string; members: ChipMember[]; categories: ChipCategory[]; onTap: () => void }) {
   const { ev, from, to, lane, continuesBefore, continuesAfter } = bar
@@ -774,7 +778,7 @@ function AllDayEventBar({ bar, dayKeys, tz, members, categories, onTap }: { bar:
       <span className="allday-bar-content" aria-hidden="true">
         {continuesBefore && <span className="allday-continuation">‹</span>}
         <span className="allday-bar-body">
-          <span className="event-title-row"><EventTitle title={ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} maxFaces={2} /></span>
+          <span className="event-title-row"><EventTitle title={ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} cancelled={!!ev.cancelled} free={ev.busy === false} meal={ev.meal} maxFaces={2} /></span>
           {(times.from || times.until) && <span className="allday-bar-times">
             {times.from && <span className={`allday-from${pill ? ' event-title-pill' : ''}`}>{times.from}</span>}
             {times.until && <span className={`allday-until${pill ? ' event-title-pill' : ''}`}>{times.until}</span>}
@@ -925,7 +929,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
                     {!grouped.has(ev) && <div className={`timed-event${evClass(ev)}${covered ? ' ev-covered' : ''}${oneLine ? ' ev-one-line' : ''}`}
                       style={{ top: (s / 60) * HOUR_PX, height: Math.max(((e - s) / 60) * HOUR_PX - 2, 24), left, width, ...evFill(background, ink, solid) }}
                       {...pressable(() => onTap(ev))} aria-label={eventLabel(ev, tz, members, categories, dayKeys[i])}>
-                      <div className="event-title-row"><EventTitle title={oneLine ? `${ev.title} · ${time}` : ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} maxFaces={2} /></div>
+                      <div className="event-title-row"><EventTitle title={oneLine ? `${ev.title} · ${time}` : ev.title} avatars={avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} cancelled={!!ev.cancelled} free={ev.busy === false} meal={ev.meal} maxFaces={2} /></div>
                       {!oneLine && <span className={`ev-time${pill ? ' event-title-pill' : ''}`}>{time}</span>}
                     </div>}
                   </Fragment>
@@ -938,7 +942,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
                   {group.events.slice(0, 2).map(ev => {
                     const { background, avatars, ink, solid } = eventVisual(ev, members, categories, 10, true)
                     return <span key={`${ev.id}|${ev.start}`} className={`calendar-stack-event${evClass(ev)}`} style={evFill(background, ink, solid)}>
-                      <EventTitle memberDots title={ev.title} avatars={avatars.length > 1 ? avatars : []} hidden={!!ev.hidden} meal={ev.meal} />
+                      <EventTitle memberDots title={ev.title} avatars={avatars.length > 1 ? avatars : []} hidden={!!ev.hidden} cancelled={!!ev.cancelled} meal={ev.meal} />
                     </span>
                   })}
                   <span className="btn btn-secondary calendar-stack-more">
@@ -958,7 +962,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
               aria-label={eventLabel(ev, tz, members, categories, moreEvents.date)}
               onClick={() => { setMoreEvents(null); onTap(ev) }}>
               <span>
-                <span className="event-title-row"><EventTitle title={ev.title} avatars={avatars} emoji={emoji} hidden={!!ev.hidden} meal={ev.meal} maxFaces={2} /></span>
+                <span className="event-title-row"><EventTitle title={ev.title} avatars={avatars} emoji={emoji} hidden={!!ev.hidden} cancelled={!!ev.cancelled} meal={ev.meal} maxFaces={2} /></span>
                 <small>{eventTimeOnDate(ev, moreEvents.date, tz)}{ev.busy === false && ` · ${t('Free')}`}</small>
                 {leadOf(ev) && <small>{leadText(ev, at => formatTime(at, tz))}</small>}
               </span>
@@ -1032,7 +1036,7 @@ function MonthView({ anchor, events, tz, weekStart, members, categories, onTap, 
                 const { background, ink, emoji, pill, solid } = eventVisual(ev, members, categories, 6)
                 return (
                   <span key={ev.id} aria-hidden="true" className={`month-chip${evClass(ev)}`} style={evFill(background, ink, solid)}>
-                    <EventTitle title={ev.title} avatars={[]} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} />
+                    <EventTitle title={ev.title} avatars={[]} emoji={emoji} pill={pill} hidden={!!ev.hidden} cancelled={!!ev.cancelled} free={ev.busy === false} meal={ev.meal} />
                   </span>
                 )
               })}
@@ -1050,7 +1054,7 @@ function MonthView({ anchor, events, tz, weekStart, members, categories, onTap, 
                 return (
                   <div key={ev.id} className={`month-chip${evClass(ev)}`} style={evFill(background, ink, solid)} {...pressable(() => onTap(ev))} aria-label={eventLabel(ev, tz, members, categories, key)}>
                     {/* A phone's month cell is ~50px wide: time or avatars alone filled it, so show just the title. */}
-                    <EventTitle title={`${ev.allDay || isPhone || eventTimeOnDate(ev, key, tz) === t('All day') ? '' : eventTimeOnDate(ev, key, tz) + ' '}${ev.title}`} avatars={isPhone ? [] : avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} free={ev.busy === false} meal={ev.meal} />
+                    <EventTitle title={`${ev.allDay || isPhone || eventTimeOnDate(ev, key, tz) === t('All day') ? '' : eventTimeOnDate(ev, key, tz) + ' '}${ev.title}`} avatars={isPhone ? [] : avatars} emoji={emoji} pill={pill} hidden={!!ev.hidden} cancelled={!!ev.cancelled} free={ev.busy === false} meal={ev.meal} />
                   </div>
                 )
               })}
@@ -1092,7 +1096,7 @@ function ScheduleView({ anchor, events, tz, members, categories, onTap }: { anch
                 <div className="schedule-time" aria-hidden="true">{ev.allDay ? t('All day') : eventTimeOnDate(ev, key, tz)}</div>
                 <div>
                   <button type="button" className="plain-btn schedule-title" aria-label={eventLabel(ev, tz, members, categories, key)}
-                    onClick={e => { e.stopPropagation(); onTap(ev) }}>{ev.hidden && <HiddenMark />}{ev.busy === false && <FreeMark />}{ev.meal && <><span className="event-emoji">🍽️</span> </>}{emoji && !(ev.meal && emoji.startsWith('🍽')) && <><CategoryMark mark={emoji} /> </>}{ev.title}{avatars.length > 0 && <InlineFaces who={avatars} className="event-avatars schedule-avatars" />}{!!ev.noteCount && <span className="schedule-notes" aria-hidden="true">💬 {ev.noteCount}</span>}{ev.meal && <span className={`chip chip-static schedule-meal${ev.meal.status === 'prepared' ? ' done' : ''}`} aria-hidden="true">{mealEventStatus(ev.meal).text}</span>}</button>
+                    onClick={e => { e.stopPropagation(); onTap(ev) }}>{ev.hidden && <HiddenMark />}{ev.cancelled && <CancelledMark />}{ev.busy === false && <FreeMark />}{ev.meal && <><span className="event-emoji">🍽️</span> </>}{emoji && !(ev.meal && emoji.startsWith('🍽')) && <><CategoryMark mark={emoji} /> </>}{ev.title}{avatars.length > 0 && <InlineFaces who={avatars} className="event-avatars schedule-avatars" />}{!!ev.noteCount && <span className="schedule-notes" aria-hidden="true">💬 {ev.noteCount}</span>}{ev.meal && <span className={`chip chip-static schedule-meal${ev.meal.status === 'prepared' ? ' done' : ''}`} aria-hidden="true">{mealEventStatus(ev.meal).text}</span>}</button>
                   {leadOf(ev) && <div className="leave-by" aria-hidden="true">{leadText(ev, t => formatTime(t, tz))}</div>}
                   {ev.location && (() => {
                     const href = locationHref(ev.location)
@@ -1164,6 +1168,11 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
   const calendarName = calendarEntry?.name ?? t('another calendar')
   const scopeLabel = memberScopeLabel(event.memberScope)
   const catLabel = categoryLabel(event, categories)
+  const village = useEventVillage(event, !!parent && !!settings.features.village)
+  // A shared event's group is named once, in its own section: not again as its calendar or category.
+  const sharedGroup = village.v?.shared?.group.name
+  const groupShown = calendarEntry?.kind === 'village' && !!sharedGroup
+  const catIsGroup = !!sharedGroup && !!catLabel?.includes(sharedGroup)
   const tripLink = useTripLinks().get(`event:${event.id}`)
   // A leg that still leaves when the event starts: its own clocks replace the times here. A leg
   // deleted or moved since leaves the event's own time and just the trip row.
@@ -1205,12 +1214,12 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
               <RepeatIcon width={18} height={18} />{t('Repeats')}
             </div>
           )}
-          {calendarEntry && (
+          {calendarEntry && !groupShown && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontWeight: 700 }}>
               <CalendarIcon width={18} height={18} style={{ flexShrink: 0 }} />{calendarEntry.name}
             </div>
           )}
-          {catLabel && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{catLabel}</div>}
+          {catLabel && !groupShown && !catIsGroup && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{catLabel}</div>}
           {event.busy === false && <div style={{ color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>{t("Free: doesn't block time")}</div>}
           {reminderLabel(event.reminders) && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-dim)', fontSize: '0.8125rem', fontWeight: 700 }}>
@@ -1267,9 +1276,11 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         {settings.features.outings !== false && <EventOuting eventId={event.id} />}
         {/* Health never on a wall or a kid's device: parents' and grown-ups' own devices only (the server refuses the rest).
             Its linked visit shows here; "Make it a health visit" is in the edit sheet, or here when there's none. */}
-        {parent && trackerKinds(settings).includes('health') && <EventHealthVisit event={event} show={canEdit && !event.readOnly ? 'visit' : 'both'} />}
+        {parent && trackerKinds(settings).includes('health') && calendarEntry?.kind !== 'village' && <EventHealthVisit event={event} show={canEdit && !event.readOnly ? 'visit' : 'both'} />}
         {/* "+ Add to-do" and "+ Add note" share a row while both are empty; each with something in it
             takes the full width with its heading. */}
+        {/* Other families' answers and comments: parents' devices only (the server refuses the rest). */}
+        <EventVillageSection village={village} />
         <div className="event-extras">
           {settings.features.lists && <EventTasks eventId={event.id} canAdd={canEdit} />}
           {/* The family's back-and-forth, kept apart from the event's own Notes above. */}
@@ -1286,7 +1297,10 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
           </div>
         )}
         {parent && <HideSection event={event} calendar={calendarEntry} onHide={onHide} onUnhide={onUnhide} onHideLike={onHideLike} choosing={hiding} setChoosing={open => { setHiding(open); if (!open) hideRef.current?.focus() }} />}
-        {canEdit && !event.readOnly && <div className="sheet-danger-zone"><button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event…')}</button></div>}
+        {((canEdit && !event.readOnly) || village.stop) && <div className="sheet-danger-zone">
+          {village.stop && <button type="button" className="link-btn link-danger" onClick={() => void village.stop!()}>{t('Stop sharing')}</button>}
+          {canEdit && !event.readOnly && <button className="link-btn link-danger" onClick={() => { setHiding(false); onDelete() }}>{t('Delete event…')}</button>}
+        </div>}
       </div>
     </Sheet>
   )

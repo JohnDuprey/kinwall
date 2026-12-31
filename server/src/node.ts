@@ -15,6 +15,7 @@ import { syncDue } from './sync.ts';
 import { syncDueTaskLinks, taskSyncCutoff } from './tasks/sync.ts';
 import { runNotifications } from './notify.ts';
 import { refreshDueFeeds } from './routes/outing-feeds.ts';
+import { flushVillage } from './village.ts';
 import { http2Send } from './apns-node.ts';
 import { guardedLookup, nodeFetch } from './outbound-node.ts';
 import { photoFolder } from './photo-folder-node.ts';
@@ -140,6 +141,7 @@ const env: Env = {
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
   ALLOW_PRIVATE_FEED_URLS: process.env.ALLOW_PRIVATE_FEED_URLS,
   ALLOW_PRIVATE_WEBHOOK_URLS: process.env.ALLOW_PRIVATE_WEBHOOK_URLS,
+  ALLOW_PRIVATE_VILLAGE_URLS: process.env.ALLOW_PRIVATE_VILLAGE_URLS,
   PHOTO_FOLDER: process.env.PHOTO_FOLDER ? photoFolder(process.env.PHOTO_FOLDER) : undefined,
   OUTBOUND_FETCH: nodeFetch(guardedLookup()), // person-supplied URLs: refuse names that resolve to private addresses
   WEBAUTHN_RP_ID: process.env.WEBAUTHN_RP_ID,
@@ -209,6 +211,12 @@ setInterval(() => {
 // To-do lists synced with an app: their own one-minute check (tasks/sync.ts TASK_SYNC_MINUTES).
 setInterval(() => {
   syncDueTaskLinks(env, taskSyncCutoff(), Date.now() + 20_000).catch((err) => console.error('to-do sync loop failed', err instanceof Error ? err.name : 'error'));
+}, 60 * 1000);
+
+// Village messages a family couldn't take yet (offline, busy): retried every minute, each on its own
+// backoff (village.ts flushVillage), so an answer or a trip gets through once they're back.
+setInterval(() => {
+  flushVillage(env).catch((err) => console.error('village delivery loop failed', err instanceof Error ? err.name : 'error'));
 }, 60 * 1000);
 
 // Notifications run on their own short cadence (independent of the sync interval, which can be

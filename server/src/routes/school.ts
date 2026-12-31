@@ -286,7 +286,8 @@ schoolRoutes.openapi(
     const input = c.req.valid('json');
     const db = c.env.DB;
     if (!(await db.prepare('SELECT id FROM members WHERE id = ?').bind(id).first())) return c.json({ error: 'member not found' }, 404);
-    if (input.calendarIds?.length && ((await db.prepare('SELECT COUNT(*) AS n FROM calendars WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(input.calendarIds)])).first<{ n: number }>())?.n ?? 0) !== new Set(input.calendarIds).size) return c.json({ error: 'calendar not found' }, 400);
+    // A village group's calendar holds other families' events: never a school calendar (school days reach connected apps).
+    if (input.calendarIds?.length && ((await db.prepare("SELECT COUNT(*) AS n FROM calendars WHERE kind != 'village' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...new Set(input.calendarIds)])).first<{ n: number }>())?.n ?? 0) !== new Set(input.calendarIds).size) return c.json({ error: 'calendar not found' }, 400);
     if (input.schoolContactId && !(await db.prepare('SELECT id FROM contacts WHERE id = ?').bind(input.schoolContactId).first())) return c.json({ error: 'contact not found' }, 400);
     for (const by of [input.toSchoolBy, input.fromSchoolBy]) if (by && by !== 'bus' && !(await db.prepare('SELECT id FROM members WHERE id = ? AND grown_up = 1').bind(by).first())) return c.json({ error: stored('error', 'Pick the bus or a grown-up.') }, 400);
     if (input.contactIds?.length && ((await db.prepare('SELECT COUNT(*) AS n FROM contacts WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...new Set(input.contactIds)])).first<{ n: number }>())?.n ?? 0) !== new Set(input.contactIds).size) return c.json({ error: 'contact not found' }, 400);

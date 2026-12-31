@@ -1,4 +1,4 @@
-import { stored } from './i18n.ts';
+import { familyLang, stored, words } from './i18n.ts';
 // Durable trip/away backup records. Prepare every validation and encryption operation before
 // returning statements to the existing single import transaction.
 import { z } from '@hono/zod-openapi';
@@ -11,6 +11,8 @@ import { shiftGoalDate } from './chore-goal.ts';
 import { TripSchema, TripInputSchema, StopInputSchema, StayGroupInputSchema, StayInputSchema, LegInputSchema, ItemInputSchema, StayDetailsSchema, LegDetailsSchema, CareSchema, validCareDates } from './travel-schemas.ts';
 import { AwayPeriodSchema } from './away-schemas.ts';
 import { readTrip, careAad, careAllowed } from './routes/travel.ts';
+import { countParts } from './travel-context.ts';
+import { sharedTrip, unshareWrites } from './village-trips.ts';
 import { readAwayPeriods, unlinkHidden } from './routes/away.ts';
 import { hiddenTripIds, stayPricesAllowed } from './trip-audience.ts';
 
@@ -35,19 +37,46 @@ export async function travelExport(c: Ctx, includeDetails = false): Promise<Back
   if (includeDetails && await isConnectedApp(c)) throw new TravelBackupError(stored('error', 'Export booking details from a grown-up’s own device.'), 403);
   if(includeDetails && !await careAllowed(c))throw new TravelBackupError(stored('error', 'Manage private care from a grown-up’s own device.'),403);
   const db = c.env.DB;
-  // Only what this caller may see (trip-audience.ts), as on /api/trips and /api/away: a connected app
+  // Only our own trips and parts: never what other families shared with us in the village or added to
+  // ours (village-trips.ts). A copy of their trip is kept as what this family added to it, the way it
+  // stays when sharing stops (detach): their stops, stays, travel, entries, name, place and dates go.
+  const COPIES = "SELECT event_id FROM village_events WHERE kind = 'trip' AND owner IS NOT NULL";
+  const copies = new Set((await db.prepare(COPIES).all<{ event_id: string }>()).results.map((r) => r.event_id));
+  // And only what this caller may see (trip-audience.ts), as on /api/trips and /api/away: a connected app
   // gets no trip it can't open and no trip named on away days. A parent's own device sees them all.
   const hidden = await hiddenTripIds(c);
   const rows = (await db.prepare('SELECT id FROM trips ORDER BY created_at, id').all<{ id: string }>()).results.filter(row => !hidden.has(row.id));
+  const theirs = new Set((await db.prepare("SELECT local_id FROM village_trip_parts WHERE family != ''").all<{ local_id: string }>()).results.map((r) => r.local_id));
+  const caredFor = new Set((await db.prepare('SELECT DISTINCT trip_id FROM trip_care').all<{ trip_id: string }>()).results.map((r) => r.trip_id));
+  const { t } = words(await familyLang(db));
   const trips: z.infer<typeof TripSchema>[] = [];
-  for (const row of rows) { const trip = await readTrip(c, row.id, false); if (trip) trips.push(TripSchema.parse(trip)); }
+  for (const row of rows) {
+    const trip = await readTrip(c, row.id, false);
+    if (!trip) continue;
+    // Only this family's parts, and nothing worked out from the others': counts are recounted from
+    // what's kept; today's place and time zone and the plan checks are left out (read again on restore).
+    const mine = <T extends { id: string }>(list: T[]) => list.filter((x) => !theirs.has(x.id));
+    const { village: _, travelDay: _day, ...rest } = trip;
+    const items = mine(trip.items).map(({ addedBy: _, ...i }) => i), stops = mine(trip.stops), stayGroups = mine(trip.stayGroups), legs = mine(trip.legs);
+    const counts = countParts({ stops, legs, stayGroups, items });
+    const own = { ...rest, items, stops, stayGroups, legs, counts, checks: [], calendar: { ...trip.calendar, items: trip.calendar.items.filter((i) => !theirs.has(i.id)) } };
+    if (!copies.has(row.id)) { trips.push(TripSchema.parse(own)); continue; }
+    const copy = own;
+    const added = copy.items.length || copy.stops.length || copy.stayGroups.length || copy.legs.length || copy.awayPeriodIds.length || caredFor.has(row.id) || trip.memberIds?.length || trip.packingListIds?.length || trip.marks?.length;
+    if (!added) continue;
+    const dates = copy.items.map((i) => i.date).filter((d): d is string => typeof d === 'string').sort();
+    trips.push(TripSchema.parse({ ...copy, title: t('Trip'), emoji: null, location: null, dateNote: null, status: 'idea', startDate: dates[0] ?? null, endDate: dates.at(-1) ?? null }));
+  }
+  // Private details and care of the trips kept above, never of a part another family shared.
+  const exported = new Set(trips.map((x) => x.id));
   const awayPeriods = (await readAwayPeriods(db)).map(unlinkHidden(hidden));
   if (!includeDetails) return { trips, awayPeriods };
-  const privateRows = (await db.prepare("SELECT p.id, p.trip_id, p.data, CASE WHEN s.id IS NOT NULL THEN 'stay' ELSE 'leg' END AS kind FROM trip_private p LEFT JOIN trip_stays s ON s.id = p.id AND s.trip_id = p.trip_id LEFT JOIN trip_legs l ON l.id = p.id AND l.trip_id = p.trip_id WHERE s.id IS NOT NULL OR l.id IS NOT NULL ORDER BY p.trip_id, p.id").all<{ id: string; trip_id: string; data: string; kind: 'stay' | 'leg' }>()).results;
+  const privateRows = (await db.prepare(`SELECT p.id, p.trip_id, p.data, s.group_id, CASE WHEN s.id IS NOT NULL THEN 'stay' ELSE 'leg' END AS kind FROM trip_private p LEFT JOIN trip_stays s ON s.id = p.id AND s.trip_id = p.trip_id LEFT JOIN trip_legs l ON l.id = p.id AND l.trip_id = p.trip_id WHERE (s.id IS NOT NULL OR l.id IS NOT NULL) ORDER BY p.trip_id, p.id`).all<{ id: string; trip_id: string; data: string; group_id: string | null; kind: 'stay' | 'leg' }>()).results
+    .filter((r) => exported.has(r.trip_id) && !theirs.has(r.id) && !(r.group_id && theirs.has(r.group_id)));
   const tripDetails = await Promise.all(privateRows.map(async row => TripDetailsBackupSchema.parse({ id: row.id, tripId: row.trip_id, kind: row.kind, details: JSON.parse(await decrypt(c.env, row.data, row.id)) }))).catch(() => {
     throw new TravelBackupError(stored('error', 'Private trip details could not be exported.'));
   });
-  const careRows=(await db.prepare('SELECT id,trip_id,data FROM trip_care ORDER BY trip_id,id').all<{id:string;trip_id:string;data:string}>()).results;
+  const careRows=(await db.prepare('SELECT id,trip_id,data FROM trip_care ORDER BY trip_id,id').all<{id:string;trip_id:string;data:string}>()).results.filter((r) => exported.has(r.trip_id));
   try {
     for(const row of careRows)tripDetails.push(TripDetailsBackupSchema.parse({id:row.id,tripId:row.trip_id,kind:'care',details:JSON.parse(await decrypt(c.env,row.data,careAad(row.trip_id,row.id)))}));
   } catch { throw new TravelBackupError(stored('error', 'Private care could not be exported.')); }
@@ -92,13 +121,24 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
   const careCounts=new Map<string,Set<string>>();
   for(const [id,tripId] of careOwners) {const ids=careCounts.get(tripId)??new Set<string>();ids.add(id);careCounts.set(tripId,ids);}
   const tripIds = new Set([...existingTrips, ...input.trips.map(t => t.id)]);
+  // What other families shared or added in the village (village-trips.ts) is theirs, here as on export:
+  // a backup leaves those parts and their booking details as they are, and a copy of their trip keeps
+  // the name, dates and place they gave it. A stay's options go with its stay.
+  const theirs = new Set((await db.prepare("SELECT local_id FROM village_trip_parts WHERE family != ''").all<{ local_id: string }>()).results.map(r => r.local_id));
+  for (const r of (await db.prepare('SELECT id, group_id FROM trip_stays').all<{ id: string; group_id: string }>()).results) if (theirs.has(r.group_id)) theirs.add(r.id);
+  const copies = new Map((await db.prepare("SELECT t.id, t.data FROM trips t JOIN village_events v ON v.event_id = t.id AND v.kind = 'trip' AND v.owner IS NOT NULL").all<{ id: string; data: string }>()).results.map(r => [r.id, JSON.parse(r.data) as Record<string, unknown>]));
+  const COPY_KEEPS = ['title', 'emoji', 'status', 'startDate', 'endDate', 'dateNote', 'location'] as const;
   for (const trip of input.trips) {
     const base = TripInputSchema.parse(Object.fromEntries(Object.keys(TripInputSchema.shape).map(key => [key, trip[key as keyof typeof trip]])));
     if (base.startDate && base.endDate && base.startDate > base.endDate) throw new TravelBackupError(stored('error', 'Trip end must not be before its start.'));
     if (base.detailsOnWall && base.detailsAudience !== 'everyone') throw new TravelBackupError(stored('error', 'Choose everyone before showing booking details on walls.'));
     base.memberIds = base.memberIds.filter(id => !!member(id));
     base.packingListIds = base.packingListIds.filter(id => known.get('lists')!.has(id));
-    const data = { ...base, marks: trip.marks.filter(mark => !!member(mark.memberId)) };
+    const copy = copies.get(trip.id);
+    const data = { ...base, ...(copy ? Object.fromEntries(COPY_KEEPS.map(k => [k, copy[k] ?? null])) : {}), marks: trip.marks.filter(mark => !!member(mark.memberId)) };
+    // A restore that makes one of our shared trips private stops sharing it, in the same batch.
+    const share = base.audience !== 'everyone' ? await sharedTrip(c.env, trip.id) : null;
+    if (share && !share.owner) writes.push(...(await unshareWrites(c.env, share)));
     writes.push(db.prepare('INSERT INTO trips (id,data,revision,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,revision=trips.revision+1,updated_at=excluded.updated_at').bind(trip.id, JSON.stringify(data), Math.max(1, trip.revision), member(trip.createdBy), trip.createdAt, trip.updatedAt));
     unique(trip.stops.map(s => s.id), 'stops');
     unique(trip.stayGroups.map(g => g.id), 'stay groups');
@@ -106,15 +146,15 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
     unique(trip.legs.map(l => l.id), 'travel legs');
     unique(trip.items.map(i => i.id), 'day-plan items');
     const stopIds = new Set(trip.stops.map(s => s.id));
-    for (const stop of trip.stops) { assertOwner('trip_stops', stop.id, trip.id); const { id, ...fields } = stop; put('trip_stops', id, trip.id, { ...StopInputSchema.parse(fields), id }); }
-    for (const group of trip.stayGroups) {
+    for (const stop of trip.stops.filter(x => !theirs.has(x.id))) { assertOwner('trip_stops', stop.id, trip.id); const { id, ...fields } = stop; put('trip_stops', id, trip.id, { ...StopInputSchema.parse(fields), id }); }
+    for (const group of trip.stayGroups.filter(x => !theirs.has(x.id))) {
       assertOwner('trip_stay_groups', group.id, trip.id);
       importedGroups.set(group.id, { tripId: trip.id, pollId: group.pollId });
       const options = new Set(group.options.map(s => s.id));
       const fields = StayGroupInputSchema.parse({ label: group.label, stopId: stopIds.has(group.stopId ?? '') ? group.stopId : null, checkIn: group.checkIn, checkOut: group.checkOut, sort: group.sort });
       if (fields.checkIn && fields.checkOut && fields.checkIn > fields.checkOut) throw new TravelBackupError(stored('error', 'Check-out must not be before check-in.'));
       put('trip_stay_groups', group.id, trip.id, { ...fields, id: group.id, pollId: group.pollId && known.get('polls')!.has(group.pollId) ? group.pollId : null, chosenOptionId: group.chosenOptionId && options.has(group.chosenOptionId) ? group.chosenOptionId : null, chosenBy: member(group.chosenBy), chosenAt: group.chosenAt });
-      for (const stay of group.options) {
+      for (const stay of group.options.filter(x => !theirs.has(x.id))) {
         assertOwner('trip_stays', stay.id, trip.id);
         importedChildren.set(stay.id, { tripId: trip.id, kind: 'stay', groupId: group.id });
         const { id, addedBy, bookedBy, details: _details, hasDetails: _has, ...fields } = stay;
@@ -127,14 +167,14 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
         put('trip_stays', id, trip.id, { ...base, id, addedBy: member(addedBy), bookedBy: member(bookedBy) }, group.id);
       }
     }
-    for (const leg of trip.legs) {
+    for (const leg of trip.legs.filter(x => !theirs.has(x.id))) {
       assertOwner('trip_legs', leg.id, trip.id);
       importedChildren.set(leg.id, { tripId: trip.id, kind: 'leg' });
       const { id, details: _details, hasDetails: _has, ...fields } = leg;
       const data = LegInputSchema.parse(fields); data.memberIds = data.memberIds.filter(id => !!member(id));
       put('trip_legs', id, trip.id, { ...data, id });
     }
-    for (const item of trip.items) {
+    for (const item of trip.items.filter(x => !theirs.has(x.id))) {
       assertOwner('trip_items', item.id, trip.id);
       const { id, suggestedBy, marks, missing: _missing, ...fields } = item;
       put('trip_items', id, trip.id, { ...ItemInputSchema.parse(fields), id, suggestedBy: member(suggestedBy), marks: marks.filter(mark => !!member(mark.memberId)) });
@@ -162,6 +202,7 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
     }
   }
   for (const privateRow of input.tripDetails ?? []) {
+    if (theirs.has(privateRow.id)) continue; // never on another family's part
     if(privateRow.kind==='care') {
       const care=CareSchema.safeParse(privateRow.details);
       if(!care.success || care.data.id!==privateRow.id || !validCareDates(care.data) || !input.trips.some(t=>t.id===privateRow.tripId))throw new TravelBackupError(stored('error', 'Private care does not match an imported trip.'));

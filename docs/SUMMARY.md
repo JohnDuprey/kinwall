@@ -23,6 +23,7 @@
 * [Kinwall Wrapped](using/wrapped.md)
 * [Family announcements](using/announcements.md)
 * [Family polls](using/polls.md)
+* [Village](using/village.md)
 * [Inbox](using/inbox.md)
 * [Events](using/events.md)
 * [Categories & auto-categorizing](using/categories.md)

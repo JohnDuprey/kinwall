@@ -61,6 +61,7 @@ import { everyoneWord, helpersLast } from './family.ts'
 import { PictureSheet } from './MemberPicture.tsx'
 import { EVENT_LENGTHS } from './eventEnd.ts'
 import { CommunityCalendars } from './Outings.tsx'
+import { VillageSettings } from './Village.tsx'
 import { TaskAppsRows } from './TaskApps.tsx'
 import { appName } from './taskSync.ts'
 import { intlLocale, lang, shortDate, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
@@ -229,6 +230,7 @@ export default function SettingsView() {
               {!isDisplay && settings.features.lists && <ShoppingSettingsSection settings={settings} onSaved={reloadCore} toast={toast} />}
               {/* Community calendars are a parent's to manage (routes/outing-feeds.ts refuses walls and kids' devices). */}
               {!isDisplay && settings.features.outings !== false && <Section id="outings" title={t('Outings')}><CommunityCalendars /></Section>}
+              {!isDisplay && settings.features.village && <Section id="village" title={t('Village')} keywords={[t('Groups'), t('Invite a family')]}><VillageSettings toast={toast} /></Section>}
             </>}
             {k === 'calendars' && <>
               <CalendarsSection openAccountId={openAccountId} onOpenedAccount={() => setOpenAccountId(null)} toast={toast} />
@@ -2776,7 +2778,7 @@ function CalendarsSection({ openAccountId, onOpenedAccount, toast }: { openAccou
             <span className="cal-kind-badge">{c.kind}</span>
             <ChevronRight className="cal-edit-chevron" width={18} height={18} aria-hidden="true" />
             <span className={`cal-sub ${c.lastError ? 'error' : ''}`}>
-              {c.lastError ? c.lastError : c.kind === 'local' ? t('Local calendar') : c.lastSyncedAt ? t('Synced {time}', { time: new Date(c.lastSyncedAt).toLocaleString(intlLocale()) }) : t('Never synced')}
+              {c.lastError ? c.lastError : c.kind === 'local' ? t('Local calendar') : c.kind === 'village' ? t('Events other families share with this village group') : c.lastSyncedAt ? t('Synced {time}', { time: new Date(c.lastSyncedAt).toLocaleString(intlLocale()) }) : t('Never synced')}
             </span>
           </button>
           {c.needsReconnect && c.kind !== 'ics' && (
@@ -2788,8 +2790,8 @@ function CalendarsSection({ openAccountId, onOpenedAccount, toast }: { openAccou
           <div className="cal-actions">
             {revoked(c) && <button className="btn btn-primary cal-reconnect" disabled={!oauth[c.kind]} onClick={() => connectCalendar(c.kind, m => toast(m, true))}>{t('Reconnect')}</button>}
             {c.needsReconnect && c.kind === 'ics' && <button className="link-btn" onClick={() => reconnectIcs(c)}>{t('Reconnect')}</button>}
-            {c.kind !== 'local' && !c.needsReconnect && <button className="link-btn" onClick={() => sync(c.id)}>{t('Sync now')}</button>}
-            <button className="link-btn cal-remove" style={{ color: 'var(--danger)' }} onClick={() => remove(c.id)} aria-label={t('Remove {name}', { name: c.name })}>{t('Remove')}</button>
+            {c.kind !== 'local' && c.kind !== 'village' && !c.needsReconnect && <button className="link-btn" onClick={() => sync(c.id)}>{t('Sync now')}</button>}
+            {c.kind !== 'village' && <button className="link-btn cal-remove" style={{ color: 'var(--danger)' }} onClick={() => remove(c.id)} aria-label={t('Remove {name}', { name: c.name })}>{t('Remove')}</button>}
           </div>
         </div>
       ))}
@@ -2893,8 +2895,8 @@ function EditCalendarSheet({ calendar, onClose, onSaved, onSync, onRemove, toast
       {/* Read-only feeds (ICS links, read-only shared calendars): nobody edits their events, so no switch. */}
       {!calendar.writable ? <p className="settings-row-sub">{calendar.kind === 'ics' ? t("Read-only: this calendar's events come from a feed link and can't be added to or changed in Kinwall. You can still hide events or filter it.") : t("Read-only: this calendar's events come from its account and can't be added to or changed in Kinwall. You can still hide events or filter it.")}</p> : <Switch checked={displayEdit} onChange={() => setDisplayEdit(v => !v)} label={t("Wall screens and kids' devices can edit")} id="calendar-display-edit-label" hint={t("Off: only parents' devices add, change or delete its events. A kid's device can only ever change calendars that are for them.")} />}
       <div className="cal-actions" style={{ marginTop: 4 }}>
-        {calendar.kind !== 'local' && <button className="link-btn" onClick={onSync}>{t('Sync now')}</button>}
-        <button className="link-btn" style={{ color: 'var(--danger)' }} onClick={onRemove}>{t('Remove')}</button>
+        {calendar.kind !== 'local' && calendar.kind !== 'village' && <button className="link-btn" onClick={onSync}>{t('Sync now')}</button>}
+        {calendar.kind !== 'village' && <button className="link-btn" style={{ color: 'var(--danger)' }} onClick={onRemove}>{t('Remove')}</button>}
       </div>
       {/* For automations that name a calendar, like the meal kit blueprint's "Add dinners to calendar". */}
       <p className="settings-row-sub">{t('Calendar ID:')} <code style={{ userSelect: 'all', wordBreak: 'break-all' }}>{calendar.id}</code></p>

@@ -3,6 +3,7 @@ import type { KinwallDb } from '../db.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
+import { tripChanged } from '../village-trips.ts';
 import { emit } from '../bus.ts';
 import { hostTimezone } from '../env.ts';
 import { AvatarSchema, ErrorSchema, LanguageSchema, MemberInputSchema, MemberSchema, TEMP_CHECK_OFF, TRANSITIONS_OFF } from '../schemas.ts';
@@ -460,6 +461,9 @@ membersRoutes.openapi(
       c.env.DB.prepare("UPDATE oauth_grants SET owner = 'shared' WHERE owner = ?").bind(id), c.env.DB.prepare('UPDATE passkeys SET owner = NULL WHERE owner = ?').bind(id),
       // Who checked off an item (0078's added_by and the rest have an FK; done_by predates it).
       c.env.DB.prepare('UPDATE list_items SET done_by = NULL WHERE done_by = ?').bind(id)]);
+    // Other families were told how many of us are coming and our average (village-places.ts): put right.
+    const told = (await c.env.DB.prepare("SELECT DISTINCT trip_id FROM village_trip_parts WHERE family = '' AND kind IN ('rating', 'heads')").all<{ trip_id: string }>()).results;
+    for (const t of told) await tripChanged(c.env, (() => { try { return c.executionCtx; } catch { return undefined; } })(), t.trip_id);
     emit(c, 'member.changed', { id });
     return c.json({ ok: true }, 200);
   },

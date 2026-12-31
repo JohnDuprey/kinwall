@@ -202,9 +202,10 @@ export async function ownerBlock(c: Context<{ Bindings: Env }>, ...memberIds: (s
 // two display-pairing routes a not-yet-paired display calls before it has any key, and the
 // passkey ceremony routes that authenticate a not-yet-signed-in browser by other means
 // (a one-time registration token in the body, or the WebAuthn assertion itself), and the
-// recovery-code login (the code in the body is the credential).
+// recovery-code login (the code in the body is the credential), and the village's server-to-server
+// routes (village.ts: an invite code, or the village token we issued that family; our public key).
 const PUBLIC_PATH =
-  /^\/api\/health$|^\/api\/appearance$|^\/api\/oauth\/[^/]+\/callback$|^\/api\/pair$|^\/api\/pair\/poll$|^\/api\/setup$|^\/api\/setup\/claim$|^\/api\/passkeys\/register\/options$|^\/api\/passkeys\/register\/verify$|^\/api\/passkeys\/login\/options$|^\/api\/passkeys\/login\/verify$|^\/api\/recovery\/login$/;
+  /^\/api\/health$|^\/api\/appearance$|^\/api\/oauth\/[^/]+\/callback$|^\/api\/pair$|^\/api\/pair\/poll$|^\/api\/setup$|^\/api\/setup\/claim$|^\/api\/passkeys\/register\/options$|^\/api\/passkeys\/register\/verify$|^\/api\/passkeys\/login\/options$|^\/api\/passkeys\/login\/verify$|^\/api\/recovery\/login$|^\/api\/village\/(redeem|inbox|key)$/;
 
 // Central allow-list of what a 'display' scoped key may do (the wall iPad). Anything not
 // listed here is denied for display keys - deny by default, not scattered checks.
@@ -232,6 +233,9 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
   // Family polls: everyone reads and votes (routes/polls.ts keeps a member's own device to that member); starting, closing and deleting: parents.
   { method: 'GET', pattern: /^\/api\/(?:trips(?:\/[^/]+)?|trips\/stays\/[^/]+\/image|away(?:\/[^/]+)?)$/ },
   { method: 'PUT', pattern: /^\/api\/trips\/[^/]+(?:\/items\/[^/]+)?\/marks$/ },
+  // A shared trip's suggested places (village.ts): read without any amount, their pictures, and stars for this device's person.
+  { method: 'GET', pattern: /^\/api\/trips\/[^/]+\/village\/places(?:\/[^/]+\/image)?$/ },
+  { method: 'PUT', pattern: /^\/api\/trips\/[^/]+\/village\/places\/[^/]+\/stars$/ },
   { method: 'POST', pattern: /^\/api\/trips\/[^/]+\/items$/ },
   { method: 'GET', pattern: /^\/api\/polls(\/[^/]+)?$/ },
   { method: 'PUT', pattern: /^\/api\/polls\/[^/]+\/vote$/ },
@@ -442,6 +446,7 @@ const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
 // change. Both would get around aiHealthAccess.
 const NOT_A_DEVICE = stored('error', "Connected apps can't get push notifications. Turn them on from a family member's own device.");
 const NO_WEBHOOKS = stored('error', "Connected apps can't set up webhooks. Do this from a parent's own device.");
+const NO_VILLAGE = stored('error', "Connected apps can't use the village yet. Do this from a parent's own device.");
 const NO_PLUGINS = stored('error', "Connected apps can't add or update activities. Do this from a parent's own device.");
 const CONNECTED_APP_DENIED: { method: RegExp; pattern: RegExp; error?: string }[] = [
   { method: /^(PUT)$/, pattern: /^\/api\/push\/(native|android)$/, error: NOT_A_DEVICE },
@@ -466,6 +471,8 @@ const CONNECTED_APP_DENIED: { method: RegExp; pattern: RegExp; error?: string }[
   { method: /^(POST)$/, pattern: /^\/api\/plugins(\/[^/]+\/update)?$/, error: NO_PLUGINS },
   { method: /^(POST)$/, pattern: /^\/api\/webhooks(\/[^/]+\/rotate)?$/, error: NO_WEBHOOKS },
   { method: /^(PATCH|DELETE)$/, pattern: /^\/api\/webhooks\/[^/]+$/, error: NO_WEBHOOKS },
+  // Other families' events, answers and comments aren't this family's to hand to an assistant (docs/using/village.md).
+  { method: /./, pattern: /^\/api\/(village(\/.*)?|(events|trips)\/[^/]+\/village(\/.*)?)$/, error: NO_VILLAGE },
 ];
 
 /** The 403 message when a connected app (mcp-oauth isConnectedApp) asks to manage sign-ins, else null. */
@@ -507,7 +514,7 @@ function isDisplayAllowed(method: string, path: string): boolean {
 // which opens nothing but them. A full key is never taken from a URL (it would land in browser
 // history and access logs): everything else, the photo zip included, takes the Bearer header (the
 // zip also a one-time ?ticket=, photoExportTicket).
-const MEDIA_PATH = /^\/api\/trips\/stays\/[^/]+\/image$|^\/api\/photos\/[^/]+\/image$|^\/api\/(recipes|meals)\/[^/]+\/image$|^\/api\/recipes\/[^/]+\/steps\/\d+\/image$|^\/api\/trackers\/[^/]+\/cover$|^\/api\/library\/[^/]+\/cover$|^\/api\/books\/covers\/[^/]+$|^\/api\/upkeep\/files\/[^/]+$|^\/api\/countdown\/\d+\/image$/;
+const MEDIA_PATH = /^\/api\/trips\/stays\/[^/]+\/image$|^\/api\/trips\/[^/]+\/village\/places\/[^/]+\/image$|^\/api\/photos\/[^/]+\/image$|^\/api\/(recipes|meals)\/[^/]+\/image$|^\/api\/recipes\/[^/]+\/steps\/\d+\/image$|^\/api\/trackers\/[^/]+\/cover$|^\/api\/library\/[^/]+\/cover$|^\/api\/books\/covers\/[^/]+$|^\/api\/upkeep\/files\/[^/]+$|^\/api\/countdown\/\d+\/image$/;
 // Shared by requireAuth and GET /api/me: resolves the Bearer key (or a media token as ?key= on
 // GET MEDIA_PATH) to its scope. Returns null if the key is missing/unknown.
 export async function resolveKey(c: Context<{ Bindings: Env }>): Promise<ResolvedKey | null> {

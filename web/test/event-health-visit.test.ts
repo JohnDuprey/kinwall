@@ -12,8 +12,8 @@ test('the edit sheet offers to make a health visit, on parents\' devices with He
   assert.match(calendar, /<EventEditSheet[\s\S]*?parent=\{parentDevice\}/)
 })
 
-test('the event sheet shows the linked visit, and the make option only for events with no edit sheet', () => {
-  assert.match(calendar, /parent && trackerKinds\(settings\)\.includes\('health'\) && <EventHealthVisit event=\{event\} show=\{canEdit && !event\.readOnly \? 'visit' : 'both'\} \/>/)
+test('the event sheet shows the linked visit, and the make option only for events with no edit sheet (never another family\'s village event)', () => {
+  assert.match(calendar, /parent && trackerKinds\(settings\)\.includes\('health'\) && calendarEntry\?\.kind !== 'village' && <EventHealthVisit event=\{event\} show=\{canEdit && !event\.readOnly \? 'visit' : 'both'\} \/>/)
 })
 
 test('the make option is a quiet text button, not a filled one', () => {

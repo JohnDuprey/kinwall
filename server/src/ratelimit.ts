@@ -1,8 +1,7 @@
-// Workers-compatible. Fixed-window attempt counter in the rate_limits table (migration 0016).
+// Workers-compatible. Fixed-window attempt counter in the rate_limits table (migrations 0016, 0213).
+// Each row keeps when its own window ends; expired rows are pruned, so the table holds only live ones.
 import type { KinwallDb } from './db.ts';
 import type { Env } from './env.ts';
-
-const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000; // windows longer than this would be pruned early
 
 /**
  * The caller's address, for per-address limits. The host decides how to find it (`Env.CLIENT_IP`);
@@ -35,19 +34,28 @@ export async function checkRate(db: KinwallDb, key: string, max: number, windowM
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   const windowCutoff = new Date(now - windowMs).toISOString();
-  await db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(new Date(now - PRUNE_AFTER_MS).toISOString()).run();
-  // SET expressions all read the pre-update row, so both CASEs see the old window_start.
+  const expiresAt = new Date(now + windowMs).toISOString();
+  await db.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(nowIso).run();
+  // SET expressions all read the pre-update row, so every CASE sees the old window_start.
   const row = await db
     .prepare(
-      `INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)
+      `INSERT INTO rate_limits (key, count, window_start, expires_at) VALUES (?, 1, ?, ?)
        ON CONFLICT(key) DO UPDATE SET
          count = CASE WHEN window_start < ? THEN 1 ELSE count + 1 END,
+         expires_at = CASE WHEN window_start < ? THEN excluded.expires_at ELSE expires_at END,
          window_start = CASE WHEN window_start < ? THEN excluded.window_start ELSE window_start END
        RETURNING count`,
     )
-    .bind(key, nowIso, windowCutoff, windowCutoff)
+    .bind(key, nowIso, expiresAt, windowCutoff, windowCutoff, windowCutoff)
     .first<{ count: number }>();
   return (row?.count ?? 1) <= max;
+}
+
+/** How many attempts `key` has in its current window, without counting one: to check several limits
+ * before doing any of the things they guard. */
+export async function rateUsed(db: KinwallDb, key: string, windowMs: number): Promise<number> {
+  const row = await db.prepare('SELECT count FROM rate_limits WHERE key = ? AND window_start >= ?').bind(key, new Date(Date.now() - windowMs).toISOString()).first<{ count: number }>();
+  return row?.count ?? 0;
 }
 
 /** Clears a key's window, e.g. when the thing being guessed is replaced. */

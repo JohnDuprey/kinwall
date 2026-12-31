@@ -338,6 +338,7 @@ export const FeaturesSchema = z
     trips: z.boolean().default(false), // Trips starts off; standalone and already-active away days remain available independently
     upkeep: z.boolean().default(true), // Home upkeep: /api/upkeep and its routes answer 404 while off, no upkeep notes, chores or supplies
     school: z.boolean().default(false), // School: /api/school and its routes answer 404 while off. The one switch that starts off: most families don't need it
+    village: z.boolean().default(false), // Village: linking with other families to share events with groups of them. Off until a family turns it on; /api/village* answers 404 while off
     checkIns: z.boolean().default(true), // Temp check, goal checks, the energy battery, journals, Insights: no check-in, goal or battery notifications and no check-in points while off
   })
   .openapi('Features');
@@ -557,7 +558,7 @@ export const CalendarFilterSchema = z
 export const CalendarSchema = z
   .object({
     id: z.string(),
-    kind: z.enum(['local', 'ics', 'google', 'microsoft', 'caldav']),
+    kind: z.enum(['local', 'ics', 'google', 'microsoft', 'caldav', 'village']).openapi({ description: "'village': a village group's calendar, holding the events other families shared with it (read-only)" }),
     accountId: z.string().nullable(),
     remoteId: z.string().nullable(),
     name: z.string(),
@@ -633,6 +634,7 @@ export const EventInstanceSchema = z
       eaterCount: z.number().openapi({ description: "Who's eating (0 when nobody is picked)" }),
       orderCount: z.number().openapi({ description: 'Orders in so far, each with at least one item (order nights)' }),
     }).nullable().optional().openapi({ description: "The planned meal this event is linked to, so the calendar can mark it without a request per event (the whole meal is GET /api/events/{id}/meal). GET /api/events only; null for other events" }),
+    cancelled: z.boolean().optional().openapi({ description: 'This occurrence of a repeating event shared with a village group was called off by the family that shared it (still listed, never reminded). Left out otherwise' }),
     hidden: z.enum(['event', 'series', 'filter']).nullable().optional().openapi({ description: "Why the family doesn't see it: hidden on its own ('event'), with its series ('series'), or by its calendar's filter ('filter'). Set with includeHidden=true; null = shown" }),
   })
   .openapi('EventInstance');
@@ -1359,7 +1361,7 @@ export const NotificationSchema = z
   .object({
     id: z.string(),
     at: z.string(),
-    kind: z.enum(['reminder', 'summary', 'chore', 'list', 'message', 'goal', 'medication', 'privacy', 'meal', 'poll', 'outing', 'upkeep']),
+    kind: z.enum(['reminder', 'summary', 'chore', 'list', 'message', 'goal', 'medication', 'privacy', 'meal', 'poll', 'outing', 'upkeep', 'village']),
     title: z.string(),
     body: z.string().nullable(),
     url: z.string().nullable(),

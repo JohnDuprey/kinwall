@@ -51,8 +51,8 @@ export function useActingAs(allowed?: string[]) {
   const who = lockedTo ?? picked
   const id = useId()
   const name = (memberId: string | null) => members.find(m => m.id === memberId)?.name ?? t('Someone')
-  const picker = (verb: 'mark' | 'vote') => {
-    const line = (memberId: string) => verb === 'vote' ? t('Voting as {name}', { name: name(memberId) }) : t('Marking for {name}', { name: name(memberId) })
+  const picker = (verb: 'mark' | 'vote' | 'rate') => {
+    const line = (memberId: string) => verb === 'vote' ? t('Voting as {name}', { name: name(memberId) }) : verb === 'rate' ? t('Rating as {name}', { name: name(memberId) }) : t('Marking for {name}', { name: name(memberId) })
     if (lockedTo) return <p className="poll-voting-as"><Face m={members.find(m => m.id === lockedTo) ?? { name: '?', color: 'var(--bg-alt)' }} /> {line(lockedTo)}</p>
     if (parentDevice && picked && !choosing) return <p className="poll-voting-as"><Face m={members.find(m => m.id === picked) ?? { name: '?', color: 'var(--bg-alt)' }} /> {line(picked)} <button type="button" className="link-btn" onClick={() => setChoosing(true)}>{t('Someone else')}</button></p>
     return <div className="poll-who">

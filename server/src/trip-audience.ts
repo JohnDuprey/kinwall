@@ -34,18 +34,27 @@ async function canSee(c: C): Promise<((t: Audience) => boolean) & { everyTrip?: 
   if (helper) return Object.assign((t: Audience) => !!t.memberIds?.includes(owner) && (open(t) || !!t.audienceMemberIds?.includes(owner)), { everyTrip: true });
   return (t) => open(t) || (t.audience === 'grownups' ? grownUp : !!t.audienceMemberIds?.includes(owner));
 }
-export async function tripVisible(c: C, t: Audience): Promise<boolean> {
+// Another family's trip shared with us in the village (village-trips.ts) isn't ours to hand to an assistant.
+const villageCopies = async (c: C) => new Set((await c.env.DB.prepare("SELECT event_id FROM village_events WHERE kind = 'trip' AND owner IS NOT NULL").all<{ event_id: string }>()).results.map((r) => r.event_id));
+const pendingCopies = async (c: C) => new Set((await c.env.DB.prepare("SELECT event_id FROM village_events WHERE kind = 'trip' AND owner IS NOT NULL AND group_id IN (SELECT group_id FROM village_group_blocks WHERE choice IS NULL)").all<{ event_id: string }>()).results.map((r) => r.event_id));
+export async function tripVisible(c: C, t: Audience & { id?: string }): Promise<boolean> {
+  if (t.id && (await pendingCopies(c)).has(t.id)) return false;
+  if (t.id && (await isConnectedApp(c)) && (await villageCopies(c)).has(t.id)) return false;
   return (await canSee(c))(t);
 }
 /** Trip ids this request may not see at all. */
 export async function hiddenTripIds(c: C): Promise<Set<string>> {
   const sees = await canSee(c);
   const rows = (await c.env.DB.prepare(`SELECT id, data FROM trips${sees.everyTrip ? '' : " WHERE json_extract(data,'$.audience') IN ('grownups','people')"}`).all<{ id: string; data: string }>()).results;
-  return new Set(rows.filter((r) => !sees(JSON.parse(r.data))).map((r) => r.id));
+  const hidden = new Set(rows.filter((r) => !sees(JSON.parse(r.data))).map((r) => r.id));
+  if (await isConnectedApp(c)) for (const id of await villageCopies(c)) hidden.add(id);
+  for (const id of await pendingCopies(c)) hidden.add(id);
+  return hidden;
 }
 
-/** Stay costs are private on family devices, independently of booking-details settings.
- * Keep existing API-key and connected-app access, unless the credential is a kid or wall. */
+/** Stay costs are for grown-ups, independently of booking-details settings: full access, a grown-up's
+ * own device or key, and connected apps. Never a kid, a wall, or an everyday key that isn't a
+ * grown-up's (it may well be a dashboard on a wall). */
 export async function stayPricesAllowed(c: C): Promise<boolean> {
   const key = await requestKey(c);
   if (key?.deviceKind === 'kid' || key?.deviceKind === 'wall') return false;
@@ -55,7 +64,5 @@ export async function stayPricesAllowed(c: C): Promise<boolean> {
     return !!(await c.env.DB.prepare(`SELECT 1 AS yes FROM members WHERE id=? AND ${FAMILY_GROWN_UP_SQL}`).bind(key.owner).first());
   }
   if (await isConnectedApp(c)) return true;
-  // Ordinary API keys have no device kind and may retain the legacy shared owner.
-  if (key?.kind === 'api' && !key.deviceKind) return true;
   return grownUpViewer(c);
 }

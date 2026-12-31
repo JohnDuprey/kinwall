@@ -359,6 +359,11 @@ change things act as a grown-up, like the app.
   Travel-day context and public advisory checks may be included. Private home/pet care never
   appears (`care` is empty); there are no care-management tools. Those records are managed in
   Kinwall on full-access devices and read only on grown-ups' own devices.
+  Trips other families shared with you in the [village](../using/village.md#sharing-a-trip) never
+  appear, nor what other families added to your own shared trip's day plan, nor answers and comments.
+  If sharing stops, a copy with your family's additions becomes a local trip named “Trip”. Only
+  your additions remain: the sender's title, emoji, place, dates, date note and status are cleared
+  before that local trip becomes eligible for connected apps.
 * **Trips:** `create_trip` needs only `title`. `update_trip` and `delete_trip` need the trip's
   current `revision` from `get_trip`. `update_trip` changes only the fields you send; put away or
   call off a trip with `archivedAt` / `canceledAt` timestamps (`null` to undo). Changing dates

@@ -38,7 +38,7 @@
   "routes/photos.ts": 3,
   "routes/plugins.ts": 25,
   "routes/providers.ts": 2,
-  "routes/push.ts": 3,
+  "routes/push.ts": 2,
   "routes/quiet-pin.ts": 1,
   "routes/recipe-share.ts": 29,
   "routes/recovery.ts": 1,

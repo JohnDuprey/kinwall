@@ -55,6 +55,14 @@ test('isSave: reads are not', () => {
   assert.equal(isSave('GET', 'api/lists'), false)
 })
 
+test('isSave: background writes nobody asked for are not, so opening something never says "Saved"', () => {
+  assert.equal(isSave('POST', 'api/trips/abc/village/read'), false, 'reading a shared trip’s messages')
+  assert.equal(isSave('POST', 'api/events/abc/village/read'), false, 'reading a shared event’s messages')
+  assert.equal(isSave('POST', 'api/tasks/links/abc/sync'), false, 'pulling a synced list on open')
+  assert.equal(isSave('POST', 'api/trips/abc/village/comments'), true, 'writing a message still is')
+  assert.equal(isSave('POST', 'api/events/abc/village/comments'), true)
+})
+
 test('isSave: sign-in steps, code and PIN checks, and previews are not, so a typo never says "Not saved"', () => {
   for (const path of [
     'api/quiet-pin/verify',

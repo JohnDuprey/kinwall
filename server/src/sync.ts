@@ -157,7 +157,7 @@ async function diffEventStmts(env: Env, calendarId: string, events: NormalizedEv
 export async function syncCalendar(env: Env, calendarId: string, execCtx?: WaitCtx): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
   const cal = await env.DB.prepare('SELECT * FROM calendars WHERE id = ?').bind(calendarId).first<CalendarRow>();
   if (!cal) return { ok: false, error: 'calendar not found' };
-  if (cal.kind === 'local') return { ok: false, error: 'local calendars are not synced' };
+  if (cal.kind === 'local' || cal.kind === 'village') return { ok: false, error: 'local calendars are not synced' };
   if (cal.config === '') return { ok: false, error: RECONNECT_MESSAGE };
 
   const provider = getProvider(cal.kind as ProviderKind);
@@ -328,7 +328,7 @@ async function syncIcsTick(env: Env, cal: CalendarRow, now: Date, execCtx: WaitC
 // calendar, as opposed to syncCalendar's full-window replace.
 export async function syncCalendarTick(env: Env, calendarId: string, execCtx?: WaitCtx): Promise<{ ok: true } | { ok: false; error: string }> {
   const cal = await env.DB.prepare('SELECT * FROM calendars WHERE id = ?').bind(calendarId).first<CalendarRow>();
-  if (!cal || cal.kind === 'local') return { ok: false, error: 'not syncable' };
+  if (!cal || cal.kind === 'local' || cal.kind === 'village') return { ok: false, error: 'not syncable' };
   if (cal.config === '') return { ok: false, error: RECONNECT_MESSAGE };
   const now = new Date();
   try {
@@ -358,7 +358,7 @@ export async function syncDue(env: Env, execCtx?: WaitCtx): Promise<void> {
   const cutoff = new Date(Date.now() - intervalMs).toISOString();
 
   const { results } = await env.DB.prepare(
-    `SELECT id FROM calendars WHERE kind != 'local' AND config != '' AND enabled = 1 AND (last_synced_at IS NULL OR last_synced_at < ?) ORDER BY last_synced_at IS NOT NULL, last_synced_at ASC`,
+    `SELECT id FROM calendars WHERE kind NOT IN ('local', 'village') AND config != '' AND enabled = 1 AND (last_synced_at IS NULL OR last_synced_at < ?) ORDER BY last_synced_at IS NOT NULL, last_synced_at ASC`,
   )
     .bind(cutoff)
     .all<{ id: string }>();
