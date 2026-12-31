@@ -55,7 +55,7 @@ import { MedicationsToggle } from './MedicationSettings.tsx'
 import { CheckRow, Switch, announce, pressable, reducedMotion, Segmented } from './a11y.tsx'
 import { FEATURE_ROWS } from './featureConfig.ts'
 import { Brand } from './Brand.tsx'
-import { filterSettings, linkTab, SEARCH_ALIASES, matchesAll, queryWords, readOpen, tabsShown, writeOpen } from './settingsSearch.ts'
+import { filterSettings, jumpChipLabel, linkTab, SEARCH_ALIASES, matchesAll, queryWords, readOpen, showJumpChips, tabsShown, writeOpen } from './settingsSearch.ts'
 import { ChipFace, Face } from './Face'
 import { everyoneWord, helpersLast } from './family.ts'
 import { PictureSheet } from './MemberPicture.tsx'
@@ -184,7 +184,7 @@ export default function SettingsView() {
           <Segmented tabs idBase="settings-tab" label={t('Settings sections')} value={current} onChange={pickTab} options={tabs} />
         </div>
         <SettingsSearch query={query} onChange={search} />
-        {(current === 'family' || current === 'access') && !words.length && <JumpChips panel={panelRef} />}
+        {showJumpChips(current, words.length > 0) && <JumpChips panel={panelRef} />}
         <div className="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${current}`} ref={panelRef}>
         <AccordionCtx.Provider value={current === 'general' || words.length ? { open, toggle, words, shut: searchShut } : null}>
           {words.length > 0 && hits === 0 && <p className="settings-search-none" role="status">{t('No settings match “{query}”', { query: query.trim() })}</p>}
@@ -285,7 +285,7 @@ function SettingsGroup({ title, sub: note, children }: { title: string; sub: str
  * during the current search. Other tabs fold only while a search shows them. */
 const AccordionCtx = createContext<{ open: Set<string>; toggle: (key: string) => void; words: string[]; shut: Set<string> } | null>(null)
 
-/** Family and Access are long: a chip per card at the top jumps to it (and focuses its title). Read
+/** On long tabs, a chip per card at the top jumps to it (and focuses its title). Read
  * from the page, so it lists just the cards this device shows. */
 function JumpChips({ panel }: { panel: React.RefObject<HTMLDivElement | null> }) {
   const [cards, setCards] = useState<{ id: string; title: string }[]>([])
@@ -298,18 +298,21 @@ function JumpChips({ panel }: { panel: React.RefObject<HTMLDivElement | null> })
     }
     read()
     const watch = new MutationObserver(read)
-    watch.observe(el, { childList: true, subtree: true })
+    watch.observe(el, { childList: true, subtree: true, characterData: true })
     return () => watch.disconnect()
   }, [panel])
   if (cards.length < 3) return null
   return (
     <nav className="chip-row settings-jump" aria-label={t('Jump to')}>
-      {cards.map(c => <button key={c.id} type="button" className="chip" onClick={() => {
-        const h = document.getElementById(c.id)
-        h?.closest('details')?.setAttribute('open', '')
-        h?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
-        h?.focus({ preventScroll: true })
-      }}>{c.title}</button>)}
+      {cards.map(c => {
+        const label = jumpChipLabel(c.id, c.title)
+        return <button key={c.id} type="button" className="chip" aria-describedby={label !== c.title ? c.id : undefined} onClick={() => {
+          const h = document.getElementById(c.id)
+          h?.closest('details')?.setAttribute('open', '')
+          h?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+          h?.focus({ preventScroll: true })
+        }}>{label}</button>
+      })}
     </nav>
   )
 }
