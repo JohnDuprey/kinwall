@@ -55,7 +55,7 @@ import { MedicationsToggle } from './MedicationSettings.tsx'
 import { CheckRow, Switch, announce, pressable, reducedMotion, Segmented } from './a11y.tsx'
 import { FEATURE_ROWS } from './featureConfig.ts'
 import { Brand } from './Brand.tsx'
-import { filterSettings, linkTab, SEARCH_ALIASES, matchesAll, queryWords, readOpen, showJumpChips, tabsShown, writeOpen } from './settingsSearch.ts'
+import { filterSettings, jumpChipLabel, linkTab, SEARCH_ALIASES, matchesAll, queryWords, readOpen, showJumpChips, tabsShown, writeOpen } from './settingsSearch.ts'
 import { ChipFace, Face } from './Face'
 import { everyoneWord, helpersLast } from './family.ts'
 import { PictureSheet } from './MemberPicture.tsx'
@@ -304,12 +304,15 @@ function JumpChips({ panel }: { panel: React.RefObject<HTMLDivElement | null> })
   if (cards.length < 3) return null
   return (
     <nav className="chip-row settings-jump" aria-label={t('Jump to')}>
-      {cards.map(c => <button key={c.id} type="button" className="chip" onClick={() => {
-        const h = document.getElementById(c.id)
-        h?.closest('details')?.setAttribute('open', '')
-        h?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
-        h?.focus({ preventScroll: true })
-      }}>{c.title}</button>)}
+      {cards.map(c => {
+        const label = jumpChipLabel(c.id, c.title)
+        return <button key={c.id} type="button" className="chip" aria-describedby={label !== c.title ? c.id : undefined} onClick={() => {
+          const h = document.getElementById(c.id)
+          h?.closest('details')?.setAttribute('open', '')
+          h?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
+          h?.focus({ preventScroll: true })
+        }}>{label}</button>
+      })}
     </nav>
   )
 }

@@ -1,6 +1,8 @@
 // Settings: which General sections are open (kept per device) and the search that filters every tab.
 // The pure parts are tested in test/settingsSearch.test.ts; filterSettings works on the DOM.
 
+import { t } from './i18n.ts'
+
 /** Lowercase, accents and extra spaces dropped: "Café  Time" → "cafe time". */
 export const fold = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
@@ -92,6 +94,17 @@ export const tabsShown = <T>(current: T, tabs: T[], searching: boolean): T[] => 
 
 export const showJumpChips = (tab: string, searching: boolean): boolean =>
   !searching && (tab === 'general' || tab === 'family' || tab === 'access')
+
+// Match stable heading IDs so translations and search keep the full card titles.
+export function jumpChipLabel(id: string, title: string): string {
+  switch (id) {
+    case 'language-title': return t('Language')
+    case 'appearance-title': return t('Family appearance')
+    case 'appearance-on-this-device-title': return t('Device appearance')
+    case 'night-screen-on-this-device-title': return t('Night screen')
+    default: return title
+  }
+}
 
 /** Cards that moved to another tab, so older links (#/settings?tab=access&section=this-device)
  * still land on them. */
