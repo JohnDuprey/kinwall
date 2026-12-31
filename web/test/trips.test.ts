@@ -73,6 +73,8 @@ test('priceLabel: amount in the currency’s own units, with its basis and fees'
 })
 
 test('costLabel: not set is never free', () => {
+  assert.equal(costLabel({}), '')
+  assert.equal(sortableByPrice([{}, {}]), false)
   assert.equal(costLabel(option({ cost: 'unknown' })), 'Cost not set yet')
   assert.equal(costLabel(option({ cost: 'free' })), 'Free')
   assert.equal(costLabel(option({ cost: 'contribution' })), 'We’ll offer to chip in')

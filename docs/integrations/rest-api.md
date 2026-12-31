@@ -792,6 +792,7 @@ at `/docs` (tags **Trips** and **Away**).
   and close with the usual poll routes. Closing never chooses a place.
 - `POST /api/trips/{id}/stay-groups/{stayId}/choose` (grown-up, `{ revision, optionId }`) marks a
   place chosen, whatever the votes say; `optionId: null` clears it. Chosen and booked are separate.
+- Stay responses omit `cost` and `price` entirely on kid and wall devices, including mutation responses and any permitted export. Omission differs from `cost: unknown` and never means free; restoring omitted costs preserves saved values. Listing links, pictures and site names remain available. API keys and connected apps keep their existing access unless acting as a kid or wall.
 - `POST /api/trips/link-preview` (grown-up, `{ url }`) reads one public `https://` page's own
   structured data (hotel and rental JSON-LD) or Open Graph/Twitter tags into an editable draft:
   `name`, `town`, `siteName`, `imageUrl`, `price`, `sleeps`. It saves nothing. When the page

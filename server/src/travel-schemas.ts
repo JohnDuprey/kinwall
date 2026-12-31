@@ -190,6 +190,8 @@ export const ItemInputSchema = z
   .strict();
 export const StopSchema = StopInputSchema.extend({ id: z.string() });
 export const StaySchema = StayInputSchema.omit({ details: true }).extend({
+  cost: StayInputSchema.shape.cost.removeDefault().optional().openapi({ description: 'Omitted on kid and wall devices. Unknown means visible but not set; omission never means free. API keys and connected apps keep existing access unless acting as a kid or wall.' }),
+  price: StayPriceSchema.nullable().optional().openapi({ description: 'Listed amount, currency, basis, fees, observed date and context; omitted together with cost on kid and wall devices.' }),
   id: z.string(),
   addedBy: short,
   bookedBy: short,

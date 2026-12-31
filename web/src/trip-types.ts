@@ -65,7 +65,7 @@ export interface StayOption {
   id: string; groupId: string; kind: StayKind; name: string; town: string | null
   sourceUrl: string | null; siteName: string | null
   imageUrl: string | null // shown through api.stayImageUrl (the server fetches it), never loaded directly
-  cost: StayCost; price: StayPrice | null; sleeps: number | null; notes: string | null
+  cost?: StayCost; price?: StayPrice | null; sleeps: number | null; notes: string | null
   booking: StayBooking; bookedBy: string | null; addedBy: string | null; fetchedAt: string | null
   details: StayDetails | null // null when this device may not see booking details
   hasDetails: boolean // there are some, even if hidden here ("🔒 For grown-ups")

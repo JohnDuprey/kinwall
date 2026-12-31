@@ -138,13 +138,17 @@ function project(x: Stored): Trip {
   }
   const homeZone = Intl.DateTimeFormat().resolvedOptions().timeZone // the demo family's zone is this browser's
   // Home and pet care: grown-ups' own devices read it, full access changes it; never a kid's.
-  const seesCare = !k || mock.membersNow().find(m => m.id === k)?.grownUp === true
+  const seesCare = !mock.demoWall() && (!k || mock.membersNow().find(m => m.id === k)?.grownUp === true)
   return copy({
     ...x, counts, canSeeDetails,
     care: seesCare ? x.care : [], canSeeCare: seesCare, canEditCare: !k, careUnavailable: false,
     checks: planChecks(x), travelDay: tripClock(x, Date.now(), homeZone),
     can: { edit: !k, addStays: !k, choose: !k, suggest: true, vote: !k || x.memberIds.includes(k) },
-    stayGroups: x.stayGroups.map(g => ({ ...g, options: g.options.map(o => hide({ ...o, hasDetails: !!o.details && Object.values(o.details).some(Boolean) })) })),
+    stayGroups: x.stayGroups.map(g => ({ ...g, options: g.options.map(o => {
+      const shown = hide({ ...o, hasDetails: !!o.details && Object.values(o.details).some(Boolean) })
+      if (!seesCare) { delete shown.cost; delete shown.price }
+      return shown
+    }) })),
     legs: x.legs.map(l => hide({ ...l, hasDetails: !!l.details && Object.values(l.details).some(Boolean) })),
   })
 }

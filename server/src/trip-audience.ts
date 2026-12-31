@@ -43,3 +43,19 @@ export async function hiddenTripIds(c: C): Promise<Set<string>> {
   const rows = (await c.env.DB.prepare(`SELECT id, data FROM trips${sees.everyTrip ? '' : " WHERE json_extract(data,'$.audience') IN ('grownups','people')"}`).all<{ id: string; data: string }>()).results;
   return new Set(rows.filter((r) => !sees(JSON.parse(r.data))).map((r) => r.id));
 }
+
+/** Stay costs are private on family devices, independently of booking-details settings.
+ * Keep existing API-key and connected-app access, unless the credential is a kid or wall. */
+export async function stayPricesAllowed(c: C): Promise<boolean> {
+  const key = await requestKey(c);
+  if (key?.deviceKind === 'kid' || key?.deviceKind === 'wall') return false;
+  if (key?.owner && key.owner !== 'shared') {
+    // An app source header must not turn a child's credential into a grown-up's device.
+    return !!(await c.env.DB.prepare(`SELECT 1 AS yes FROM members WHERE id=? AND ${FAMILY_GROWN_UP_SQL}`).bind(key.owner).first());
+  }
+  if (await isConnectedApp(c)) return true;
+  // Ordinary API keys have no device kind and may retain the legacy shared owner.
+  if (key?.kind === 'api' && !key.deviceKind) return true;
+  if (key?.owner === 'shared') return false;
+  return grownUpViewer(c);
+}

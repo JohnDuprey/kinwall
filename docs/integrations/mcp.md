@@ -387,6 +387,8 @@ change things act as a grown-up, like the app.
   themselves. Away days don't mark chores done or award points, and medicines and home upkeep
   due dates keep going.
 
+Stay costs keep their existing connected-app access. Credentials acting as a kid or wall receive no `cost` or `price` fields; listing links, pictures and site names stay available. This is separate from booking-details access.
+
 ### Booking details
 
 A trip's booking details (a place's address, host contact, arrival notes, door codes, confirmation
