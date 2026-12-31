@@ -185,3 +185,166 @@ test('native push: re-registering an unchanged token writes nothing', async () =
   assert.ok(writes.some((sql) => sql.includes('push_subscriptions')), 'a change still saves');
   assert.equal(((await renamed.json()) as any).subscription.deviceName, 'Kitchen iPad');
 });
+
+test('phone announcements seal alerts, sync and activities independently and allow explicit withdrawal', async () => {
+  const { request, db, env, sent, other } = await fixture();
+  env.PUBLIC_URL = 'https://private.invalid';
+  const pair = await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']);
+  const encryption = {v:1,k:'AAAAAAAAAAA',auth:'A'.repeat(22),p256dh:Buffer.from(await crypto.subtle.exportKey('raw',pair.publicKey)).toString('base64url')};
+  const put = (key: unknown, bearer?: string) => request('/api/push/native','PUT',{token:TOKEN,encryption:key},bearer);
+  assert.equal((await put(encryption)).status,200);
+  assert.equal((await put(null,other.key)).status,403);
+  encryption.k='BBBBBBBBBBA';
+  assert.equal((await (await put(encryption)).json() as any).encryptionKeyId,encryption.k);
+  assert.equal((await put(undefined)).status,200);
+  assert.ok(!JSON.stringify(await db.prepare('SELECT * FROM push_subscriptions').first()).includes(encryption.p256dh));
+  await pushToMembers(env,[],{title:'private',body:'private'.repeat(1000),tag:'med:private',url:'/private'});
+  await sendNativeBackground(env,TOKEN);
+  const live = (key?:unknown)=>request('/api/live-activities/tokens','PUT',{kind:'start',token:TOKEN,encryption:key});
+  await live();
+  const {sendNativeLiveActivity}=await import('../src/native-push.ts');
+  const start=()=>sendNativeLiveActivity(env,TOKEN,{event:'start',timestamp:100,alert:{title:'private',body:'private'},attributes:{activity:'private'}});
+  await start();
+  assert.equal((await live({...encryption,k:'CCCCCCCCCCA'})).status,200);
+  await start();
+  assert.deepEqual(sent.map(r=>r.headers['apns-push-type']),['alert','background','alert','liveactivity']);
+  for(const r of sent) {
+    assert.doesNotMatch(r.body,/private/);
+    assert.ok(Buffer.byteLength(r.body)<=4096);
+    const body=JSON.parse(r.body);
+    assert.ok((body.sealed??body.aps['content-state'].sealed).c);
+  }
+  assert.equal((await put(null)).status,200);
+  await pushToMembers(env,[],{title:'private',body:'private'});
+  assert.match(sent.at(-1)!.body,/private/);
+});
+
+test('sealed medicine failures never log content and malformed stored keys fail closed', async (t) => {
+  const {request,env,db,sent}=await fixture();
+  const {announcement}=await import('./phone-key.ts');
+  const put=(encryption:unknown)=>request('/api/push/native','PUT',{token:TOKEN,encryption});
+  assert.equal((await put({...announcement,p256dh:'A'.repeat(87)})).status,400);
+  assert.equal((await put(announcement)).status,200);
+  const logs:unknown[]=[];
+  t.mock.method(console,'error',(...args:unknown[])=>logs.push(args));
+  const medicine={title:'private',body:'private dose',tag:'med:private',url:'/private'};
+  env.APNS_SEND=async r=>{sent.push(r);return {status:400,reason:r.body+TOKEN+medicine.body};};
+  await pushToMembers(env,[],medicine);
+  assert.equal(sent.length,2);
+  const sealed=JSON.parse(sent[0].body).sealed;
+  assert.deepEqual(JSON.parse(sent[1].body).aps.alert,{title:'New notification',body:'Open Kinwall to read it.'});
+  await db.prepare("UPDATE push_subscriptions SET phone_key='corrupt'").run();
+  await pushToMembers(env,[],medicine);
+  assert.equal(sent[2].body,sent[1].body);
+  for(const secret of [sealed.c,sealed.k,TOKEN,announcement.auth,'private']) assert.ok(!JSON.stringify(logs).includes(secret));
+  assert.doesNotMatch(JSON.stringify(sent),/private/);
+});
+
+test('a queued send cannot downgrade a removed phone to legacy delivery', async () => {
+  const {env,db,sent,request}=await fixture();
+  const {announcement}=await import('./phone-key.ts');
+  await request('/api/push/native','PUT',{token:TOKEN,encryption:announcement});
+  const old=await db.prepare('SELECT * FROM push_subscriptions').first<any>();
+  await db.prepare('DELETE FROM push_subscriptions').run();
+  const {sendPush}=await import('../src/push-delivery.ts');
+  assert.equal((await sendPush(env,db,old,{title:'private',body:'private'})).ok,false);
+  assert.equal(sent.length,0);
+});
+
+test('a concurrent older registration cannot erase a new announcement', async (t) => {
+  const {db,request,register}=await fixture();
+  const {announcement}=await import('./phone-key.ts');
+  await register();
+  const original=db.prepare.bind(db);
+  let inserted=false;
+  t.mock.method(db,'prepare',(sql:string)=>{
+    if (!inserted && sql.startsWith('INSERT INTO push_subscriptions')) {
+      inserted=true;
+      // The newer registration committed after the old request read its snapshot.
+      original("UPDATE push_subscriptions SET phone_key='concurrent',gateway_credential='concurrent-gateway'").run();
+    }
+    return original(sql);
+  });
+  const response=await request('/api/push/native','PUT',{token:TOKEN,deviceName:'Renamed'});
+  assert.equal(response.status,200);
+  assert.ok(inserted);
+  assert.deepEqual({ ...await original('SELECT phone_key,gateway_credential FROM push_subscriptions').first<{ phone_key: string; gateway_credential: string }>() },
+    { phone_key: 'concurrent', gateway_credential: 'concurrent-gateway' });
+  assert.equal((await request('/api/push/native','PUT',{token:TOKEN,encryption:announcement})).status,200);
+});
+
+test('null registers an unannounced device, but cannot clear another token’s announcement', async () => {
+  const { request, sent, other, env } = await fixture();
+  const { announcement } = await import('./phone-key.ts');
+  const alert = (token: string, encryption: unknown, bearer?: string) =>
+    request('/api/push/native', 'PUT', { token, encryption }, bearer);
+  const live = (token: string, encryption: unknown) =>
+    request('/api/live-activities/tokens', 'PUT', { kind: 'start', token, encryption });
+  for (const put of [alert, live]) {
+    const initial = await put(TOKEN, null);
+    assert.equal(initial.status, 200);
+    assert.equal((await initial.json() as { encryptionKeyId: unknown }).encryptionKeyId, null);
+    assert.equal((await put(TOKEN, announcement)).status, 200);
+    assert.equal((await put('cd'.repeat(32), null)).status, 403);
+    assert.equal((await put(TOKEN, null)).status, 200);
+  }
+  assert.equal((await alert(TOKEN, announcement)).status, 200);
+  // An older app reinstalled with a fresh sign-in and provider token registers as legacy.
+  assert.equal((await alert('cd'.repeat(32), undefined, other.key)).status, 200);
+  await pushToMembers(env, [], { title: 'Family reminder', body: 'Dinner is ready' });
+  assert.equal(sent.filter(r => r.body.includes('Dinner is ready')).length, 1);
+  assert.equal(sent.filter(r => JSON.parse(r.body).sealed).length, 1);
+});
+
+test('an omitted Live Activity key reads the current device announcement in the write', async (t) => {
+  const { db, request } = await fixture();
+  const { announcement } = await import('./phone-key.ts');
+  const put = (body: object) => request('/api/live-activities/tokens', 'PUT', body);
+  assert.equal((await put({ kind: 'start', token: TOKEN, encryption: announcement })).status, 200);
+  const original = db.prepare.bind(db);
+  let interleaved = false;
+  t.mock.method(db, 'prepare', (sql: string) => {
+    if (!interleaved && sql.startsWith('INSERT INTO live_activity_tokens')) {
+      interleaved = true;
+      original('UPDATE live_activity_tokens SET phone_key=NULL').run();
+    }
+    return original(sql);
+  });
+  assert.equal((await put({ kind: 'update', token: 'cd'.repeat(32), activity: 'event:demo' })).status, 200);
+  assert.ok(interleaved);
+  assert.equal((await original('SELECT count(*) AS count FROM live_activity_tokens WHERE phone_key IS NOT NULL').first<{ count: number }>())?.count, 0);
+});
+
+test('older registration cannot take over a token newly announced by another sign-in', async (t) => {
+  const { db, other, request, register } = await fixture();
+  await register(TOKEN, other.key);
+  const original = db.prepare.bind(db);
+  let interleaved = false;
+  t.mock.method(db, 'prepare', (sql: string) => {
+    if (!interleaved && sql.startsWith('INSERT INTO push_subscriptions')) {
+      interleaved = true;
+      original("UPDATE push_subscriptions SET phone_key='announced' WHERE api_key_id=?").bind(other.id).run();
+    }
+    return original(sql);
+  });
+  assert.equal((await request('/api/push/native', 'PUT', { token: TOKEN })).status, 403);
+  assert.ok(interleaved);
+  assert.deepEqual({ ...await original('SELECT api_key_id,phone_key FROM push_subscriptions').first<{ api_key_id: string; phone_key: string }>() },
+    { api_key_id: other.id, phone_key: 'announced' });
+});
+
+test('host generic fallback tells the adapter to omit the registered address', async () => {
+  const { env, request } = await fixture();
+  const { announcement } = await import('./phone-key.ts');
+  const calls: import('../src/native-push.ts').NativePushRequest[] = [];
+  env.NATIVE_PUSH_SEND = async request => {
+    calls.push(request);
+    return request.type === 'sealed-alert' ? { ok: false, gone: false, refused: true } : { ok: true, gone: false };
+  };
+  assert.equal((await request('/api/push/native', 'PUT', { token: TOKEN, encryption: announcement })).status, 200);
+  assert.equal(await pushToMembers(env, [], { title: 'Private reminder', body: 'A private dose' }), 1);
+  assert.deepEqual(calls[1], {
+    type: 'alert', token: TOKEN, generic: true,
+    payload: { title: 'New notification', body: 'Open Kinwall to read it.' },
+  });
+});

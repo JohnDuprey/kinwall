@@ -27,7 +27,7 @@ export async function refreshRoutineDevices(env: Env, subscriptions: RoutineRefr
     try {
       const token = await decrypt(env, sub.auth, sub.id);
       if (!/^[a-f0-9]{16,400}$/i.test(token)) return;
-      const result = await sendNativeBackground(env, token);
+      const result = await sendNativeBackground(env, token, sub.id);
       if (result.gone) await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=? AND auth=?').bind(sub.id, sub.auth).run();
     } catch { /* Keep registrations on outages; no token, policy or provider text in logs. */ }
   }));

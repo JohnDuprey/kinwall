@@ -1,6 +1,7 @@
 // Android capabilities are issued only after the official app proves Keystore possession and
 // Play Integrity to the fixed gateway. Self-hosted servers verify scoped metadata, never proofs
 // or raw FCM destinations. Apple enrollment, credentials and send endpoints are separate.
+import { alertContent, alertDestination, envelope, generic } from './phone-seal.ts';
 import { z } from 'zod';
 import { fcmOrigin, fcmPushStatus, sendFcmAlert, type FcmEnv } from './fcm.ts';
 import { decrypt } from './crypto.ts';
@@ -11,8 +12,8 @@ import type { NativeAlert, NativePushResult } from './native-push.ts';
 type Env = FcmEnv & PushGatewayEnv;
 export const AndroidGatewayInput = z.object({ credential: z.string().regex(/^android-v1\.[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.[a-f0-9]{64}$/) }).strict();
 const BASE = 'https://push.kinwall.family/v1/android';
-const call = (env: Env, path: string, credential: string, body?: unknown, method = 'POST') =>
-  (env.PUSH_GATEWAY_FETCH ?? fetch)(BASE + path, { method, redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const call = (env: Env, path: string, credential: string, body?: unknown, method = 'POST', fixed = false) =>
+  (env.PUSH_GATEWAY_FETCH ?? fetch)(BASE + path, { method, redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { ...(fixed ? { 'X-Kinwall-Generic': '1' } : {}), Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 export async function verifyAndroidGateway(env: Env, credential: string, token: string): Promise<number | null> {
   if (!AndroidGatewayInput.safeParse({ credential }).success) return null;
@@ -57,14 +58,25 @@ export async function androidPushStatus(env: Env, token: string): Promise<{ push
     : { push: false, delivery: 'unavailable', gatewayAvailable, gatewayServer };
 }
 
-export async function sendAndroidAlert(env: Env, token: string, payload: NativeAlert): Promise<NativePushResult> {
+export async function sendAndroidAlert(env: Env, token: string, payload: NativeAlert, messageId?:string, expectedId?:string): Promise<NativePushResult> {
   // Never fail over after a direct send: an ambiguous provider timeout may already be accepted.
-  if ((await fcmPushStatus(env)).push) return sendFcmAlert(env, token, payload);
+  const dest=await alertDestination(env,token,'fcm');
+  if(expectedId && dest?.id!==expectedId) return {ok:false,gone:false};
+  const fixed=dest?.phone_key!=null;
+  const safeUrl=payload.url && /^\/(?!\/)/.test(payload.url) && !/[\\\u0000-\u001f]/.test(payload.url)?payload.url:'/';
+  const sealed=dest?.phone_key?await envelope(env,dest,alertContent({...payload,url:safeUrl,messageId})):null;
+  if(fixed) payload=generic;
+  if ((await fcmPushStatus(env)).push) {
+    const result=await sendFcmAlert(env, token, payload,sealed??undefined,fixed);
+    return result.refused?sendFcmAlert(env,token,generic,undefined,true):result;
+  }
   const registration = await registrationFor(env, token);
   if (!registration) return { ok: false, gone: false };
-  const url = payload.url && /^\/(?!\/)/.test(payload.url) && !/[\\\u0000-\u001f]/.test(payload.url) ? payload.url : '/';
+  const url = fixed ? '/' : safeUrl;
   try {
-    const response = await call(env, '/send', registration.credential, { type: 'android-alert', payload: { ...payload, url } });
+    const plain={type:'android-alert',payload:{...payload,url}};
+    let response=await call(env,'/send',registration.credential,sealed?{type:'sealed-android-alert',sealed}:plain,'POST',fixed && !sealed);
+    if(sealed && [400,403,413,422].includes(response.status)) response=await call(env,'/send',registration.credential,plain,'POST',true);
     if (response.status === 401 || response.status === 403) {
       await env.DB!.prepare('UPDATE push_subscriptions SET gateway_credential=NULL,gateway_expires_at=NULL,gateway_fingerprint=NULL,gateway_server=NULL WHERE id=? AND gateway_credential=?').bind(registration.id, registration.ciphertext).run();
     }

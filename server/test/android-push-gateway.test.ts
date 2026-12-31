@@ -354,3 +354,21 @@ test('Android gateway: a refused credential logs why, naming addresses but never
   assert.match(logged[0]!, /http:\/\/192\.168\.1\.20:8080/); assert.match(logged[0]!, /https:\/\/our-family\.example/);
   assert.ok(!logged[0]!.includes(CREDENTIAL) && !logged[0]!.includes(TOKEN));
 });
+import { announcement } from './phone-key.ts';
+
+test('Android gateway retries use the current phone key after renewal', async () => {
+  const { DB, env, request, calls } = await fixture();
+  const put = (k:string) => request('/api/push/android','PUT',{token:TOKEN,gateway:{credential:CREDENTIAL},encryption:{...announcement,k}});
+  assert.equal((await put(announcement.k)).status,200);
+  const sub = () => DB.prepare('SELECT * FROM push_subscriptions').first<any>();
+  const { enqueueMedicinePush, retryMedicinePushes } = await import('../src/medicine-push-retries.ts');
+  const { sendPush } = await import('../src/push-delivery.ts');
+  const payload = {title:'private',body:'private',tag:'med:private',url:'/private',messageId:crypto.randomUUID()};
+  await enqueueMedicinePush(env,await sub(),payload,'version',1000);
+  const k='BBBBBBBBBBA';
+  assert.equal((await put(k)).status,200);
+  await retryMedicinePushes(env,[await sub()],'version',61000,(row,text)=>sendPush(env,DB,row,text));
+  const body=String(calls.at(-1)?.init?.body);
+  assert.equal(JSON.parse(body).sealed.k,k);
+  assert.doesNotMatch(body,/private|our-family|medicine/);
+});

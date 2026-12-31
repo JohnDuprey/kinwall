@@ -2,6 +2,8 @@
 
 In a browser or a Home Screen app, Kinwall sends standard **Web Push** notifications, signed with its own VAPID keys, straight to each device, with no third-party push service involved. The [Kinwall apps](../getting-started/apps.md) for iPhone and Android use Apple's and Google's push services instead; see [Push in the phone and tablet app](../settings/this-display.md#push-in-the-phone-and-tablet-app). The settings are **per device**: each phone picks what it wants.
 
+A supported phone can ask Kinwall to encrypt its notifications. If the phone can’t open one, for example before the first unlock after a restart, you may see “New notification” instead. Open Kinwall to read it. On iPhone, a countdown may arrive as a notification if the phone can open encrypted alerts but can’t open encrypted Live Activities.
+
 ## Turning them on
 
 On the device that should get notifications, go to **Settings → General → Notifications** and tap **Turn on notifications**. Allow the browser prompt, then choose:

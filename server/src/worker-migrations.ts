@@ -1,5 +1,6 @@
 import m0192 from '../migrations/0192_completion_log_progress.sql';
 import m0193 from '../migrations/0193_chore_school_days_only.sql';
+import m0194 from '../migrations/0194_phone_encryption.sql';
 import m0191 from '../migrations/0191_pair_unpair_proof.sql';
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
@@ -390,4 +391,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0191_pair_unpair_proof.sql', sql: m0191 },
   { name: '0192_completion_log_progress.sql', sql: m0192 },
   { name: '0193_chore_school_days_only.sql', sql: m0193 },
+  { name: '0194_phone_encryption.sql', sql: m0194 },
 ];

@@ -245,3 +245,52 @@ test('self-hosted gateway: redirects cannot verify credentials or forward alerts
   assert.equal(await pushToMembers(env, [], { title: 'Hello', body: 'Test' }), 0);
   assert.deepEqual(calls.map(c => c.url), ['https://push.kinwall.family/v1/registration/verify', 'https://push.kinwall.family/v1/send']);
 });
+import { announcement } from './phone-key.ts';
+
+test('gateway and host receive sealed requests only, including activity and sync', async () => {
+  const { env, register, activity, metadata, calls, setStatus } = await fixture();
+  const gateway = {credential:CREDENTIAL};
+  assert.equal((await register({token:TOKEN,gateway,encryption:announcement})).status,200);
+  metadata.kind='liveactivity-start';
+  assert.equal((await activity({token:TOKEN,kind:'start',gateway,encryption:{...announcement,k:'BBBBBBBBBBA'}})).status,200);
+  const send = async () => {
+    await pushToMembers(env,[],{title:'private',body:'private',tag:'med:private',url:'/private'});
+    await sendNativeBackground(env,TOKEN);
+    await sendNativeLiveActivity(env,TOKEN,{event:'start',timestamp:99,attributes:{name:'private'},alert:{title:'private'}});
+  };
+  const check = (requests:any[]) => {
+    assert.deepEqual(requests.map(r=>r.type),['sealed-alert','sealed-background','sealed-liveactivity']);
+    assert.doesNotMatch(JSON.stringify(requests),/private|family.example|medicine/);
+    assert.equal(requests[2].aps['content-state'].sealed.k,'BBBBBBBBBBA');
+  };
+  await send();
+  check(calls.slice(2).map(c=>JSON.parse(String(c.init?.body))));
+  setStatus(400);
+  await send();
+  const retries = calls.slice(5).map(c=>JSON.parse(String(c.init?.body)));
+  assert.equal(retries.length,6);
+  assert.equal(retries[1].payload.title,'New notification');
+  assert.doesNotMatch(JSON.stringify(retries),/private|family.example|medicine/);
+  const host:unknown[]=[];
+  env.NATIVE_PUSH_SEND=async req=>{host.push(req);return {ok:true,gone:false};};
+  await send();
+  check(host);
+});
+
+test('sealed Live Activity updates and ends keep only neutral timing and state', async () => {
+  const {env,activity,metadata,calls}=await fixture();
+  metadata.kind='liveactivity-update';
+  const put=(encryption:unknown)=>activity({kind:'update',activity:'private',token:TOKEN,gateway:{credential:CREDENTIAL},encryption});
+  assert.equal((await put(announcement)).status,200);
+  for(const event of ['update','end']) {
+    const aps={event,timestamp:123,'content-state':{title:'private',detail:'private',count:8}};
+    await sendNativeLiveActivity(env,TOKEN,aps,5);
+    const body=String(calls.at(-1)?.init?.body);
+    assert.doesNotMatch(body,/private|family.example/);
+    assert.equal(JSON.parse(body).aps['content-state'].done,event==='end');
+    assert.equal(JSON.parse(body).aps['content-state'].sealed.k,announcement.k);
+  }
+  assert.equal((await put(null)).status,200);
+  await sendNativeLiveActivity(env,TOKEN,{event:'end',timestamp:123,'content-state':{title:'private'}},5);
+  assert.match(String(calls.at(-1)?.init?.body),/private/);
+});
