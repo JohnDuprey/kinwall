@@ -557,7 +557,7 @@ button.nav-rail-btn { font-family: inherit; border: 0; cursor: pointer; } /* Mor
 .calendar-stack-event { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; border: 0; border-radius: 6px; padding: 0 5px; font: inherit; font-size: 0.75rem; font-weight: 800; text-align: start; }
 .calendar-stack-event .event-title-text { min-width: 0; }
 .calendar-stack-more.btn { min-width: 0; min-height: 44px; padding: 4px; font-size: 0.75rem; }
-.calendar-stack-list { display: grid; gap: 6px; }
+.calendar-stack-list { margin-top: 0; }
 .calendar-member-dots { display: inline-flex; flex: none; gap: 2px; align-items: center; }
 .calendar-member-dots > span:not(.calendar-member-count) { width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; }
 .calendar-member-count { font-size: 0.6875rem; font-weight: 800; }
@@ -895,15 +895,24 @@ button.month-cell .month-daynum { flex: none; }
 :root[data-activity-open] .plugin-player { touch-action: pan-x pan-y; padding-top: calc(var(--safe-t, 0px) + 8px); padding-bottom: calc(var(--safe-b, 0px) + 12px); }
 :root[data-activity-open] .paint { padding-top: var(--safe-t, 0px); padding-bottom: var(--safe-b, 0px); }
 
-/* Links and choices in sheets: full-width rows like the sheet's other controls, not web links. */
-.sheet-links { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
-.sheet-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font: inherit; font-weight: 800; text-align: left; text-decoration: none; cursor: pointer; }
+/* Links and choices in sheets. On its own a .sheet-link is a bordered row like the sheet's fields (a
+   PickField trigger, a link out). A menu of them (.sheet-links) is one inset panel: plain rows split by
+   hairlines that start after the lead icon, a check and the accent's text on the chosen one. */
+.sheet-links { display: flex; flex-direction: column; margin: 16px 0; border-radius: var(--radius-sm); background: var(--bg-alt); overflow: hidden; }
+.sheet-links:empty { display: none; }
+.sheet-link { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 10px 14px; border: 2px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-alt); color: var(--text); font: inherit; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+.sheet-links > .sheet-link { position: relative; min-height: 50px; border: 0; border-radius: 0; background-color: transparent; }
+.sheet-links > .sheet-link:focus-visible { outline-offset: -3px; } /* the panel clips an outside ring */
+.sheet-links > .sheet-link ~ .sheet-link::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--border); pointer-events: none; }
+.sheet-links > .sheet-link ~ .sheet-link:has(> :first-child:is(svg, .pick-lead, .pick-swatch, .member-avatar-sm, .lib-emoji, .poll-row-emoji, .recipe-pick-thumb, span[aria-hidden="true"]))::before { left: 48px; }
 .sheet-link:disabled { opacity: 0.55; } /* a row that can't be picked (food already set aside) */
 .sheet-link svg { width: 20px; height: 20px; flex-shrink: 0; }
+.sheet-link > svg:first-child { color: color-mix(in srgb, var(--text) 60%, var(--text-dim)); }
 .sheet-link > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sheet-link small { color: var(--text-dim); font-weight: 600; font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-link > svg:last-child { color: var(--text-dim); }
 .sheet-link[aria-current], .sheet-link[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg-alt)); }
+.sheet-links > .sheet-link:is([aria-current], [aria-pressed="true"]) { background-color: transparent; color: var(--accent-text); }
 /* PickField: a .sheet-link row that opens a sheet of choices (a leading swatch or avatar, a check on the chosen). */
 .pick-sheet .sheet-link > span { overflow-wrap: anywhere; }
 .pick-btn > .pick-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
@@ -4417,7 +4426,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 .inbox-capture-row { display: flex; gap: 8px; }
 .inbox-capture-row input { flex: 1; min-width: 0; }
 .inbox-capture-row .btn { flex: none; }
-.inbox-list { display: flex; flex-direction: column; gap: 8px; }
+.inbox-list { margin-top: 0; }
 .inbox-list .sheet-link > .inbox-put-back { flex: none; color: var(--accent-text); font-size: 0.875rem; }
 .inbox-original { margin: 0 0 16px; font-weight: 700; overflow-wrap: anywhere; }
 .inbox-preview { margin-top: 20px; text-align: center; }
@@ -4574,7 +4583,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 :root[data-density="compact"] .field-hint { margin-top: 3px; font-size: 0.75rem; }
 :root[data-density="compact"] .toggle-row { padding: 4px 2px; }
 :root[data-density="compact"] .meal-fieldset > h3 { margin: 10px 0 4px; font-size: 1rem; } /* When / Where in meal, recipe and outing sheets */
-:root[data-density="compact"] .sheet-links { gap: 6px; margin: 8px 0; }
+:root[data-density="compact"] .sheet-links { margin: 8px 0; }
 :root[data-density="compact"] .sheet-link { min-height: 44px; padding: 6px 12px; }
 :root[data-density="compact"] .segmented.list-type-seg button { min-height: 48px; }
 /* Pick chips (who, type, for): 44px tall but as narrow as their words, so three or four share a row.
@@ -4943,7 +4952,7 @@ html:root[data-cast] {
   :where(.wrapped-icon, .wrapped-btn, .wrapped-banner-close, .wrapped-banner-watch, .news-wrapped, .profile-wrapped, .back-btn, .leaderboard-pill, a.chores-away-line, a.chore-free-time, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
-    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .event-trip-leg > .sheet-link, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
+    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .event-trip-leg > .sheet-link, .sheet-links > .sheet-link, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
   /* Switches: a soft accent ring (the "off" track keeps its own inset ring). */
@@ -5049,6 +5058,7 @@ html:root[data-cast] {
 /* The group title sits inside the box instead of breaking its border. */
 .routine-school-visibility > legend { float: left; width: 100%; padding: 0; margin-bottom: 8px; font-weight: 700; }
 .routine-school-visibility > legend + * { clear: both; }
+.routine-school-visibility > .sheet-links { margin-bottom: 0; }
 
 .routine-child-settings-title { margin: 0; font-size: 1rem; font-weight: 700; line-height: 1.4; }
 

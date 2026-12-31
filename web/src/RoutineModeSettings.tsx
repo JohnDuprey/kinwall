@@ -148,7 +148,7 @@ function SchoolWebsiteFields({ domains, links }: { domains: string[]; links: str
     {websites.length > 0 && <fieldset className="routine-school-visibility">
       <legend>{t('Website links')}</legend>
       <p className="settings-row-sub">{t('Selected sites appear on the child’s routine page. Other sites stay allowed, so school sign-in and redirects can still work.')}</p>
-      {websites.map(domain => <CheckRow checked={!hidden.has(domain)} onChange={checked => { setHidden(previous => { const next = new Set(previous); if (checked) next.delete(domain); else next.add(domain); return next }) }} label={t('Show {site} in website links', { site: domain })} name="schoolLinkDomains" value={domain} key={domain} />)}
+      <div className="sheet-links">{websites.map(domain => <CheckRow checked={!hidden.has(domain)} onChange={checked => { setHidden(previous => { const next = new Set(previous); if (checked) next.delete(domain); else next.add(domain); return next }) }} label={t('Show {site} in website links', { site: domain })} name="schoolLinkDomains" value={domain} key={domain} />)}</div>
     </fieldset>}
   </>
 }

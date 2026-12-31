@@ -951,7 +951,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
         })}
       </div>
       {moreEvents && <Sheet title={t('Overlapping events')} onClose={() => setMoreEvents(null)}>
-        <div className="calendar-stack-list">
+        <div className="sheet-links calendar-stack-list">
           {moreEvents.events.map(ev => {
             const { avatars, emoji } = eventVisual(ev, members, categories, 10, true)
             return <button key={`${ev.id}|${ev.start}`} className="sheet-link"
