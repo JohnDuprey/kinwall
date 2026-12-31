@@ -707,10 +707,8 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
                   .first<{ data: string }>();
         if (method !== 'post' && !row) fail(stored('error', 'Plan item not found.'), 404);
         const old = row ? JSON.parse(row.data) : null;
-        if (kind === 'stays' && !await stayPricesAllowed(c)) {
-          delete fields.cost;
-          delete fields.price;
-        }
+        if (kind === 'stays' && ('cost' in fields || 'price' in fields) && !await stayPricesAllowed(c))
+          fail(stored('error', 'A grown-up needs to manage this plan.'), 403);
         const merged = { ...old, ...fields };
         const input: any =
           method === 'delete'

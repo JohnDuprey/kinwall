@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createApp } from '../src/app.ts';
+import { createApiKey } from '../src/auth.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import type { Env } from '../src/env.ts';
 
@@ -106,4 +107,56 @@ test('stay prices are omitted for kids and walls across reads and writes, while 
   assert.equal(restored.status, 200, restored.text);
   const after = (await f.req('GET', `/api/trips/${trip.id}`)).json;
   assert.deepEqual(after.stayGroups[0].options[0].price, price, 'restoring omitted costs keeps the saved price');
+});
+
+test('shared full-access sessions read, add and edit prices; shared everyday sessions do not receive them', async () => {
+  const f = await fixture();
+  const full = await createApiKey(f.db, 'Shared full-access device', 'admin', { kind: 'session', owner: 'shared' });
+  const everyday = await createApiKey(f.db, 'Shared everyday device', 'display', { kind: 'session', owner: 'shared' });
+  let trip = (await f.req('POST', `/api/trips/${f.trip.id}/stay-groups`, { revision: f.trip.revision, label: 'Cabin' })).json;
+  const groupId = trip.stayGroups[0].id;
+  const price = { amountMinor: 24500, currency: 'USD', basis: 'night', fees: 'included', observedOn: '2027-01-01', context: 'As listed for the cabin' };
+  trip = (await f.req('POST', `/api/trips/${trip.id}/stays`, { revision: trip.revision, groupId, name: 'Pine cabin', cost: 'price', price })).json;
+  const read = await f.req('GET', `/api/trips/${trip.id}`, undefined, full.key);
+  assert.equal(read.status, 200, read.text);
+  assert.equal(read.json.can.addStays, true);
+  assert.deepEqual(read.json.stayGroups[0].options[0].price, price);
+  const added = await f.req('POST', `/api/trips/${trip.id}/stays`, { revision: trip.revision, groupId, name: 'Lake cabin', cost: 'price', price }, full.key);
+  assert.equal(added.status, 201, added.text); trip = added.json;
+  const stay = trip.stayGroups[0].options.find((s: any) => s.name === 'Lake cabin');
+  assert.equal(stay.cost, 'price');
+  assert.deepEqual(stay.price, price);
+  const changed = { ...price, amountMinor: 28000 };
+  const edited = await f.req('PATCH', `/api/trips/${trip.id}/stays/${stay.id}`, { revision: trip.revision, price: changed }, full.key);
+  assert.equal(edited.status, 200, edited.text); trip = edited.json;
+  const saved = (await f.req('GET', `/api/trips/${trip.id}`)).json.stayGroups[0].options.find((s: any) => s.id === stay.id);
+  assert.deepEqual(saved.price, changed);
+  const hidden = await f.req('GET', `/api/trips/${trip.id}`, undefined, everyday.key);
+  assert.equal(hidden.status, 200, hidden.text);
+  assert.equal(hidden.json.can.addStays, false);
+  for (const option of hidden.json.stayGroups[0].options) {
+    assert.equal('cost' in option, false);
+    assert.equal('price' in option, false);
+  }
+  assert.equal((await f.req('POST', `/api/trips/${trip.id}/stays`, { revision: trip.revision, groupId, name: 'Other cabin', cost: 'price', price }, everyday.key)).status, 403);
+});
+
+test('credentials excluded from prices reject typed costs instead of silently dropping them', async () => {
+  const f = await fixture();
+  let trip = (await f.req('POST', `/api/trips/${f.trip.id}/stay-groups`, { revision: f.trip.revision, label: 'Cabin' })).json;
+  const groupId = trip.stayGroups[0].id;
+  const price = { amountMinor: 24500, currency: 'USD', basis: 'night', fees: 'included', observedOn: null, context: null };
+  trip = (await f.req('POST', `/api/trips/${trip.id}/stays`, { revision: trip.revision, groupId, name: 'Pine cabin', cost: 'price', price })).json;
+  const stay = trip.stayGroups[0].options[0];
+  // Pairing refuses these combinations today; old or inconsistent credentials must still fail safely.
+  for (const deviceKind of ['kid', 'wall'] as const) {
+    const key = await createApiKey(f.db, `Legacy ${deviceKind} device`, 'admin', { kind: 'session', owner: 'shared', deviceKind });
+    const add = await f.req('POST', `/api/trips/${trip.id}/stays`, { revision: trip.revision, groupId, name: 'Lake cabin', cost: 'price', price }, key.key);
+    assert.equal(add.status, 403, add.text);
+    const edit = await f.req('PATCH', `/api/trips/${trip.id}/stays/${stay.id}`, { revision: trip.revision, cost: 'free', price: null }, key.key);
+    assert.equal(edit.status, 403, edit.text);
+    const after = (await f.req('GET', `/api/trips/${trip.id}`)).json;
+    assert.equal(after.stayGroups[0].options.length, 1);
+    assert.deepEqual(after.stayGroups[0].options[0].price, price);
+  }
 });

@@ -106,7 +106,7 @@ A **stay** is where you sleep for some nights: one for the whole trip, or one pe
 
 What each place can keep: kind, name, town, a link, a picture, cost, how many it sleeps and notes.
 
-Costs and price sorting appear only on grown-ups’ own devices, for every trip. The server leaves the cost kind, amount, currency, basis, fees, observed date and price context out of responses to kids’ devices and wall screens, regardless of the trip’s booking-details setting. Those devices show no cost label or price sorting. Listing links (including **Open listing**), pictures and site names stay visible. Names and notes stay as typed, so avoid putting a price there if kids should not see it. Connected apps (MCP) and API keys keep their existing access unless their credential acts as a kid or wall.
+Costs and price sorting appear on grown-ups’ own devices and devices with full access, for every trip. A device with full access can see and save costs even before a person is chosen for it. The server leaves the cost kind, amount, currency, basis, fees, observed date and price context out of responses to kids’ devices and wall screens, regardless of the trip’s booking-details setting. Those devices show no cost label or price sorting. Listing links (including **Open listing**), pictures and site names stay visible. Names and notes stay as typed, so avoid putting a price there if kids should not see it. Connected apps (MCP) and API keys keep their existing access unless their credential acts as a kid or wall.
 
 **Cost** is one of **Not set yet**, **Free**, **We'll offer to chip in** or **A price**. "Not set yet" shows as **Cost not set yet** and never counts as free. A price keeps its amount in its own currency (no conversions), what it's for (**a night**, **the whole stay**, **a week**, **a person**), whether fees and taxes are included, and the date you saw it ("as listed Mon, Nov 2"). The **Added order | Lowest price** picker appears only when every place has a price in the same currency for the same thing.
 
@@ -223,7 +223,7 @@ Only a grown-up with full access changes these settings; a connected app can't.
 | Suggest something to do | ✓ | ✓ | |
 | Vote on a stay | as themselves if going, or **Someone else** going | as themselves, if going | after **Who?** (people going) |
 | Add trips, stays, places, legs; choose; mark booked; status; calendar; booking details setting | ✓ | | |
-| See stay costs and sort by price | ✓ (grown-ups' own devices) | | |
+| See stay costs and sort by price | ✓ (own devices or full access) | | |
 | Open listing links and see pictures | ✓ | ✓ | ✓ |
 | See home and pet care | ✓ (grown-ups' own devices) | | |
 
