@@ -14,22 +14,22 @@
     "deploy": "wrangler deploy --config ../wrangler.toml"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
-    "@hono/swagger-ui": "^0.6.3",
-    "@hono/zod-openapi": "^1.6.4",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@simplewebauthn/server": "^14.2.0",
-    "hono": "^5.0.3",
+    "@hono/node-server": "^2.2.0",
+    "@hono/swagger-ui": "^0.6.5",
+    "@hono/zod-openapi": "^1.7.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@simplewebauthn/server": "^14.2.1",
+    "hono": "^5.0.6",
     "ical.js": "^2.2.1",
     "rrule": "^2.8.1",
-    "tsdav": "^2.5.2",
+    "tsdav": "^2.5.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261004.1",
     "@types/node": "^26.6.12",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.173.1"
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "sharp": "^0.35.5"
