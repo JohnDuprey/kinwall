@@ -6,7 +6,8 @@ import { formatTime } from './timeFormat.ts'
 import { exactInstant, type TravelDay } from './travelContext.ts'
 import { tzInfo, tzName } from './timezone.ts'
 import { flightAwareId } from './airlines.ts'
-import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripItem, TripLeg, TripSummary } from './trip-types.ts'
+import { familyOf } from './family.ts'
+import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripInput, TripItem, TripLeg, TripSummary } from './trip-types.ts'
 
 const day = (d: string) => new Date(`${d}T12:00:00`)
 export const longDay = (d: string) => formatDate(day(d), DAY)
@@ -437,3 +438,11 @@ export function calendarAsk(trip: Pick<Trip, 'legs' | 'stayGroups' | 'calendar'>
 /** Whether to offer the calendar at all for this trip: not one that's called off, put away or over. */
 export const calendarAskOpen = (trip: Pick<TripSummary, 'canceledAt' | 'archivedAt' | 'startDate' | 'endDate'>, today: string) =>
   !trip.canceledAt && !trip.archivedAt && tripPhase(trip, today) !== 'past'
+
+/** The edit sheet's starting values: the trip's own, or a new trip's defaults (an idea everyone sees,
+ * going with the family, not helpers). */
+export const tripDraft = (trip: Trip | null, members: { id: string; kind?: 'person' | 'pet'; helper?: boolean }[]): TripInput & { title: string } => ({
+  title: trip?.title ?? '', emoji: trip?.emoji ?? null, startDate: trip?.startDate ?? null, endDate: trip?.endDate ?? null, dateNote: trip?.dateNote ?? null,
+  location: trip?.location ?? null, description: trip?.description ?? null, memberIds: trip?.memberIds ?? familyOf(members).map(m => m.id),
+  status: trip?.status ?? 'idea', audience: trip?.audience ?? 'everyone', audienceMemberIds: trip?.audienceMemberIds ?? [], connectedApps: trip?.connectedApps ?? false,
+})

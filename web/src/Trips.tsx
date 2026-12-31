@@ -23,7 +23,7 @@ import { t, tn } from './i18n.ts'
 import { hashQuery } from './hashQuery.ts'
 import { daysBetween } from './upkeep-rules.ts'
 import { careSummary, checkLine, clockLine, departureCard, departureNext, nextUp, toggledAt, tripFailed, tripFor, tripLoaded, tripToday, viewerCheck, type TripLoad } from './trips.ts'
-import { CARE_EMOJI, dayPlan, legCalendarGap, stayCalendarGap, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripSections, tripWhen } from './trips.ts'
+import { CARE_EMOJI, dayPlan, legCalendarGap, stayCalendarGap, type DepartureCard, legClock, LEG_EMOJI, STAY_EMOJI, tally, tripCountdown, tripDayLabel, tripPhase, tripDraft, tripSections, tripWhen } from './trips.ts'
 import { Choose, errText, Faces, FlightNumberText, Labeled, Seps, tripsChanged, useActingAs, useTripsTick, useTripWho, ZoneField } from './tripShared.tsx'
 import { StaysPage } from './TripStays.tsx'
 import { StopsPage, stopsSummary } from './TripStops.tsx'
@@ -33,7 +33,7 @@ import { CalendarCheck, notEveryoneNote, useWritableCalendars } from './TripCale
 import { tripClock } from './travelContext.ts'
 import { tzName } from './timezone.ts'
 import type { List } from './types.ts'
-import type { DateChangePreview, MarkKind, TripAudience, Trip, TripInput, TripStatus, TripSummary } from './trip-types.ts'
+import type { DateChangePreview, MarkKind, TripAudience, Trip, TripStatus, TripSummary } from './trip-types.ts'
 import './meals.css'
 import './outings.css'
 import './trips.css'
@@ -509,10 +509,7 @@ export function PlanLine({ e, withDate = false }: { e: ReturnType<typeof dayPlan
 function TripEditSheet({ trip, onClose, onSaved, save, tz }: { trip: Trip | null; onClose: () => void; onSaved: (x: Trip) => void; save?: TripApi['save']; tz?: string }) {
   const { members, toast } = useApp()
   const id = useId()
-  const [d, setD] = useState<TripInput & { title: string }>(() => ({
-    title: trip?.title ?? '', emoji: trip?.emoji ?? null, startDate: trip?.startDate ?? null, endDate: trip?.endDate ?? null, dateNote: trip?.dateNote ?? null,
-    location: trip?.location ?? null, description: trip?.description ?? null, memberIds: trip?.memberIds ?? familyOf(members).map(m => m.id), // a new trip starts with the family, not helpers status: trip?.status ?? 'idea', audience: trip?.audience ?? 'everyone', audienceMemberIds: trip?.audienceMemberIds ?? [], connectedApps: trip?.connectedApps ?? false,
-  }))
+  const [d, setD] = useState(() => tripDraft(trip, members))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [review, setReview] = useState<DateChangePreview | null>(null)
