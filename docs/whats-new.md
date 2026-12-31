@@ -36,6 +36,50 @@ The full list of changes in every version is in the [changelog](https://github.c
   the grown-ups' overview stay hidden until you tap **Show what's coming**.
 * **Energy battery**: great sleep can start at 100%. Past days use their own sleep history, events keep their full length across midnight and clock changes, and finished chores count on the day they were done. Heads-ups wait for actual plans, and past bars say they are recalculated from recent answers.
 * **Activities**: they no longer open to a blank screen on a device with Reduce Motion turned on.
+* **What to wear**: a Board card for layouts that turns today's forecast into a few things to put
+  on, like 🧥 Warm coat and ☂️ Take an umbrella. See [Board view](using/calendar.md#board-view).
+* **Open Kinwall to**: each device can open to the page you use most, like Chores or Lists, instead
+  of Home. See [This device](settings/this-display.md#this-device).
+* **Sharing recipes**: anyone, kids too, can use **Send to family** to send a recipe with a note.
+  A recipe's link now has a readable name and opens only for your family until a grown-up turns on
+  **Anyone with the link can see it**; links you shared before stay public. The shared page shows the
+  whole recipe, and importing one shows it in full before you save it. See
+  [Sharing a recipe](using/meals.md#sharing-a-recipe).
+* **Food set aside for an occasion**: put holiday or party food on its own list with dates, mark what
+  to **Ask first** about, and put the leftovers back afterward. See
+  [Set aside for an occasion](using/lists.md#set-aside-for-an-occasion).
+* **Pantry**: food keeps the day you got it, and finishing a grocery trip offers to put what you
+  bought in the pantry. You can turn that off, or choose it for each store. See
+  [Pantry](using/lists.md#pantry).
+* **Chores**: a chore can be **Only required on school days**, so it's optional on weekends, days off
+  and in summer. Grown-ups can approve everything waiting from one sheet. See
+  [Only required on school days](using/chores.md#only-required-on-school-days).
+* **Trips**: after you mark a flight, a train or a place to stay as booked, Kinwall asks whether to
+  add it to the calendar. Flight numbers link to their live status. Stay prices show only on
+  grown-ups' own devices and devices with full access, never on kids' devices or wall screens. See
+  [Trips](using/trips.md).
+* **Connected apps and trips**: a grown-up can let connected apps add booking details, or read them
+  too, except door codes and arrival notes. It's off to start. A connected app's export leaves out
+  trips it isn't allowed to see. See
+  [Booking details](settings/access.md#let-connected-apps-manage-trip-booking-details).
+* **Helpers**: add a nanny, sitter or housekeeper who isn't part of "everyone". Their phone shows
+  their own things and those of the kids they look after. See [Helpers](settings/family.md#helpers).
+* **Free time rewards**: kids can spend points on extra Free time, and use the minutes when they
+  want them. See [Free time rewards](using/rewards.md#free-time-rewards).
+* **Board and calendar**: on walls and tablets, **Today at a glance** puts what's most pressing first,
+  including when to leave, and the Day view has a small month calendar beside it.
+* **Eating out**: a night you're eating at the restaurant no longer asks everyone for their order.
+  You can still collect orders ahead.
+
+### Upgrading
+
+For developers, two changes to the API:
+
+* Daily weather `high` and `low` can now be `null` in `GET /api/weather`, `GET /api/board` and
+  `GET /api/snapshot`, when the forecast has no temperature for that day. Check for `null` before you
+  use them.
+* Members now include pets, marked `kind: "pet"`, in the REST API, MCP and exports. Filter on `kind`
+  if you list members as people. A pet sent where a person is needed is refused with a 400.
 
 ## 1.5.0
 
