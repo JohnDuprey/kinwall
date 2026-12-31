@@ -1,7 +1,9 @@
+import { PhoneKey, registration } from '../phone-seal.ts';
 import { people } from '../pets.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
+import type { KinwallStatement } from '../db.ts';
 import { deviceOwner, ownDevice, requestKey, resolveKey, sha256Hex } from '../auth.ts';
 import { parseMemberIds, resolveMemberIds } from '../calendar-members.ts';
 import { getVapidPublicKey } from '../webpush.ts';
@@ -23,6 +25,7 @@ export const pushRoutes = createRouter();
 const MAX_SUBS_PER_KEY = 10;
 
 type PushSubRow = {
+  phone_key: string | null;
   id: string;
   api_key_id: string | null;
   oauth_grant_id: string | null;
@@ -69,13 +72,39 @@ async function ownsOrAdmin(c: Context<{ Bindings: Env }>, row: PushSubRow): Prom
   return resolved?.scope === 'admin' || (!!resolved?.id && row.api_key_id === resolved.id) || (!!row.oauth_grant_id && row.oauth_grant_id === await grantFor(c));
 }
 
+// Check the current rows inside the same transaction as the transfer and upsert.
+const phoneUpdate = `phone_key=CASE WHEN ? THEN excluded.phone_key ELSE phone_key END,
+  auth=CASE WHEN endpoint=excluded.endpoint THEN auth ELSE excluded.auth END,
+  endpoint=excluded.endpoint,device_name=excluded.device_name,member_ids=excluded.member_ids,prefs=excluded.prefs`;
+
+function phoneGatewayUpdate(preserve: boolean, ...columns: string[]) {
+  return columns.map(column => preserve
+    ? `${column}=CASE WHEN endpoint=excluded.endpoint THEN ${column} ELSE excluded.${column} END`
+    : `${column}=excluded.${column}`).join(',');
+}
+
+async function savePhone(
+  db: Env['DB'], id: string, endpoint: string, announced: z.infer<typeof PhoneKey> | null | undefined,
+  upsert: (guard: string, params: unknown[]) => KinwallStatement,
+) {
+  const guard = '(? OR NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE id=? AND endpoint<>? AND phone_key IS NOT NULL))';
+  const params = [Number(announced !== null), id, endpoint];
+  const [, saved] = await db.batch<PushSubRow>([
+    db.prepare(`DELETE FROM push_subscriptions WHERE endpoint=? AND id<>? AND (? OR phone_key IS NULL) AND ${guard}`)
+      .bind(endpoint, id, Number(!!announced), ...params),
+    upsert(`${guard} AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint=? AND id<>?)`, [...params, endpoint, id]),
+  ]);
+  return saved.results[0];
+}
+
 pushRoutes.openapi(createRoute({
   method: 'put', path: '/api/push/native', tags: ['Push'], security: [{ Bearer: [] }],
   summary: 'Register this native iOS device for Apple push; preserves preferences and replaces rotated tokens',
-  request: { body: { content: { 'application/json': { schema: z.object({ token: z.string().regex(/^[0-9a-f]{16,400}$/i), deviceName: z.string().min(1).max(100).default('iPhone'), gateway: GatewayInput.nullable().optional() }).strict() } } } },
+  request: { body: { content: { 'application/json': { schema: z.object({ encryption: PhoneKey.nullable().optional(), token: z.string().regex(/^[0-9a-f]{16,400}$/i), deviceName: z.string().min(1).max(100).default('iPhone'), gateway: GatewayInput.nullable().optional() }).strict() } } } },
   responses: {
     200: { description: 'push reports native delivery readiness for this token; not confirmation of device delivery', content: { 'application/json': { schema: NativePushStatusSchema.extend({ subscription: PushSubscriptionSchema }) } } },
     400: { description: 'not a device key', content: { 'application/json': { schema: ErrorSchema } } },
+    403: { description: 'Different device', content: { 'application/json': { schema: ErrorSchema } } },
   },
 }), async c => {
   const key = await requestKey(c);
@@ -89,6 +118,9 @@ pushRoutes.openapi(createRoute({
   const endpoint = `apns:${await sha256Hex(token)}`;
   const existing = await c.env.DB.prepare("SELECT * FROM push_subscriptions WHERE endpoint LIKE 'apns:%' AND (api_key_id = ? OR oauth_grant_id = ?) ORDER BY created_at DESC LIMIT 1").bind(keyId, grant).first<PushSubRow>();
   const id = existing?.id ?? `native:${await sha256Hex(grant ? `grant:${grant}` : `key:${keyId}`)}`;
+  const announced = body.encryption;
+  const phone = await registration(c.env, id, announced, existing?.phone_key);
+  if (!phone) return c.json({ error: 'Invalid public key' }, 400);
   const keepGateway = body.gateway === undefined && existing?.endpoint === endpoint;
   const gatewayCredential = body.gateway ? await encrypt(c.env, body.gateway.credential, gatewayAad(id)) : keepGateway ? existing.gateway_credential : null;
   const gatewayExpiresAt = body.gateway ? gatewayExpiry : keepGateway ? existing.gateway_expires_at : null;
@@ -97,18 +129,23 @@ pushRoutes.openapi(createRoute({
   const memberIds = JSON.stringify(kid ? [kid] : existing ? parseMemberIds(existing.member_ids) : []);
   // The app re-registers on every resume: when nothing changed, answer without writing (hosted
   // pays per row written and re-plans reminders after any write).
-  if (existing && existing.endpoint === endpoint && existing.device_name === body.deviceName && existing.prefs === JSON.stringify(prefs)
+  if (announced !== null && existing && existing.phone_key === phone.value && existing.endpoint === endpoint && existing.device_name === body.deviceName && existing.prefs === JSON.stringify(prefs)
     && JSON.stringify(parseMemberIds(existing.member_ids)) === memberIds && await sameGateway(c.env, existing, body.gateway, gatewayExpiresAt)) {
-    return c.json({ ...await nativePushStatus(c.env, token, 'alert'), subscription: toApi(existing) }, 200);
+    return c.json({ ...phone.reply, ...await nativePushStatus(c.env, token, 'alert'), subscription: toApi(existing) }, 200);
   }
   // The same physical phone may sign in again. Move its token out of the previous sign-in so
   // it cannot receive two copies, or continue receiving the previous person's notifications.
-  await c.env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND id != ?').bind(endpoint, id).run();
-  await c.env.DB.prepare('INSERT INTO push_subscriptions (id,api_key_id,oauth_grant_id,endpoint,p256dh,auth,device_name,member_ids,prefs,created_at,gateway_credential,gateway_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET endpoint=excluded.endpoint,auth=excluded.auth,device_name=excluded.device_name,member_ids=excluded.member_ids,prefs=excluded.prefs,gateway_credential=excluded.gateway_credential,gateway_expires_at=excluded.gateway_expires_at')
-    .bind(id, keyId, grant, endpoint, '', await encrypt(c.env, token, id), body.deviceName,
-      memberIds, JSON.stringify(prefs), existing?.created_at ?? new Date().toISOString(), gatewayCredential, gatewayExpiresAt).run();
-  const row = await c.env.DB.prepare('SELECT * FROM push_subscriptions WHERE id = ?').bind(id).first<PushSubRow>();
-  return c.json({ ...await nativePushStatus(c.env, token, 'alert'), subscription: toApi(row!) }, 200);
+  const auth = existing?.endpoint === endpoint ? existing.auth : await encrypt(c.env, token, id);
+  const row = await savePhone(c.env.DB, id, endpoint, announced, (guard, params) =>
+    c.env.DB.prepare(`INSERT INTO push_subscriptions (id,phone_key,api_key_id,oauth_grant_id,endpoint,p256dh,auth,device_name,member_ids,prefs,created_at,gateway_credential,gateway_expires_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard}
+      ON CONFLICT(id) DO UPDATE SET ${phoneUpdate},${phoneGatewayUpdate(body.gateway === undefined, 'gateway_credential', 'gateway_expires_at')}
+      RETURNING *`)
+      .bind(id, phone.value, keyId, grant, endpoint, '', auth, body.deviceName,
+        memberIds, JSON.stringify(prefs), existing?.created_at ?? new Date().toISOString(), gatewayCredential, gatewayExpiresAt,
+        ...params, Number(announced !== undefined)));
+  if (!row) return c.json({ error: 'Different device' }, 403);
+  return c.json({ ...phone.reply, ...await nativePushStatus(c.env, token, 'alert'), subscription: toApi(row) }, 200);
 });
 
 /** Whether a re-registration leaves the stored gateway as it is: none sent (kept), none sent to
@@ -123,25 +160,29 @@ async function sameGateway(env: Env, row: PushSubRow, sent: { credential: string
 pushRoutes.openapi(createRoute({
   method: 'put', path: '/api/push/android', tags: ['Push'], security: [{ Bearer: [] }],
   summary: 'Register this Android device for FCM; preserve preferences and replace rotated tokens',
-  request: { body: { content: { 'application/json': { schema: z.object({ token: z.string().max(4096).refine(validFcmToken, 'Expected an opaque FCM token'), deviceName: z.string().min(1).max(100).default('Android'), gateway: AndroidGatewayInput.nullable().optional() }).strict() } } } },
+  request: { body: { content: { 'application/json': { schema: z.object({ encryption: PhoneKey.nullable().optional(), token: z.string().max(4096).refine(validFcmToken, 'Expected an opaque FCM token'), deviceName: z.string().min(1).max(100).default('Android'), gateway: AndroidGatewayInput.nullable().optional() }).strict() } } } },
   responses: {
     200: { description: 'Full native alert capability, not confirmation of device delivery; event reminders remain local', content: { 'application/json': { schema: NativePushStatusSchema.extend({ gatewayAvailable: z.boolean(), gatewayServer: z.string().nullable().openapi({ description: "This server's canonical origin (PUBLIC_URL, else the saved public address), which the app enrolls with at the push gateway; null when neither is set." }), subscription: PushSubscriptionSchema }) } } },
     400: { description: 'not a device key', content: { 'application/json': { schema: ErrorSchema } } },
+    403: { description: 'Different device', content: { 'application/json': { schema: ErrorSchema } } },
   },
 }), async c => {
   const key = await requestKey(c);
   if (!key?.id) return c.json({ error: 'register from a device key' }, 400);
   const grant = await grantFor(c);
   const keyId = grant ? null : key.id;
-  const { token, deviceName, gateway } = c.req.valid('json');
+  const { token, deviceName, gateway, encryption } = c.req.valid('json');
   const gatewayExpiry = gateway ? await verifyAndroidGateway(c.env, gateway.credential, token) : null;
   if (gateway && !gatewayExpiry) return c.json({ error: 'Push gateway registration could not be verified' }, 400);
   const endpoint = `fcm:${await sha256Hex(token)}`;
   const existing = await c.env.DB.prepare("SELECT * FROM push_subscriptions WHERE endpoint LIKE 'fcm:%' AND (api_key_id = ? OR oauth_grant_id = ?) ORDER BY created_at DESC LIMIT 1").bind(keyId, grant).first<PushSubRow>();
   const id = existing?.id ?? `android:${await sha256Hex(grant ? `grant:${grant}` : `key:${keyId}`)}`;
+  const announced = encryption;
+  const phone = await registration(c.env, id, announced, existing?.phone_key);
+  if (!phone) return c.json({ error: 'Invalid public key' }, 400);
   const kid = await deviceOwner(c);
   const prefs = { ...DEFAULT_PUSH_PREFS, ...(existing ? JSON.parse(existing.prefs) : {}), eventReminders: false };
-  const auth = await encrypt(c.env, token, id);
+  const auth = existing?.endpoint === endpoint ? existing.auth : await encrypt(c.env, token, id);
   const keepGateway = gateway === undefined && existing?.endpoint === endpoint;
   const gatewayCredential = gateway ? await encrypt(c.env, gateway.credential, gatewayAad(id)) : keepGateway ? existing.gateway_credential : null;
   const gatewayExpiresAt = gateway ? gatewayExpiry : keepGateway ? existing.gateway_expires_at : null;
@@ -149,13 +190,17 @@ pushRoutes.openapi(createRoute({
   const gatewayServer = gateway ? await fcmOrigin(c.env) : keepGateway ? existing.gateway_server : null;
   // Token renewal is an upsert of the same device, not a reset of its choices. Signing in
   // again transfers the destination away from the previous person without copying their prefs.
-  await c.env.DB.batch([
-    c.env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND id != ?').bind(endpoint, id),
-    c.env.DB.prepare('INSERT INTO push_subscriptions (id,api_key_id,oauth_grant_id,endpoint,p256dh,auth,device_name,member_ids,prefs,created_at,gateway_credential,gateway_expires_at,gateway_fingerprint,gateway_server) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET endpoint=excluded.endpoint,auth=excluded.auth,device_name=excluded.device_name,member_ids=excluded.member_ids,prefs=excluded.prefs,gateway_credential=excluded.gateway_credential,gateway_expires_at=excluded.gateway_expires_at,gateway_fingerprint=excluded.gateway_fingerprint,gateway_server=excluded.gateway_server')
-      .bind(id, keyId, grant, endpoint, '', auth, deviceName, JSON.stringify(kid ? [kid] : existing ? parseMemberIds(existing.member_ids) : []), JSON.stringify(prefs), existing?.created_at ?? new Date().toISOString(), gatewayCredential, gatewayExpiresAt, gatewayFingerprint, gatewayServer),
-  ]);
-  const row = await c.env.DB.prepare('SELECT * FROM push_subscriptions WHERE id = ?').bind(id).first<PushSubRow>();
-  return c.json({ ...await androidPushStatus(c.env, token), subscription: toApi(row!) }, 200);
+  const row = await savePhone(c.env.DB, id, endpoint, announced, (guard, params) =>
+    c.env.DB.prepare(`INSERT INTO push_subscriptions (id,phone_key,api_key_id,oauth_grant_id,endpoint,p256dh,auth,device_name,member_ids,prefs,created_at,gateway_credential,gateway_expires_at,gateway_fingerprint,gateway_server)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard}
+      ON CONFLICT(id) DO UPDATE SET ${phoneUpdate},${phoneGatewayUpdate(gateway === undefined, 'gateway_credential', 'gateway_expires_at', 'gateway_fingerprint', 'gateway_server')}
+      RETURNING *`)
+      .bind(id, phone.value, keyId, grant, endpoint, '', auth, deviceName,
+        JSON.stringify(kid ? [kid] : existing ? parseMemberIds(existing.member_ids) : []), JSON.stringify(prefs),
+        existing?.created_at ?? new Date().toISOString(), gatewayCredential, gatewayExpiresAt, gatewayFingerprint, gatewayServer,
+        ...params, Number(announced !== undefined)));
+  if (!row) return c.json({ error: 'Different device' }, 403);
+  return c.json({ ...phone.reply, ...await androidPushStatus(c.env, token), subscription: toApi(row) }, 200);
 });
 
 pushRoutes.openapi(

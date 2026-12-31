@@ -1309,6 +1309,7 @@ export const PushSubscriptionPrefsSchema = z
   .openapi('PushSubscriptionPrefs');
 
 export const NativePushStatusSchema = z.object({
+  encryptionKeyId: z.string().nullable().optional(),
   push: z.boolean(),
   delivery: z.enum(['direct', 'gateway', 'unavailable']),
   gatewayExpiresAt: z.number().int().optional(),

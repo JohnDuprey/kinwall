@@ -89,15 +89,25 @@ The iPhone app's Live Activities use Apple push (`APNS_*`, see [Configuration](.
 `APNS_SEND` in `env` is optional and overrides the default: `(req: { host, path, headers, body }) => Promise<{ status, reason? }>`, sending one POST however the host likes (a relay, say). Kinwall builds the request, including its signed token, and handles Apple's answer the same way either way (410, `BadDeviceToken` or `Unregistered` drops the token).
 
 For a provider that manages Apple credentials itself, a trusted embedding host can supply
-`NATIVE_PUSH_SEND` instead. Its `NativePushRequest` argument (`server/src/native-push.ts`) is
-either `{ type: 'alert', token, payload: { title, body, url, tag? } }` or
-`{ type: 'liveactivity', token, aps, priority }`. It returns `{ ok, gone }`: `ok` means the
-provider accepted the request, and `gone` means the destination has been retired. Temporary
+`NATIVE_PUSH_SEND` instead. Its `NativePushRequest` argument
+(`server/src/native-push.ts`) includes the token and one of these message types.
+
+- `alert` has a `payload` with the title, body, optional URL and optional tag.
+- `background` is a routine sync wake.
+- `liveactivity` has `aps` and `priority`.
+- `sealed-alert` and `sealed-background` have a `sealed` envelope. Use the APNs shape
+  in [Native app push](../integrations/rest-api.md#native-app-push).
+- `sealed-liveactivity` has neutral `aps` and `priority`.
+
+Return `{ ok, gone }` for provider acceptance or a retired destination. Set `refused: true`
+for a definitive format refusal so the server can send a generic replacement. Temporary
 failures, invalid gateway credentials and rate limits must return `gone: false`. Exceptions
-retain the destination and are not logged, because they may contain secrets.
+retain the destination and are not logged because they may contain secrets.
 
 This adapter takes precedence over direct APNs and needs no `APNS_*` credentials. Both token
 registration routes report `push: true, delivery: "direct"` when the adapter exists; this reports configured
 capability, not confirmed device delivery. The host must resolve and authorize each destination registration
-and forward the family's server identity when constructing notification links. Device tokens
+and forward the family's server identity for legacy alerts and wakes. For sealed messages
+and alerts marked `generic: true`, send only the specified wire fields and omit all routing
+metadata, including the registered server address. Device tokens
 and notification content must never be logged. Without this adapter, direct APNs is unchanged.

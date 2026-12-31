@@ -140,6 +140,7 @@ export type PushSubRow = {
   last_success_at: string | null;
   /** The language its text goes out in: its owner's (members.language), else the family's (i18n.ts). */
   lang: Lang;
+  phone_key?: string | null;
   gateway_credential?: string | null;
   delivery_owner?: string | null;
   delivery_scope?: string | null;
@@ -670,7 +671,7 @@ async function runLiveActivities(env: Env, db: KinwallDb, now: Date, tz: string,
   const tokens = tokensRes.results as LiveTokenRow[];
   if (!tokens.length) return;
   const send = async (t: LiveTokenRow, aps: Record<string, unknown>) => {
-    const res = await sendNativeLiveActivity(env, await unseal(env, t.token, `live-activity-token:${t.id}`), aps);
+    const res = await sendNativeLiveActivity(env, await unseal(env, t.token, `live-activity-token:${t.id}`), aps, 10, t.id);
     if (res.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id = ? AND token = ?').bind(t.id, t.token).run();
     return res;
   };
@@ -1089,9 +1090,9 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
   const send = async (subs: PushSubRow[], text: (lang: Lang) => { title: string; generic: string }, named: Medication[], url: string, tag: string) => {
     for (const sub of subs) {
       const { title, generic } = text(sub.lang);
-      const payload = { title, body: subPrefs(sub).medicationNames ? named.map(medicineLabel).join(', ') : generic, url, tag };
+      const payload = { messageId: crypto.randomUUID(), title, body: subPrefs(sub).medicationNames ? named.map(medicineLabel).join(', ') : generic, url, tag };
       const result = await sendToSub(env, db, sub, payload);
-      if (!result.ok && !result.gone && !tag.startsWith('med-refill:')) await enqueueMedicinePush(env, sub, payload, retryVersion, now.getTime());
+      if (!result.ok && !result.gone && (sub.phone_key != null || !tag.startsWith('med-refill:'))) await enqueueMedicinePush(env, sub, payload, retryVersion, now.getTime());
     }
   };
   const fam = await familyLang(db);
@@ -1370,7 +1371,7 @@ async function startSchoolActivity(env: Env, db: KinwallDb, now: Date, leg: Trav
       attributes: { kind: leg.by === 'bus' ? 'bus' : 'leave', name: shown.name, activity, endsAt: swiftDate(ends) },
       'content-state': { title: shown.title, detail: shown.detail, date: swiftDate(at.getTime()), count: 0, done: false },
       'stale-date': unixSeconds(at.getTime()), alert: { title, body },
-    });
+    }, 10, t.id);
     if (res.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id = ? AND token = ?').bind(t.id, t.token).run();
     if (res.ok || res.gone) await markSent(db, sentKey, now);
   }

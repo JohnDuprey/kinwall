@@ -114,7 +114,7 @@ battery limits and force-stop behavior still apply. New chores have their own **
 channel and Kinwall preference, off by default. Android alerts can wait in FCM for up to one hour while a device is asleep or offline;
 FCM drops them after that window. Temporary failures retain subscriptions; failed medicine alerts get at
 most two encrypted retries within ten minutes, with stale text canceled after relevant changes.
-Google can read notification text; medicine names remain off unless explicitly enabled.
+Google can read legacy notification text; medicine names remain off unless explicitly enabled.
 Physical-device background delivery, cold-start taps, token rotation and sign-out need separate
 verification with a configured build; automated checks use fake credentials and mocked delivery.
 
@@ -216,7 +216,11 @@ alerts get at most two further attempts over ten minutes. Pending text is encryp
 when its dose log, schedule, recipient or privacy settings change. A timeout can still cause a
 duplicate alert if the delivery provider accepted the first request; registration does not guarantee delivery.
 
-The gateway and the delivery provider (Apple for iOS, Google for Android) can read notification text. Medicine names remain off unless explicitly
+Until a phone registers an encryption key, the gateway and Apple or Google can read notification text.
+Use HTTPS for registration. Update the gateway before enabling supporting apps. After registration,
+the server seals content separately for each phone, including on direct APNs and FCM connections.
+The gateway still knows the enrolled server address. Providers see the destination, timing, push type,
+key number and approximate size. An older gateway can attach its registered address to a generic fallback. Medicine names remain off unless explicitly
 enabled for that device. The gateway does not make the home server reachable when tapping a
 notification, and remote delivery still depends on the server and gateway being available.
 

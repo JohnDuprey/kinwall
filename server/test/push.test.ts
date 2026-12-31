@@ -1381,3 +1381,46 @@ test('daily summaries share reads across recipients while keeping filters, langu
     assert.deepEqual(reads, { meals: 1, goals: 1, calendarLookups: 0 });
   } finally { push.restore(); }
 });
+
+test('phone sealing uses RFC 8291, UTF-8 buckets, stable retry IDs and fresh ciphertext', async () => {
+  const {alertContent,envelope,registration}=await import('../src/phone-seal.ts');
+  const env={ENCRYPTION_KEY:TEST_ENCRYPTION_KEY,PUBLIC_URL:'https://example.invalid/path'};
+  const {privateKey,...sub}=await makeSubscriberKeys();
+  const phone=await registration(env,'phone',{...sub,v:1,k:'AAAAAAAAAAA'});
+  const dest={id:'phone',phone_key:phone!.value};
+  const id=crypto.randomUUID();
+  for(const [size,expected] of [[5,512],[100,1024],[300,2048],[3000,2688]]) {
+    const content=alertContent({title:'A'.repeat(size>1000?384:1),body:'🎉'.repeat(size),messageId:id});
+    const first=await envelope(env,dest,content);
+    const second=await envelope(env,dest,content);
+    assert.notEqual(first!.c,second!.c);
+    for (const sealed of [first!,second!]) {
+      const raw=b64uToBytes(sealed.c);
+      const json=await referenceDecrypt(raw,privateKey,sub.p256dh,sub.auth);
+      assert.equal(Buffer.byteLength(json),expected);
+      const parsed=JSON.parse(json);
+      assert.equal(parsed.id,id);
+      assert.equal(parsed.server,'https://example.invalid');
+      assert.equal(parsed.exp-parsed.at,3600);
+      assert.doesNotMatch(parsed.body,/�/);
+      if(size>1000) assert.ok(parsed.body.endsWith('…'));
+      await assert.rejects(referenceDecrypt(raw,(await makeSubscriberKeys()).privateKey,sub.p256dh,sub.auth));
+    }
+  }
+});
+
+test('RFC 8291 section 5 test vector opens with the reference receiver', async () => {
+  const {announcement}=await import('./phone-key.ts');
+  const point=Buffer.from(announcement.p256dh,'base64url');
+  const key=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:point.subarray(1,33).toString('base64url'),y:point.subarray(33).toString('base64url'),d:'q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94'},{name:'ECDH',namedCurve:'P-256'},false,['deriveBits']);
+  const c='DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN';
+  assert.equal(await referenceDecrypt(b64uToBytes(c),key,announcement.p256dh,announcement.auth),'When I grow up, I want to be a watermelon');
+});
+
+test('oversized fixed phone metadata falls back even with a two-character body', async () => {
+  const {alertContent,envelope,registration}=await import('../src/phone-seal.ts');
+  const {announcement}=await import('./phone-key.ts');
+  const env={ENCRYPTION_KEY:TEST_ENCRYPTION_KEY,PUBLIC_URL:'https://'+'a'.repeat(3000)+'.invalid'};
+  const key=await registration(env,'phone',announcement);
+  assert.equal(await envelope(env,{id:'phone',phone_key:key!.value},alertContent({title:'Test',body:'OK'})),null);
+});

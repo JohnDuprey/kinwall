@@ -55,7 +55,7 @@ const safeReason = (reason?: string) => reason && safeReasons.has(reason) ? reas
 
 /** Ordinary native notifications. No offline backlog: a reminder that cannot reach the phone
  * now should not appear hours after it was resolved. Routes stay on the family's own server. */
-export async function sendAlert(env: ApnsEnv & { PUBLIC_URL?: string }, token: string, payload: { title: string; body: string; url?: string; tag?: string }): Promise<{ ok: boolean; gone: boolean }> {
+export async function sendAlert(env: ApnsEnv & { PUBLIC_URL?: string }, token: string, payload: { title: string; body: string; url?: string; tag?: string }, sealed?:import('./phone-seal.ts').Envelope): Promise<{ ok: boolean; gone: boolean; refused?:true }> {
   if (!apnsConfigured(env)) return { ok: false, gone: false };
   const url = payload.url && /^\/(?!\/)/.test(payload.url) && !/[\\\u0000-\u001f]/.test(payload.url) ? payload.url : '/';
   try {
@@ -64,13 +64,14 @@ export async function sendAlert(env: ApnsEnv & { PUBLIC_URL?: string }, token: s
       path: `/3/device/${token}`,
       headers: { authorization: `bearer ${await apnsJwt(env)}`, 'apns-topic': env.APNS_BUNDLE_ID!,
         'apns-push-type': 'alert', 'apns-priority': '10', 'apns-expiration': '0', 'content-type': 'application/json' },
-      body: JSON.stringify({ aps: { alert: { title: payload.title, body: payload.body }, sound: 'default',
+      body: JSON.stringify(sealed ? {aps:{alert:{title:payload.title,body:payload.body},sound:'default','mutable-content':1},sealed} : { aps: { alert: { title: payload.title, body: payload.body }, sound: 'default',
         ...(payload.tag?.startsWith('med:') ? { 'interruption-level': 'time-sensitive' } : {}) }, body: { url, ...(env.PUBLIC_URL ? { server: env.PUBLIC_URL } : {}) } }),
     });
     if (status !== 200) {
       // Only known Apple error codes: never arbitrary response text, the token, key or payload.
       console.error('Apple push failed:', status, safeReason(reason));
     }
+    if (sealed && (status===413 || status===400 && reason!=='BadDeviceToken' && reason!=='Unregistered')) return {ok:false,gone:false,refused:true};
     return { ok: status === 200, gone: status === 410 || reason === 'Unregistered' || reason === 'BadDeviceToken' };
   } catch {
     return { ok: false, gone: false };
@@ -78,23 +79,25 @@ export async function sendAlert(env: ApnsEnv & { PUBLIC_URL?: string }, token: s
 }
 
 /** A fixed, data-only wake-up. The receiver must fetch a new authenticated decision. */
-export async function sendBackground(env: ApnsEnv & { PUBLIC_URL?: string }, token: string): Promise<{ ok: boolean; gone: boolean }> {
-  if (!apnsConfigured(env) || !env.PUBLIC_URL) return { ok: false, gone: false };
+export async function sendBackground(env: ApnsEnv & { PUBLIC_URL?: string }, token: string, sealed?:import('./phone-seal.ts').Envelope): Promise<{ ok: boolean; gone: boolean; refused?:true }> {
+  if (!apnsConfigured(env)) return { ok: false, gone: false };
   try {
-    const server = new URL(env.PUBLIC_URL);
-    if (!['http:', 'https:'].includes(server.protocol) || server.username || server.password) return { ok: false, gone: false };
+    const server = !sealed && env.PUBLIC_URL ? new URL(env.PUBLIC_URL) : null;
+    if (!sealed && (!server || !['http:', 'https:'].includes(server.protocol) || server.username || server.password))
+      return { ok: false, gone: false };
     const { status, reason } = await (env.APNS_SEND ?? fetchSend)({
       host: env.APNS_SANDBOX === '1' ? 'api.sandbox.push.apple.com' : 'api.push.apple.com', path: `/3/device/${token}`,
       headers: { authorization: `bearer ${await apnsJwt(env)}`, 'apns-topic': env.APNS_BUNDLE_ID!,
-        'apns-push-type': 'background', 'apns-priority': '5', 'apns-collapse-id': 'kinwall.routine.sync', 'apns-expiration': '0', 'content-type': 'application/json' },
-      body: JSON.stringify({ aps: { 'content-available': 1 }, kinwall: { type: 'routine-sync', server: server.origin } }),
+        'apns-push-type': 'background', 'apns-priority': '5', 'apns-collapse-id': sealed ? 'kinwall.sync' : 'kinwall.routine.sync', 'apns-expiration': '0', 'content-type': 'application/json' },
+      body: JSON.stringify(sealed ? {aps:{'content-available':1},sealed} : { aps: { 'content-available': 1 }, kinwall: { type: 'routine-sync', server: server!.origin } }),
     });
+    if (sealed && (status===413 || status===400 && reason!=='BadDeviceToken' && reason!=='Unregistered')) return {ok:false,gone:false,refused:true};
     return { ok: status === 200, gone: status === 410 || reason === 'Unregistered' || reason === 'BadDeviceToken' };
   } catch { return { ok: false, gone: false }; }
 }
 
 /** Sends one Live Activity push. `gone`: Apple says the token is no longer valid, so drop it. */
-export async function sendLiveActivity(env: ApnsEnv, token: string, aps: Record<string, unknown>, priority: 5 | 10 = 10): Promise<{ ok: boolean; gone: boolean }> {
+export async function sendLiveActivity(env: ApnsEnv, token: string, aps: Record<string, unknown>, priority: 5 | 10 = 10): Promise<{ ok: boolean; gone: boolean; refused?:true }> {
   try {
     const { status, reason } = await (env.APNS_SEND ?? fetchSend)({
       host: env.APNS_SANDBOX === '1' ? 'api.sandbox.push.apple.com' : 'api.push.apple.com',
@@ -109,6 +112,7 @@ export async function sendLiveActivity(env: ApnsEnv, token: string, aps: Record<
       body: JSON.stringify({ aps }),
     });
     if (status === 200) return { ok: true, gone: false };
+    if ((aps['content-state'] as {sealed?:unknown})?.sealed && (status===413 || status===400 && reason!=='BadDeviceToken' && reason!=='Unregistered')) return {ok:false,gone:false,refused:true};
     console.error('Live Activity push failed:', status, safeReason(reason));
     return { ok: false, gone: status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered' };
   } catch {

@@ -33,11 +33,11 @@ export async function smallJson(response: Response): Promise<unknown> {
   finally { reader.releaseLock(); }
 }
 
-const call = (env: PushGatewayEnv, path: string, credential: string, body?: unknown) =>
+const call = (env: PushGatewayEnv, path: string, credential: string, body?: unknown, fixed = false) =>
   // Workers rejects redirect:error. Keep redirects visible so callers reject their non-200 status
   // without ever forwarding the scoped credential to another origin.
   (env.PUSH_GATEWAY_FETCH ?? fetch)(`${ORIGIN}${path}`, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
-    headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    headers: { ...(fixed ? { 'X-Kinwall-Generic': '1' } : {}), Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 /** Verify destination ownership metadata without displaying a test notification. No notification
  * or URL supplied by the caller can choose the gateway or the registered server origin. */
@@ -71,13 +71,14 @@ export async function gatewayForToken(env: PushGatewayEnv, token: string, kind: 
   } catch { return null; }
 }
 
-export async function sendGateway(env: PushGatewayEnv, request: NativePushRequest): Promise<NativePushResult> {
-  const kind = request.type !== 'liveactivity' ? 'alert' : request.aps.event === 'start' ? 'liveactivity-start' : 'liveactivity-update';
+export async function sendGateway(env: PushGatewayEnv, request: NativePushRequest, fixed = false): Promise<NativePushResult> {
+  const kind = !('aps' in request) ? 'alert' : request.aps.event === 'start' ? 'liveactivity-start' : 'liveactivity-update';
   const registration = await gatewayForToken(env, request.token, kind);
   if (!registration) return { ok: false, gone: false, undeliverable: true };
-  const body = request.type === 'background' ? { type: request.type } : request.type === 'alert' ? { type: request.type, payload: request.payload } : { type: request.type, aps: request.aps, priority: request.priority };
+  const body = 'sealed' in request ? {type:request.type,sealed:request.sealed} : request.type === 'background' ? { type: request.type } : request.type === 'alert' ? { type: request.type, payload: request.payload } : { type: request.type, aps: request.aps, priority: request.priority };
   try {
-    const response = await call(env, '/v1/send', registration.credential, body);
+    const response = await call(env, '/v1/send', registration.credential, body, fixed);
+    if (request.type.startsWith('sealed-') && [400,413,422].includes(response.status)) return {ok:false,gone:false,refused:true};
     if (response.status === 401 || response.status === 403) {
       // Re-enrollment is needed, but the underlying APNs destination is not necessarily retired.
       await env.DB!.prepare(`UPDATE ${registration.table} SET gateway_credential=NULL,gateway_expires_at=NULL WHERE id=? AND gateway_credential=?`).bind(registration.id, registration.ciphertext).run();

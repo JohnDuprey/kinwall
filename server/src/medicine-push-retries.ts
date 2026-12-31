@@ -6,18 +6,18 @@ import { sha256Hex } from './auth.ts';
 import { nativeEndpoint } from './push-delivery.ts';
 
 type Env = NativePushEnv & { DB: KinwallDb };
-type Sub = { id: string; endpoint: string; auth: string; prefs: string; member_ids: string; lang: string; gateway_credential?: string | null; delivery_owner?: string | null; delivery_scope?: string | null };
-type Payload = { title: string; body: string; url?: string; tag?: string };
+type Sub = { id: string; endpoint: string; auth: string; prefs: string; member_ids: string; lang: string; phone_key?: string | null; gateway_credential?: string | null; delivery_owner?: string | null; delivery_scope?: string | null };
+type Payload = { messageId?: string; title: string; body: string; url?: string; tag?: string };
 type Pending = { version: string; destination: string; payload: Payload; notBefore: number; expiresAt: number };
 type Row = { id: string; subscription_id: string; payload: string; attempts: number };
 const destination = (s: Sub) => sha256Hex(JSON.stringify([s.endpoint, s.auth, s.prefs, s.member_ids, s.lang, s.delivery_owner, s.delivery_scope]));
 const aad = (id: string) => `push-retry:${id}`;
 
-/** The scheduler's dose claim stays intact. Failed gateway and Android destinations get a retry;
+/** The scheduler's dose claim stays intact. Failed sealed, gateway and Android destinations get a retry;
  * successful sibling devices and the household feed are never replayed. */
 export async function enqueueMedicinePush(env: Env, sub: Sub, payload: Payload, version: string, now: number): Promise<void> {
   if (!nativeEndpoint(sub.endpoint)) return;
-  if (!sub.endpoint.startsWith('fcm:') && (env.NATIVE_PUSH_SEND || apnsConfigured(env) || !sub.gateway_credential)) return;
+  if (sub.phone_key == null && !sub.endpoint.startsWith('fcm:') && (env.NATIVE_PUSH_SEND || apnsConfigured(env) || !sub.gateway_credential)) return;
   const id = await sha256Hex(JSON.stringify([sub.id, version, payload]));
   const pending: Pending = { version, destination: await destination(sub), payload, notBefore: now + 60000, expiresAt: now + 10 * 60000 };
   await env.DB.prepare('INSERT INTO push_retries(id,subscription_id,payload) VALUES (?,?,?) ON CONFLICT(id) DO NOTHING')

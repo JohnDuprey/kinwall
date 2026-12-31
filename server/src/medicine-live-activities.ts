@@ -49,7 +49,7 @@ export async function runMedicineLiveActivities(env: Env, now = new Date()): Pro
   const { results: members } = await db.prepare("SELECT id,name,grown_up,language FROM members WHERE kind = 'person'").all<Person>();
   const member = new Map(members.map(m => [m.id,m]));
   const send = async (token: Token, aps: Record<string,unknown>, priority: 5 | 10 = 10) => {
-    const result = await sendNativeLiveActivity(env,await unseal(env,token.token,`live-activity-token:${token.id}`),{timestamp:unixSeconds(now.getTime()),...aps},priority);
+    const result = await sendNativeLiveActivity(env,await unseal(env,token.token,`live-activity-token:${token.id}`),{timestamp:unixSeconds(now.getTime()),...aps},priority,token.id);
     if (result.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id=? AND token=?').bind(token.id,token.token).run();
     return result;
   };

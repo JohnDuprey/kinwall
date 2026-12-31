@@ -336,17 +336,44 @@ Push subscription `prefs` accepts `morningCheckIn` (boolean, default `false`) an
 
 ### Native app push
 
+After a local decryption check, a signed-in device can include
+`encryption: {v: 1, k, p256dh, auth}` in `PUT /api/push/native` (alerts and silent sync),
+`PUT /api/push/android` (alerts) or `PUT /api/live-activities/tokens` (a separate key for
+all start and update tokens on that sign-in). Use unpadded base64url for the random 8-byte
+key number, 65-byte uncompressed P-256 public key and 16-byte authentication secret.
+The server encrypts this block at rest and replies with `encryptionKeyId`. Send a new block to
+rotate, omit it to keep the previous choice or send `encryption: null` with the same token
+and sign-in to withdraw (reply ID null). A device with no stored key can also register with
+`null`. A request that would withdraw another token or sign-in's key returns 403.
+Reinstalling with a fresh sign-in and provider token can register without encryption.
+If both the sign-in and token are reused, omission still preserves the key.
+An old server can reject the field with 400. Retry once without it and treat missing
+confirmation as unconfirmed. No key means legacy delivery.
+
+Each sealed message carries `{v:1,k,c}`. The ciphertext `c` is a single RFC 8291 aes128gcm
+record in unpadded base64url. Its UTF-8 JSON contains a message ID, send and expiry times
+in Unix seconds, origin and content. Spaces pad it to 512, 1024, 2048 or 2688 bytes
+(2048 maximum for activities). Host adapters receive `sealed-alert`, `sealed-background`
+or `sealed-liveactivity` with the token and either `sealed` or neutral `aps` and priority.
+For APNs, a sealed alert includes `aps.alert` with the title “New notification” and the
+body “Open Kinwall to read it.”, `sound: "default"` and `mutable-content: 1`. A sealed
+background wake includes only `content-available: 1` inside `aps`. Both put the envelope
+in top-level `sealed`. Sealed activities put neutral `aps` at the top level and their
+envelope in `aps["content-state"].sealed`.
+Return `{ok:false,gone:false,refused:true}` only for a definitive format refusal. A resulting
+generic host alert carries `generic: true`, which means to omit routing metadata.
+
 Push subscription `prefs.choreNudgeAnyone` opts this device into Anyone chores in its daily chore nudge (`choreNudge`); it defaults to false, including for existing subscriptions. Set it through `POST /api/push/subscriptions` or `PATCH /api/push/subscriptions/{id}`. Omitting it from a patch preserves the saved choice. Personal chores still follow `memberIds`; the household notification feed is unchanged.
 
 Push subscription `prefs.newChores` (default false) sends a push when an active chore is created with `POST /api/chores` or handed out with `POST /api/chore-library/{id}/assign`. Set it through the same subscription endpoints; omitting it from a patch preserves the choice. Assigned chores follow `memberIds`; Anyone chores reach all opted-in devices, independently of `choreNudgeAnyone` and `choreNudge`. The creator's device and other devices belonging to that person are excluded. The notification feed records one `chore` entry with the same recipient and creator filtering, even without push subscribers. Edits, imports, inactive chores and library templates do not notify. Turning off the chores feature suppresses these notifications.
 
 Push subscription `prefs.sharedRecipes` (default true) gets a push when someone sends a recipe to this device's owner with `POST /api/recipes/{id}/send`. Only devices whose key belongs to a recipient get it, never the sender's; during night hours (when reminders are held) the push is skipped and the entry stays in the feed.
 
-`PUT /api/push/android` accepts `{token, deviceName?, gateway?: {credential} | null}` from an
+`PUT /api/push/android` accepts `{token, deviceName?, gateway?: {credential} | null, encryption?: PhoneKey | null}` from an
 authenticated Kinwall app sign-in or paired device key. `token` is an opaque, case-sensitive FCM registration token
 (1–4096 printable non-space ASCII characters), never an APNs token or an Expo Push Service token.
 The response is `{push, delivery: 'direct' | 'gateway' | 'unavailable', gatewayAvailable,
-gatewayServer, gatewayExpiresAt?, subscription}` using the existing
+gatewayServer, gatewayExpiresAt?, encryptionKeyId?, subscription}` using the existing
 subscription shape (`id`, `deviceName`, `memberIds`, `prefs`, `createdAt`, `lastSuccessAt`).
 `gatewayServer` is the canonical family origin (null without one). The app enrolls at the push
 gateway with it rather than the address it connects through, because the server only accepts a
@@ -377,7 +404,10 @@ only a gateway 410 retires the token. Replaced, detached and deleted credentials
 key or grant revocation) are queued for best-effort upstream revocation in the background, at most three tries within a day.
 Cleanup never delays time-sensitive reminders or local sign-out.
 
-Android uses FCM HTTP v1 visible notification + data messages. New chores have the localized
+With an alert key, Android receives high-priority FCM data messages with a one-hour TTL.
+The only data field is `sealed`, a JSON string containing the envelope. The phone chooses
+the channel and tap destination after decryption. Without an alert key, Android uses FCM
+HTTP v1 visible notification + data messages. New chores have the localized
 “New chore” title, chore title as body, HIGH priority, a one-hour TTL and `new_chores` channel, with no
 Done action. `data.tag` and the Android tag are `chore:new:<id>`; `data.body` is JSON containing
 `{url: '/#/chores', server: '<canonical family origin>'}` for the Expo receiver and family-safe taps.
@@ -386,9 +416,9 @@ chores use `chores`. FCM `UNREGISTERED` retires the matching token; temporary or
 failures retain it. Failed medicine alerts use encrypted, bounded retries, canceled by dose,
 recipient, privacy or token changes. No second bell entry is created by Android delivery.
 
-`PUT /api/push/native` accepts `{token, deviceName?, gateway?: {credential} | null}` from an authenticated device. The token is
+`PUT /api/push/native` accepts `{token, deviceName?, gateway?: {credential} | null, encryption?: PhoneKey | null}` from an authenticated device. The token is
 hexadecimal APNs data (16–400 characters); it is encrypted at rest and never returned. The response
-is `{push, delivery, gatewayExpiresAt?, subscription}`, where `push` reports whether direct APNs, a host provider or a verified
+is `{push, delivery, gatewayExpiresAt?, encryptionKeyId?, subscription}`, where `push` reports whether direct APNs, a host provider or a verified
 unexpired gateway credential is available for that token (not confirmed phone delivery), and
 `delivery` is `direct`, `gateway` or `unavailable`. Gateway delivery also returns
 `gatewayExpiresAt` as Unix milliseconds so the app can renew before expiry. `subscription` has
@@ -398,8 +428,7 @@ because the app schedules them locally. Existing subscription PATCH, DELETE and 
 
 OAuth device registrations belong to the stable grant and survive access-key rotation. Revoking
 the grant removes them. Non-device OAuth clients receive 403; the setup ADMIN_API_KEY is not a
-registrable device. Medicine names remain off by default. The migration adds a nullable grant
-reference and index only: no existing subscriptions or family data are backfilled or deleted.
+registrable device. Medicine names remain off by default. Existing registrations start with no key and keep legacy delivery.
 
 Gateway registration requires an explicit `PUBLIC_URL` identifying the Kinwall server. Before storing the
 credential, Kinwall verifies its destination fingerprint, server origin, push type and expiry
@@ -408,9 +437,9 @@ The credential is encrypted and never returned in subscription lists or registra
 Omitting `gateway` preserves a credential for the same token; `gateway: null` clears it locally.
 Rotating the APNs token without a replacement credential clears the old gateway association.
 
-`PUT /api/live-activities/tokens` accepts the same optional `gateway` field. Its credential must
+`PUT /api/live-activities/tokens` accepts the same optional `gateway` and `encryption` fields. Its credential must
 permit `liveactivity-start` for a start token or `liveactivity-update` for an update token. The
-registration response is `{push, delivery, gatewayExpiresAt?}` and reports readiness for that token. Gateway authorization failures invalidate
+registration response is `{push, delivery, gatewayExpiresAt?, encryptionKeyId?}` and reports readiness for that token. Gateway authorization failures invalidate
 the matching stored credential without deleting the APNs destination; temporary failures and
 rate limits preserve it.
 
@@ -512,8 +541,8 @@ opt-in tables; it does not backfill selections, enable routines, or change exist
 Matching iOS builds receive best-effort silent refresh hints after routine policy/app-choice
 changes and relevant chore, member or family-setting changes. Settings changes target the selected
 child; general changes refresh configured child devices. Destinations are resolved from current,
-unexpired child-owned display keys, not notification-following preferences. The APNs payload is
-only `{aps: {"content-available": 1}, kinwall: {type: "routine-sync", server: "<origin>"}}`.
+unexpired child-owned display keys, not notification-following preferences. With an alert key, the APNs payload carries `aps: {"content-available": 1}` and the
+`sealed` envelope. Without a key the payload is `{aps: {"content-available": 1}, kinwall: {type: "routine-sync", server: "<origin>"}}`.
 It carries no member ID, Apple selection or unlock decision. The receiver fetches fresh authenticated
 state. Direct APNs and the official gateway use the same format; iOS may delay or drop these hints.
 

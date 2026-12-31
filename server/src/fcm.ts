@@ -68,7 +68,7 @@ async function accessToken(env: FcmEnv): Promise<string> {
   return account.accessToken;
 }
 
-export async function sendFcmAlert(env: FcmEnv, token: string, payload: NativeAlert): Promise<NativePushResult> {
+export async function sendFcmAlert(env: FcmEnv, token: string, payload: NativeAlert, sealed?:import('./phone-seal.ts').Envelope, fixed=false): Promise<NativePushResult> {
   try {
     const server = await fcmOrigin(env);
     if (!server || !validFcmToken(token)) return unavailable();
@@ -77,9 +77,10 @@ export async function sendFcmAlert(env: FcmEnv, token: string, payload: NativeAl
     const channel = tag?.startsWith('chore:new:') ? 'new_chores' : tag?.startsWith('med:') ? 'medicine' : tag?.startsWith('chore:') ? 'chores' : 'reminders';
     const response = await (env.FCM_FETCH ?? fetch)(`https://fcm.googleapis.com/v1/projects/${env.FCM_PROJECT_ID}/messages:send`, {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { Authorization: 'Bearer ' + await accessToken(env), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: { token, notification: { title: payload.title, body: payload.body }, data: { body: JSON.stringify({ url, server }), ...(tag ? { tag } : {}) }, android: { priority: 'HIGH', ttl: '3600s', notification: { channel_id: channel, ...(tag ? { tag } : {}), sound: 'default' } } } }),
+      body: JSON.stringify({ message: sealed ? {token,data:{sealed:JSON.stringify(sealed)},android:{priority:'HIGH',ttl:'3600s'}} : { token, notification: { title: payload.title, body: payload.body }, data: fixed ? {} : { body: JSON.stringify({ url, server }), ...(tag ? { tag } : {}) }, android: { priority: 'HIGH', ttl: '3600s', notification: { channel_id: channel, ...(tag ? { tag } : {}), sound: 'default' } } } }),
     });
     if (response.ok) return { ok: true, gone: false };
+    if (sealed && [400,413].includes(response.status)) return {ok:false,gone:false,refused:true};
     if (response.status === 401 && cached) { cached.accessToken = undefined; cached.expires = 0; }
     const data = await response.json().catch(() => null) as { error?: { details?: { '@type'?: string; errorCode?: string }[] } } | null;
     // HTTP 404 alone can be a project/configuration error. Only Google's typed token retirement

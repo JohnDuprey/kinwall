@@ -56,6 +56,7 @@ export async function runEventLiveActivities(env: Env, now = new Date(), readPla
         env,
         await unseal(env, row.token, `live-activity-token:${row.id}`),
         { timestamp: unixSeconds(now.getTime()), ...aps },
+        10, row.id,
       );
       if (r.gone)
         await db

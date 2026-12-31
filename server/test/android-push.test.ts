@@ -168,3 +168,16 @@ test('Android and Apple fingerprints stay separate even for identical token byte
   assert.equal(rows.length, 2); assert.ok(rows[0].endpoint.startsWith('apns:')); assert.ok(rows[1].endpoint.startsWith('fcm:'));
   assert.equal((await request('/api/push/android', 'PUT', { token, gateway: { credential: 'fake-apple-credential' } })).status, 400);
 });
+import { announcement } from './phone-key.ts';
+
+test('direct FCM uses only data for announced alerts and generic text on rejection', async () => {
+  const { env, request, sent, setStatus } = await fixture();
+  const response = await request('/api/push/android','PUT',{token:TOKEN,encryption:announcement});
+  assert.equal((await response.json() as any).encryptionKeyId,announcement.k);
+  setStatus(400);
+  await pushToMembers(env,[],{title:'private',body:'private',tag:'med:private',url:'/private'});
+  assert.deepEqual(Object.keys(sent[0].message.data),['sealed']);
+  assert.equal(sent[0].message.notification,undefined);
+  assert.equal(sent[1].message.notification.title,'New notification');
+  assert.doesNotMatch(JSON.stringify(sent),/private|our-family|medicine/);
+});

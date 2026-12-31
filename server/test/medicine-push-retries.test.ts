@@ -81,3 +81,19 @@ test('medicine retries: Android failures are retryable even on hosts with Apple 
   await retryMedicinePushes(env, [{ ...android, auth: 'rotated-encrypted-token' }], 'snapshot', now + 120000, async () => assert.fail('retired destination'));
   assert.equal(await DB.prepare('SELECT * FROM push_retries').first(), null);
 });
+
+test('medicine retries: a sealed reminder can retry after a direct Apple adapter outage', async () => {
+  const { DB, env, sub, payload, now } = fixture();
+  const direct = { ...env, NATIVE_PUSH_SEND: async () => ({ ok: false, gone: false }) };
+  const announced = { ...sub, gateway_credential: null, phone_key: 'encrypted-previous-key' };
+  await enqueueMedicinePush(direct, announced, payload, 'snapshot', now);
+  assert.ok(await DB.prepare('SELECT id FROM push_retries').first());
+  let sent = 0;
+  await retryMedicinePushes(direct, [{ ...announced, phone_key: 'encrypted-new-key' }], 'snapshot', now + 60000, async (_sub, retry) => {
+    assert.deepEqual(retry, payload);
+    sent++;
+    return { ok: true };
+  });
+  assert.equal(sent, 1);
+  assert.equal(await DB.prepare('SELECT id FROM push_retries').first(), null);
+});
