@@ -52,6 +52,7 @@ import { DoseTimesSchema, LateWindowSchema, loadLogs, loadMedications, NO_REFILL
 import { convertRefillPlaces } from './medication-refills.ts';
 import { fromRow as contactFromRow, type ContactRow } from './contacts.ts';
 import { PollSchema, readPolls } from './polls.ts';
+import { hiddenTripIds } from '../trip-audience.ts';
 import { OutingCategorySchema, OutingSchema, readOutingCategories, readOutings } from './outings.ts';
 import { UpkeepAreaSchema, UpkeepEntrySchema, UpkeepJobSchema, UpkeepThingSchema } from './upkeep.ts';
 import { readAreas, readJobs, readLog, readThings } from '../upkeep.ts';
@@ -322,6 +323,7 @@ dataRoutes.openapi(
     const includeTripDetails = c.req.valid('query').includeTripDetails === '1';
     if (includeTripDetails && await isConnectedApp(c)) return c.json({ error: 'Export booking details from a grown-up’s own device.' }, 403);
     c.header('Cache-Control', 'private, no-store');
+    const hiddenTrips = await hiddenTripIds(c); // a parent's own device: none
     let travel: Awaited<ReturnType<typeof travelExport>>;
     try { travel = await travelExport(c, includeTripDetails); }
     catch (error) {
@@ -491,7 +493,8 @@ dataRoutes.openapi(
         weeklyPlans: await exportWeeklyPlans(db),
         announcements: (await readAnnouncements(db, true)).announcements,
         inboxItems: (await readInbox(db, true)).items,
-        polls: await readPolls(db, { includeHidden: true }),
+        // A stay vote goes with its trip: not for a connected app that can't see the trip (as /api/polls).
+        polls: (await readPolls(db, { includeHidden: true })).filter((p) => !p.tripId || !hiddenTrips.has(p.tripId)),
         outings: await readOutings(db),
         outingCategories: await readOutingCategories(db),
         ...travel,
@@ -810,6 +813,13 @@ dataRoutes.openapi(
   async (c) => {
     const body = c.req.valid('json');
     const db = c.env.DB;
+    // A trip this caller can't see (trip-audience.ts) isn't in its export, and its stay vote isn't
+    // changed from its file either. Only a connected app has any hidden trips with full access.
+    const hiddenTrips = await hiddenTripIds(c);
+    if (hiddenTrips.size) {
+      const hiddenPolls = new Set((await db.prepare('SELECT poll_id, trip_id FROM trip_stay_polls').all<{ poll_id: string; trip_id: string }>()).results.filter((r) => hiddenTrips.has(r.trip_id)).map((r) => r.poll_id));
+      body.polls = body.polls.filter((p) => !hiddenPolls.has(p.id));
+    }
     let travelWrites: KinwallStatement[];
     try {
       travelWrites = await prepareTravelImport(c, body, body);

@@ -11,7 +11,8 @@ import { shiftGoalDate } from './chore-goal.ts';
 import { TripSchema, TripInputSchema, StopInputSchema, StayGroupInputSchema, StayInputSchema, LegInputSchema, ItemInputSchema, StayDetailsSchema, LegDetailsSchema, CareSchema, validCareDates } from './travel-schemas.ts';
 import { AwayPeriodSchema } from './away-schemas.ts';
 import { readTrip, careAad, careAllowed } from './routes/travel.ts';
-import { readAwayPeriods } from './routes/away.ts';
+import { readAwayPeriods, unlinkHidden } from './routes/away.ts';
+import { hiddenTripIds } from './trip-audience.ts';
 
 type Ctx = Context<{ Bindings: Env }>;
 export const TripDetailsBackupSchema = z.discriminatedUnion('kind', [
@@ -34,10 +35,13 @@ export async function travelExport(c: Ctx, includeDetails = false): Promise<Back
   if (includeDetails && await isConnectedApp(c)) throw new TravelBackupError(stored('error', 'Export booking details from a grown-up’s own device.'), 403);
   if(includeDetails && !await careAllowed(c))throw new TravelBackupError(stored('error', 'Manage private care from a grown-up’s own device.'),403);
   const db = c.env.DB;
-  const rows = (await db.prepare('SELECT id FROM trips ORDER BY created_at, id').all<{ id: string }>()).results;
+  // Only what this caller may see (trip-audience.ts), as on /api/trips and /api/away: a connected app
+  // gets no trip it can't open and no trip named on away days. A parent's own device sees them all.
+  const hidden = await hiddenTripIds(c);
+  const rows = (await db.prepare('SELECT id FROM trips ORDER BY created_at, id').all<{ id: string }>()).results.filter(row => !hidden.has(row.id));
   const trips: z.infer<typeof TripSchema>[] = [];
   for (const row of rows) { const trip = await readTrip(c, row.id, false); if (trip) trips.push(TripSchema.parse(trip)); }
-  const awayPeriods = await readAwayPeriods(db);
+  const awayPeriods = (await readAwayPeriods(db)).map(unlinkHidden(hidden));
   if (!includeDetails) return { trips, awayPeriods };
   const privateRows = (await db.prepare("SELECT p.id, p.trip_id, p.data, CASE WHEN s.id IS NOT NULL THEN 'stay' ELSE 'leg' END AS kind FROM trip_private p LEFT JOIN trip_stays s ON s.id = p.id AND s.trip_id = p.trip_id LEFT JOIN trip_legs l ON l.id = p.id AND l.trip_id = p.trip_id WHERE s.id IS NOT NULL OR l.id IS NOT NULL ORDER BY p.trip_id, p.id").all<{ id: string; trip_id: string; data: string; kind: 'stay' | 'leg' }>()).results;
   const tripDetails = await Promise.all(privateRows.map(async row => TripDetailsBackupSchema.parse({ id: row.id, tripId: row.trip_id, kind: row.kind, details: JSON.parse(await decrypt(c.env, row.data, row.id)) }))).catch(() => {
@@ -170,6 +174,8 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
     writes.push(db.prepare('INSERT INTO trip_private (id,trip_id,data) VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id,data=excluded.data').bind(privateRow.id, privateRow.tripId, encrypted));
   }
   const importedPeriodIds = new Set(input.awayPeriods.map(p => p.id));
+  const hiddenTrips = await hiddenTripIds(c);
+  const linkedTrips = new Map((await db.prepare('SELECT id, trip_id FROM away_periods WHERE trip_id IS NOT NULL').all<{ id: string; trip_id: string }>()).results.map(r => [r.id, r.trip_id]));
   const existingPeople = (await db.prepare('SELECT period_id,member_id,start_date,end_date FROM away_people').all<{ period_id: string; member_id: string; start_date: string; end_date: string }>()).results.filter(p => !importedPeriodIds.has(p.period_id));
   const periods = input.awayPeriods.map(period => {
     try { new Intl.DateTimeFormat('en', { timeZone: period.timezone }); } catch { throw new TravelBackupError(stored('error', 'An away period has an invalid home timezone.')); }
@@ -181,7 +187,10 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
       const to = shiftGoalDate(person.endDate, person.returnDayAway ? 0 : -1);
       return { ...person, effectiveFrom: from <= to ? from : null, effectiveTo: from <= to ? to : null };
     });
-    return { ...period, people, tripId: period.tripId && tripIds.has(period.tripId) ? period.tripId : null, createdBy: member(period.createdBy) };
+    // A link to a trip the caller can't see was left out of its export: keep it rather than clear it.
+    const kept = linkedTrips.get(period.id);
+    const tripId = period.tripId && tripIds.has(period.tripId) ? period.tripId : kept && hiddenTrips.has(kept) ? kept : null;
+    return { ...period, people, tripId, createdBy: member(period.createdBy) };
   });
   const allPeople = [...existingPeople, ...periods.flatMap(p => p.people.filter(person => person.effectiveFrom && person.effectiveTo).map(person => ({ period_id: p.id, member_id: person.memberId, start_date: person.effectiveFrom!, end_date: person.effectiveTo! })))];
   const existingChores = (await db.prepare('SELECT id,member_id,school_subject_id,school_kind FROM chores').all<{ id: string; member_id: string | null; school_subject_id: string | null; school_kind: string | null }>()).results;

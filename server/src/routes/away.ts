@@ -59,7 +59,7 @@ const errors = Object.fromEntries(
 );
 const params = z.object({ id: z.string() });
 /** Away days stay (they pause the chores), but a trip they came from isn't named to anyone who can't see it. */
-const unlinkHidden = (hidden: Set<string>) => (p: Period): Period => (p.tripId && hidden.has(p.tripId) ? { ...p, tripId: null, tripTitle: null } : p);
+export const unlinkHidden = (hidden: Set<string>) => (p: Period): Period => (p.tripId && hidden.has(p.tripId) ? { ...p, tripId: null, tripTitle: null } : p);
 export async function readAwayPeriods(
   db: KinwallDb,
   from?: string,
