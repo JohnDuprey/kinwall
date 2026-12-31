@@ -1624,10 +1624,10 @@ function PantryOfferSheet({ items, pantries, onClose }: { items: ListItem[]; pan
         <button type="button" className="link-btn" onClick={() => setOff([])}>{t('Select all')}</button>
         <button type="button" className="link-btn" onClick={() => setOff(items.map(i => i.id))}>{t('Clear all')}</button>
       </div>
-      {items.map(i => (
+      <div className="sheet-links">{items.map(i => (
         <CheckRow key={i.id} id={`stock-${i.id}`} checked={!off.includes(i.id)} label={i.quantity ? `${i.title} · ${i.quantity}` : i.title}
           onChange={on => setOff(o => on ? o.filter(x => x !== i.id) : [...o, i.id])} />
-      ))}
+      ))}</div>
     </Sheet>
   )
 }

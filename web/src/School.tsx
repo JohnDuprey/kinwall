@@ -23,7 +23,7 @@ import { validGoal, type ChoreGoal } from './choreGoal.ts'
 import { durationLabel } from './timers.ts'
 import Sheet from './Sheet.tsx'
 import { ChipFace, Face } from './Face'
-import { ChevronDown, ChevronLeft, ChevronRight, MinusIcon, PlusIcon } from './icons.tsx'
+import { ChevronDown, ChevronLeft, ChevronRight, MinusIcon, PlusIcon, SchoolIcon, TimerIcon } from './icons.tsx'
 import { todayKeyInTz } from './date.ts'
 import { addDayKeys } from './library.ts'
 import { DAY, formatDate, intlLocale, msg, t, tm, tn } from './i18n.ts'
@@ -178,8 +178,8 @@ export default function School() {
     {phone && inSchool.length > 0 && <button className="fab" onClick={() => canAddWork ? setAddOpen(true) : setLogging(true)} aria-haspopup="dialog" aria-label={canAddWork ? t('Add') : t('Log time')}><PlusIcon /></button>}
     {addOpen && <Sheet title={t('Add')} onClose={() => setAddOpen(false)}>
       <div className="sheet-links">
-        <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setLogging(true) }}><span className="pick-lead" aria-hidden="true">⏱️</span><span>{t('Log time')}</span><ChevronRight /></button>
-        <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setWork('new') }}><span className="pick-lead" aria-hidden="true">📚</span><span>{t('Add schoolwork')}</span><ChevronRight /></button>
+        <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setLogging(true) }}><TimerIcon /><span>{t('Log time')}</span><ChevronRight /></button>
+        <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setWork('new') }}><SchoolIcon /><span>{t('Add schoolwork')}</span><ChevronRight /></button>
       </div>
     </Sheet>}
 

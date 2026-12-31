@@ -4,7 +4,7 @@ import { api } from './api.ts'
 import { usePeople as useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
-import { BookIcon, CalendarIcon, ChevronRight } from './icons.tsx'
+import { BookIcon, CalendarIcon, CheckIcon, ChevronRight } from './icons.tsx'
 import { SourceLink } from './RecipeSheet.tsx'
 import RecipePhoto from './RecipePhoto.tsx'
 import { todayKeyInTz } from './date.ts'
@@ -251,10 +251,11 @@ export function RecipePicker({ recipes, currentId, saved, onPick, onClose }: {
           { value: 'meals', label: t('Recipes') },
           { value: 'all', label: t('Recipes and basics') },
         ]} /></div>}
-      savedRow={saved && <button type="button" className="sheet-link" aria-current={currentId === saved.id || undefined} onClick={() => onPick(null)}><BookIcon /><span>{t('{name} (saved recipe)', { name: saved.name })}<small>{t('Kept with this meal')}</small></span></button>}
+      savedRow={saved && <button type="button" className="sheet-link" aria-current={currentId === saved.id || undefined} onClick={() => onPick(null)}><BookIcon /><span>{t('{name} (saved recipe)', { name: saved.name })}<small>{t('Kept with this meal')}</small></span>{currentId === saved.id && <CheckIcon className="pick-check" />}</button>}
       renderRecipe={r => <button key={r.id} type="button" className="sheet-link" aria-current={r.id === currentId || undefined} onClick={() => onPick(r)}>
         {r.imageUrl ? <RecipePhoto id={r.id} className="recipe-pick-thumb" /> : <BookIcon />}
         <span><span>{r.name}{r.archived ? ` ${t('(archived)')}` : ''}{r.kind && r.kind !== 'meal' && <span className="kit-tag">{recipeTypeLabel(r.kind, r.customType)}</span>}</span>{(!!r.totalMinutes || r.rating?.average != null || !!r.favoritedBy?.length) && <small>{[r.favoritedBy?.length ? `♥ ${t('Favorite')}` : '', r.totalMinutes ? minutesLabel(r.totalMinutes) : '', r.rating?.average != null ? `★ ${r.rating.average}` : ''].filter(Boolean).join(' · ')}</small>}</span>
+      {r.id === currentId && <CheckIcon className="pick-check" />}
       </button>} />
   </Sheet>
 }

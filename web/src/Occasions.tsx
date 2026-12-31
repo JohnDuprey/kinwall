@@ -79,11 +79,11 @@ export function JustPutAwaySheet({ lists, today, onClose, onDone }: { lists: Lis
       <button className="btn btn-secondary" onClick={() => setStep('pick')}>{t('Back')}</button>
       <button className="btn btn-primary" disabled={busy || (newOne && (!name.trim() || !datesOk))} onClick={save}>{t('Set aside {n}', { n: chosen.length })}</button>
     </>}>
-      {occasions.map(o => (
+      <div className="sheet-links">{occasions.map(o => (
         <CheckRow key={o.id} id={`aside-${o.id}`} checked={to === o.id} onChange={() => setTo(o.id)}
           label={`${o.emoji ?? '🎉'} ${o.name} · ${occasionDates(o.startsOn!, o.endsOn!)}`} />
       ))}
-      <CheckRow id="aside-new" checked={newOne} onChange={() => setTo('new')} label={t('➕ A new occasion')} />
+      <CheckRow id="aside-new" checked={newOne} onChange={() => setTo('new')} label={t('➕ A new occasion')} /></div>
       {newOne && <>
         <div className="field">
           <label htmlFor="occasion-name">{t('Name')}</label>
@@ -111,12 +111,12 @@ export function JustPutAwaySheet({ lists, today, onClose, onDone }: { lists: Lis
             <button type="button" className="link-btn" onClick={() => setOn(receipt!.items.filter(i => !aside(i)).map(i => i.id))}>{t('Select all')}</button>
             <button type="button" className="link-btn" onClick={() => setOn([])}>{t('Clear all')}</button>
           </div>
-          {receipt!.items.slice().sort((a, b) => +aside(a) - +aside(b)).map(i => {
+          <div className="sheet-links">{receipt!.items.slice().sort((a, b) => +aside(a) - +aside(b)).map(i => {
             const where = aside(i) ? lists.find(l => l.id === i.listId)!.name : null
             return <CheckRow key={i.id} id={`receipt-${i.id}`} checked={on.includes(i.id)} disabled={!!where}
               label={[i.title, i.quantity, where && t('In {list}', { list: where })].filter(Boolean).join(' · ')}
               onChange={v => setOn(o => (v ? [...o, i.id] : o.filter(x => x !== i.id)))} />
-          })}
+          })}</div>
         </>}
     </Sheet>
   )

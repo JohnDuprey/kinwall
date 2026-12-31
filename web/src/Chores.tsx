@@ -27,7 +27,7 @@ import Sheet from './Sheet.tsx'
 import PickField, { Choose } from './PickField.tsx'
 import { AnyEmojiField } from './AnyEmojiField.tsx'
 import { isSingleEmoji } from './emoji.ts'
-import { CheckIcon, ChevronRight, EditIcon, PlusIcon } from './icons.tsx'
+import { BookIcon, CheckIcon, ChevronRight, EditIcon, GiftIcon, LuggageIcon, PersonIcon, PlusIcon, StarIcon, TimerIcon } from './icons.tsx'
 import { ActivityRing } from './ActivityRing.tsx'
 import { IDLE_RESET_EVENT } from './App.tsx'
 import { Switch, announce } from './a11y.tsx'
@@ -147,9 +147,9 @@ function Leaderboard({ away, filters, period, setPeriod, board, bounceId }: Retu
       {showRankings && <Sheet title={t('Leaderboard')} onClose={() => setShowRankings(false)}><div className="chore-rankings-sheet">{rankings}</div></Sheet>}
       {person && <Sheet title={person.name} onClose={() => setPerson(null)}>
         <div className="sheet-links">
-          <a className="sheet-link" href={`#/profile/${person.memberId}`}><span className="pick-lead" aria-hidden="true">👤</span><span>{t('Profile')}</span><ChevronRight /></a>
-          <GivePoints memberId={person.memberId} className="sheet-link" label={t('Give points')}><span className="pick-lead" aria-hidden="true">⭐</span><span>{t('Give points')}</span><ChevronRight /></GivePoints>
-          {rewardsOn(settings) && <a className="sheet-link" href={`#/rewards/${person.memberId}`}><span className="pick-lead" aria-hidden="true">🎁</span><span>{t('Rewards')}</span><ChevronRight /></a>}
+          <a className="sheet-link" href={`#/profile/${person.memberId}`}><PersonIcon /><span>{t('Profile')}</span><ChevronRight /></a>
+          <GivePoints memberId={person.memberId} className="sheet-link" label={t('Give points')}><StarIcon /><span>{t('Give points')}</span><ChevronRight /></GivePoints>
+          {rewardsOn(settings) && <a className="sheet-link" href={`#/rewards/${person.memberId}`}><GiftIcon /><span>{t('Rewards')}</span><ChevronRight /></a>}
         </div>
       </Sheet>}
     </div>
@@ -688,12 +688,12 @@ export default function Chores() {
       {parentDevice && <ApprovalSheet queue={approvals} onClose={() => setApprovalsOpen(false)} onChanged={load} open={approvalsOpen} />}
       {actionsOpen && parentDevice && <Sheet title={t('Chore actions')} onClose={() => setActionsOpen(false)}>
         <div className="sheet-links">
-          {parentDevice && <a className="sheet-link" href="#/routine" onClick={e => { setActionsOpen(false); openRoutine(e) }}><span className="pick-lead" aria-hidden="true">⏳</span><span>{t('Free time')}</span><ChevronRight /></a>}
-          {parentDevice && <GivePoints memberId={selectedMemberId} className="sheet-link" label={t('Give points')}><span className="pick-lead" aria-hidden="true">⭐</span><span>{t('Give points')}</span><ChevronRight /></GivePoints>}
-          {parentDevice && <button type="button" className="sheet-link" aria-pressed={editing} onClick={() => { setActionsOpen(false); setEditing(e => !e) }}><span className="pick-lead" aria-hidden="true">✏️</span><span>{editing ? t('Finish editing') : t('Edit chores')}</span><ChevronRight /></button>}
-          {parentDevice && <button type="button" className="sheet-link" onClick={() => { setActionsOpen(false); setLibraryOpen(true) }}><span className="pick-lead" aria-hidden="true">🧰</span><span>{t('Library')}</span><ChevronRight /></button>}
-          {parentDevice && <a className="sheet-link" href="#/away" onClick={() => setActionsOpen(false)}><span className="pick-lead" aria-hidden="true">✈️</span><span>{t('Away days')}</span><ChevronRight /></a>}
-          {rewardsShown && <a className="sheet-link" href={selectedMemberId ? `#/rewards/${selectedMemberId}` : '#/rewards'} onClick={() => setActionsOpen(false)}><span className="pick-lead" aria-hidden="true">🎁</span><span>{t('Rewards')}</span><ChevronRight /></a>}
+          {parentDevice && <a className="sheet-link" href="#/routine" onClick={e => { setActionsOpen(false); openRoutine(e) }}><TimerIcon /><span>{t('Free time')}</span><ChevronRight /></a>}
+          {parentDevice && <GivePoints memberId={selectedMemberId} className="sheet-link" label={t('Give points')}><StarIcon /><span>{t('Give points')}</span><ChevronRight /></GivePoints>}
+          {parentDevice && <button type="button" className="sheet-link" aria-pressed={editing} onClick={() => { setActionsOpen(false); setEditing(e => !e) }}><EditIcon /><span>{editing ? t('Finish editing') : t('Edit chores')}</span><ChevronRight /></button>}
+          {parentDevice && <button type="button" className="sheet-link" onClick={() => { setActionsOpen(false); setLibraryOpen(true) }}><BookIcon /><span>{t('Library')}</span><ChevronRight /></button>}
+          {parentDevice && <a className="sheet-link" href="#/away" onClick={() => setActionsOpen(false)}><LuggageIcon /><span>{t('Away days')}</span><ChevronRight /></a>}
+          {rewardsShown && <a className="sheet-link" href={selectedMemberId ? `#/rewards/${selectedMemberId}` : '#/rewards'} onClick={() => setActionsOpen(false)}><GiftIcon /><span>{t('Rewards')}</span><ChevronRight /></a>}
         </div>
       </Sheet>}
 
@@ -706,8 +706,8 @@ export default function Chores() {
       {addOpen && parentDevice && <Sheet title={t('Add chore')} onClose={() => setAddOpen(false)}>
         <div className="sheet-links">
           <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setEditChore('new') }}><PlusIcon /><span>{t('New chore')}</span><ChevronRight /></button>
-          <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setLibraryOpen(true) }}><span className="pick-lead" aria-hidden="true">🧰</span><span>{t('From the library')}</span><ChevronRight /></button>
-          <a className="sheet-link" href="#/away" onClick={() => setAddOpen(false)}><span className="pick-lead" aria-hidden="true">✈️</span><span>{t('Plan time away')}</span><ChevronRight /></a>
+          <button type="button" className="sheet-link" onClick={() => { setAddOpen(false); setLibraryOpen(true) }}><BookIcon /><span>{t('From the library')}</span><ChevronRight /></button>
+          <a className="sheet-link" href="#/away" onClick={() => setAddOpen(false)}><LuggageIcon /><span>{t('Plan time away')}</span><ChevronRight /></a>
         </div>
       </Sheet>}
 

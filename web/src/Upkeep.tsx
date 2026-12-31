@@ -763,7 +763,7 @@ function StartersSheet({ onClose }: { onClose: () => void }) {
   </>}>
     <p className="field-hint">{t('Usual schedules to start from. Check your manual, and change any of them later.')}</p>
     {!starters ? <p role="status">{t('Loading…')}</p> : !starters.length ? <p className="state-card">{t('You’ve added all of them.')}</p>
-      : <fieldset className="meal-fieldset" disabled={busy}>{starters.map(s => <CheckRow checked={picked.includes(s.key)} onChange={next => setPicked(p => next ? [...p, s.key] : p.filter(k => k !== s.key))} label={<><span><span aria-hidden="true">{s.emoji}</span> {s.title} <small className="field-hint">{repeatLabel({ ...s, dueOn: null })}</small></span></>} key={s.key} />)}</fieldset>}
+      : <fieldset className="meal-fieldset" disabled={busy}><div className="sheet-links">{starters.map(s => <CheckRow checked={picked.includes(s.key)} onChange={next => setPicked(p => next ? [...p, s.key] : p.filter(k => k !== s.key))} label={<><span><span aria-hidden="true">{s.emoji}</span> {s.title} <small className="field-hint">{repeatLabel({ ...s, dueOn: null })}</small></span></>} key={s.key} />)}</div></fieldset>}
   </Sheet>
 }
 

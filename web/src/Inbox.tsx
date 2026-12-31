@@ -93,7 +93,7 @@ function InboxSheet({ onClose }: { onClose: () => void }) {
       </div>
     </form>
 
-    {waiting.length ? <><h3 className="scheme-group-title">{tn(waiting.length, '{n} to sort', '{n} to sort')}</h3><div className="inbox-list">
+    {waiting.length ? <><h3 className="scheme-group-title">{tn(waiting.length, '{n} to sort', '{n} to sort')}</h3><div className="sheet-links inbox-list">
       {waiting.map(i => <button key={i.id} type="button" className="sheet-link" onClick={() => setPicked(i.id)} aria-haspopup="dialog">
         <span>{i.text}<small>{inbox.saving.includes(i.id) ? t('Saving…') : t('Saved {when}', { when: relTime(i.createdAt) })}</small></span>
         <ChevronRight />
@@ -102,7 +102,7 @@ function InboxSheet({ onClose }: { onClose: () => void }) {
 
     {done.length > 0 && <>
       <h3 className="scheme-group-title sheet-group-gap">{t('Recently sorted')}</h3>
-      <div className="inbox-list">
+      <div className="sheet-links inbox-list">
         {done.map(i => {
           const href = whereHref(i.target)
           return href
