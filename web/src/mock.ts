@@ -200,6 +200,7 @@ const settings: Settings = {
   familyTrivia: true,
   kidChoreSuggestions: true,
   stickerPriceScale: 100,
+  appTripDetails: 'off',
   aiHealthAccess: false,
   medications: true, // on in the demo, with samples for Leo and Sam
   medicationNamesOnWalls: false,

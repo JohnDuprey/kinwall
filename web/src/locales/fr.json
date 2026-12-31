@@ -6303,7 +6303,7 @@
   "Travel times overlap: {names}": "Des horaires de trajet se chevauchent : {names}",
   "Trip activity": "Activité du voyage",
   "Trip days follow the family’s home calendar.": "Les jours du voyage suivent le calendrier familial de la maison.",
-  "Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps never get booking details.": "Les noms, dates, villes, lieux, prix et horaires de trajet des voyages sont des projets que tout le monde voit. Quand des détails sont masqués, la ligne indique « Pour les adultes », pour que les enfants sachent qu’il faut demander. Les applications connectées ne reçoivent jamais les détails de réservation.",
+  "Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps get booking details only if a parent allows it in Settings, under Access.": "Les noms, dates, villes, lieux, prix et horaires de trajet des voyages sont des projets que tout le monde voit. Quand des détails sont masqués, la ligne indique « Pour les adultes », pour que les enfants sachent qu’il faut demander. Les applications connectées ne reçoivent les détails de réservation que si un parent l’autorise dans les Paramètres, sous Accès.",
   "Trips": "Voyages",
   "Trips and time away": "Voyages et absences",
   "Trips sections": "Sections des voyages",
@@ -7281,5 +7281,11 @@
   "Hat and gloves": "Bonnet et gants",
   "Take an umbrella": "Prends un parapluie",
   "Snow boots": "Bottes de neige",
-  "Sun hat": "Chapeau de soleil"
+  "Sun hat": "Chapeau de soleil",
+  "Add and update": "Ajouter et modifier",
+  "Read and update": "Lire et modifier",
+  "Let connected apps manage trip booking details": "Autoriser les applications connectées à gérer les détails de réservation des voyages",
+  "Off: connected apps can't see or save booking details, such as confirmation numbers and door codes.": "Désactivé : les applications connectées ne peuvent ni voir ni enregistrer les détails de réservation, comme les numéros de confirmation et les codes de porte.",
+  "Apps with full access can save booking details, such as a confirmation number from an email. They see only which details are filled in, never what they say.": "Les applications avec accès complet peuvent enregistrer des détails de réservation, comme un numéro de confirmation reçu par e-mail. Elles voient seulement quels détails sont remplis, jamais leur contenu.",
+  "Apps with full access can save and read booking details, except door codes and arrival notes. Whatever an app reads goes to the company behind that app.": "Les applications avec accès complet peuvent enregistrer et lire les détails de réservation, sauf les codes de porte et les infos d’arrivée. Tout ce qu’une application lit est transmis à l’entreprise qui la fournit."
 }

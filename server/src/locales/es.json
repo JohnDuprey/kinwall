@@ -1040,5 +1040,7 @@
   "error|Pick who's sending.": "Elige quién lo envía.",
   "Continue in the browser": "Seguir en el navegador",
   "Download on the App Store": "Descargar en el App Store",
-  "Android: join the closed test": "Android: únete a la prueba cerrada"
+  "Android: join the closed test": "Android: únete a la prueba cerrada",
+  "error|Booking details can be saved by connected apps only after a parent turns it on in Kinwall: Settings, Access, Connected apps.": "Las aplicaciones conectadas solo pueden guardar detalles de reserva cuando un adulto lo activa en Kinwall: Ajustes, Acceso, Aplicaciones conectadas.",
+  "error|These booking details already have a value: {fields}. Send replaceDetails: true to change or clear them.": "Estos detalles de reserva ya tienen un valor: {fields}. Envía replaceDetails: true para cambiarlos o borrarlos."
 }

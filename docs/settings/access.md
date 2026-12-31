@@ -70,6 +70,16 @@ The widgets and Apple Watch key the app makes from that sign-in follow it on a k
 
 Off by default. While it's off, connected apps can't read or change the [Health](../using/trackers.md#health-) tracker: over MCP, whatever key it uses, and with a connected app's sign-in on the REST API, health entries are left out of lists and exports, and asking for one, adding, editing or deleting one is refused. Turn it on to let them work with health entries the way a parent's device does. Only a parent's own device can change it, never a connected app. Kinwall's own phone app and API keys you created below count as the family's own devices on the REST API and aren't affected. See [MCP server](../integrations/mcp.md#health-entries).
 
+### Let connected apps manage trip booking details
+
+What connected apps with **Full access** may do with a trip's [booking details](../using/trips.md#booking-details) (confirmation numbers, booking links, addresses, host contacts, door codes, arrival notes):
+
+* **Off** (the default): nothing. They don't see booking details and can't save them.
+* **Add and update**: they can save booking details, for example a confirmation number from an email you forward to an assistant. They see only which details are filled in, never what they say, and they can't overwrite or clear a detail that's already filled in unless they ask to replace it.
+* **Read and update**: they can also read booking details, except door codes and arrival notes, which they can save but never read back. A leg's private notes are readable too. Whatever an app reads goes to the company behind that app.
+
+This works over MCP, whatever key it uses, and with a connected app's sign-in on the REST API. Apps with **Everyday access** never get booking details. Each trip's own settings still apply: a surprise trip stays hidden from connected apps unless **Connected apps can see it** is on for it, and an app can't change who sees a trip or its booking details. Only a parent's device with full access can change this, never a connected app or a wall screen, and each change is listed in [Security activity](#security-activity). A backup doesn't include this setting, and restoring one leaves it as it is. See [MCP server](../integrations/mcp.md#booking-details).
+
 ## API Keys
 
 Admin keys for scripts and automations. **New admin key** shows the key once, with **Copy key**. Each key has a picker for who it belongs to: **Anyone (whole family)** or a grown-up, whose [private journal](../using/journal.md#private-journals) it then opens ([Security activity](#security-activity) says so, and so does a 🔒 note on their own devices). Display keys are managed under **Paired devices** instead. See [REST API](../integrations/rest-api.md).

@@ -4,6 +4,10 @@ import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
 import { emit } from '../bus.ts';
 import { isConnectedApp } from './mcp-oauth.ts';
+import { actorOf } from '../auth.ts';
+import { securityEventStmts } from './security-events.ts';
+import { stored } from '../i18n.ts';
+import { appTripDetailsSetting } from '../trip-details-access.ts';
 import { schemeContrastFailures } from '../colors.ts';
 import { GOOGLE_PHOTOS_STATE_SQL, type GooglePhotosState } from './google-photos.ts';
 import { isSingleEmoji } from '../emoji.ts';
@@ -110,6 +114,7 @@ export async function readSettings(db: KinwallDb) {
     mealKitDays: Number(map.get('mealKitDays') ?? 7),
     mealTimes: parseMealTimes(map.get('mealTimes')),
     stepAmounts: map.get('stepAmounts') === 'true', // amounts in recipe steps: off until a grown-up turns it on
+    appTripDetails: appTripDetailsSetting(map.get('appTripDetails')), // off until a parent picks more (trip-details-access.ts)
     aiHealthAccess: map.get('aiHealthAccess') === 'true', // off until a parent turns it on, for every family
     // Medication reminders (routes/medications.ts): off until a parent turns it on, and part of the Health tracker.
     medications: map.get('medications') === 'true' && parseFeatures(map.get('features')).trackersHealth,
@@ -318,17 +323,28 @@ settingsRoutes.openapi(
     responses: {
       200: { description: 'ok', content: { 'application/json': { schema: SettingsSchema } } },
       400: { description: 'invalid', content: { 'application/json': { schema: ErrorSchema } } },
-      403: { description: 'aiHealthAccess or a medication setting, from a connected app', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: 'aiHealthAccess, appTripDetails or a medication setting, from a connected app', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
   async (c) => {
     const body = c.req.valid('json');
-    if (body.aiHealthAccess !== undefined && (await isConnectedApp(c))) return c.json({ error: "Only a parent's own device can change what connected apps may see" }, 403);
+    if ((body.aiHealthAccess !== undefined || body.appTripDetails !== undefined) && (await isConnectedApp(c))) return c.json({ error: "Only a parent's own device can change what connected apps may see" }, 403);
     if ((body.medications !== undefined || body.medicationNamesOnWalls !== undefined) && (await isConnectedApp(c))) return c.json({ error: "Medication settings are changed from a parent's own device" }, 403);
     // A saved scheme must be readable in both modes, the same bar as the app's editor.
     const failures = (body.customSchemes ?? []).flatMap(schemeContrastFailures);
     if (failures.length) return c.json({ error: `Not enough contrast. ${failures.join('. ')}.` }, 400);
     const writes = settingsWrites(c.env.DB, body);
+    // What connected apps may do with booking details goes in the security log when it changes.
+    const tripDetailsWas = appTripDetailsSetting((await c.env.DB.prepare("SELECT value FROM settings WHERE key = 'appTripDetails'").first<{ value: string }>())?.value);
+    if (body.appTripDetails !== undefined && body.appTripDetails !== tripDetailsWas)
+      writes.push(...securityEventStmts(c.env.DB, {
+        kind: 'apps.trip_details',
+        summary: body.appTripDetails === 'read' ? stored('security', 'Connected apps can now read and update booking details')
+          : body.appTripDetails === 'write' ? stored('security', 'Connected apps can now add and update booking details, without reading them')
+          : stored('security', 'Connected apps can no longer add or read booking details'),
+        by: await actorOf(c),
+        detail: { from: tripDetailsWas, to: body.appTripDetails },
+      }));
     if (writes.length) await c.env.DB.batch(writes);
     emit(c, 'settings.changed', {});
     return c.json({ ...(await readSettings(c.env.DB)), photoFolder: !!c.env.PHOTO_FOLDER }, 200);

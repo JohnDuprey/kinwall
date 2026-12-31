@@ -402,7 +402,6 @@
   "error|Connected apps can't set up webhooks. Do this from a parent's own device.": "Les applications connectées ne peuvent pas configurer les webhooks. Faites-le depuis l’appareil d’un parent.",
   "error|Connected apps cannot change who sees a trip or its booking details.": "Les applications connectées ne peuvent pas changer qui voit un voyage ou ses détails de réservation.",
   "error|Connected apps cannot check the PIN": "Les applications connectées ne peuvent pas vérifier le code PIN",
-  "error|Connected apps cannot read or change booking details.": "Les applications connectées ne peuvent ni lire ni modifier les détails de réservation.",
   "error|contact not found": "contact introuvable",
   "error|could not reach the {what}": "impossible de joindre {what}",
   "error|Couldn't delete the meal's calendar event ({error}). Unlink it to delete the meal and keep the event.": "Impossible de supprimer l’événement du repas dans le calendrier ({error}). Dissociez-le pour supprimer le repas et conserver l’événement.",
@@ -1292,5 +1291,7 @@
   "error|Pick who's sending.": "Choisis qui envoie.",
   "Continue in the browser": "Continuer dans le navigateur",
   "Download on the App Store": "Télécharger dans l’App Store",
-  "Android: join the closed test": "Android : rejoindre le test fermé"
+  "Android: join the closed test": "Android : rejoindre le test fermé",
+  "error|Booking details can be saved by connected apps only after a parent turns it on in Kinwall: Settings, Access, Connected apps.": "Les applications connectées ne peuvent enregistrer des détails de réservation qu’après qu’un parent l’a activé dans Kinwall : Paramètres, Accès, Applications connectées.",
+  "error|These booking details already have a value: {fields}. Send replaceDetails: true to change or clear them.": "Ces détails de réservation ont déjà une valeur : {fields}. Envoyez replaceDetails: true pour les modifier ou les effacer."
 }

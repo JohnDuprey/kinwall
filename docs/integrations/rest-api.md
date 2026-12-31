@@ -187,7 +187,7 @@ The timestamps follow the same device visibility rules as the returned doses.
 
 * `limit`: 1 to 100, 20 by default. `before`: an event's `id`, for the page after it.
 * `q`: only events whose `summary`, `device`, or who did it (a member's name, or a device's or app's name) contains it, ignoring case. `kinds`: only these kinds, comma-separated (`kinds=signin.passkey,signin.recovery,signout`); an unknown kind gets 400. Both work with `before`, so a search pages through the whole log.
-* `kind`: `passkey.added`, `passkey.renamed`, `passkey.removed`, `signin.passkey`, `signin.recovery`, `signout`, `recovery.generated`, `device.paired`, `device.owner`, `key.created`, `key.removed`, `widgets.added`, `widgets.removed`, `app.connected`, `app.disconnected`, `pin.set`, `pin.removed`, `journal.privacy`, `member.grown_up`, or `support.link_issued`, `support.link_revoked` and `support.signin` (written by a host whose support can sign in to help). New kinds may be added; show `summary` for any you don't know.
+* `kind`: `passkey.added`, `passkey.renamed`, `passkey.removed`, `signin.passkey`, `signin.recovery`, `signout`, `recovery.generated`, `device.paired`, `device.owner`, `key.created`, `key.removed`, `widgets.added`, `widgets.removed`, `app.connected`, `app.disconnected`, `apps.trip_details`, `pin.set`, `pin.removed`, `journal.privacy`, `member.grown_up`, or `support.link_issued`, `support.link_revoked` and `support.signin` (written by a host whose support can sign in to help). New kinds may be added; show `summary` for any you don't know.
 * `summary`: what happened, in plain words (`Passkey "iPhone" added`). `by`: `{ memberId, label }` (a member, or a device's or app's name), or `null` when nobody is known (the setup key, a recovery code). `device`: the name of the passkey, key, device or app. `detail`: a few extras, like `{ remaining: 7 }` on a recovery-code sign-in.
 * Never holds keys, tokens, codes, PINs or credential IDs. Kept a year, up to the newest 500 of each kind (for events about a member, the newest 500 about each member), so a flood of one kind can't push out another.
 * Not sent to webhooks, not in MCP, and not in the [export](../your-data/export-import.md).
@@ -764,9 +764,21 @@ at `/docs` (tags **Trips** and **Away**).
 - Booking details are `details` on a stay place (`address`, `contact`, `arrival`,
   `confirmation`, `manageUrl`, `codes`) or a leg (`confirmation`, `manageUrl`, `notes`). They're
   encrypted at rest and returned only to devices the trip allows: `detailsAudience` (`grownups`
-  or `everyone`) and `detailsOnWall` (only with `everyone`). A connected app never gets them and
-  gets 403 sending `details`, `detailsAudience`, `detailsOnWall`, `audience`, `audienceMemberIds` or
-  `connectedApps`.
+  or `everyone`) and `detailsOnWall` (only with `everyone`). The family's own devices send a whole
+  `details` object, which replaces the saved one (`null` removes it).
+- A connected app's OAuth token (and every MCP call) follows the `appTripDetails` setting
+  (`off`, the default; `write`; `read`), and only with full access. `off`: `details` is `null` and
+  sending it is 403. `write`: `details` is `null` and each stay and leg has `detailsFilled`, the
+  names of the fields that are filled in, never their values. `read`: `details` too, with `codes`
+  and `arrival` always `null` (`detailsFilled` says whether they're saved); a leg's `notes` are
+  returned. In both, `details` is merged field by field: a field left out keeps its value, `null`
+  clears one, and `details: null` clears them all. Changing or clearing a field that already has a
+  value needs `replaceDetails: true` next to `revision`, otherwise 409 naming the fields (never their
+  values), even when the value sent is the same. `manageUrl` must be a public HTTPS link. Everyday
+  access gets neither, and any connected app gets 403 sending `detailsAudience`, `detailsOnWall`,
+  `audience`, `audienceMemberIds` or `connectedApps`. `appTripDetails` is changed with
+  `PATCH /api/settings` from a parent's own device only (403 for a connected app), is logged as
+  `apps.trip_details` in the security log, and isn't in the export or taken from an import.
 - `audience` is who sees the trip at all: `everyone` (the default), `grownups` (grown-ups' own
   devices) or `people` (the own devices of `audienceMemberIds`). Full access always sees every
   trip; wall screens only `everyone` trips, and connected apps also trips with `connectedApps: true`

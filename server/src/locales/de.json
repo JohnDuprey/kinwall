@@ -897,7 +897,6 @@
   "error|Choose the first day of your family’s week.": "Wähle den ersten Tag eurer Familienwoche.",
   "error|Choose whose device this is before following events.": "Wähle aus, wem dieses Gerät gehört, bevor du Termine verfolgst.",
   "error|Connected apps cannot change who sees a trip or its booking details.": "Verbundene Apps können nicht ändern, wer eine Reise oder ihre Buchungsdetails sieht.",
-  "error|Connected apps cannot read or change booking details.": "Verbundene Apps können Buchungsdetails weder lesen noch ändern.",
   "error|contact not found": "Kontakt nicht gefunden",
   "error|day not found": "Tag nicht gefunden",
   "error|Dinner is already planned for that day. Change it in Meals.": "Für diesen Tag ist schon ein Abendessen geplant. Ändere es unter Essen.",
@@ -1263,5 +1262,7 @@
   "error|Pick who's sending.": "Wähle aus, wer sendet.",
   "Continue in the browser": "Im Browser weiter",
   "Download on the App Store": "Laden im App Store",
-  "Android: join the closed test": "Android: am geschlossenen Test teilnehmen"
+  "Android: join the closed test": "Android: am geschlossenen Test teilnehmen",
+  "error|Booking details can be saved by connected apps only after a parent turns it on in Kinwall: Settings, Access, Connected apps.": "Verbundene Apps können Buchungsdetails erst speichern, wenn ein Elternteil das in Kinwall erlaubt: Einstellungen, Zugang, Verbundene Apps.",
+  "error|These booking details already have a value: {fields}. Send replaceDetails: true to change or clear them.": "Diese Buchungsdetails haben schon einen Wert: {fields}. Sende replaceDetails: true, um sie zu ändern oder zu leeren."
 }
