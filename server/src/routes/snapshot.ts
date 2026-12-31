@@ -16,6 +16,7 @@ import { BoardSchema, ErrorSchema, SnapshotSchema } from '../schemas.ts';
 import { readMeals } from '../meals.ts';
 import { checkInPointsFor, parseFeatures, readSettings } from './settings.ts';
 import { eventInstances } from './events.ts';
+import { isConnectedApp } from '../auth.ts';
 import { DISPLAY_DAYS_BACK, dueDates, dueOnDate, eligibleOf, type ChoreRow } from './chores.ts';
 import { FLAGGED_OPEN, groupSteps, priorityRankSql, stepsQuery, toItemApi, type ListItemRow, type ListItemStepRow } from './lists.ts';
 import { todayInTz } from './members.ts';
@@ -171,7 +172,7 @@ snapshotRoutes.openapi(
       const d = allDay ? start.slice(0, 10) : todayInTz(tz, new Date(start));
       return d < today ? today : d;
     };
-    const all = (await eventInstances(db, localMidnight(today, tz), localMidnight(addDays(last, 1), tz)))
+    const all = (await eventInstances(db, localMidnight(today, tz), localMidnight(addDays(last, 1), tz), undefined, { noVillage: await isConnectedApp(c) }))
       .map((ev) => ({ ...ev, date: dayOf(ev.start, ev.allDay) }))
       .filter((ev) => ev.date <= last && (!ev.allDay || ev.end.slice(0, 10) > today)); // all-day ends are exclusive
     const events = all.filter((ev) => !(ev.categoryId && birthdayCats.has(ev.categoryId)) && ((ev.memberIds.length === 0 && !helper) || ev.memberIds.includes(memberId)));
@@ -281,7 +282,7 @@ snapshotRoutes.openapi(
       const d = allDay ? start.slice(0, 10) : todayInTz(tz, new Date(start));
       return d < today ? today : d;
     };
-    const all = (await eventInstances(db, localMidnight(today, tz), localMidnight(addDays(to, 1), tz)))
+    const all = (await eventInstances(db, localMidnight(today, tz), localMidnight(addDays(to, 1), tz), undefined, { noVillage: await isConnectedApp(c) }))
       .map((ev) => ({ ...ev, date: dayOf(ev.start, ev.allDay) }))
       .filter((ev) => ev.date <= to && (!ev.allDay || ev.end.slice(0, 10) > today)); // all-day ends are exclusive
     const events = all.filter((ev) => !(ev.categoryId && birthdayCats.has(ev.categoryId)));

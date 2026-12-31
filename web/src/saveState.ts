@@ -40,7 +40,8 @@ export function saveStateChangesIn(times: SaveTimes): number | null {
 
 // Requests that change nothing the family made, so they never show as saving: sign-in steps, code
 // and PIN checks (a typo isn't a failed save), pairing, starting a sign-in elsewhere, a test
-// notification, and previews.
+// notification, previews, and what the app writes by itself when something opens: marking a shared
+// trip's or event's messages read, and pulling a synced list.
 const NOT_SAVES = new RegExp('^api/(' + [
   'quiet-pin/verify',
   'recovery/login',
@@ -55,6 +56,8 @@ const NOT_SAVES = new RegExp('^api/(' + [
   'trips/(link-preview|[^/]+/date-change/preview)',
   'away/preview',
   'contacts/import/preview',
+  '(trips|events)/[^/]+/village/read',
+  'tasks/links/[^/]+/sync',
 ].join('|') + ')$')
 
 /** Whether a request is a change the family made: drives "Saving… / Saved / Not saved". */

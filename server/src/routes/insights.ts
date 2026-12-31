@@ -18,7 +18,7 @@ import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
 import { hostTimezone } from '../env.ts';
-import { deviceOwner, requestKey } from '../auth.ts';
+import { deviceOwner, isConnectedApp, requestKey } from '../auth.ts';
 import { zonedTimeToUtc } from '../recurrence.ts';
 import { analyze, LATE_AFTER, type InsightDay } from '../insights.ts';
 import { battery, calibrate, CALIBRATE_DAYS, DRAINED_ANSWERS, FORECAST_DAYS, HISTORY_DAYS, RECENT_DAYS, SLEEP_DAYS, type BatteryInput } from '../battery.ts';
@@ -209,7 +209,7 @@ const BatterySchema = z
 
 /** A person's battery: the week up to today and the days ahead, in household time; its words in
  * `lang` (a request's language, or for the heads-up push the device's). */
-export async function batteryFor(env: Env, memberId: string, tz: string, now = new Date(), lang: Lang = 'en'): Promise<z.infer<typeof BatterySchema>> {
+export async function batteryFor(env: Env, memberId: string, tz: string, now = new Date(), lang: Lang = 'en', opts: { noVillage?: boolean } = {}): Promise<z.infer<typeof BatterySchema>> {
   const today = todayInTz(tz, now);
   const member = await env.DB.prepare('SELECT temp_check FROM members WHERE id = ?').bind(memberId).first<{ temp_check: string | null }>();
   const s = parseTempCheck(member?.temp_check);
@@ -252,7 +252,7 @@ export async function batteryFor(env: Env, memberId: string, tz: string, now = n
     }
   }
   // Timed events like Insights counts them: theirs and the family's, by the day they start.
-  for (const ev of await eventInstances(env.DB, midnight(from, tz), midnight(addDays(to, 1), tz))) {
+  for (const ev of await eventInstances(env.DB, midnight(from, tz), midnight(addDays(to, 1), tz), undefined, opts)) {
     if (ev.allDay || !ev.busy || (ev.memberIds.length && !ev.memberIds.includes(memberId))) continue; // free events aren't busy hours
     const day = days.get(todayInTz(tz, new Date(ev.start)));
     if (!day) continue;
@@ -285,6 +285,6 @@ insightsRoutes.openapi(
     const blocked = await block(c, id);
     if (blocked) return c.json(blocked, 403);
     if (!(await c.env.DB.prepare('SELECT 1 FROM members WHERE id = ?').bind(id).first())) return c.json({ error: 'member not found' }, 404);
-    return c.json(await batteryFor(c.env, id, (await readSettings(c.env.DB)).timezone ?? hostTimezone(), undefined, await requestLang(c)), 200);
+    return c.json(await batteryFor(c.env, id, (await readSettings(c.env.DB)).timezone ?? hostTimezone(), undefined, await requestLang(c), { noVillage: await isConnectedApp(c) }), 200);
   },
 );

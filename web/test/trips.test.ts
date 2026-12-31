@@ -226,6 +226,10 @@ test('checkLine: gentle words from the code and the trip\'s own names, never a r
   assert.equal(checkLine({ code: 'travel_backwards', from: null, to: null, ids: ['l1'], part: 'travel' }, t1).title, 'Arrives before it leaves: Fly home')
   // An id this device can't name still reads as a sentence.
   assert.equal(checkLine({ code: 'outside_trip', from: '2027-08-01', to: null, ids: ['gone'], part: 'plan' }, t1).title, 'Outside the trip’s dates: something')
+  // Their trip: our own leg on the move during something on their day plan.
+  const t2 = { ...t1, items: [{ id: 'i1', kind: 'activity', title: 'Boat tour', label: null } as unknown as Trip['items'][number]] }
+  assert.equal(checkLine({ code: 'plan_clash', from: '2027-07-12', to: null, ids: ['l1', 'i1'], part: 'travel' }, t2).title, 'On the move during Boat tour: Fly home')
+  assert.equal(checkLine({ code: 'plan_clash', from: null, to: null, ids: ['gone', 'gone2'], part: 'travel' }, t1).title, 'On the move during something on the day plan: a leg')
 })
 
 test('careSummary: what\'s confirmed and what still needs someone; canceled ones don\'t count', () => {

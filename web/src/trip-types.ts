@@ -1,6 +1,7 @@
 // Trips and away days (docs/using/trips.md, docs/using/away.md; server: routes/trips.ts, routes/away.ts).
 // Type-only, so the web app never imports the server's schemas. Every trip read is projected by the
 // server for the device asking: booking details arrive only where this trip's setting allows them.
+import type { EventVillage, VillageFamily } from './types.ts'
 
 export type TripStatus = 'idea' | 'planning' | 'ready' // chosen by a grown-up; Underway and Past come from the dates
 export type DetailsAudience = 'grownups' | 'everyone'
@@ -8,7 +9,8 @@ export type TripAudience = 'everyone' | 'grownups' | 'people'
 export type MarkKind = 'interested' | 'really'
 export interface TripMark { memberId: string; kind: MarkKind }
 
-export interface TripCounts { stops: number; stayGroups: number; staysChosen: number; staysBooked: number; legs: number; legsBooked: number; openVotes: number; planned: number; ideas: number }
+export interface TripCounts { stops: number; stayGroups: number; staysChosen: number; staysBooked: number; legs: number; legsBooked: number; openVotes: number; planned: number; ideas: number
+  sharedStops?: number; sharedStayGroups?: number; sharedLegs?: number } // another family's, on a trip they shared (village): not in the counts before
 
 export interface TripSummary {
   id: string; title: string; emoji: string | null; description: string | null; location: string | null
@@ -50,10 +52,10 @@ export type CareInput = Partial<Omit<CareArrangement, 'id' | 'updatedAt'>>
 // ---- plan checks -------------------------------------------------------------------------------
 
 /** Something in the plan worth a second look, never a blocker. Worded by the web from its code. */
-export type PlanCheckCode = 'uncovered_nights' | 'overlapping_stays' | 'outside_trip' | 'travel_overlap' | 'travel_backwards'
+export type PlanCheckCode = 'uncovered_nights' | 'overlapping_stays' | 'outside_trip' | 'travel_overlap' | 'travel_backwards' | 'plan_clash'
 export interface PlanCheck { code: PlanCheckCode; from: string | null; to: string | null; ids: string[]; part: 'stays' | 'travel' | 'stops' | 'plan'; count?: number }
 
-export interface TripStop { id: string; label: string; town: string | null; timezone: string | null; arriveDate: string | null; leaveDate: string | null; notes: string | null; sort: number }
+export interface TripStop { id: string; label: string; town: string | null; timezone: string | null; arriveDate: string | null; leaveDate: string | null; notes: string | null; sort: number; shared?: boolean } // shared: from the family that shared the trip (village), theirs to change
 
 export type StayKind = 'hotel' | 'rental' | 'family' | 'camping' | 'other'
 export type StayCost = 'unknown' | 'free' | 'contribution' | 'price' // unknown is never free
@@ -66,7 +68,7 @@ export interface StayOption {
   sourceUrl: string | null; siteName: string | null
   imageUrl: string | null // shown through api.stayImageUrl (the server fetches it), never loaded directly
   cost?: StayCost; price?: StayPrice | null; sleeps: number | null; notes: string | null
-  booking: StayBooking; bookedBy: string | null; addedBy: string | null; fetchedAt: string | null
+  booking: StayBooking | null; bookedBy: string | null; addedBy: string | null; fetchedAt: string | null // booking null: another family's (village), theirs to know
   details: StayDetails | null // null when this device may not see booking details
   hasDetails: boolean // there are some, even if hidden here ("🔒 For grown-ups")
 }
@@ -79,6 +81,7 @@ export interface StayGroup {
   poll: StayPoll | null
   chosenOptionId: string | null; chosenBy: string | null; chosenAt: string | null; sort: number
   options: StayOption[]
+  shared?: boolean // where the family that shared the trip is staying (village): theirs
 }
 
 export type LegMode = 'flight' | 'drive' | 'train' | 'bus' | 'ferry' | 'rental' | 'other'
@@ -88,11 +91,12 @@ export interface TripLeg {
   departDate: string | null; departTime: string | null; departTz: string | null // the clock where it leaves, with that place's zone
   arriveDate: string | null; arriveTime: string | null; arriveTz: string | null
   carrier: string | null; number: string | null; memberIds: string[]
-  booking: 'none' | 'booked' | 'canceled'; notes: string | null; sort: number
+  booking: 'none' | 'booked' | 'canceled' | null; notes: string | null; sort: number // null: another family's travel (village), theirs to know
   details: LegDetails | null; hasDetails: boolean
+  shared?: boolean // the travel of the family that shared the trip (village): theirs
 }
 
-export interface TripActivity { id: string; kind: 'activity'; title: string; date: string | null; time: string | null; tz?: string | null; place: string | null; url: string | null; notes: string | null; suggestedBy: string | null; marks: TripMark[]; sort: number }
+export interface TripActivity { id: string; kind: 'activity'; title: string; date: string | null; time: string | null; tz?: string | null; place: string | null; url: string | null; notes: string | null; suggestedBy: string | null; marks: TripMark[]; sort: number; addedBy?: VillageFamily & { mine: boolean } } // addedBy: on a trip shared in the village, whose entry it is
 export interface TripLinkItem { id: string; kind: 'outing' | 'meal' | 'event'; refId: string; label: string; date: string | null; time: string | null; missing: boolean; sort: number }
 export type TripItem = TripActivity | TripLinkItem
 
@@ -112,7 +116,33 @@ export interface Trip extends TripSummary {
   care?: CareArrangement[]; canSeeCare?: boolean; canEditCare?: boolean
   careUnavailable?: boolean // some care couldn't be decrypted here (its key changed); the rest is still in care
   checks?: PlanCheck[] // the server's answer for this device; tripCan() falls back to the device kind
+  village?: TripVillageShare | null // shared with a village group (parents' devices only)
 }
+/** A trip shared with a village group (server: village-trips.ts). by: the family that shared it, null when we did. */
+export interface TripVillageShare { id: string; group: { id: string; name: string; color: string; emoji: string | null }; by: VillageFamily | null; via: VillageFamily | null; stays: boolean; legs: boolean; ownParts?: boolean; waiting?: boolean }
+export type TripInviteState = 'invited' | 'accepted' | 'declined' | 'left'
+export type TripVillage = {
+  shared: { id: string; group: TripVillageShare['group']; by: VillageFamily | null; via: VillageFamily | null } | null; rsvps: EventVillage['rsvps']; comments: EventVillage['comments']
+  families: { family: VillageFamily; state: TripInviteState; invitedAt: string | null }[] | null // ours only: who we invited, and each one's answer
+  onTrip: VillageFamily[] | null // theirs only: the families on it, as our Kinwall already knows them (not us)
+  unread: number; readAt: string | null // read marks, kept on our server only
+}
+/** Places to stay the families on a shared trip suggest and rate together. Prices, the split and shares are missing on kids' and wall devices (the server leaves them out). */
+export type VillageMine = VillageFamily & { mine: boolean }
+export interface VillagePlace {
+  id: string; kind: StayKind; name: string; town: string | null; url: string | null; image: string | null; sleeps: number | null; addedBy: VillageMine
+  overall: number | null; ratings: { family: VillageMine; average: number | null; rated: number; of: number | null }[]
+  stars: { memberId: string; stars: number }[] // our own family's, never sent
+  price?: Omit<StayPrice, 'observedOn'> | null; total?: number | null; each?: number | null; ours?: number | null
+}
+export interface VillagePlaces {
+  canAdd: boolean; canManage: boolean; closed: boolean; chosen: string | null; raters: string[]; families: VillageMine[]
+  split: { mode: 'family' | 'person'; nights: number | null; ways: number; people: number; ours: number | null; missing: VillageMine[] } | null
+  places: VillagePlace[]
+}
+export type VillagePlaceInput = Pick<VillagePlace, 'kind' | 'name' | 'town' | 'url' | 'image' | 'sleeps'> & { price: Omit<StayPrice, 'observedOn'> | null }
+/** An invitation to another family's trip: its name, dates and place, and who invited us. Nothing else until we accept. */
+export interface TripInvite { id: string; group: TripVillageShare['group']; by: VillageFamily; via: VillageFamily | null; invitedAt: string; trip: { title: string; startDate: string | null; endDate: string | null; dateNote: string | null; location: string | null } }
 export interface TripCan { edit: boolean; addStays: boolean; choose: boolean; suggest: boolean; vote: boolean }
 
 export type TripInput = Partial<Pick<Trip, 'title' | 'emoji' | 'description' | 'location' | 'startDate' | 'endDate' | 'dateNote' | 'status' | 'memberIds' | 'audience' | 'audienceMemberIds' | 'connectedApps' | 'detailsAudience' | 'detailsOnWall' | 'packingListIds' | 'archivedAt' | 'canceledAt' | 'viewTimeZone'>> & { revision?: number }

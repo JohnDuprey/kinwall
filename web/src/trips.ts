@@ -7,7 +7,7 @@ import { exactInstant, type TravelDay } from './travelContext.ts'
 import { tzInfo, tzName } from './timezone.ts'
 import { flightAwareId } from './airlines.ts'
 import { familyOf } from './family.ts'
-import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayOption, StayPoll, StayPrice, TripStop, Trip, TripInput, TripItem, TripLeg, TripSummary } from './trip-types.ts'
+import type { CalendarLink, CareArrangement, CareKind, CareStatus, PlanCheck, StayGroup, StayKind, StayOption, StayPoll, StayPrice, TripStop, Trip, TripInput, TripItem, TripLeg, TripSummary } from './trip-types.ts'
 
 const day = (d: string) => new Date(`${d}T12:00:00`)
 export const longDay = (d: string) => formatDate(day(d), DAY)
@@ -60,15 +60,34 @@ export function nights(checkIn: string | null, checkOut: string | null): number 
   return n < 0 ? null : n
 }
 
+export const KINDS: StayKind[] = ['rental', 'hotel', 'family', 'camping', 'other']
+export const kindLabel = (k: StayKind) => k === 'rental' ? t('Rental home') : k === 'hotel' ? t('Hotel') : k === 'family' ? t('Staying with family') : k === 'camping' ? t('Camping') : t('Other')
+
 /** A price as listed: "$212 a night", "$1,480.50 for the stay, before fees". Its own currency, with
  * that currency's decimals (¥ has none); never converted. */
-export function priceLabel(p: StayPrice): string {
+export function priceLabel(p: Omit<StayPrice, 'observedOn'>): string {
   const f = new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: p.currency })
   const digits = f.resolvedOptions().maximumFractionDigits ?? 2
   const value = p.amountMinor / 10 ** digits
   const amount = new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: p.currency, ...(value % 1 ? {} : { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }).format(value)
   const basis = p.basis === 'night' ? t('{amount} a night', { amount }) : p.basis === 'stay' ? t('{amount} for the stay', { amount }) : p.basis === 'week' ? t('{amount} a week', { amount }) : p.basis === 'person' ? t('{amount} a person', { amount }) : amount
   return p.fees === 'extra' ? t('{price}, before fees', { price: basis }) : p.fees === 'included' ? t('{price}, fees included', { price: basis }) : basis
+}
+
+/** "212.50" → minor units in that currency (yen has none); undefined when it isn't a number. */
+export function toMinor(amount: string, currency: string): number | undefined {
+  const n = Number(amount.replace(/[,\s]/g, '').replace(/^[^\d.]+/, ''))
+  if (!amount.trim() || !Number.isFinite(n) || n < 0) return undefined
+  let digits = 2
+  try { digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2 } catch { return undefined }
+  return Math.round(n * 10 ** digits)
+}
+export function fromMinor(p: Pick<StayPrice, 'amountMinor' | 'currency'> | null): string {
+  if (!p) return ''
+  let digits = 2
+  try { digits = new Intl.NumberFormat('en', { style: 'currency', currency: p.currency }).resolvedOptions().maximumFractionDigits ?? 2 } catch { /* two */ }
+  const v = p.amountMinor / 10 ** digits
+  return v % 1 ? v.toFixed(digits) : String(v)
 }
 
 /** What a place to stay costs, in words. "Not set yet" is never shown as free. */
@@ -220,6 +239,38 @@ export function entryInstant(e: PlanEntry): number | null {
   return at ? at.getTime() : null
 }
 
+/** Another family's travel or stay on a trip they shared (village): on the plan, never ours. */
+export const theirEntry = (e: PlanEntry) => e.kind === 'leg' ? !!e.leg.shared : e.kind !== 'item' && !!e.group.shared
+/** A trip's own travel and stays: what's personal (Next up, decisions, Tonight, the calendar) is worked
+ * out from this. Another family's stops stay: they're where the trip goes and place its day plan. */
+export function ownTravel<T extends Pick<Trip, 'legs' | 'stayGroups'>>(trip: T): T {
+  return { ...trip, legs: trip.legs.filter(l => !l.shared), stayGroups: trip.stayGroups.filter(g => !g.shared) }
+}
+
+/** "1 leg · 0 booked", with another family's travel named after it: "1 leg · 0 booked · The Rivers: 1 leg". */
+export function travelSummary(trip: Pick<Trip, 'counts'>, family: string, bookable = true): string {
+  const c = trip.counts, theirs = c.sharedLegs ?? 0
+  // "0 booked" only when something needs booking (a drive doesn't).
+  return [c.legs ? tn(c.legs, '{n} leg', '{n} legs') : null, c.legs && (c.legsBooked || bookable) ? t('{n} booked', { n: c.legsBooked }) : null,
+    theirs ? tn(theirs, '{family}: {n} leg', '{family}: {n} legs', { family }) : null].filter(Boolean).join(' · ')
+}
+
+/** Whose day plan entry it is on a trip shared in the village, by the family's label (with its web
+ * address when two families share a name). Ours with no day isn't sent, so it says it stays with us. */
+export function addedByText(added: { url: string; name: string; mine: boolean } | undefined, dated: boolean, label: (f: { url: string; name: string }) => string): string | null {
+  if (!added) return null
+  if (!added.mine) return t('🏘️ Added by {family}', { family: label(added) })
+  return dated ? t('🏘️ Added by you') : t('Stays with your family until it’s on a day')
+}
+
+/** The trip's More menu, in order: what this device may do to the trip (canEdit: a grown-up's, on our
+ * own trip), to its sharing (ours to change: a parent's device, Village on, a trip we shared), and to
+ * another family's trip we're on (theirs: a parent's device, Village on): put it away here, or leave it. */
+export type TripAction = 'edit' | 'share' | 'cancel' | 'archive' | 'stop' | 'leave' | 'delete'
+export function tripActions(canEdit: boolean, ourShare: boolean, theirs = false): TripAction[] {
+  return ([['edit', canEdit], ['share', ourShare], ['cancel', canEdit], ['archive', canEdit || theirs], ['stop', ourShare], ['leave', theirs], ['delete', canEdit]] as const).filter(([, ok]) => ok).map(([a]) => a)
+}
+
 /** Next up: the first thing on the plan that hasn't started, in time order. Exact times compare as
  * instants, each in its own zone (a 9 AM flight in Denver comes after an 8 AM one in Boston); the
  * rest go by their date and time on the trip's clock, and an untimed one counts as ahead all day. */
@@ -231,7 +282,7 @@ export function nextUp(entries: PlanEntry[], now: number, clock: { today: string
     const at = exactInstant(e.date, rank, clock.timeZone)?.getTime() ?? Date.parse(`${e.date}T${rank}:00Z`)
     return { at, ahead: e.time ? at > now : e.date >= clock.today }
   }
-  const ahead = entries.map(e => ({ e, ...key(e) })).filter(x => x.ahead)
+  const ahead = entries.filter(e => !theirEntry(e)).map(e => ({ e, ...key(e) })).filter(x => x.ahead)
   ahead.sort((a, b) => a.at - b.at)
   return ahead[0]?.e ?? null
 }
@@ -261,7 +312,7 @@ export type DepartureCard = { countdown: string; headline: string; emoji: string
  * flight, train, bus or ferry it leads to below it: the first one later that day, not canceled, with
  * someone in common when both name who's going. null for anything but a leg. */
 export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now: number, today: string): DepartureCard | null {
-  if (next?.kind !== 'leg') return null
+  if (next?.kind !== 'leg' || next.leg.shared) return null
   const l = next.leg, c = legClock(l), time = c.depart
   const at = entryInstant(next)
   let countdown: string
@@ -289,7 +340,7 @@ export function departureCard(entries: PlanEntry[], next: PlanEntry | null, now:
   }
   const shared = (b: TripLeg) => !l.memberIds.length || !b.memberIds.length || b.memberIds.some(id => l.memberIds.includes(id))
   const after = pub ? null : entries.map(e => e.kind === 'leg' ? e.leg : null).find((b): b is TripLeg =>
-    !!b && b.id !== l.id && PUBLIC_MODES.includes(b.mode) && b.booking !== 'canceled' && b.departDate === next.date && !!b.departTime && later(b) && shared(b))
+    !!b && !b.shared && b.id !== l.id && PUBLIC_MODES.includes(b.mode) && b.booking !== 'canceled' && b.departDate === next.date && !!b.departTime && later(b) && shared(b))
   let then: DepartureCard['then'] = null
   if (after) {
     const time = legClock(after).depart ?? ''
@@ -330,6 +381,7 @@ export function checkLine(c: PlanCheck, trip: Pick<Trip, 'stops' | 'stayGroups' 
   }
   if (c.code === 'overlapping_stays') return { emoji: '🏠', title: t('Places to stay overlap: {names}', { names: list(t('two stays')) }), sub: join(when, t('Fine if the family splits up for those nights.')) }
   if (c.code === 'outside_trip') return { emoji: '📅', title: t('Outside the trip’s dates: {names}', { names: list(t('something')) }), sub: join(when, t('Check the date, or change the trip’s dates.')) }
+  if (c.code === 'plan_clash') return { emoji: '🧭', title: t('On the move during {plan}: {leg}', { plan: tripThingName(trip, c.ids[1]) ?? t('something on the day plan'), leg: tripThingName(trip, c.ids[0]) ?? t('a leg') }), sub: join(when, t('Check your travel times.')) }
   if (c.code === 'travel_overlap') return { emoji: '🧭', title: t('Travel times overlap: {names}', { names: list(t('two legs')) }), sub: join(when, t('Fine if different people take each one.')) }
   return { emoji: '⏱️', title: t('Arrives before it leaves: {names}', { names: list(t('a leg')) }), sub: join(when, t('Check its times and time zones.')) }
 }
@@ -419,10 +471,11 @@ export type CalendarCandidate = { key: string; kind: 'leg' | 'stay'; id: string;
  * booked stay that isn't the chosen one can't go on the calendar, so it isn't here. */
 export function bookedForCalendar(trip: Pick<Trip, 'legs' | 'stayGroups' | 'calendar'>): CalendarCandidate[] {
   const linkOf = (kind: 'leg' | 'stay', id: string) => trip.calendar.items.find(i => i.kind === kind && i.id === id)?.link ?? null
-  const legs = trip.legs.filter(l => l.booking === 'booked' && bookableLeg(l))
+  const own = ownTravel(trip)
+  const legs = own.legs.filter(l => l.booking === 'booked' && bookableLeg(l))
     .sort((a, b) => (a.departDate ?? '9999').localeCompare(b.departDate ?? '9999') || (a.departTime ?? '').localeCompare(b.departTime ?? '') || a.sort - b.sort)
     .map((l): CalendarCandidate => ({ key: `leg:${l.id}`, kind: 'leg', id: l.id, emoji: LEG_EMOJI[l.mode], title: legName(l), when: [l.departDate && longDay(l.departDate), legClock(l).depart].filter(Boolean).join(' · '), gap: legCalendarGap(l), link: linkOf('leg', l.id) }))
-  const stays = trip.stayGroups.flatMap(g => g.options.filter(o => o.id === g.chosenOptionId && o.booking === 'booked')
+  const stays = own.stayGroups.flatMap(g => g.options.filter(o => o.id === g.chosenOptionId && o.booking === 'booked')
     .map((o): CalendarCandidate => ({ key: `stay:${o.id}`, kind: 'stay', id: o.id, emoji: STAY_EMOJI[o.kind], title: o.name, when: g.checkIn ? tripWhen({ startDate: g.checkIn, endDate: g.checkOut, dateNote: null }) : '', gap: stayCalendarGap(g), link: linkOf('stay', o.id) })))
   return [...legs, ...stays]
 }

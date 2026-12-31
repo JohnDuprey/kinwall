@@ -1,8 +1,34 @@
 // Pure browser/server travel context. No persistence, geolocation or runtime dependencies.
 type Stop = { id: string; timezone: string | null; arriveDate: string | null; leaveDate: string | null };
-type Leg = { id?: string; booking: string; departDate: string | null; departTime: string | null; departTz: string | null; arriveDate: string | null; arriveTime: string | null; arriveTz: string | null; memberIds?: string[]; mode?: string };
+type Leg = { id?: string; booking: string | null; departDate: string | null; departTime: string | null; departTz: string | null; arriveDate: string | null; arriveTime: string | null; arriveTz: string | null; memberIds?: string[]; mode?: string };
 type ClockTrip = { startDate: string | null; endDate: string | null; viewTimeZone?: string | null; memberIds?: string[]; stops: Stop[]; legs: Leg[] };
 const wholeTripLeg = (trip: ClockTrip, leg: Leg) => !leg.memberIds?.length || (trip.memberIds ?? []).every(id=>leg.memberIds!.includes(id));
+type Theirs = { shared?: boolean };
+/** A trip without another family's travel and stays (village: shared on a trip they shared). What's
+ * personal (today's clock, Next up, checks, reminders, counts) is worked out from this. Their stops
+ * stay: they're where the trip goes, and they place the whole day plan, ours too. */
+export function ownTravel<T extends { legs: Theirs[]; stayGroups: Theirs[] }>(trip: T): T {
+  return { ...trip, legs: trip.legs.filter((l) => !l.shared), stayGroups: trip.stayGroups.filter((g) => !g.shared) };
+}
+type CountTrip = { stops: Theirs[]; legs: (Theirs & { booking: string | null })[]; stayGroups: (Theirs & { chosenOptionId: string | null; poll?: { status: string } | null; options: { booking: string | null }[] })[]; items: { date: string | null }[] };
+/** A trip's counts: ours as ours, and how many stops, stays and legs another family shared. */
+export function countParts(t: CountTrip) {
+  const stops = t.stops.filter((s) => !s.shared), legs = t.legs.filter((l) => !l.shared), groups = t.stayGroups.filter((g) => !g.shared);
+  return {
+    stops: stops.length,
+    stayGroups: groups.length,
+    staysChosen: groups.filter((g) => g.chosenOptionId).length,
+    staysBooked: groups.flatMap((g) => g.options).filter((o) => o.booking === 'booked' || o.booking === 'confirmed_family').length,
+    legs: legs.length,
+    legsBooked: legs.filter((l) => l.booking === 'booked').length,
+    openVotes: groups.filter((g) => g.poll?.status === 'open').length,
+    planned: t.items.filter((i) => i.date).length,
+    ideas: t.items.filter((i) => !i.date).length,
+    sharedStops: t.stops.length - stops.length,
+    sharedStayGroups: t.stayGroups.length - groups.length,
+    sharedLegs: t.legs.length - legs.length,
+  };
+}
 export type TravelDay = { today: string; timeZone: string; source: 'override' | 'stop' | 'leg' | 'home'; stopId: string | null };
 const formats = new Map<string,Intl.DateTimeFormat>();
 function validZone(zone: string | null | undefined): zone is string {
@@ -78,8 +104,8 @@ export function tripClock(trip: ClockTrip, instant: Date | number, homeZone: str
   if (arrived.length && !arrived.some(v=>v.b===arrived[0].b && v.l.arriveTz!==arrived[0].l.arriveTz)) return result(arrived[0].l.arriveTz!,'leg');
   return result(home,'home');
 }
-export type PlanCheck = {code:'uncovered_nights'|'overlapping_stays'|'outside_trip'|'travel_overlap'|'travel_backwards';part:'stays'|'travel'|'stops'|'plan';from:string|null;to:string|null;ids:string[];count?:number};
-type PlanTrip = ClockTrip & {memberIds?:string[];canceledAt?:string|null;stayGroups:{id:string;checkIn:string|null;checkOut:string|null;chosenOptionId:string|null;options:{id:string;booking:string}[]}[];items:{id:string;date:string|null}[]};
+export type PlanCheck = {code:'uncovered_nights'|'overlapping_stays'|'outside_trip'|'travel_overlap'|'travel_backwards'|'plan_clash';part:'stays'|'travel'|'stops'|'plan';from:string|null;to:string|null;ids:string[];count?:number};
+type PlanTrip = ClockTrip & {memberIds?:string[];canceledAt?:string|null;stayGroups:{id:string;checkIn:string|null;checkOut:string|null;chosenOptionId:string|null;options:{id:string;booking:string|null}[]}[];items:{id:string;date:string|null}[]};
 const days=(a:string,b:string)=>Math.round((Date.parse(b+'T00:00Z')-Date.parse(a+'T00:00Z'))/86400000);
 export function planChecks(trip: PlanTrip): PlanCheck[] {
   if(trip.canceledAt) return [];
@@ -127,6 +153,34 @@ export function planChecks(trip: PlanTrip): PlanCheck[] {
       if(i.to>cursor)cursor=i.to;
     }
     if(cursor<trip.endDate)gap(cursor,trip.endDate);
+  }
+  return checks;
+}
+
+type GuestTrip = Omit<PlanTrip, 'stops' | 'legs' | 'stayGroups' | 'items'> & { stops: (Stop & Theirs)[]; legs: (Leg & Theirs)[]; stayGroups: (PlanTrip['stayGroups'][number] & Theirs)[]; items: { id: string; date: string | null; time?: string | null; tz?: string | null; addedBy?: { mine: boolean } }[] };
+/** Worth a look on another family's trip we're on (village): only what we can change, our own travel,
+ * stays, stops and day plan entries, checked against what they shared. Their chosen stays cover nights,
+ * their stops place days and set time zones, their dated plans can clash with our travel. Nothing about
+ * their own plan, and no "no place to stay" unless they share their stays and we added one of our own
+ * (otherwise we can't tell, and saying so would be a false alarm). */
+export function guestChecks(trip: GuestTrip, homeZone: string, staysShared: boolean): PlanCheck[] {
+  if (trip.canceledAt) return [];
+  const own = (x: Theirs) => !x.shared;
+  const ownStays = trip.stayGroups.filter(own), legs = trip.legs.filter(own);
+  const mine = new Set<string>([...trip.stops.filter(own), ...legs, ...ownStays].map((x) => x.id!).concat(trip.items.filter((i) => i.addedBy?.mine !== false).map((i) => i.id)));
+  const checks = planChecks({ ...trip, legs, stayGroups: staysShared ? trip.stayGroups : ownStays }).filter((c) =>
+    c.code === 'uncovered_nights' ? staysShared && ownStays.length > 0 : c.code === 'overlapping_stays' ? c.ids.every((id) => mine.has(id)) : c.ids.some((id) => mine.has(id)));
+  const home = validZone(homeZone) ? homeZone : 'UTC';
+  const zoneOn = (date: string) => trip.stops.find((s) => validZone(s.timezone) && s.arriveDate && s.leaveDate && s.arriveDate <= date && date <= s.leaveDate)?.timezone ?? home;
+  for (const l of legs) {
+    if (l.booking === 'canceled' || checks.length >= 200) continue;
+    const a = zonedInstant(l.departDate, l.departTime, l.departTz), b = zonedInstant(l.arriveDate, l.arriveTime, l.arriveTz);
+    if (!a || !b || b <= a) continue;
+    for (const i of trip.items) {
+      if (!i.date || !i.time) continue;
+      const at = zonedInstant(i.date, i.time, validZone(i.tz) ? i.tz : zoneOn(i.date));
+      if (at && +a <= +at && +at < +b && checks.length < 200) checks.push({ code: 'plan_clash', part: 'travel', from: i.date, to: null, ids: [l.id!, i.id] });
+    }
   }
   return checks;
 }

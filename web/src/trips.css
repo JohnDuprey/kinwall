@@ -24,6 +24,12 @@
 .trip-going { display: inline-flex; align-items: center; gap: 6px; }
 .trip-going .member-avatar-sm { width: 20px; height: 20px; font-size: 0.6875rem; }
 .trip-head > .btn { flex: none; }
+/* The header's one line of dates, place and status, and who's going when people are picked. */
+.trip-head-line { margin: 0 0 4px; color: var(--text-dim); font-weight: 700; overflow-wrap: anywhere; }
+.trip-head-line .trip-going { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.trip-head-actions { display: flex; gap: 8px; flex: none; }
+.trip-head-actions > .btn { flex: none; min-width: 48px; min-height: 48px; padding: 0 12px; }
+.trip-head-actions > .trip-more { font-size: 1.375rem; line-height: 1; }
 .trip-about { margin: 0 0 16px; max-width: 70ch; }
 .trip-note { margin: 12px 0; }
 
@@ -32,10 +38,9 @@
 .trip-card h2 small { font-weight: 700; color: var(--text-dim); }
 .trip-today { border-color: var(--accent); }
 /* Same 10px between cards as the .trip-parts rows below, across and down. */
-.trip-overview { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin: 0 0 10px; }
-.trip-col { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.trip-col > .trip-card { margin: 0; }
-.trip-col:empty { display: none; }
+.trip-overview { display: flex; flex-direction: column; gap: 10px; margin: 0 0 10px; }
+.trip-overview > .trip-card { margin: 0; }
+.trip-overview:empty { display: none; }
 .trip-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent-tint); font-size: 0.8125rem; vertical-align: 2px; }
 .trip-tonight { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 .trip-tonight h3 { margin: 0 0 4px; font-size: 0.9375rem; color: var(--text-dim); }
@@ -60,6 +65,12 @@
 /* Two columns at most, breaking where .trip-overview does, so the cards above line up with these rows. */
 .trip-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(440px, calc(50% - 5px))), 1fr)); gap: 10px; margin: 0 0 16px; }
 a.outing-row { text-decoration: none; }
+/* The rest of the trip's parts: small links under the tiles, still 44px to tap. */
+.trip-parts-nav { margin: 0 0 16px; }
+.trip-parts-nav > .trip-parts { margin-bottom: 10px; }
+.trip-more-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.trip-more-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border: 2px solid var(--border); border-radius: 999px; background: var(--card); color: var(--text); font-weight: 700; text-decoration: none; }
+.trip-more-link small { color: var(--text-dim); font-weight: 600; font-size: 0.8125rem; }
 .trip-marks { margin-top: 8px; }
 .trip-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 16px 0; }
 .trip-actions .field { flex: 1 1 280px; margin: 0; }
@@ -161,6 +172,10 @@ a.outing-row { text-decoration: none; }
 .trip-seps { display: block; clip-path: inset(-8px -8px -8px 0); }
 .trip-seps > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: -0.77em; }
 .trip-seps > span > span { min-width: 0; padding-left: 0.77em; overflow-wrap: anywhere; }
+/* The trip's header line: each part stays together (never "🗺️" on one line and "Planning" on the
+   next); only a long place name wraps. */
+.trip-head-line .trip-seps > span > span { white-space: nowrap; }
+.trip-head-line .trip-head-place { white-space: normal; }
 .trip-seps > span > span::before { content: "·"; display: inline-block; width: 0.77em; margin-left: -0.77em; text-align: center; }
 .trip-nowrap { white-space: nowrap; }
 .trip-short { display: none; }
@@ -183,12 +198,14 @@ a.outing-row { text-decoration: none; }
   .trip-long { display: none; }
   .trip-short { display: inline; }
 
-  /* The trip's own heading: Edit trip beside the title, the chips under both. */
+  /* The trip's own heading: the More button beside the title, its lines under both. */
   .trip-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
   .trip-head-main { display: contents; }
   .trip-head .page-title { grid-column: 1; grid-row: 1; margin: 0; }
-  .trip-head-meta { grid-column: 1 / -1; }
-  .trip-head > .btn { grid-column: 2; grid-row: 1; min-height: 44px; padding: 8px 16px; }
+  .trip-head-meta, .trip-head-line { grid-column: 1 / -1; margin: 0; }
+  .trip-head > .btn, .trip-head > .trip-head-actions { grid-column: 2; grid-row: 1; }
+  .trip-head > .btn { min-height: 44px; padding: 8px 16px; }
+  .trip-head-actions > .btn { min-width: 44px; min-height: 44px; }
 
   /* A leg: icon, title and date, and Edit on top (Edit wraps under them only when the title would
      get too narrow); the rest uses the card's full width. */
@@ -245,3 +262,79 @@ a.outing-row { text-decoration: none; }
 .trip-page > .back-btn, .trips-view > .back-btn { margin-bottom: 8px; }
 .trip-head { flex-wrap: nowrap; }
 .trip-head-main { flex: 1 1 auto; }
+
+/* Invitations to other families' trips, above the list: the trip, who invited us, Decline and Accept. */
+.trip-invite-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.trip-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0; border-left: 6px solid var(--group-color); }
+.trip-invite-linked { outline: 3px solid var(--accent); outline-offset: 2px; }
+.trip-invite-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.trip-invite-main .field-hint { margin: 0; }
+.trip-invite-actions { display: flex; gap: 8px; flex: 1 1 220px; justify-content: flex-end; }
+.trip-invite-actions .btn { flex: 1 1 0; max-width: 160px; min-height: 44px; }
+.trip-invites > .field-hint { margin-top: 8px; }
+
+/* Families (a shared trip's families and answers): one panel per group of families, a row each. */
+.trip-answer > .segmented, .trip-families-section > .segmented { max-width: 480px; }
+.trip-families-section { margin: 0 0 20px; }
+.trip-families-section > .notes-title { margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.04em; }
+.trip-families { max-width: 760px; list-style: none; margin: 0; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow); }
+.trip-families > li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+.trip-families > li + li { border-top: 1px solid var(--border); }
+.trip-family-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.trip-family-main > span { color: var(--text-dim); font-weight: 700; font-size: 0.875rem; }
+/* A fixed column with only the answer's icon, so icons and names line up; the divider starts at the name. */
+.trip-families-marked > li { gap: 0; padding: 0; }
+.trip-families-marked > li + li { border-top: 0; }
+.trip-families-marked > li > div { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+.trip-families-marked > li + li > div { border-top: 1px solid var(--border); }
+.trip-family-mark { flex: none; width: 24px; margin-right: 12px; text-align: center; font-size: 1.125rem; line-height: 1; }
+.answer-icon { line-height: 0; } /* an emoji's taller line never pushes its word off the others' line */
+.trip-family-mark-none { color: var(--text-dim); font-weight: 700; }
+.btn.trip-family-more { min-width: 48px; padding: 0 12px; font-size: 1.375rem; line-height: 1; }
+.btn.trip-families-invite { display: flex; width: fit-content; margin: 0 0 20px; }
+
+/* Pick a place together (TripPlaces.tsx): the families' suggestions, rated with stars. The star color
+   reads on both themes; a star not given is an outline, so color is never the only sign. */
+.trips-view { --place-star: #A35F00; }
+:root[data-theme="dark"] .trips-view { --place-star: #F5B301; }
+.place-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 10px; }
+.place-card { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow); color: var(--text); overflow: hidden; }
+.place-card.is-chosen { border: 2px solid var(--accent); }
+.place-link, a.place-card { display: flex; gap: 12px; padding: 12px; color: var(--text); text-decoration: none; }
+.place-thumb { flex: none; display: grid; place-items: center; width: 84px; height: 84px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-alt); font-size: 2rem; }
+.place-thumb img, .place-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.place-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.place-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.place-top strong { min-width: 0; font-size: 1.0625rem; }
+.place-dim { color: var(--text-dim); font-size: 0.875rem; font-weight: 600; }
+.place-price { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.place-score { flex: none; color: var(--place-star); font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.place-score-none { color: var(--text-dim); font-size: 0.875rem; }
+.place-stars { flex: none; color: var(--place-star); font-size: 1.125rem; letter-spacing: 1px; white-space: nowrap; }
+.place-stars-off { color: var(--text-dim); }
+.place-stars-edit { display: flex; flex-wrap: wrap; align-items: center; }
+.place-stars-edit button:not(.link-btn) { width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-dim); font-size: 2rem; line-height: 1; }
+.place-stars-edit button.on:not(.link-btn) { color: var(--place-star); }
+.place-stars-clear { min-width: 44px; min-height: 44px; margin-left: 8px; }
+.place-kid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 0 12px 12px; }
+.place-page { max-width: 760px; }
+.place-page > p { margin: 0 0 8px; }
+.place-line, .place-overall > .place-dim { display: block; }
+.places-sub { margin: 0 0 12px; }
+.place-photo { display: grid; place-items: center; aspect-ratio: 16 / 9; max-width: 480px; margin: 0 0 12px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-alt); font-size: 3.5rem; }
+.place-page > .trip-stay-btns { margin: 0 0 8px; }
+.place-page section { margin-top: 20px; }
+.place-page section > .notes-title { margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.04em; }
+.place-overall { margin: 10px 0 0; }
+/* Too small for everyone coming: the amber of a high-priority item (styles.css .prio-high), words in --text. */
+.chip.chip-static.place-small { display: inline-block; max-width: 100%; white-space: normal; text-align: start; color: var(--text); border-color: var(--prio-high); background: color-mix(in srgb, var(--prio-high) 18%, var(--card)); }
+.places-row { display: flex; flex-direction: column; gap: 10px; margin: 0 0 20px; }
+.places-split p { margin: 8px 0 0; }
+.places-missing { font-weight: 700; overflow-wrap: anywhere; }
+.places-missing .btn { margin-top: 6px; }
+.places-close { margin: 0 0 16px; }
+.places-told { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--bg-alt); font-weight: 600; }
+.trip-coming { max-width: 480px; margin-top: 14px; }
+.trip-card > .trip-coming { margin-top: 0; }
+.trip-card > .trip-coming > .field { margin-top: 0; }
+.trip-page > .meals-heading + .field-hint { margin-bottom: 14px; }

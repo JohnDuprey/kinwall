@@ -97,6 +97,7 @@ import { outingsRoutes } from './routes/outings.ts';
 import { outingFeedsRoutes } from './routes/outing-feeds.ts';
 import { mediaRoutes } from './routes/media.ts';
 import { shareRoutes } from './routes/share.ts';
+import { villageRoutes } from './routes/village.ts';
 import { handleMcp } from './mcp.ts';
 
 // Keep in sync with web/public/_headers (Workers serves the UI with that file; Node/Docker with this).
@@ -279,6 +280,7 @@ export function createApp() {
   app.route('/', inboxRoutes(app)); // sorting adds the task, event or note through their own routes
   app.route('/', outingsRoutes);
   app.route('/', outingFeedsRoutes);
+  app.route('/', villageRoutes);
   app.route('/', pluginsRoutes);
   app.get('/plugins/*', servePluginFile); // public: a sandboxed iframe can't send a key
   app.route('/', keysRoutes);

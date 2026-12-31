@@ -262,7 +262,7 @@ async function pruneSentNotifications(db: KinwallDb, now: Date): Promise<void> {
   ]);
 }
 
-export type NotificationKind = 'reminder' | 'summary' | 'chore' | 'list' | 'message' | 'goal' | 'medication' | 'privacy' | 'meal' | 'poll' | 'outing' | 'upkeep';
+export type NotificationKind = 'reminder' | 'summary' | 'chore' | 'list' | 'message' | 'goal' | 'medication' | 'privacy' | 'meal' | 'poll' | 'outing' | 'upkeep' | 'village';
 export type NotificationSource = 'system' | 'api' | 'mcp';
 
 // Medicine notes (kind 'medication') are health data (AGENTS.md "Health data"): the title (whose
@@ -313,7 +313,7 @@ export async function sealMedicationNotes(env: EncryptionEnv & { DB: KinwallDb }
 // note needs the key (`keys`): without it this throws before anything is written, never plaintext.
 export async function recordNotification(
   db: KinwallDb,
-  n: { kind: NotificationKind; title: string; body?: string | null; url?: string | null; memberIds?: string[]; source: NotificationSource; at?: Date; by?: ChangedBy; late?: boolean; refill?: boolean },
+  n: { kind: NotificationKind; title: string; body?: string | null; url?: string | null; memberIds?: string[]; source: NotificationSource; at?: Date; by?: ChangedBy; late?: boolean; refill?: boolean; villageGroup?: string; villageOrigin?: string },
   keys: EncryptionEnv = {},
 ): Promise<void> {
   const id = crypto.randomUUID();
@@ -321,8 +321,8 @@ export async function recordNotification(
   const row = n.kind === 'medication' ? await sealNote(keys, id, { ...text, late: n.late, refill: n.refill }) : text;
   await db.batch([
     db
-      .prepare('INSERT INTO notifications (id, at, kind, title, body, url, member_ids, source, by_key, by_member) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .bind(id, row.at, n.kind, row.title, row.body, n.url ?? null, JSON.stringify(n.memberIds ?? []), n.source, n.by?.keyId ?? null, n.by?.memberId ?? null),
+      .prepare('INSERT INTO notifications (id, at, kind, title, body, url, member_ids, source, by_key, by_member, village_group, village_origin) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, row.at, n.kind, row.title, row.body, n.url ?? null, JSON.stringify(n.memberIds ?? []), n.source, n.by?.keyId ?? null, n.by?.memberId ?? null, n.villageGroup ?? null, n.villageOrigin ?? null),
     db.prepare("INSERT INTO settings (key, value) VALUES ('rev', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1"),
   ]);
 }
@@ -459,7 +459,9 @@ async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string,
     (travelRes.results as unknown as { calendar_id: string; external_id: string; travel_minutes: number | null; remind_before_leave: number }[]).map((r) => [`${r.calendar_id}\u0000${r.external_id}`, r]),
   );
   const memberNames = new Map((membersRes.results as unknown as { id: string; name: string }[]).map((m) => [m.id, m.name]));
-  const cals = new Map((calsRes.results as unknown as CalRow[]).map((c) => [c.id, c]));
+  // A group waiting on a parent's choice after a block is hidden everywhere, reminders included.
+  const pendingVillage = new Set((await db.prepare('SELECT calendar_id FROM village_groups WHERE id IN (SELECT group_id FROM village_group_blocks WHERE choice IS NULL)').all<{ calendar_id: string }>()).results.map((r) => r.calendar_id));
+  const cals = new Map((calsRes.results as unknown as CalRow[]).filter((c) => !pendingVillage.has(c.id)).map((c) => [c.id, c]));
   const categoryRows = categoriesRes.results as unknown as { id: string; name: string; emoji: string | null }[];
   const categoryEmojis = new Map(categoryRows.map((c) => [c.id, c.emoji]));
   const categoryText = new Map(categoryRows.map((c) => [c.id, `${c.name} ${c.emoji ?? ''}`.trim()]));
@@ -495,8 +497,8 @@ async function runEventReminders(env: Env, db: KinwallDb, now: Date, tz: string,
       category: row.category_id ? categoryText.get(row.category_id) ?? null : null, step: stepHint(meal?.firstStep), mealName: meal?.name ?? null,
     });
 
-    if (cal.kind === 'local' && row.rrule) {
-      for (const inst of expand(row.rrule, row.start, row.end, !!row.all_day, tz, from, until)) {
+    if ((cal.kind === 'local' || cal.kind === 'village') && row.rrule) { // a village series repeats like ours, in its family's time zone
+      for (const inst of expand(row.rrule, row.start, row.end, !!row.all_day, row.tz || tz, from, until)) {
         if (hidden.has(instanceKey(row.id, inst.start))) continue;
         if (!free && Date.parse(inst.start) < to.getTime()) occurrences.push(occ(inst.start));
         for (const minutes of effective) {
@@ -764,6 +766,7 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
     ]);
     const events = eventRowsFrom([eventsRes, openRes]);
     const calendarMembers = new Map((calendarsRes.results as { id: string; member_ids: string }[]).map(cal => [cal.id, parseMemberIds(cal.member_ids)]));
+    const pendingVillage = new Set((await db.prepare('SELECT calendar_id FROM village_groups WHERE id IN (SELECT group_id FROM village_group_blocks WHERE choice IS NULL)').all<{ calendar_id: string }>()).results.map((r) => r.calendar_id));
     const [hidden, goalStates] = await Promise.all([
       hiddenInstanceKeys(db, dayStart, dayEnd, events),
       goalProgressFor(db, choresRes.results as ChoreRow[], today),
@@ -772,8 +775,9 @@ async function runDailySummary(env: Env, db: KinwallDb, now: Date, tz: string, s
       const own = parseMemberIds(row.member_ids);
       const memberIds = own.length ? own : calendarMembers.get(row.calendar_id) ?? [];
       let count = 0;
+      if (pendingVillage.has(row.calendar_id)) return [];
       if (row.rrule) {
-        count = expand(row.rrule, row.start, row.end, !!row.all_day, tz, dayStart, dayEnd).filter(i => !hidden.has(instanceKey(row.id, i.start))).length;
+        count = expand(row.rrule, row.start, row.end, !!row.all_day, row.tz || tz, dayStart, dayEnd).filter(i => !hidden.has(instanceKey(row.id, i.start))).length;
       } else {
         const startMs = row.all_day ? Date.parse(`${row.start}T00:00:00Z`) : Date.parse(row.start);
         const endMs = row.all_day ? Date.parse(`${row.end}T00:00:00Z`) : Date.parse(row.end);

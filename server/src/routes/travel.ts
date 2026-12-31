@@ -24,7 +24,7 @@ import {
   StayDetailsSchema,
   LegDetailsSchema,
 } from '../travel-schemas.ts';
-import { tripClock, planChecks } from '../travel-context.ts';
+import { tripClock, planChecks, guestChecks, countParts, ownTravel } from '../travel-context.ts';
 import { household } from './members.ts';
 import { ErrorSchema } from '../schemas.ts';
 import { readFeatures } from './settings.ts';
@@ -40,6 +40,9 @@ import { EventInputSchema } from '../schemas.ts';
 import { shiftGoalDate } from '../chore-goal.ts';
 import { readAwayPeriods } from './away.ts';
 import { FAMILY_GROWN_UP_SQL } from '../family.ts';
+import { ownParts, sharedTrip, tripChanged, tripVillage, unshareWrites, askForPlan } from '../village-trips.ts';
+import { flushVillage } from '../village.ts';
+import { waitUntil } from '../env.ts';
 import { appTripDetailsSetting, detailsAccess, mergeAppDetails, projectDetails, type DetailsAccess, type TripOwner } from '../trip-details-access.ts';
 export const travelRoutes = createRouter();
 type C = Context<{ Bindings: Env }>;
@@ -259,19 +262,6 @@ export async function readTrip(
       .bind(id)
       .all<{ id: string }>()
   ).results.map((v) => v.id);
-  t.counts = {
-    stops: stops.length,
-    stayGroups: groups.length,
-    staysChosen: groups.filter((g) => g.chosenOptionId).length,
-    staysBooked: stays.filter((s) =>
-      ['booked', 'confirmed_family'].includes(s.booking),
-    ).length,
-    legs: legs.length,
-    legsBooked: legs.filter((l) => l.booking === 'booked').length,
-    openVotes: t.stayGroups.filter((g) => g.poll?.status === 'open').length,
-    planned: items.filter((i) => i.date).length,
-    ideas: items.filter((i) => !i.date).length,
-  };
   const k = await requestKey(c), admin = k?.scope === 'admin';
   t.can = {
     edit: admin,
@@ -295,8 +285,37 @@ export async function readTrip(
     }
     t.care.sort((a,b)=>a.sort-b.sort || a.id.localeCompare(b.id));
   }
-  t.travelDay = tripClock(t,new Date(),(await household(db)).tz);
-  t.checks = planChecks(t);
+  // Shared in the village (village-trips.ts): who shared it and whose each part is. A connected app
+  // sees none of it: not the group, nor what other families added.
+  const village = await tripVillage(c.env, id);
+  t.village = null;
+  if (village) {
+    const theirs = new Map(village.parts.filter((p) => p.family).map((p) => [p.local_id, p.family]));
+    if (await isConnectedApp(c)) {
+      t.stops = t.stops.filter((s) => !theirs.has(s.id));
+      t.legs = t.legs.filter((l) => !theirs.has(l.id));
+      t.stayGroups = t.stayGroups.filter((g) => !theirs.has(g.id));
+      t.items = t.items.filter((i) => !theirs.has(i.id));
+    } else {
+      const { share, group } = village;
+      t.village = { id: share.id, group: { id: group.id, name: group.name, color: group.color, emoji: group.emoji }, by: village.by, via: village.via, stays: !!share.share_stays, legs: !!share.share_legs, ...(share.owner ? { ownParts: await ownParts(c.env, id), ...(share.updated_at ? {} : { waiting: true }) } : {}) };
+      if (share.owner && !share.updated_at) await askForPlan(c.env, execCtx(c), share as never); // their plan hasn't come: ask again now and then
+      for (const part of [...t.stops, ...t.legs, ...t.stayGroups]) if (theirs.has(part.id)) part.shared = true;
+      // Whether they booked is theirs to know: never sent, and not shown as "not booked" here either, nor
+      // any booking details saved here (an app's which-fields list included).
+      for (const l of t.legs) if (l.shared) { Object.assign(l, { booking: null, details: null, hasDetails: false }); delete l.detailsFilled; }
+      for (const g of t.stayGroups) if (g.shared) for (const o of g.options) { Object.assign(o, { booking: null, details: null, hasDetails: false, bookedBy: null }); delete o.detailsFilled; }
+      for (const item of t.items) { const f = theirs.get(item.id); item.addedBy = f ? { ...village.familyOf(f), mine: false } : { ...village.ours, mine: true }; }
+    }
+  }
+  // Counted as ours only when it is ours: another family's stops, stays and travel on a trip they shared
+  // (village) are counted on their own, never as booked or chosen by us.
+  t.counts = countParts(t);
+  // Today's place and clock: our own travel and the trip's stops, never another family's flight. Their
+  // stops stay: they're where the trip is, and the day plan (ours too) is set by them.
+  t.travelDay = tripClock(ownTravel(t),new Date(),(await household(db)).tz);
+  // Another family's trip: only what we can change, checked against what they shared.
+  t.checks = village?.share.owner ? guestChecks(t as never, (await household(db)).tz, !!village.share.share_stays) : planChecks(t);
   if (!await stayPricesAllowed(c)) {
     for (const group of t.stayGroups) for (const option of group.options) {
       delete option.cost;
@@ -333,6 +352,9 @@ async function mutate(
 ) {
   if (rev !== t.revision)
     fail(stored('error', 'This trip changed. Open it again before saving.'), 409);
+  // Made visible to fewer than everyone: it stops being shared in the village, in the same batch.
+  const share = data.audience !== 'everyone' ? await sharedTrip(c.env, t.id) : null;
+  if (share && !share.owner) writes = [...writes, ...(await unshareWrites(c.env, share))];
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(
@@ -348,6 +370,7 @@ async function mutate(
       fail(stored('error', 'This trip changed. Open it again before saving.'), 409);
     throw e;
   }
+  if (share && !share.owner) waitUntil(execCtx(c), flushVillage(c.env));
   emit(c, 'trip.changed', { id: t.id });
   return (await readTrip(c, t.id))!;
 }
@@ -372,8 +395,41 @@ travelRoutes.use('/api/trips*', async (c, next) => {
   c.header('Cache-Control', 'private, no-store');
   if (!(await readFeatures(c.env.DB)).trips)
     return c.json({ error: 'Trips is turned off in Features.' }, 404);
+  const tripId = c.req.method === 'GET' ? null : c.req.path.match(/^\/api\/trips\/([^/]+)/)?.[1];
+  const share = tripId ? await sharedTrip(c.env, tripId) : null;
+  if (share) await sharedTripGuard(c, share);
   await next();
+  if (share && c.res.status < 300) await tripChanged(c.env, execCtx(c), tripId!); // what the group should hear, sent
 });
+const execCtx = (c: C) => { try { return c.executionCtx; } catch { return undefined; } }; // Node: none
+// Another family's travel, stays and day plan entries (village) are theirs: never added to our calendar as ours.
+const NOT_OURS_TO_ADD = stored('error', 'Only what your own family added can go on your calendar.');
+const SHARED_BY_THEM = stored('error', 'Another family shared this. Only they can change it.');
+/** A trip shared in the village (village-trips.ts). On a copy of another family's trip, the trip and the
+ * parts they sent are theirs: we change only who of us is going, our lists and who sees our own booking
+ * details, and add our own day plan entries, travel, stays and care. Every family changes only its own day plan entries; the family that
+ * shared the trip can also take anyone's off. Interest marks stay ours on any entry. */
+async function sharedTripGuard(c: C, share: NonNullable<Awaited<ReturnType<typeof sharedTrip>>>) {
+  const copy = !!share.owner, method = c.req.method;
+  const [kind, childId, action] = c.req.path.split('/').slice(4);
+  if (!kind) {
+    if (copy && method === 'DELETE') fail(stored('error', 'Another family shared this trip. Leave the trip to stop seeing it.'), 403);
+    // Ours on their trip, kept here: who of us goes (only how many is sent), our lists, who sees our own
+    // booking details, and putting it away.
+    if (copy && method === 'PATCH' && Object.keys(await sentFields(c)).some((k) => !['revision', 'memberIds', 'packingListIds', 'archivedAt', 'detailsAudience', 'detailsOnWall'].includes(k))) fail(SHARED_BY_THEM, 403);
+    return;
+  }
+  const partOf = (id: string) => c.env.DB.prepare("SELECT family FROM village_trip_parts WHERE trip_id = ?1 AND family != '' AND (local_id = ?2 OR local_id = (SELECT group_id FROM trip_stays WHERE id = ?2 AND trip_id = ?1))").bind(share.event_id, id).first<{ family: string }>();
+  if (kind === 'stays' && method === 'POST') {
+    const groupId = (await sentFields(c)).groupId;
+    if (typeof groupId === 'string' && (await partOf(groupId))) fail(SHARED_BY_THEM, 403);
+  }
+  if (!childId || !(kind in childTables) || !(await partOf(childId))) return;
+  if (kind === 'items' && action === 'marks') return;
+  // The family that shared it takes an entry off; never a connected app, which doesn't see them.
+  if (kind === 'items' && !action && method === 'DELETE' && !copy && !(await isConnectedApp(c))) return;
+  fail(SHARED_BY_THEM, 403);
+}
 // A published leg's public plan on its event's trip link: what the calendar sheet shows. Picked field
 // by field, so booking details (kept apart, encrypted) and anything added to legs later stay out.
 const LinkLegSchema = LegInputSchema.pick({ mode: true, from: true, to: true, departDate: true, departTime: true, departTz: true, arriveDate: true, arriveTime: true, arriveTz: true, carrier: true, number: true, booking: true, notes: true }).strip();
@@ -1291,7 +1347,7 @@ travelRoutes.openapi(
           .map((l) => ({ id: l.id, title: l.title ?? '', date: l.departDate })),
         bookedStays: t.stayGroups.flatMap((g) =>
           g.options
-            .filter((o) => ['booked', 'confirmed_family'].includes(o.booking))
+            .filter((o) => o.booking === 'booked' || o.booking === 'confirmed_family')
             .map((o) => ({ id: o.id, title: o.name, date: g.checkIn })),
         ),
       },
@@ -1350,6 +1406,7 @@ travelRoutes.openapi(
     for (const id of input.legs) {
       const l = t.legs.find((l) => l.id === id);
       if (!l) fail(stored('error', 'Travel leg not found.'));
+      if (l.shared) fail(NOT_OURS_TO_ADD);
       const a = endpointInstant(l.departDate, l.departTime, l.departTz),
         b = endpointInstant(l.arriveDate, l.arriveTime, l.arriveTz);
       if (!a || !b || b <= a)
@@ -1370,6 +1427,7 @@ travelRoutes.openapi(
         stay = g?.options.find((o) => o.id === id);
       if (!g || !stay || !g.checkIn || !g.checkOut || g.checkOut <= g.checkIn)
         fail(stored('error', 'Only a chosen stay with exact nights can be added.'));
+      if (g.shared) fail(NOT_OURS_TO_ADD);
       sources.push({
         kind: 'stay',
         id,
@@ -1383,6 +1441,7 @@ travelRoutes.openapi(
       const item = t.items.find((i) => i.id === id);
       if (!item || item.kind !== 'activity')
         fail(stored('error', 'Publish linked records from their own calendar controls.'));
+      if (item.addedBy?.mine === false) fail(NOT_OURS_TO_ADD);
       const start = endpointInstant(item.date, item.time, item.tz);
       if (!start)
         fail(stored('error', 'A calendar activity needs an exact date, time and time zone.'));

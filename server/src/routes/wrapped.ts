@@ -54,7 +54,7 @@ export async function computeWrapped(db: KinwallDb, year: number, memberId: stri
     db.prepare(`SELECT member_id, data FROM tracker_entries WHERE kind = 'reading'${who}`).bind(...b()),
     db.prepare(`SELECT title, emoji, COUNT(*) AS n FROM reward_redemptions WHERE status IN ('approved', 'given') AND date BETWEEN ? AND ?${who} GROUP BY title, emoji ORDER BY n DESC, title`).bind(...b(from, to)),
     db.prepare(`SELECT COALESCE(SUM(minutes), 0) AS n FROM routine_bonus_grants WHERE revoked_at IS NULL AND date BETWEEN ? AND ?${who}`).bind(...b(from, to)),
-    db.prepare('SELECT data FROM trips'),
+    db.prepare("SELECT data FROM trips WHERE id NOT IN (SELECT event_id FROM village_events WHERE kind = 'trip' AND owner IS NOT NULL)"), // our own trips, not ones shared with us
     db.prepare(`SELECT COUNT(*) AS n FROM outings WHERE last_visited_on BETWEEN ? AND ?${memberId ? " AND (member_ids IS NULL OR member_ids = '[]' OR EXISTS (SELECT 1 FROM json_each(outings.member_ids) WHERE value = ?))" : ''}`).bind(...b(from, to)),
     db.prepare("SELECT start, end, all_day FROM events WHERE (rrule IS NULL OR rrule = '') AND start < ? AND end > ?").bind(near.before, near.after),
     db.prepare("SELECT c.pet_ids, COUNT(*) AS n FROM chore_completions cc JOIN chores c ON c.id = cc.chore_id WHERE cc.status = 'approved' AND cc.date BETWEEN ? AND ? AND c.pet_ids != '[]' GROUP BY c.pet_ids").bind(from, to),

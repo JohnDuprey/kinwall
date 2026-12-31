@@ -33,7 +33,7 @@ type PlanRow = { week_start: string; revision: number; draft: string; applied: s
 const planRow = (db: KinwallDb, week: string) => db.prepare('SELECT * FROM weekly_plans WHERE week_start = ?').bind(week).first<PlanRow>();
 
 /** Before/after source versions prevent a review assembled from different source snapshots. */
-export async function readWeeklyPlanning(db: KinwallDb, requested?: string): Promise<WeeklyPlanning> {
+export async function readWeeklyPlanning(db: KinwallDb, requested?: string, opts: { noVillage?: boolean } = {}): Promise<WeeklyPlanning> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const version = await sourceVersion(db);
     const settings = await readSettings(db);
@@ -46,7 +46,7 @@ export async function readWeeklyPlanning(db: KinwallDb, requested?: string): Pro
     const features = { meals: settings.features.meals, lists: settings.features.lists, upkeep: settings.features.upkeep };
     const [row, events, meals, recipes, pantry, jobs, listRows, taskRows, readyItems] = await Promise.all([
       planRow(db, weekStart),
-      eventInstances(db, midnight(weekStart, timezone), midnight(addPlanningDays(end, 1), timezone)),
+      eventInstances(db, midnight(weekStart, timezone), midnight(addPlanningDays(end, 1), timezone), undefined, opts),
       features.meals ? readMeals(db, weekStart, end) : [],
       features.meals ? readRecipes(db) : [],
       features.meals && features.lists ? readPantry(db, weekStart) : [],

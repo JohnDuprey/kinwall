@@ -188,11 +188,15 @@ export const ItemInputSchema = z
     sort: z.number().int().default(0),
   })
   .strict();
-export const StopSchema = StopInputSchema.extend({ id: z.string() });
+// Shared trips (village-trips.ts): a part that came from another family is read-only here.
+const fromVillage = z.boolean().optional().describe('Another family shared this part of the trip: only they change it');
+const VillageFamilySchema = z.object({ url: z.string(), name: z.string() });
+export const StopSchema = StopInputSchema.extend({ id: z.string(), shared: fromVillage });
 export const StaySchema = StayInputSchema.omit({ details: true }).extend({
   cost: StayInputSchema.shape.cost.removeDefault().optional().openapi({ description: 'Omitted on kid and wall devices. Unknown means visible but not set; omission never means free. API keys and connected apps keep existing access unless acting as a kid or wall.' }),
   price: StayPriceSchema.nullable().optional().openapi({ description: 'Listed amount, currency, basis, fees, observed date and context; omitted together with cost on kid and wall devices.' }),
   id: z.string(),
+  booking: StayInputSchema.shape.booking.unwrap().nullable().describe('null on a part another family shared (village): whether they booked it is theirs to know'),
   addedBy: short,
   bookedBy: short,
   details: StayDetailsSchema.nullable(),
@@ -201,6 +205,8 @@ export const StaySchema = StayInputSchema.omit({ details: true }).extend({
 });
 export const LegSchema = LegInputSchema.omit({ details: true }).extend({
   id: z.string(),
+  booking: LegInputSchema.shape.booking.unwrap().nullable().describe('null on a part another family shared (village): whether they booked it is theirs to know'),
+  shared: fromVillage,
   details: LegDetailsSchema.nullable(),
   hasDetails: z.boolean(),
   detailsFilled: z.array(z.string()).optional().openapi({ description: 'A connected app the family lets add or read booking details: which details fields are filled in (never their values).' }),
@@ -210,9 +216,11 @@ export const ItemSchema = ItemInputSchema.extend({
   suggestedBy: short,
   marks: z.array(TripMarkSchema),
   missing: z.boolean(),
+  addedBy: VillageFamilySchema.extend({ mine: z.boolean() }).optional().describe('On a trip shared in the village: the family that added this entry (mine: us). Each family changes only its own'),
 });
 export const StayGroupSchema = StayGroupInputSchema.extend({
   id: z.string(),
+  shared: fromVillage,
   pollId: short,
   poll: z
     .object({
@@ -255,6 +263,9 @@ export const TripSummarySchema = TripInputSchema.extend({
     openVotes: z.number(),
     planned: z.number(),
     ideas: z.number(),
+    sharedStops: z.number().describe('Stops another family shared with this trip (village); not in stops'),
+    sharedStayGroups: z.number().describe('Places to stay another family shared (village); not in stayGroups, staysChosen or staysBooked'),
+    sharedLegs: z.number().describe('Travel another family shared (village); not in legs or legsBooked'),
   }),
 }).openapi('TripSummary');
 export const CareInputSchema = z.object({
@@ -276,7 +287,7 @@ export const TripSchema = TripSummarySchema.extend({
   canSeeCare: z.boolean().default(false),
   canEditCare: z.boolean().default(false),
   careUnavailable: z.boolean().default(false),
-  checks: z.array(z.object({code:z.enum(['uncovered_nights','overlapping_stays','outside_trip','travel_overlap','travel_backwards']),part:z.enum(['stays','travel','stops','plan']),from:TravelDateSchema.nullable(),to:TravelDateSchema.nullable(),ids:z.array(z.string()),count:z.number().int().optional()})).default([]),
+  checks: z.array(z.object({code:z.enum(['uncovered_nights','overlapping_stays','outside_trip','travel_overlap','travel_backwards','plan_clash']),part:z.enum(['stays','travel','stops','plan']),from:TravelDateSchema.nullable(),to:TravelDateSchema.nullable(),ids:z.array(z.string()),count:z.number().int().optional()})).default([]),
   stops: z.array(StopSchema),
   stayGroups: z.array(StayGroupSchema),
   legs: z.array(LegSchema),
@@ -292,6 +303,16 @@ export const TripSchema = TripSummarySchema.extend({
     ),
   }),
   awayPeriodIds: z.array(z.string()),
+  village: z.object({
+    id: z.string(),
+    group: z.object({ id: z.string(), name: z.string(), color: z.string(), emoji: z.string().nullable() }),
+    by: VillageFamilySchema.nullable().describe('The family that shared it; null: we did'),
+    via: VillageFamilySchema.nullable().describe("The group's maker that passed it on, when it isn't the maker's own trip"),
+    stays: z.boolean().describe("Where we're staying is shared: each chosen stay's name, area and nights"),
+    legs: z.boolean().describe('Our travel times are shared: kind, from and to, times, carrier and number'),
+    ownParts: z.boolean().optional().describe("On another family's trip: we added travel, places to stay, lists, care or people of our own (asked about when leaving)"),
+    waiting: z.boolean().optional().describe("On another family's trip we just accepted: their plan hasn't arrived yet (only its name, dates and place are here)"),
+  }).nullable().optional().describe('Shared with a village group (parents only; null otherwise). Never shown to connected apps'),
   canSeeDetails: z.boolean(),
   can: z.object({
     edit: z.boolean(),

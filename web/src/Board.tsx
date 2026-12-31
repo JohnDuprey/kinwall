@@ -1348,11 +1348,11 @@ function EventLine({ e, tz, byId, onTap, past, boardNow }: { e: SnapshotEvent; t
   return (
     <li>
       <button className={`snap-row board-event ${past ? 'past' : ''}${actionDue ? ' board-action-due' : ''}${e.busy === false ? ' ev-free-row' : ''}`} onClick={() => onTap(e)}
-        aria-label={[`${when} ${e.title}`, e.busy === false && t('free'), actionTime, new Intl.ListFormat(intlLocale()).format(who.map(m => m.name)), past && t('finished')].filter(Boolean).join(', ')}>
+        aria-label={[`${when} ${e.title}`, e.cancelled && t('called off'), e.busy === false && t('free'), actionTime, new Intl.ListFormat(intlLocale()).format(who.map(m => m.name)), past && t('finished')].filter(Boolean).join(', ')}>
         <span className="board-bar" style={{ background: bar }} aria-hidden="true" />
         <span className="snap-main" aria-hidden="true">
           <span className="board-when">{when}</span>
-          <span className="snap-title">{e.busy === false && <span className="ev-free-mark">{t('Free ·')}</span>}{emoji && !e.title.startsWith(emoji) && `${emoji} `}{e.title}</span>
+          <span className={`snap-title${e.cancelled ? ' ev-cancelled-title' : ''}`}>{e.cancelled && <span className="ev-cancelled-mark">{t('Called off ·')}</span>}{e.busy === false && <span className="ev-free-mark">{t('Free ·')}</span>}{emoji && !e.title.startsWith(emoji) && `${emoji} `}{e.title}</span>
           {(actionTime || e.location) && <span className="snap-meta">{[actionTime, e.location && `📍 ${e.location.split('\n')[0]}`].filter(Boolean).join(' · ')}</span>}
         </span>
         {who.length > 0 && <span className="board-avatars" aria-hidden="true">{who.map(m => <Avatar key={m.id} m={m} />)}</span>}

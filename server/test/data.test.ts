@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +100,27 @@ test('checkRate: allows max per window, then refuses; a new window starts over',
   assert.equal(await checkRate(env.DB, 'other', 3, 60_000), true);
   await env.DB.prepare("UPDATE rate_limits SET window_start = ? WHERE key = 'k'").bind(new Date(Date.now() - 61_000).toISOString()).run();
   assert.equal(await checkRate(env.DB, 'k', 3, 60_000), true);
+});
+
+test('checkRate: a week-long limit holds past a day and ends after the week; old windows are cleared', async (t) => {
+  const { env } = makeApp();
+  const HOUR = 3600_000, DAY = 24 * HOUR;
+  const start = Date.parse('2026-12-01T00:00:00Z');
+  mock.timers.enable({ apis: ['Date'], now: start });
+  t.after(() => mock.timers.reset());
+  assert.equal(await checkRate(env.DB, 'week', 2, 7 * DAY), true);
+  assert.equal(await checkRate(env.DB, 'hour', 5, HOUR), true);
+  assert.equal(await checkRate(env.DB, 'week', 2, 7 * DAY), true);
+  mock.timers.setTime(start + 25 * HOUR);
+  assert.equal(await checkRate(env.DB, 'other', 5, HOUR), true); // prunes on the way
+  assert.equal(await checkRate(env.DB, 'week', 2, 7 * DAY), false, 'still the same week at hour 25');
+  const keys = async () => (await env.DB.prepare('SELECT key FROM rate_limits ORDER BY key').all<{ key: string }>()).results.map(r => r.key);
+  assert.deepEqual(await keys(), ['other', 'week'], 'the hour-long window is gone, the week-long one stays');
+  mock.timers.setTime(start + 7 * DAY + HOUR);
+  assert.equal(await checkRate(env.DB, 'week', 2, 7 * DAY), true, 'a new week starts over');
+  mock.timers.setTime(start + 15 * DAY);
+  await checkRate(env.DB, 'later', 5, HOUR);
+  assert.deepEqual(await keys(), ['later'], 'every expired window is cleared');
 });
 
 async function seed(request: ReturnType<typeof makeApp>) {

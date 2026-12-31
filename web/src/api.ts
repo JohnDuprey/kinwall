@@ -26,9 +26,10 @@ import type { BasicChoices, ReadyInput, MealKitDetail, Meal, MealInput, OrderIte
 import type { SchoolGrade, SchoolRecords, SchoolKid, SchoolKidInput, SchoolDays, SchoolLog, SchoolLunch, SchoolLogInput, SchoolSubject, SchoolSummary } from './types.ts'
 import type { UpkeepArea, UpkeepDoneInput, UpkeepEntry, UpkeepFile, UpkeepJob, UpkeepJobInput, UpkeepStarter, UpkeepThing, UpkeepThingInput } from './types.ts'
 import type { Outing, OutingCategory, OutingFeed, OutingFeedInput, OutingIdeas, OutingInput, OutingPile, Poll, PollInput, ChoreSuggestion, ChoreSuggestionAnswer, ChoreSuggestionInput, TaskAccount, TaskAppList, TaskLink, PantrySuggestions, PantryReceipt } from './types.ts'
-import type { ActivityInput, AwayInput, CareInput, AwayPeriod, AwayReview, CalendarPublish, DateChangePreview, LegInput, LinkInput, LinkPreview, StayGroupInput, StayOptionInput, StopInput, Trip, TripInput, TripLinkRef, TripSummary } from './trip-types.ts'
+import type { ActivityInput, AwayInput, CareInput, AwayPeriod, AwayReview, CalendarPublish, DateChangePreview, LegInput, LinkInput, LinkPreview, StayGroupInput, StayOptionInput, StopInput, Trip, TripInput, TripLinkRef, TripInvite, TripSummary, TripVillage, VillagePlaceInput, VillagePlaces } from './trip-types.ts'
 import type { Countdown, CountdownDayInput, CountdownGate, CountdownLock, CountdownOpened, CountdownWaiting, HolidayShop, StyleOrder, WrapStyle } from './countdown.ts'
 import type { Contact, ContactCategory, ContactInput, ImportPreviewEntry } from './contact-types.ts'
+import type { EventVillage, Village, VillageAnswer, VillageGroup, VillageLink } from './types.ts'
 import type { ActivityChoreProgress, OnlineTidbits, Plugin, PluginActionItem, PluginCatalogEntry,
   Milestone, MilestoneInput, StickerPack, StickerPatch, StickerPlacement, Photo, PhotoQuota, FamilyColoringPage, GooglePhotos, Reward, Redemption, RewardShare, PointAward, PointEntry, MemberStats, StatsPeriod,
   Account, ApiKey, AppNotification, Appearance, CalendarEntry, Category, Chore, ChoreDay, ChoreDateCount, LibraryChore, LibraryChoreInput, PendingApproval, EventInstance, LeaderboardEntry, LeaderboardPeriod, List,
@@ -521,6 +522,48 @@ export const api = {
   sortInboxItem: (id: string, body: InboxSort) => post<InboxItem>('api/inbox/' + U(id) + '/sort', body),
   updateAnnouncement: (id: string, body: Partial<AnnouncementInput>) => patch<Announcement>('api/announcements/' + U(id), body),
   deleteAnnouncement: (id: string) => del<{ ok: boolean }>('api/announcements/' + U(id)),
+  // The village (routes/village.ts): parents' devices.
+  getVillage: () => get<Village>('api/village'),
+  setVillageName: (name: string) => put<{ name: string; nameConfirmed: true }>('api/village/name', { name }),
+  createVillageInvite: () => post<{ id: string; invite: string; expiresAt: string }>('api/village/invites'),
+  joinVillage: (invite: string) => post<VillageLink>('api/village/join', { invite }),
+  acceptVillageLink: (id: string) => post<VillageLink>('api/village/links/' + U(id) + '/accept'),
+  chooseVillageBlock: (id: string, family: string, choice: 'stay' | 'leave') => put<{ ok: true }>('api/village/groups/' + U(id) + '/block-choice', { family, choice }),
+  blockVillageLink: (id: string) => post<{ ok: true }>('api/village/links/' + U(id) + '/block'),
+  removeVillageLink: (id: string) => del<{ ok: true }>('api/village/links/' + U(id)),
+  createVillageGroup: (body: { name: string; color: string; emoji: string | null }) => post<VillageGroup>('api/village/groups', body),
+  removeVillageGroup: (id: string) => del<{ ok: true }>('api/village/groups/' + U(id)),
+  addToVillageGroup: (id: string, linkId: string) => put<VillageGroup>('api/village/groups/' + U(id) + '/families/' + U(linkId), {}),
+  removeFromVillageGroup: (id: string, linkId: string) => del<VillageGroup>('api/village/groups/' + U(id) + '/families/' + U(linkId)),
+  getEventVillage: (eventId: string, occurrence?: string) => req<EventVillage>('api/events/' + U(eventId) + '/village' + (occurrence ? '?occurrence=' + U(occurrence) : ''), {}), // never from the offline cache: answers and comments change from outside
+  shareEventWithVillage: (eventId: string, groupId: string) => put<EventVillage>('api/events/' + U(eventId) + '/village', { groupId }),
+  stopSharingEvent: (eventId: string) => del<{ ok: true }>('api/events/' + U(eventId) + '/village'),
+  answerVillageEvent: (eventId: string, answer: VillageAnswer, occurrence?: string) => put<EventVillage>('api/events/' + U(eventId) + '/village/rsvp', { answer, occurrence }),
+  cancelVillageOccurrence: (eventId: string, occurrence: string, cancelled: boolean) => put<EventVillage>('api/events/' + U(eventId) + '/village/cancelled', { occurrence, cancelled }),
+  commentOnVillageEvent: (eventId: string, body: string) => post<EventVillage>('api/events/' + U(eventId) + '/village/comments', { body }),
+  readVillageEvent: (eventId: string, at: string) => post<{ ok: true }>('api/events/' + U(eventId) + '/village/read', { at }),
+  readVillageTrip: (tripId: string, at: string) => post<{ ok: true }>('api/trips/' + U(tripId) + '/village/read', { at }),
+  deleteVillageComment: (eventId: string, id: string) => del<EventVillage>('api/events/' + U(eventId) + '/village/comments/' + U(id)),
+  getTripVillage: (tripId: string) => req<TripVillage>('api/trips/' + U(tripId) + '/village', {}), // never from the offline cache
+  shareTrip: (tripId: string, body: { groupId: string; stays: boolean; legs: boolean; families?: string[] }) => put<Trip>('api/trips/' + U(tripId) + '/village', body),
+  inviteToTrip: (tripId: string, families: string[]) => post<TripVillage>('api/trips/' + U(tripId) + '/village/invites', { families }),
+  uninviteFromTrip: (tripId: string, family: string) => del<TripVillage>('api/trips/' + U(tripId) + '/village/invites?family=' + U(family)),
+  leaveTrip: (tripId: string, keep: boolean) => post<{ ok: true; tripId: string | null }>('api/trips/' + U(tripId) + '/village/leave', { keep }),
+  getTripInvites: () => req<TripInvite[]>('api/village/trip-invites', {}),
+  acceptTripInvite: (id: string) => post<{ tripId: string }>('api/village/trip-invites/' + U(id) + '/accept', {}),
+  declineTripInvite: (id: string) => post<{ ok: true }>('api/village/trip-invites/' + U(id) + '/decline', {}),
+  stopSharingTrip: (tripId: string) => del<{ ok: true }>('api/trips/' + U(tripId) + '/village'),
+  answerVillageTrip: (tripId: string, answer: VillageAnswer) => put<TripVillage>('api/trips/' + U(tripId) + '/village/rsvp', { answer }),
+  commentOnVillageTrip: (tripId: string, body: string) => post<TripVillage>('api/trips/' + U(tripId) + '/village/comments', { body }),
+  getTripPlaces: (tripId: string) => req<VillagePlaces>('api/trips/' + U(tripId) + '/village/places', {}), // never from the offline cache: other families' ratings change from outside
+  addTripPlace: (tripId: string, body: VillagePlaceInput) => post<VillagePlaces>('api/trips/' + U(tripId) + '/village/places', body),
+  updateTripPlace: (tripId: string, placeId: string, body: VillagePlaceInput) => put<VillagePlaces>('api/trips/' + U(tripId) + '/village/places/' + U(placeId), body),
+  removeTripPlace: (tripId: string, placeId: string) => del<VillagePlaces>('api/trips/' + U(tripId) + '/village/places/' + U(placeId)),
+  rateTripPlace: (tripId: string, placeId: string, memberId: string, stars: number | null) => put<VillagePlaces>('api/trips/' + U(tripId) + '/village/places/' + U(placeId) + '/stars', { memberId, stars }),
+  decideTripPlaces: (tripId: string, body: { chosen?: string | null; closed?: boolean; split?: 'family' | 'person' }) => put<VillagePlaces>('api/trips/' + U(tripId) + '/village/places', body),
+  /** A suggested place's picture, through the server like stayImageUrl. */
+  tripPlaceImageUrl: (tripId: string, placeId: string) => mediaUrl('api/trips/' + U(tripId) + '/village/places/' + U(placeId) + '/image') || null,
+  deleteTripComment: (tripId: string, id: string) => del<TripVillage>('api/trips/' + U(tripId) + '/village/comments/' + U(id)),
   getPolls: (status?: Poll['status']) => get<Poll[]>(`api/polls${status ? `?status=${status}` : ''}`),
   getPoll: (id: string) => get<Poll>(`api/polls/${encodeURIComponent(id)}`),
   createPoll: (body: PollInput) => post<Poll>('api/polls', body),

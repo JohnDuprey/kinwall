@@ -11,6 +11,7 @@ import { sealHealthEntries } from './routes/trackers.ts';
 import { shelveReadingEntries } from './shelve.ts';
 import { refreshDueFeeds } from './routes/outing-feeds.ts';
 import { convertRefillPlaces } from './routes/medication-refills.ts';
+import { flushVillage, leaveVillage, nextVillageAt } from './village.ts';
 
 const errorName = (err: unknown) => (err instanceof Error ? err.name : 'error'); // never the message: it can carry data
 
@@ -75,29 +76,37 @@ export function createKinwall(env: Env, opts: KinwallOptions = {}) {
       await ready();
       return app.fetch(request, env, ctx);
     },
-    /** Medicine, school travel and followed-event activities at exact deadlines between routine ticks. */
+    /** Medicine, school travel and followed-event activities at exact deadlines between routine ticks, and
+     * village messages that are due. */
     async reminders(now = new Date()): Promise<void> {
       await ready();
       // A school reminder's failure is logged; a medicine failure still reaches the host, which retries.
       await runSchoolReminders(env, now).catch(e => console.error('school reminders skipped:', e instanceof Error ? e.name : 'error'));
-      const results = await Promise.allSettled([runMedicineReminders(env, now), runEventLiveActivities(env, now)]);
+      const village = flushVillage(env).catch((e) => console.error('village delivery failed:', errorName(e)));
+      const results = await Promise.allSettled([runMedicineReminders(env, now), runEventLiveActivities(env, now),
+        Promise.race([village, new Promise((done) => setTimeout(done, 15_000).unref?.())])]); // a family that doesn't answer never holds up the next medicine
       // Both run even if one fails. Propagate failures so the host schedules a retry.
       for (const result of results) if (result.status === 'rejected') throw result.reason;
     },
-    /** Earliest pending medicine, school travel or followed-event deadline before maintenance, or null. */
+    /** Earliest pending medicine, school travel, followed-event or village deadline before maintenance, or null. */
     async nextReminderAt(now: Date, before: Date): Promise<number | null> {
       await ready();
-      const times = (await Promise.all([nextReminderAt(env, now, before), nextSchoolTravelAt(env, now, before).catch(() => null)])).filter((x): x is number => x !== null);
+      const times = (await Promise.all([nextReminderAt(env, now, before), nextSchoolTravelAt(env, now, before).catch(() => null), nextVillageAt(env, now, before).catch(() => null)])).filter((x): x is number => x !== null);
       return times.length ? Math.min(...times) : null;
+    },
+    /** Before the host deletes this family for good: tells the families linked with it in the village,
+     * so what it shared leaves their Kinwalls. Best effort, never throws, about 10 seconds at most. */
+    async leaveVillage(): Promise<void> {
+      await ready().then(() => leaveVillage(env)).catch((err) => console.error('leaving the village failed:', errorName(err)));
     },
     /** One cron tick: sync calendars that are due (self-throttled) + send due notifications + read Outings' community calendars once a day. Each
      * runs to the end whatever the other does, and a failure is logged rather than thrown: the next
      * tick retries, and a host's alarm (a Durable Object per family) isn't failed and re-run for it. */
     async scheduled(now?: Date, ctx?: WaitCtx): Promise<void> {
       await ready();
-      const results = await Promise.allSettled([syncDue(env, ctx), runNotifications(env, now ?? new Date(), ctx), refreshDueFeeds(env, now ?? new Date(), ctx)]);
+      const results = await Promise.allSettled([syncDue(env, ctx), runNotifications(env, now ?? new Date(), ctx), refreshDueFeeds(env, now ?? new Date(), ctx), flushVillage(env)]);
       results.forEach((r, i) => {
-        if (r.status === 'rejected') console.error(`${['calendar sync', 'notifications', 'community calendars'][i]} tick failed:`, errorName(r.reason));
+        if (r.status === 'rejected') console.error(`${['calendar sync', 'notifications', 'community calendars', 'village messages'][i]} tick failed:`, errorName(r.reason));
       });
     },
   };

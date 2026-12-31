@@ -12,29 +12,44 @@ import Sheet from './Sheet.tsx'
 import { Face } from './Face'
 import { ExternalIcon, PlusIcon } from './icons.tsx'
 import { t, tn } from './i18n.ts'
-import { changedFields, costLabel, longDay, nights, pollOptionFor, sortableByPrice, STAY_EMOJI, stayOfVote, tally, tripWhen } from './trips.ts'
+import { changedFields, costLabel, fromMinor, KINDS, kindLabel, longDay, nights, pollOptionFor, sortableByPrice, STAY_EMOJI, stayOfVote, tally, toMinor, tripWhen } from './trips.ts'
 import { Choose, errText, StayPhoto, useActingAs, useTripWho } from './tripShared.tsx'
 import type { TripApi } from './Trips.tsx'
+import { PlacesRow, usePlaces } from './TripPlaces.tsx'
 import { useCalendarAsk } from './TripCalendar.tsx'
+import { useFamilyLabel } from './useFamilyLabel.ts'
 import type { LinkPreview, PriceBasis, StayBooking, StayCost, StayDetails, StayGroup, StayKind, StayOption, StayOptionInput, Trip, TripCan } from './trip-types.ts'
 
 /** Stays in their own order, then by when you arrive (no date last). */
 export const byStayOrder = (a: StayGroup, b: StayGroup) => a.sort - b.sort || (a.checkIn ?? '9999').localeCompare(b.checkIn ?? '9999')
-const KINDS: StayKind[] = ['rental', 'hotel', 'family', 'camping', 'other']
-const kindLabel = (k: StayKind) => k === 'rental' ? t('Rental home') : k === 'hotel' ? t('Hotel') : k === 'family' ? t('Staying with family') : k === 'camping' ? t('Camping') : t('Other')
 
 export function StaysPage({ t_, can }: { t_: TripApi; can: TripCan }) {
   const { trip } = t_
   const [group, setGroup] = useState<StayGroup | 'new' | null>(null)
   const ask = useCalendarAsk(t_, can, c => setGroup(trip.stayGroups.find(g => g.options.some(o => o.id === c.id)) ?? null))
+  const label = useFamilyLabel()
+  const suggested = usePlaces(trip)
+  // Where the family that shared the trip is staying (village) is theirs: after ours, under their name.
+  const family = trip.village?.by ? label(trip.village.by) : ''
+  const sorted = [...trip.stayGroups].sort(byStayOrder)
+  const ours = sorted.filter(g => !g.shared), theirs = sorted.filter(g => g.shared)
+  const section = (g: StayGroup) => <StayGroupSection key={g.id} g={g} t_={t_} can={g.shared ? { ...can, edit: false, addStays: false, choose: false, vote: false } : can} ask={ask} single={trip.stayGroups.length === 1} onEdit={() => setGroup(g)} />
   return <>
-    <div className="meals-heading"><div><h2 className="page-title">{t('Places to stay')}</h2><p className="field-hint">{trip.stayGroups.length > 1 ? tn(trip.stayGroups.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Places to stay')}</h2><p className="field-hint">{ours.length > 1 ? tn(ours.length, '{n} stop', '{n} stops') + ' · ' : ''}{t('Compare, vote, then a grown-up chooses. Booked is its own step.')}</p></div>
       {can.addStays && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setGroup('new')}><PlusIcon /> {t('Add a stay')}</button></div>}
     </div>
+    {suggested.places && <PlacesRow trip={trip} v={suggested.places} />}
     {!can.addStays && <p className="field-hint">{t('Only grown-ups add places to stay. You can vote when a vote is open.')}</p>}
-    {!trip.stayGroups.length && <div className="state-card"><p>{t('No stays yet. A stay is where you sleep for some nights: a stop on the way, or the whole trip.')}</p>
+    {/* Not beside the families' suggestions: "No stays yet" would contradict them. */}
+    {!ours.length && !suggested.places?.places.length && (suggested.places !== undefined || !!suggested.error) && <div className="state-card"><p>{t('No stays yet. A stay is where you sleep for some nights: a stop on the way, or the whole trip.')}</p>
       {can.addStays && <button className="btn btn-primary trip-fit" onClick={() => setGroup('new')}><PlusIcon /> {t('Add a stay')}</button>}</div>}
-    {[...trip.stayGroups].sort(byStayOrder).map(g => <StayGroupSection key={g.id} g={g} t_={t_} can={can} ask={ask} single={trip.stayGroups.length === 1} onEdit={() => setGroup(g)} />)}
+    {theirs.length > 0 && ours.length > 0 && <h3 className="notes-title">{t('Our places to stay')}</h3>}
+    {ours.map(section)}
+    {theirs.length > 0 && <>
+      <h3 className="notes-title">{t('Places to stay: {family}', { family })}</h3>
+      <p className="field-hint">{t('Booking details stay with {family}.', { family })}</p>
+      {theirs.map(section)}
+    </>}
     {group && <StayGroupSheet group={group === 'new' ? null : group} t_={t_} onClose={() => setGroup(null)} />}
     {ask.sheet}
   </>
@@ -111,7 +126,7 @@ function StayCard({ o, g, busy, chosen, votes, canVote, mine, onVote, canChoose,
   const { members } = useApp()
   const name = (id: string | null) => members.find(m => m.id === id)?.name ?? t('someone')
   const [showCode, setShowCode] = useState(false)
-  const badges = [
+  const badges = g.shared ? [] : [
     chosen && (g.chosenBy ? t('★ Chosen by {name}', { name: name(g.chosenBy) }) : t('★ Chosen')),
     o.booking === 'booked' && (o.bookedBy ? t('✓ Booked by {name}', { name: name(o.bookedBy) }) : t('✓ Booked')),
     o.booking === 'confirmed_family' && t('🏡 Confirmed with family'),
@@ -127,7 +142,7 @@ function StayCard({ o, g, busy, chosen, votes, canVote, mine, onVote, canChoose,
       {o.price?.context && <p className="field-hint">{o.price.context}</p>}
       {(o.sleeps || o.notes) && <p className="trip-stay-notes">{[o.sleeps && tn(o.sleeps, 'Sleeps {n}', 'Sleeps {n}'), o.notes].filter(Boolean).join(' · ')}</p>}
       {badges.length > 0 && <p className="outing-tags">{badges.map(b => <span key={b} className="chip chip-static trip-badge">{b}</span>)}</p>}
-      {g.poll && <p className="trip-stay-votes">{votes.length ? <><span className="outing-faces" aria-hidden="true">{votes.slice(0, 4).map(id => { const m = members.find(x => x.id === id); return m && <Face key={id} m={m} /> })}</span> {tn(votes.length, '{n} vote', '{n} votes')}</> : t('No votes')}</p>}
+      {g.poll && !g.shared && <p className="trip-stay-votes">{votes.length ? <><span className="outing-faces" aria-hidden="true">{votes.slice(0, 4).map(id => { const m = members.find(x => x.id === id); return m && <Face key={id} m={m} /> })}</span> {tn(votes.length, '{n} vote', '{n} votes')}</> : t('No votes')}</p>}
       {d && (d.address || d.contact || d.arrival || d.confirmation || d.manageUrl || d.codes) && <div className="trip-details" aria-label={t('Booking details')}>
         {d.address && <p>🔒 <span className="sr-only">{t('Street address')}: </span>{d.address}</p>}
         {d.contact && <p>📞 {d.contact}</p>}
@@ -199,22 +214,6 @@ type PlaceDraft = { kind: StayKind; name: string; town: string; sourceUrl: strin
   cost: StayCost; amount: string; currency: string; basis: PriceBasis | ''; fees: 'included' | 'extra' | 'unknown'; observedOn: string | null; context: string
   sleeps: string; notes: string; booking: StayBooking; details: StayDetails }
 const NO_DETAILS: StayDetails = { address: null, contact: null, arrival: null, confirmation: null, manageUrl: null, codes: null }
-
-/** "212.50" → minor units in that currency (yen has none); undefined when it isn't a number. */
-function toMinor(amount: string, currency: string): number | undefined {
-  const n = Number(amount.replace(/[,\s]/g, '').replace(/^[^\d.]+/, ''))
-  if (!amount.trim() || !Number.isFinite(n) || n < 0) return undefined
-  let digits = 2
-  try { digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2 } catch { return undefined }
-  return Math.round(n * 10 ** digits)
-}
-function fromMinor(p: StayOption['price']): string {
-  if (!p) return ''
-  let digits = 2
-  try { digits = new Intl.NumberFormat('en', { style: 'currency', currency: p.currency }).resolvedOptions().maximumFractionDigits ?? 2 } catch { /* two */ }
-  const v = p.amountMinor / 10 ** digits
-  return v % 1 ? v.toFixed(digits) : String(v)
-}
 
 /** Add or edit a place to stay: from a link (read into an editable preview; nothing is saved until
  * Add, and a link that can't be read still saves) or by hand. A family home needs only a name. */

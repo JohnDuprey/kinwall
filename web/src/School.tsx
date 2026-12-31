@@ -876,7 +876,7 @@ function SetupSheet({ subjects, kids, onClose }: { subjects: SchoolSubject[]; ki
   const [calendars, setCalendars] = useState<CalendarEntry[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   useEffect(() => {
-    api.getCalendars().then(setCalendars).catch(() => { /* none to offer */ })
+    api.getCalendars().then(all => setCalendars(all.filter(c => c.kind !== 'village'))).catch(() => { /* none to offer */ })
     api.getContacts().then(cs => setContacts([...cs].sort((a, b) => a.name.localeCompare(b.name)))).catch(() => { /* none to offer */ })
   }, [])
   const run = async (p: Promise<unknown>) => { try { await p; changed() } catch (e) { toast(err(e, t('Could not save.')), true) } }

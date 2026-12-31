@@ -36,14 +36,16 @@ Each trip has a status a grown-up picks in **Add trip** or **Edit trip**:
 
 A trip opens on one page with, from the top:
 
-* Its dates, where, who's going and its status. A grown-up's device has **Edit trip**, where its status is set too. **Not this time**, **Put away** and **Delete trip…** are at the foot of the page.
+* Its name, then one line with its dates, where and its status, and who's going once people are picked (and who can see it, when that isn't everyone). On a grown-up's device the **⋯** button beside the name opens **More**, a short list in three groups: **Edit trip** (where its status is set too); **Not this time** or **Bring it back**, and **Put away** or **Put it back on the list**; then **Delete trip…** in red. On a trip you shared with a [village](village.md) group it also has **Change what's shared** and **Stop sharing…**. On a trip another family shared with you it has **Put away** and **Leave trip…**. A shared trip also has a messages button beside **⋯**, with how many new messages the other families sent.
 * **Today on the trip** while it's under way: today's legs, check-ins and plans, **Tonight** (where you're sleeping: a chosen place, never a canceled one) and what's **Next up** after today. A line says whose clock "today" follows (see [Today on the trip](#today-on-the-trip)).
 * **Next up** before the trip: the next leg, check-in or plan. Things with a time and a time zone are put in order by the actual moment, so a 9:00 flight in Boston comes before an 8:30 one in Denver.
 * When the next thing is a leg, **Next up** leads with when it leaves, in that place's time: "Departs Mon, Feb 1 at 1:45 PM EST" for a flight, train, bus or ferry, "Leave Mon, Feb 1 at 10:30 AM EST" for a drive, a rental car or a ride. Below it are the leg, its carrier and number, and when it arrives. A countdown beside **Next up** counts days ("In 35 days", "Tomorrow") until it's a day away, then hours and minutes ("In 1 hr 40 min"); a leg without a time zone stays in days, since its exact moment isn't known. On a travel day the card sits above **Today on the trip** and moves on to the next departure as each one leaves.
 * A ride to the airport (or station, or ferry) shows the flight, train, bus or ferry it leads to underneath: "Flight departs 1:45 PM EST" with its route. That's the first one later the same day that isn't canceled, and not one for a different set of people (when both legs say who's on them and nobody is on both).
 * **Needs a decision**: an open stay vote, a stay nobody has chosen yet, and on a grown-up's device a leg that isn't booked yet (drives and "other" aside) and, for a dated trip with people going, away days that aren't set up.
 * **Worth a look**: [plan checks](#plan-checks), on a planned trip with dates.
-* A row for each part: **Stops** (grown-ups, or once there are some), **Places to stay**, **Getting there**, **Day plan**, **Home and pet care** (grown-ups' own devices only), **Lists**, and on a grown-up's device **On our calendar**, **Booking details** and **Away days**. Each opens on its own page; **‹** goes back.
+
+Each of these cards shows only when it has something in it, on its own full-width row in that order; with nothing to decide or look at, there's no card at all.
+* A tile for each of **Day plan**, **Getting there**, **Places to stay** and **Stops** (grown-ups, or once there are some), with how far along each is, and **Families** on a shared trip (parents' devices), with a short count of who's going. Under them, small links to **Lists**, **Home and pet care** (grown-ups' own devices only), and on a grown-up's device **On our calendar** (or **Add to our calendar**), **Booking details** and **Away days** (or **Set up away days**), each with how many are linked, added or set up. Each opens on its own page; **‹** goes back.
 
 The address of a trip is `#/trips?trip=<id>`, and of a part `#/trips?trip=<id>&part=stays` (`stops`, `travel`, `plan`, `care`, `lists`, `calendar`, `details`).
 
@@ -69,7 +71,9 @@ A grown-up with full access can tap **Change** and pick **Follow the time in** t
 * a stop, stay, leg or activity dated outside the trip's dates;
 * two timed legs for the same people whose times overlap (a rental car aside), or a leg that arrives before it leaves. These compare the actual moments, so they need both ends' times and time zones; a leg without them isn't checked.
 
-They're advice, never errors: nothing is blocked and nothing changes unless you change it. Canceled places and legs, and anything without dates, are left out. An idea or a called-off trip shows no checks. With nothing to flag, it says **Nothing to look at in what's been added so far**, which doesn't mean the plan is complete.
+They're advice, never errors: nothing is blocked and nothing changes unless you change it. Canceled places and legs, and anything without dates, are left out. An idea or a called-off trip shows no checks. With nothing to flag, there's no **Worth a look** card, which doesn't mean the plan is complete.
+
+On a trip another family shared with you ([village](village.md)), the checks look only at what your family can change: your own travel, places to stay, stops and day plan entries. What they shared is the context: their chosen places to stay cover nights, their stops set the time zone for each day, and a leg of yours on the move during something on the day plan with a time is pointed out ("On the move during Boat tour: Fly home"). Their own gaps never show. Nights without a place to stay are only checked when they share where they're staying and you've added a place of your own, since otherwise there's no telling where they stay. Every **Look** opens a part you can edit. It's all worked out on your own Kinwall and nothing is sent.
 
 ## Home and pet care
 
@@ -106,7 +110,7 @@ A **stay** is where you sleep for some nights: one for the whole trip, or one pe
 
 What each place can keep: kind, name, town, a link, a picture, cost, how many it sleeps and notes.
 
-Costs and price sorting appear on grown-ups’ own devices and devices with full access, for every trip. A device with full access can see and save costs even before a person is chosen for it. The server leaves the cost kind, amount, currency, basis, fees, observed date and price context out of responses to kids’ devices and wall screens, regardless of the trip’s booking-details setting. Those devices show no cost label or price sorting. Listing links (including **Open listing**), pictures and site names stay visible. Names and notes stay as typed, so avoid putting a price there if kids should not see it. Connected apps (MCP) and API keys keep their existing access unless their credential acts as a kid or wall.
+Costs and price sorting appear on grown-ups’ own devices and devices with full access, for every trip. A device with full access can see and save costs even before a person is chosen for it. The server leaves the cost kind, amount, currency, basis, fees, observed date and price context out of responses to kids’ devices and wall screens, regardless of the trip’s booking-details setting. Those devices show no cost label or price sorting. Listing links (including **Open listing**), pictures and site names stay visible. Names and notes stay as typed, so avoid putting a price there if kids should not see it. Connected apps (MCP) keep their access unless they act as a kid or wall. An API key sees costs with full access or when it belongs to a grown-up; an everyday key without one, such as a dashboard's, does not.
 
 **Cost** is one of **Not set yet**, **Free**, **We'll offer to chip in** or **A price**. "Not set yet" shows as **Cost not set yet** and never counts as free. A price keeps its amount in its own currency (no conversions), what it's for (**a night**, **the whole stay**, **a week**, **a person**), whether fees and taxes are included, and the date you saw it ("as listed Mon, Nov 2"). The **Added order | Lowest price** picker appears only when every place has a price in the same currency for the same thing.
 
@@ -117,6 +121,8 @@ When a page shares a picture, the place shows it with the site's name on it. Bef
 Kinwall keeps only the picture's link. Your server fetches it each time it's shown (checking it's a public `https://` image of 8 MB or less), the same way Meals pictures work, and the browser may keep it for up to a week. No copy is saved on the server or in the app's offline storage, and Kinwall never takes a screenshot of a page. With no picture, or one that won't load, the card just shows without it.
 
 ### Voting
+
+On a trip shared with other families, **Pick a place together** at the top of the page is where every family suggests and rates places: see [Village](village.md#pick-a-place-together). The rest of this page is your own family's.
 
 With two or more places, a grown-up taps **🗳 Ask the family**. That starts a [family poll](polls.md) whose choices are the places, and **everyone going on the trip** gets one vote, which they can change. Kids vote as themselves; a wall asks **Who?**; a grown-up's phone votes as its owner, with **Someone else**.
 
@@ -214,6 +220,10 @@ A few things still show, because they live outside the trip:
 
 Only a grown-up with full access changes these settings; a connected app can't.
 
+## Sharing a trip with other families
+
+With the [village](village.md) on, a parent can share a trip with a village group: the other families see its name, dates, place, stops and day plan (and, if you switch them on, where you're staying and your travel times), answer Going, Maybe or Can't go, comment, and add their own things to the day plan. Families can also suggest places to stay and [rate them together](village.md#pick-a-place-together). Your own notes, links, prices, bookings, home and pet care, lists, away days and who's going are never sent, except a place you suggest to the families and how many of you are coming. A shared trip has a **Families** row with the families on it and their answers, and a trip shared with you names who shared it there; you can't change it, but you can add your own day plan entries, travel, places to stay and lists, which stay yours. Their travel, stops and places to stay carry their name, show no booking, and never count as yours or drive Next up, the departure card or reminders. See [Sharing a trip](village.md#sharing-a-trip).
+
 ## Who can do what
 
 | | Grown-up's device | Kid's own device | Wall screen |
@@ -237,6 +247,6 @@ With Trips off there's no Trips tab, no trip line on the Board, and trip votes l
 
 ## Deleting a trip
 
-**Delete trip…** at the foot of the trip removes the trip, its stops, stays, places, legs, day plan and stay votes. A grown-up confirms first. Calendar events, meals, outings and away days made from it stay.
+**Delete trip…** in the trip's **More** menu removes the trip, its stops, stays, places, legs, day plan and stay votes. A grown-up confirms first. Calendar events, meals, outings and away days made from it stay.
 
 Places to stay can be sorted with **Added order** or **Lowest price**; added order keeps the existing order of the places. Calendar links use checkable rows, and home-care tasks use the same done-tick as list items.

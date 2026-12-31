@@ -6,6 +6,7 @@ import { api } from './api.ts'
 import { useDialog } from './dialog.tsx'
 import Sheet from './Sheet.tsx'
 import { PlusIcon } from './icons.tsx'
+import { useFamilyLabel } from './useFamilyLabel.ts'
 import { t, tn } from './i18n.ts'
 import { tzName } from './timezone.ts'
 import { longDay, reorderStops, tripWhen } from './trips.ts'
@@ -29,24 +30,31 @@ export function StopsPage({ t_, canEdit }: { t_: TripApi; canEdit: boolean }) {
       return latest!
     }, by < 0 ? t('Moved up: {name}', { name: s.label }) : t('Moved down: {name}', { name: s.label }))
   }
+  // Another family's stops (village) are where they go: after ours, under their name.
+  const label = useFamilyLabel()
+  const family = trip.village?.by ? label(trip.village.by) : ''
+  const ours = stops.filter(s => !s.shared), theirs = stops.filter(s => s.shared)
+  const list = (stops: TripStop[]) => <ol className="trip-stops">{stops.map((s, i) => <li key={s.id} className="trip-stop">
+    <span className="trip-stop-n" aria-hidden="true">{i + 1}</span>
+    <div className="trip-leg-main">
+      <strong>{s.label}</strong>
+      <span className="outing-row-meta">{[s.town && s.town !== s.label ? s.town : null, s.arriveDate && tripWhen({ startDate: s.arriveDate, endDate: s.leaveDate, dateNote: null }), s.timezone && tzName(s.timezone)].filter(Boolean).join(' · ') || t('No dates yet')}</span>
+      {s.notes && <span className="field-hint">{s.notes}</span>}
+    </div>
+    {canEdit && !s.shared && <div className="trip-stop-btns">
+      <button type="button" className="btn btn-secondary trip-fit" disabled={busy || i === 0} onClick={() => move(s, -1)} aria-label={t('Move {name} up', { name: s.label })}>↑</button>
+      <button type="button" className="btn btn-secondary trip-fit" disabled={busy || i === stops.length - 1} onClick={() => move(s, 1)} aria-label={t('Move {name} down', { name: s.label })}>↓</button>
+      <button type="button" className="btn btn-secondary trip-fit" disabled={busy} onClick={() => setEditing(s)} aria-label={t('Edit {name}', { name: s.label })}>{t('Edit')}</button>
+    </div>}
+  </li>)}</ol>
   return <>
-    <div className="meals-heading"><div><h2 className="page-title">{t('Stops')}</h2><p className="field-hint">{stops.length ? tn(stops.length, '{n} stop', '{n} stops') : t('The places on the way, in order: a town, a park, Grandma’s.')}</p></div>
+    <div className="meals-heading"><div><h2 className="page-title">{t('Stops')}</h2><p className="field-hint">{stops.length ? [ours.length ? tn(ours.length, '{n} stop', '{n} stops') : null, theirs.length ? tn(theirs.length, '{family}: {n} stop', '{family}: {n} stops', { family }) : null].filter(Boolean).join(' · ') : t('The places on the way, in order: a town, a park, Grandma’s.')}</p></div>
       {canEdit && <div className="meal-actions"><button className="btn btn-primary" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a stop')}</button></div>}
     </div>
     {!stops.length && <p className="state-card">{canEdit ? t('A trip to one place doesn’t need stops. For a road trip, add each place you’ll stay or visit, with the time zone there.') : t('No stops yet.')}</p>}
-    <ol className="trip-stops">{stops.map((s, i) => <li key={s.id} className="trip-stop">
-      <span className="trip-stop-n" aria-hidden="true">{i + 1}</span>
-      <div className="trip-leg-main">
-        <strong>{s.label}</strong>
-        <span className="outing-row-meta">{[s.town && s.town !== s.label ? s.town : null, s.arriveDate && tripWhen({ startDate: s.arriveDate, endDate: s.leaveDate, dateNote: null }), s.timezone && tzName(s.timezone)].filter(Boolean).join(' · ') || t('No dates yet')}</span>
-        {s.notes && <span className="field-hint">{s.notes}</span>}
-      </div>
-      {canEdit && <div className="trip-stop-btns">
-        <button type="button" className="btn btn-secondary trip-fit" disabled={busy || i === 0} onClick={() => move(s, -1)} aria-label={t('Move {name} up', { name: s.label })}>↑</button>
-        <button type="button" className="btn btn-secondary trip-fit" disabled={busy || i === stops.length - 1} onClick={() => move(s, 1)} aria-label={t('Move {name} down', { name: s.label })}>↓</button>
-        <button type="button" className="btn btn-secondary trip-fit" disabled={busy} onClick={() => setEditing(s)} aria-label={t('Edit {name}', { name: s.label })}>{t('Edit')}</button>
-      </div>}
-    </li>)}</ol>
+    {theirs.length > 0 && ours.length > 0 && <h3 className="notes-title">{t('Our stops')}</h3>}
+    {ours.length > 0 && list(ours)}
+    {theirs.length > 0 && <><h3 className="notes-title">{t('Stops: {family}', { family })}</h3>{list(theirs)}</>}
     {stops.length > 0 && <p className="field-hint">{t('Places to stay can belong to a stop, and a stop’s time zone is used for activities there.')}</p>}
     {editing && <StopSheet stop={editing === 'new' ? null : editing} t_={t_} onClose={() => setEditing(null)} />}
   </>
