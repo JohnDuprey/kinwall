@@ -47,6 +47,7 @@
   * [Trackers](using/trackers.md)
   * [Activities](using/activities.md)
 * [Add to Kinwall from your phone](using/share-to-kinwall.md)
+* [Widgets, Apple Watch and Siri](using/widgets-watch-siri.md)
 * [Timers](using/timers.md)
 * [Photos](using/photos.md)
 * [Contacts](using/contacts.md)

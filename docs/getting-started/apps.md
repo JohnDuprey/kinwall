@@ -27,7 +27,7 @@ The app opens your family's own Kinwall server; it doesn't hold any family data 
    * **On a kid's tablet or a wall screen**: tap **Set up with a code** and approve the code from a
      parent's phone, as in [Pair the display](put-it-on-the-wall.md#2-pair-the-display).
 
-Widgets and the Watch use the phone's sign-in, so they show the same family and person.
+Widgets and the Watch use the phone's sign-in, so they show the same family. See [Widgets, Apple Watch and Siri](../using/widgets-watch-siri.md) for what each one shows and how to add it.
 
 ## Test builds
 
