@@ -31,7 +31,7 @@ import { readFeatures } from './settings.ts';
 import { actorOf, requestKey, isConnectedApp, ownerBlock, deviceOwner } from '../auth.ts';
 import { encrypt, decrypt } from '../crypto.ts';
 import { emit } from '../bus.ts';
-import { grownUpViewer, hiddenTripIds, tripVisible } from '../trip-audience.ts';
+import { grownUpViewer, hiddenTripIds, tripVisible, stayPricesAllowed } from '../trip-audience.ts';
 import { readPolls } from './polls.ts';
 import { fetchRecipeImage, fetchRecipePage } from '../outbound.ts';
 import { clean, openingTags, jsonLdNodes, isType } from '../recipe-web.ts';
@@ -297,6 +297,12 @@ export async function readTrip(
   }
   t.travelDay = tripClock(t,new Date(),(await household(db)).tz);
   t.checks = planChecks(t);
+  if (!await stayPricesAllowed(c)) {
+    for (const group of t.stayGroups) for (const option of group.options) {
+      delete option.cost;
+      delete option.price;
+    }
+  }
   return t;
 }
 async function trip(c: C): Promise<Trip> {
@@ -478,7 +484,7 @@ travelRoutes.openapi(
     method: 'get',
     path: '/api/trips/{id}',
     tags: ['Trips'],
-    summary: 'Read a trip, with booking details projected for the viewer',
+    summary: 'Read a trip; stay cost and price are omitted on kid and wall devices, independently of booking details',
     request: { params },
     responses: { 200: response(TripSchema), ...errors },
   }),
@@ -701,6 +707,8 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
                   .first<{ data: string }>();
         if (method !== 'post' && !row) fail(stored('error', 'Plan item not found.'), 404);
         const old = row ? JSON.parse(row.data) : null;
+        if (kind === 'stays' && ('cost' in fields || 'price' in fields) && !await stayPricesAllowed(c))
+          fail(stored('error', 'A grown-up needs to manage this plan.'), 403);
         const merged = { ...old, ...fields };
         const input: any =
           method === 'delete'
@@ -1083,7 +1091,7 @@ travelRoutes.openapi(
           sourceUrl: z.string(),
           finalUrl: z.string(),
           fetchedAt: z.string(),
-          price: StayPriceSchema.nullable(),
+          price: StayPriceSchema.nullable().optional().openapi({ description: 'Omitted for kid and wall credentials, as on stays.' }),
           sleeps: z.number().nullable(),
         }),
       ),
@@ -1099,7 +1107,7 @@ travelRoutes.openapi(
         town: null,
         siteName: null,
         imageUrl: null,
-        price: null,
+        ...(await stayPricesAllowed(c) ? { price: null } : {}),
         sleeps: null,
         sourceUrl: url,
         finalUrl: url,
@@ -1190,7 +1198,7 @@ travelRoutes.openapi(
           meta.get('og:site_name')?.slice(0, 200) ??
           new URL(result.url).hostname,
         imageUrl,
-        price,sleeps,
+        ...(await stayPricesAllowed(c) ? { price } : {}), sleeps,
         finalUrl: result.url,
       },
       200,

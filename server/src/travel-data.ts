@@ -12,7 +12,7 @@ import { TripSchema, TripInputSchema, StopInputSchema, StayGroupInputSchema, Sta
 import { AwayPeriodSchema } from './away-schemas.ts';
 import { readTrip, careAad, careAllowed } from './routes/travel.ts';
 import { readAwayPeriods, unlinkHidden } from './routes/away.ts';
-import { hiddenTripIds } from './trip-audience.ts';
+import { hiddenTripIds, stayPricesAllowed } from './trip-audience.ts';
 
 type Ctx = Context<{ Bindings: Env }>;
 export const TripDetailsBackupSchema = z.discriminatedUnion('kind', [
@@ -57,6 +57,7 @@ export async function travelExport(c: Ctx, includeDetails = false): Promise<Back
 export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Promise<KinwallStatement[]> {
   if (await isConnectedApp(c) && (input.trips.length || input.tripDetails?.length)) throw new TravelBackupError(stored('error', 'Restore trip backups from a grown-up’s own device.'), 403);
   if(input.tripDetails?.some(row=>row.kind==='care') && !await careAllowed(c))throw new TravelBackupError(stored('error', 'Manage private care from a grown-up’s own device.'),403);
+  if (input.trips.length && !await stayPricesAllowed(c)) throw new TravelBackupError(stored('error', 'Restore trip backups from a grown-up’s own device.'), 403);
   const db = c.env.DB;
   const tables = ['members', 'calendars', 'events', 'lists', 'chores', 'polls'] as const;
   const known = new Map<string, Set<string>>();
@@ -117,7 +118,11 @@ export async function prepareTravelImport(c: Ctx, input: Backup, refs: Refs): Pr
         assertOwner('trip_stays', stay.id, trip.id);
         importedChildren.set(stay.id, { tripId: trip.id, kind: 'stay', groupId: group.id });
         const { id, addedBy, bookedBy, details: _details, hasDetails: _has, ...fields } = stay;
-        const base = StayInputSchema.parse({ ...fields, groupId: group.id });
+        // A projected backup has neither field. Restoring it must preserve an existing price.
+        const previous = fields.cost === undefined || fields.price === undefined
+          ? await db.prepare('SELECT data FROM trip_stays WHERE id=? AND trip_id=?').bind(id, trip.id).first<{ data: string }>() : null;
+        const saved = previous ? JSON.parse(previous.data) : {};
+        const base = StayInputSchema.parse({ ...fields, cost: fields.cost ?? saved.cost, price: fields.price === undefined ? saved.price : fields.price, groupId: group.id });
         if (base.booking === 'confirmed_family' && base.kind !== 'family') throw new TravelBackupError(stored('error', 'Only family-home stays can be confirmed with family.'));
         put('trip_stays', id, trip.id, { ...base, id, addedBy: member(addedBy), bookedBy: member(bookedBy) }, group.id);
       }

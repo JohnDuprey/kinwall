@@ -123,7 +123,7 @@ function StayCard({ o, g, busy, chosen, votes, canVote, mine, onVote, canChoose,
     <div className="trip-stay-body">
       <h3><span aria-hidden="true">{STAY_EMOJI[o.kind]} </span>{o.name}</h3>
       <p className="outing-row-meta">{[kindLabel(o.kind), o.town].filter(Boolean).join(' · ')}</p>
-      <p className="trip-stay-price">{costLabel(o)}{o.cost === 'price' && o.price && <span className="field-hint"> · {o.price.observedOn ? t('as listed {date}', { date: longDay(o.price.observedOn) }) : t('as listed')}</span>}</p>
+      {o.cost !== undefined && <p className="trip-stay-price">{costLabel(o)}{o.cost === 'price' && o.price && <span className="field-hint"> · {o.price.observedOn ? t('as listed {date}', { date: longDay(o.price.observedOn) }) : t('as listed')}</span>}</p>}
       {o.price?.context && <p className="field-hint">{o.price.context}</p>}
       {(o.sleeps || o.notes) && <p className="trip-stay-notes">{[o.sleeps && tn(o.sleeps, 'Sleeps {n}', 'Sleeps {n}'), o.notes].filter(Boolean).join(' · ')}</p>}
       {badges.length > 0 && <p className="outing-tags">{badges.map(b => <span key={b} className="chip chip-static trip-badge">{b}</span>)}</p>}

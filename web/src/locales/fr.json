@@ -6303,7 +6303,7 @@
   "Travel times overlap: {names}": "Des horaires de trajet se chevauchent : {names}",
   "Trip activity": "Activité du voyage",
   "Trip days follow the family’s home calendar.": "Les jours du voyage suivent le calendrier familial de la maison.",
-  "Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps get booking details only if a parent allows it in Settings, under Access.": "Les noms, dates, villes, lieux, prix et horaires de trajet des voyages sont des projets que tout le monde voit. Quand des détails sont masqués, la ligne indique « Pour les adultes », pour que les enfants sachent qu’il faut demander. Les applications connectées ne reçoivent les détails de réservation que si un parent l’autorise dans les Paramètres, sous Accès.",
+  "Trip names, dates, towns, place names, listing links, pictures and travel times are plans everyone sees. Stay costs appear only on grown-ups’ own devices. Connected apps get booking details only if a parent allows it in Settings, under Access.": "Les noms, dates, villes, hébergements, liens vers les annonces, photos et horaires des voyages sont des projets que tout le monde voit. Les coûts des hébergements apparaissent uniquement sur les appareils personnels des adultes. Les applications connectées reçoivent les détails de réservation uniquement si un parent l’autorise dans les Paramètres, sous Accès.",
   "Trips": "Voyages",
   "Trips and time away": "Voyages et absences",
   "Trips sections": "Sections des voyages",

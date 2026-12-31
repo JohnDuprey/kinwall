@@ -73,6 +73,7 @@ export function priceLabel(p: StayPrice): string {
 
 /** What a place to stay costs, in words. "Not set yet" is never shown as free. */
 export function costLabel(o: Pick<StayOption, 'cost' | 'price'>): string {
+  if (o.cost === undefined) return ''
   if (o.cost === 'free') return t('Free')
   if (o.cost === 'contribution') return t('We’ll offer to chip in')
   if (o.cost === 'price' && o.price) return priceLabel(o.price)

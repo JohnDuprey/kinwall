@@ -1,6 +1,6 @@
 # Trips
 
-**Trips** is where the family plans going somewhere together, from "someday" to the drive home: where you'll stay (and a family vote on it), getting there, a day plan and lists. Prices are shown as listed, side by side. Kinwall never adds them up, books anything or checks a booking.
+**Trips** is where the family plans going somewhere together, from "someday" to the drive home: where you'll stay (and a family vote on it), getting there, a day plan and lists. On grown-ups’ own devices, prices are shown as listed, side by side. Kinwall never adds them up, books anything or checks a booking.
 
 Look for the suitcase in navigation to open **Trips**. It's off until a grown-up turns it on in [Settings → General → Features](../settings/general.md#features) (**Trips**, under Nooks). [Away days](away.md) work whether Trips is on or off.
 
@@ -106,6 +106,8 @@ A **stay** is where you sleep for some nights: one for the whole trip, or one pe
 
 What each place can keep: kind, name, town, a link, a picture, cost, how many it sleeps and notes.
 
+Costs and price sorting appear on grown-ups’ own devices and devices with full access, for every trip. A device with full access can see and save costs even before a person is chosen for it. The server leaves the cost kind, amount, currency, basis, fees, observed date and price context out of responses to kids’ devices and wall screens, regardless of the trip’s booking-details setting. Those devices show no cost label or price sorting. Listing links (including **Open listing**), pictures and site names stay visible. Names and notes stay as typed, so avoid putting a price there if kids should not see it. Connected apps (MCP) and API keys keep their existing access unless their credential acts as a kid or wall.
+
 **Cost** is one of **Not set yet**, **Free**, **We'll offer to chip in** or **A price**. "Not set yet" shows as **Cost not set yet** and never counts as free. A price keeps its amount in its own currency (no conversions), what it's for (**a night**, **the whole stay**, **a week**, **a person**), whether fees and taxes are included, and the date you saw it ("as listed Mon, Nov 2"). The **Added order | Lowest price** picker appears only when every place has a price in the same currency for the same thing.
 
 ### Pictures
@@ -191,7 +193,7 @@ Some things about a place to stay or a leg are private: a place's **street addre
 
 **Show on wall** is off by default and works only with Everyone in the family, like [Contacts](contacts.md). Where details are hidden, a row says **🔒 Booking details are for grown-ups**, so kids know to ask.
 
-Everything else is plans the whole family sees on every device, including trips they aren't going on: names, dates, towns, place names, prices, travel times and the day plan, unless the trip is set so only some see it (below). Keep codes out of a trip's description and notes, which everyone reads.
+Everything else is plans the whole family sees on every device, including trips they aren't going on: names, dates, towns, place names, listing links, pictures, travel times and the day plan, unless the trip is set so only some see it (below). Keep codes out of a trip's description and notes, which everyone reads.
 
 Your server leaves booking details out of what it sends to devices that may not see them, keeps them encrypted, and never puts them in notifications, webhooks, a person's day or the Board. [Connected apps (MCP)](../integrations/mcp.md#booking-details) don't get them either, unless a parent turns on [Let connected apps manage trip booking details](../settings/access.md#let-connected-apps-manage-trip-booking-details): **Add and update** lets an assistant save them (say, from a confirmation email) without reading them back, and **Read and update** also lets it read them, except door codes and arrival notes. A leg's private notes are readable in that mode, so keep codes out of them. Trips are never kept in the app's offline storage. Changing the setting stops new reads at once; it can't take back a screenshot.
 
@@ -221,6 +223,8 @@ Only a grown-up with full access changes these settings; a connected app can't.
 | Suggest something to do | ✓ | ✓ | |
 | Vote on a stay | as themselves if going, or **Someone else** going | as themselves, if going | after **Who?** (people going) |
 | Add trips, stays, places, legs; choose; mark booked; status; calendar; booking details setting | ✓ | | |
+| See stay costs and sort by price | ✓ (own devices or full access) | | |
+| Open listing links and see pictures | ✓ | ✓ | ✓ |
 | See home and pet care | ✓ (grown-ups' own devices) | | |
 
 ## On the Board
