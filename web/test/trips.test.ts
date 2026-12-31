@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bookedForCalendar, calendarAsk, calendarAskOpen, flightTrack, legCalendarGap, stayCalendarGap, viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen } from '../src/trips.ts'
+import { bookedForCalendar, calendarAsk, calendarAskOpen, flightTrack, legCalendarGap, stayCalendarGap, viewerCheck, careSummary, tripSections as sections, checkLine, clockLine, tripToday, costLabel, dayPlan, departureCard, departureNext, legClock, nextUp, nights, priceLabel, sortableByPrice, tally, tripDayLabel, tripPhase, tripSections, tripWhen, tripDraft } from '../src/trips.ts'
 import type { StayGroup, StayOption, Trip, TripLeg, TripSummary } from '../src/trip-types.ts'
 
 const TODAY = '2026-11-23'
@@ -483,4 +483,12 @@ test('flightTrack: only a flight with a number and an airline, or a number with 
   assert.equal(track(null, '469'), null)
   assert.equal(track('JetBlue', null), null)
   assert.equal(track('Amtrak', '171', 'train'), null)
+})
+
+test('tripDraft: editing keeps the trip\'s own status, audience, people and connected apps; a new trip starts as an idea for everyone', () => {
+  const members = [{ id: 'alex' }, { id: 'leo' }, { id: 'nana', helper: true }]
+  const d = tripDraft(trip({ status: 'ready', audience: 'people', audienceMemberIds: ['alex'], connectedApps: true, memberIds: ['alex', 'leo'] }), members)
+  assert.deepEqual([d.status, d.audience, d.audienceMemberIds, d.connectedApps, d.memberIds], ['ready', 'people', ['alex'], true, ['alex', 'leo']])
+  const n = tripDraft(null, members)
+  assert.deepEqual([n.title, n.status, n.audience, n.audienceMemberIds, n.connectedApps, n.memberIds], ['', 'idea', 'everyone', [], false, ['alex', 'leo']])
 })
