@@ -717,6 +717,6 @@ function DetailsPage({ t_: { trip, save, busy } }: { t_: TripApi }) {
         onChange={v => void save(rev => api.updateTrip(trip.id, { revision: rev, detailsAudience: v, ...(v === 'grownups' && { detailsOnWall: false }) }), t('Saved: {title}', { title: trip.title }))} />
       <p className="field-hint">{everyone ? t('Grown-ups’ and kids’ own devices. Wall screens only with Show on wall.') : t('Parents’ devices and grown-ups’ own devices. Never kids’ devices or the wall.')}</p></div>
     <Switch checked={trip.detailsOnWall} onChange={() => void save(rev => api.updateTrip(trip.id, { revision: rev, detailsOnWall: !trip.detailsOnWall }), t('Saved: {title}', { title: trip.title }))} label={t('Show on wall')} id="trip-wall-label" disabled={busy || !everyone} hint={everyone ? t('Wall screens show booking details too.') : t('Choose Everyone in the family first.')} />
-    <p className="field-hint">{t('Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps never get booking details.')}</p>
+    <p className="field-hint">{t('Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps get booking details only if a parent allows it in Settings, under Access.')}</p>
   </>
 }

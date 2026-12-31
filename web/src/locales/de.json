@@ -5306,7 +5306,7 @@
   "Train": "Zug",
   "Trip activity": "Reiseaktivität",
   "Trip days follow the family’s home calendar.": "Reisetage richten sich nach dem Kalender zu Hause.",
-  "Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps never get booking details.": "Reisenamen, Daten, Orte, Namen von Unterkünften, Preise und Reisezeiten sind Pläne, die alle sehen. Wo Details verborgen sind, steht „Für Erwachsene“, damit Kinder wissen, dass sie fragen können. Verbundene Apps bekommen nie Buchungsdetails.",
+  "Trip names, dates, towns, place names, prices and travel times are plans everyone sees. Where details are hidden, the row says “For grown-ups”, so kids know to ask. Connected apps get booking details only if a parent allows it in Settings, under Access.": "Reisenamen, Daten, Orte, Namen von Unterkünften, Preise und Reisezeiten sind Pläne, die alle sehen. Wo Details verborgen sind, steht „Für Erwachsene“, damit Kinder wissen, dass sie fragen können. Verbundene Apps bekommen Buchungsdetails nur, wenn ein Elternteil das in den Einstellungen unter Zugang erlaubt.",
   "Trips": "Reisen",
   "Trips sections": "Bereiche von Reisen",
   "Trips you’ve been on show here.": "Hier erscheinen Reisen, die ihr gemacht habt.",
@@ -7139,5 +7139,11 @@
   "Hat and gloves": "Mütze und Handschuhe",
   "Take an umbrella": "Regenschirm mitnehmen",
   "Snow boots": "Schneestiefel",
-  "Sun hat": "Sonnenhut"
+  "Sun hat": "Sonnenhut",
+  "Add and update": "Hinzufügen und ändern",
+  "Read and update": "Lesen und ändern",
+  "Let connected apps manage trip booking details": "Verbundene Apps Buchungsdetails von Reisen verwalten lassen",
+  "Off: connected apps can't see or save booking details, such as confirmation numbers and door codes.": "Aus: Verbundene Apps können Buchungsdetails wie Bestätigungsnummern und Türcodes weder sehen noch speichern.",
+  "Apps with full access can save booking details, such as a confirmation number from an email. They see only which details are filled in, never what they say.": "Apps mit vollem Zugriff können Buchungsdetails speichern, etwa eine Bestätigungsnummer aus einer E-Mail. Sie sehen nur, welche Details ausgefüllt sind, nie, was darin steht.",
+  "Apps with full access can save and read booking details, except door codes and arrival notes. Whatever an app reads goes to the company behind that app.": "Apps mit vollem Zugriff können Buchungsdetails speichern und lesen, außer Türcodes und Hinweisen zur Ankunft. Was eine App liest, geht an das Unternehmen hinter dieser App."
 }

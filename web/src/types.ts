@@ -82,6 +82,7 @@ export interface Settings {
   mealKitDays?: number
   stepAmounts?: boolean // recipe steps show each ingredient's amount for the servings picked (off unless turned on)
   mealTimes: Record<'breakfast' | 'brunch' | 'lunch' | 'dinner' | 'snack', string> // HH:MM each meal usually is; a meal without its own time uses it on the calendar
+  appTripDetails: 'off' | 'write' | 'read' // what full-access connected apps may do with trips' booking details (off by default)
   aiHealthAccess: boolean // false (default): MCP and connected apps can't see or change the Health tracker
   medications: boolean // Medication reminders (off by default; only on with the Health tracker); off hides them everywhere, data kept
   medicationNamesOnWalls: boolean // shared wall screens show medicine names (off: "Meds")

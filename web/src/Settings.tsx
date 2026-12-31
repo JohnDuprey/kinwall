@@ -3324,6 +3324,14 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
   const setHealth = async (on: boolean) => {
     try { await api.updateSettings({ aiHealthAccess: on }); reloadCore() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
+  const setTripDetails = async (appTripDetails: Settings['appTripDetails']) => {
+    try { await api.updateSettings({ appTripDetails }); reloadCore() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
+  }
+  const tripDetailsHint = settings.appTripDetails === 'read'
+    ? t('Apps with full access can save and read booking details, except door codes and arrival notes. Whatever an app reads goes to the company behind that app.')
+    : settings.appTripDetails === 'write'
+      ? t('Apps with full access can save booking details, such as a confirmation number from an email. They see only which details are filled in, never what they say.')
+      : t("Off: connected apps can't see or save booking details, such as confirmation numbers and door codes.")
   const ownerName = (o: string | null) => { const m = o && o !== 'shared' ? members.find(x => x.id === o) : undefined; return m ? `${m.avatar} ${t("{name}'s device", { name: m.name })}` : t('Anyone can use it') }
   const [apps, setApps] = useState<Awaited<ReturnType<typeof api.getAuthorizations>>>([])
   const [keys, setKeys] = useState<ApiKey[]>([])
@@ -3361,6 +3369,12 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
         </Fragment>
       ))}
       <Switch checked={settings.aiHealthAccess} onChange={() => setHealth(!settings.aiHealthAccess)} label={t('Let connected apps see health entries')} id="ai-health-label" hint={t("Off: connected apps can't read or change the Health tracker.")} />
+      <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+        <div className="settings-row-label" id="app-trip-details-label">{t('Let connected apps manage trip booking details')}</div>
+        <Segmented aria-labelledby="app-trip-details-label" aria-describedby="app-trip-details-hint" label={t('Let connected apps manage trip booking details')} value={settings.appTripDetails ?? 'off'} onChange={setTripDetails}
+          options={[{ key: 'off', label: t('Off') }, { key: 'write', label: t('Add and update') }, { key: 'read', label: t('Read and update') }]} />
+        <div className="settings-row-sub" id="app-trip-details-hint">{tripDetailsHint}</div>
+      </div>
     </Section>
   )
 }

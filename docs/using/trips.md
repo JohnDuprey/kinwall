@@ -193,7 +193,7 @@ Some things about a place to stay or a leg are private: a place's **street addre
 
 Everything else is plans the whole family sees on every device, including trips they aren't going on: names, dates, towns, place names, prices, travel times and the day plan, unless the trip is set so only some see it (below). Keep codes out of a trip's description and notes, which everyone reads.
 
-Your server leaves booking details out of what it sends to devices that may not see them, keeps them encrypted, and never puts them in notifications, webhooks, a person's day, the Board or [connected apps (MCP)](../integrations/mcp.md). Trips are never kept in the app's offline storage. Changing the setting stops new reads at once; it can't take back a screenshot.
+Your server leaves booking details out of what it sends to devices that may not see them, keeps them encrypted, and never puts them in notifications, webhooks, a person's day or the Board. [Connected apps (MCP)](../integrations/mcp.md#booking-details) don't get them either, unless a parent turns on [Let connected apps manage trip booking details](../settings/access.md#let-connected-apps-manage-trip-booking-details): **Add and update** lets an assistant save them (say, from a confirmation email) without reading them back, and **Read and update** also lets it read them, except door codes and arrival notes. A leg's private notes are readable in that mode, so keep codes out of them. Trips are never kept in the app's offline storage. Changing the setting stops new reads at once; it can't take back a screenshot.
 
 ## A surprise trip: who can see it
 

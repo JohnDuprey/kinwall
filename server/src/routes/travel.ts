@@ -21,6 +21,8 @@ import {
   endpointInstant,
   type Trip,
   CareInputSchema, CareSchema, validCareDates, sparseShape,
+  StayDetailsSchema,
+  LegDetailsSchema,
 } from '../travel-schemas.ts';
 import { tripClock, planChecks } from '../travel-context.ts';
 import { household } from './members.ts';
@@ -38,6 +40,7 @@ import { EventInputSchema } from '../schemas.ts';
 import { shiftGoalDate } from '../chore-goal.ts';
 import { readAwayPeriods } from './away.ts';
 import { FAMILY_GROWN_UP_SQL } from '../family.ts';
+import { appTripDetailsSetting, detailsAccess, mergeAppDetails, projectDetails, type DetailsAccess, type TripOwner } from '../trip-details-access.ts';
 export const travelRoutes = createRouter();
 type C = Context<{ Bindings: Env }>;
 type Row = {
@@ -98,6 +101,15 @@ async function privateAllowed(c: C, t: Trip): Promise<boolean> {
     return t.detailsAudience === 'everyone' && t.detailsOnWall;
   return t.detailsAudience === 'everyone';
 }
+/** This request's access to a trip's booking details (trip-details-access.ts). `whose` is 'own' only
+ * for a trip read from this family's own data; anything else gets 'none'. */
+export async function bookingDetailsAccess(c: C, t: Trip, whose?: TripOwner): Promise<DetailsAccess> {
+  const connectedApp = await isConnectedApp(c);
+  const setting = connectedApp
+    ? appTripDetailsSetting((await c.env.DB.prepare("SELECT value FROM settings WHERE key = 'appTripDetails'").first<{ value: string }>())?.value)
+    : 'off';
+  return detailsAccess({ connectedApp, fullAccess: (await requestKey(c))?.scope === 'admin', familyMaySee: !connectedApp && (await privateAllowed(c, t)), appSetting: setting }, whose);
+}
 export async function careAllowed(c: C): Promise<boolean> {
   if (await isConnectedApp(c)) return false;
   const k = await requestKey(c);
@@ -151,7 +163,9 @@ export async function readTrip(
   const knownMembers=new Set((await db.prepare('SELECT id FROM members').all<{id:string}>()).results.map(m=>m.id));
   t.memberIds=t.memberIds.filter(id=>knownMembers.has(id));t.marks=t.marks.filter(m=>knownMembers.has(m.memberId));
   t.packingListIds=(await db.prepare('SELECT id FROM lists WHERE id IN(SELECT value FROM json_each(?)) AND archived=0').bind(JSON.stringify(t.packingListIds)).all<{id:string}>()).results.map(r=>r.id);
-  t.canSeeDetails = includeDetails && (await privateAllowed(c, t));
+  // Every trip here is read from this family's own data: 'own'.
+  const access: DetailsAccess = includeDetails ? await bookingDetailsAccess(c, t, 'own') : 'none';
+  t.canSeeDetails = access === 'family' || access === 'app-read';
   const secrets = (
     await db
       .prepare('SELECT id,data FROM trip_private WHERE trip_id=?')
@@ -161,10 +175,9 @@ export async function readTrip(
   for (const child of [...stays, ...legs]) {
     const secret = secrets.find((s) => s.id === child.id);
     child.hasDetails = !!secret;
-    child.details =
-      secret && t.canSeeDetails
-        ? JSON.parse(await decrypt(c.env, secret.data, secret.id))
-        : null;
+    const shown = projectDetails(secret && access !== 'none' ? JSON.parse(await decrypt(c.env, secret.data, secret.id)) : null, access);
+    child.details = shown.details;
+    if (shown.detailsFilled) child.detailsFilled = shown.detailsFilled;
   }
   const features = await readFeatures(db);
   // Keep context internally even when Polls is off, to enforce frozen decision meaning.
@@ -642,6 +655,7 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
                 body: body(
                   (method === 'post' ? schema : schema.partial()).extend({
                     revision: revision.optional(),
+                    ...(kind === 'stays' || kind === 'legs' ? { replaceDetails: z.boolean().optional().openapi({ description: 'A connected app: change or clear booking details that already have a value (otherwise 409).' }) } : {}),
                   }),
                 ),
               }),
@@ -809,9 +823,21 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
           }
         }
         if ('details' in fields) {
-          if (await isConnectedApp(c))
-            fail(stored('error', 'Connected apps cannot read or change booking details.'), 403);
-          const secret = fields.details;
+          let secret = fields.details ? input.details : null;
+          if (await isConnectedApp(c)) {
+            // A full-access app, as far as the family's setting allows: merged field by field over
+            // what's saved, so it never wipes a value it can't see (trip-details-access.ts).
+            const access = await bookingDetailsAccess(c, t, 'own');
+            if (access !== 'app-read' && access !== 'app-write')
+              fail(stored('error', 'Booking details can be saved by connected apps only after a parent turns it on in Kinwall: Settings, Access, Connected apps.'), 403);
+            const detailsSchema = kind === 'stays' ? StayDetailsSchema : LegDetailsSchema;
+            const row = await c.env.DB.prepare('SELECT data FROM trip_private WHERE id=? AND trip_id=?').bind(id, t.id).first<{ data: string }>();
+            const saved = row ? JSON.parse(await decrypt(c.env, row.data, id)) : null;
+            const sent = fields.details === null ? null : z.object(sparseShape(detailsSchema.shape)).strict().parse(fields.details);
+            const result = mergeAppDetails(saved, sent, raw.replaceDetails === true);
+            if ('conflict' in result) fail(result.conflict, 409);
+            secret = result.merged && detailsSchema.parse(result.merged);
+          }
           if (secret)
             writes.push(
               c.env.DB.prepare(
@@ -819,7 +845,7 @@ for (const kind of Object.keys(childTables) as (keyof typeof childTables)[])
               ).bind(
                 id,
                 t.id,
-                await encrypt(c.env, JSON.stringify(input.details), id),
+                await encrypt(c.env, JSON.stringify(secret), id),
               ),
             );
           else

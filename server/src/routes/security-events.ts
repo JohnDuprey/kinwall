@@ -1,5 +1,5 @@
 // The family's security log: sign-ins and sign-outs, passkeys, recovery codes, API and widget keys,
-// paired devices, connected apps, whose device something is, who is a grown-up, the Night PIN and
+// paired devices, connected apps (and what they may do with booking details), whose device something is, who is a grown-up, the Night PIN and
 // private journal changes. Parent devices read it under Settings → Access → Security activity
 // (GET /api/security-events); wall screens, kids' devices and connected apps never do (auth.ts).
 // Never secrets: no keys, tokens, codes or credential IDs, only names a parent gave things. Not in
@@ -22,7 +22,7 @@ export const SECURITY_KINDS = [
   'recovery.generated',
   'device.paired', 'device.renamed', 'device.owner',
   'key.created', 'key.renamed', 'key.removed', 'widgets.added', 'widgets.removed',
-  'app.connected', 'app.disconnected',
+  'app.connected', 'app.disconnected', 'apps.trip_details',
   'pin.set', 'pin.removed',
   'journal.privacy', 'member.grown_up', 'member.helper',
   // Written only by an embedding host (entry.ts re-exports recordSecurityEvent): its support's

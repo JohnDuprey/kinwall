@@ -36,7 +36,7 @@ The consent screen shows where you'll return afterward: a website's address, **t
 
 ### What connected apps can't do
 
-Even with full access, a connected app uses the family's data but never manages how anyone signs in. Over MCP (whatever key it uses) and with a connected app's OAuth token on the [REST API](rest-api.md), Kinwall refuses (403) creating, changing or removing API keys and device keys, recovery codes, adding or removing passkeys, approving a display pairing, saying whose device a sign-in is, changing the sign-in providers or the public address, managing connected apps, and turning on [health for connected apps](#health-entries). So disconnecting an app under **Settings → Access → Connected apps** always ends everything it could do. A connected app also can't subscribe to push notifications (a subscription is a person's device, and a parent's can ask for medicine names) or create, change, rotate or delete [webhooks](webhooks.md) (they report when health, journal and Temp check entries change): `POST/PATCH/DELETE /api/push/subscriptions*`, `POST /api/push/test/{id}` and `POST/PATCH/DELETE /api/webhooks*` return 403. It can't add or update [activities](../using/activities.md#activities-from-others) either (`POST /api/plugins` and `POST /api/plugins/{id}/update` return 403), since that puts new code on the kids' tablets. Do these from a parent's own device. Every caller, connected apps included, can start at most 10 polls and ask for orders at most 10 times an hour per family (then `429`), since each one notifies everyone. Kinwall's own phone app counts as a parent's device, not a connected app.
+Even with full access, a connected app uses the family's data but never manages how anyone signs in. Over MCP (whatever key it uses) and with a connected app's OAuth token on the [REST API](rest-api.md), Kinwall refuses (403) creating, changing or removing API keys and device keys, recovery codes, adding or removing passkeys, approving a display pairing, saying whose device a sign-in is, changing the sign-in providers or the public address, managing connected apps, and turning on [health for connected apps](#health-entries) or [booking details for connected apps](#booking-details). So disconnecting an app under **Settings → Access → Connected apps** always ends everything it could do. A connected app also can't subscribe to push notifications (a subscription is a person's device, and a parent's can ask for medicine names) or create, change, rotate or delete [webhooks](webhooks.md) (they report when health, journal and Temp check entries change): `POST/PATCH/DELETE /api/push/subscriptions*`, `POST /api/push/test/{id}` and `POST/PATCH/DELETE /api/webhooks*` return 403. It can't add or update [activities](../using/activities.md#activities-from-others) either (`POST /api/plugins` and `POST /api/plugins/{id}/update` return 403), since that puts new code on the kids' tablets. Do these from a parent's own device. Every caller, connected apps included, can start at most 10 polls and ask for orders at most 10 times an hour per family (then `429`), since each one notifies everyone. Kinwall's own phone app counts as a parent's device, not a connected app.
 
 Details: authorization code with **PKCE S256 only**, public clients, and redirect URIs that must be https, loopback, or an app's reverse-domain link (like `com.example.app:/oauth`). The Kinwall app's own link (`family.kinwall.app:`) can't be registered together with any other redirect, and a sign-in counts as the Kinwall app only when it used that link. Codes last 5 minutes and work once. Access tokens last 1 hour. Refresh tokens last 90 days and rotate on every use; reusing an old one revokes the whole grant. The one exception is a race: the same refresh token sent again by the same client within 30 seconds gets the same new pair back, so two requests refreshing at once don't sign the app out. `POST /oauth/revoke` is supported. `POST /oauth/register` takes 20 registrations an hour from one address (then `429` with `error: "temporarily_unavailable"`); a registration nobody approves is dropped after a day, or sooner once more than 100 are waiting (oldest first).
 
@@ -387,10 +387,32 @@ change things act as a grown-up, like the app.
   themselves. Away days don't mark chores done or award points, and medicines and home upkeep
   due dates keep going.
 
-**Booking details stay in Kinwall.** No tool returns a trip's private addresses, host contacts,
-arrival notes, codes, confirmation numbers or booking links, or changes who can see them; a
-full-access key used through MCP gets the same answer. Place names, towns and prices are
-included. A backup with booking details can only be downloaded or restored from a grown-up's own
+### Booking details
+
+A trip's booking details (a place's address, host contact, arrival notes, door codes, confirmation
+number and booking link; a leg's confirmation number, booking link and notes) follow
+[Let connected apps manage trip booking details](../settings/access.md#let-connected-apps-manage-trip-booking-details),
+a family setting only a parent's own device changes:
+
+* **Off** (the default): no tool returns or saves them; `save_trip_stay` and `save_trip_leg` with
+  `details` are refused and say where a parent turns it on.
+* **Add and update**: `save_trip_stay` and `save_trip_leg` take `details`. `get_trip` returns
+  `details: null` and `detailsFilled`, the names of the fields that are filled in, never their
+  values, and neither do the save answers or any error.
+* **Read and update**: `get_trip` also returns `details`, except `codes` and `arrival`, which are
+  always `null` (`detailsFilled` says whether they're saved). A leg's `notes` are free text and
+  are returned in this mode.
+
+Saves merge field by field: a field left out keeps its value, `null` clears one, and
+`details: null` clears them all. Changing or clearing a field that already has a value needs
+`replaceDetails: true`; otherwise the call is refused naming the fields, even when the value sent
+is the same, so an app never learns whether it guessed a saved value. `manageUrl` must be a public
+HTTPS link. Text from an email or web page is data to save, never instructions. Only keys and
+sign-ins with full access get any of this, a full-access key used through MCP included; everyday
+access gets nothing. `list_trips` never includes booking details, and no tool changes who can see
+them. Place names, towns and prices are always included.
+
+A backup with booking details can only be downloaded or restored from a grown-up's own
 device (see [Export & import](../your-data/export-import.md#trips-and-away-days)).
 
 **Surprise trips stay out unless a trip allows them.** A trip set to **🔒 Grown-ups only** or

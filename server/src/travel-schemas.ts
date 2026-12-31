@@ -195,11 +195,13 @@ export const StaySchema = StayInputSchema.omit({ details: true }).extend({
   bookedBy: short,
   details: StayDetailsSchema.nullable(),
   hasDetails: z.boolean(),
+  detailsFilled: z.array(z.string()).optional().openapi({ description: 'A connected app the family lets add or read booking details: which details fields are filled in (never their values).' }),
 });
 export const LegSchema = LegInputSchema.omit({ details: true }).extend({
   id: z.string(),
   details: LegDetailsSchema.nullable(),
   hasDetails: z.boolean(),
+  detailsFilled: z.array(z.string()).optional().openapi({ description: 'A connected app the family lets add or read booking details: which details fields are filled in (never their values).' }),
 });
 export const ItemSchema = ItemInputSchema.extend({
   id: z.string(),

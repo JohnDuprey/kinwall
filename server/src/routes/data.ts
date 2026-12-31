@@ -111,7 +111,7 @@ const ExportSchema = z
   .object({
     version: z.number(),
     exportedAt: z.string(),
-    settings: SettingsSchema,
+    settings: SettingsSchema.omit({ appTripDetails: true }),
     petStarters: z.array(z.object({ petId: z.string(), key: z.string(), choreId: z.string().nullable() })).default([]),
     // The family's own questions of the day, approved and waiting (answers last 30 days, like posts, and stay out).
     familyQuestions: z.array(z.object({ id: z.string(), text: z.string().max(200), choices: z.array(z.string().max(100)).max(4), status: z.enum(['approved', 'pending']), suggestedBy: z.string().nullable(), askedOn: z.string().nullable(), createdAt: z.string() })).default([]),
@@ -384,7 +384,9 @@ dataRoutes.openapi(
       {
         version: EXPORT_VERSION,
         exportedAt: date,
-        settings: (({ googlePhotos: _, ...settings }) => settings)(await readSettings(db)), // a connection, not a setting
+        // googlePhotos: a connection, not a setting. appTripDetails: changed only on a parent's device, with a
+        // line in the security log, so a backup neither carries nor restores it.
+        settings: (({ googlePhotos: _, appTripDetails: __, ...settings }) => settings)(await readSettings(db)),
         members: await Promise.all((members as MemberRow[]).map(async ({ kind, pet_type, caregiver_ids, id, name, color, avatar, birthday, birthday_message, sort, grown_up, needs_approval, sees_family, helper, looks_after, transitions, reward_goal, temp_check, temp_check_feelings, language }) => ({
           kind, petType: pet_type, caregiverIds: idsOf(caregiver_ids), id, name, color, avatar, birthday, birthdayMessage: birthday_message ?? null, sort, language: LanguageSchema.safeParse(language).data ?? null, grownUp: !!grown_up, needsApproval: !!needs_approval, seesFamily: !!sees_family, helper: !!helper, looksAfter: helper ? parseMemberIds(looks_after) : [], transitionReminders: parseTransitions(transitions), rewardGoalId: reward_goal,
           tempCheck: parseTempCheck(temp_check), tempCheckFeelings: healthHidden ? [] : await readCustom(c.env, id, temp_check_feelings),
@@ -832,7 +834,7 @@ dataRoutes.openapi(
     // Settings go through PATCH /api/settings' schema + writer. Keys this version doesn't know are
     // dropped; a null timezone means "never set" in the export, which PATCH can't express.
     const settingsIn = Object.fromEntries(
-      Object.entries(body.settings).filter(([k, v]) => k in SettingsPatchSchema.shape && k !== 'theme' && !(k === 'timezone' && v === null)),
+      Object.entries(body.settings).filter(([k, v]) => k in SettingsPatchSchema.shape && k !== 'theme' && k !== 'appTripDetails' && !(k === 'timezone' && v === null)),
     );
     const settings = SettingsPatchSchema.safeParse(settingsIn);
     if (!settings.success) {

@@ -4,6 +4,7 @@ import { MealSchema } from './meal-schemas.ts';
 import { isSingleEmoji, isValidAvatar } from './emoji.ts';
 import { pushEndpointAllowed } from './webpush.ts';
 import { isPublicHttpsUrl } from './outbound.ts';
+import { APP_TRIP_DETAILS } from './trip-details-access.ts';
 
 export const ErrorSchema = z.object({ error: z.string(), ref: z.string().optional().describe('For unexpected 500s: a short code that matches a line in the server log') }).openapi('Error');
 
@@ -426,6 +427,7 @@ export const SettingsSchema = z
     mealKitDays: z.number().int().min(1).max(14).default(7),
     mealTimes: MealTimesSchema, // when each meal slot usually is; a meal without its own time uses it for its calendar event
     stepAmounts: z.boolean().openapi({ description: "Recipe steps show each ingredient's amount for the servings picked (off unless turned on): the step's own amounts scaled, and the amount added where a step only names the ingredient." }),
+    appTripDetails: z.enum(APP_TRIP_DETAILS).openapi({ description: "What full-access connected apps (and MCP) may do with trips' booking details: off (default, nothing), write (save them and see which are filled in), read (also read them, except door codes and arrival notes)." }),
     aiHealthAccess: z.boolean(), // false (default): MCP and connected apps' OAuth tokens never see or change the Health tracker
     medications: z.boolean().openapi({ description: 'Medication reminders (off by default). Off: the medication routes answer 404; the data is kept.' }),
     medicationNamesOnWalls: z.boolean().openapi({ description: 'Show medicine names and doses on shared wall screens (off by default: "Meds").' }),
@@ -503,6 +505,7 @@ export const SettingsPatchSchema = z
     mealKitDays: z.number().int().min(1).max(14).optional(),
     mealTimes: MealTimesSchema.partial({ brunch: true }).optional(), // older apps don't send brunch: it reads as 10:30
     stepAmounts: z.boolean().optional(),
+    appTripDetails: z.enum(APP_TRIP_DETAILS).optional(), // a parent's own device only: a connected app gets 403
     aiHealthAccess: z.boolean().optional(), // the family's own devices only: a connected app gets 403
     medications: z.boolean().optional(), // likewise
     medicationNamesOnWalls: z.boolean().optional(), // likewise
