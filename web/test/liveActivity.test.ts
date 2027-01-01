@@ -45,13 +45,13 @@ test('timers: a range rings twice with the app closed, a soft check and the end'
 test('shopping: what\'s left and the next items in the store\'s walking order', () => {
   const i = (id: string, title: string, aisle: string | null, done = false, store: string | null = 'Shaws') => ({ id, title, aisle, done, store, places: [] })
   const items = [i('1', 'Ice cream', 'Frozen'), i('2', 'Milk', 'Dairy'), i('3', 'Apples', 'Produce', true), i('4', 'Bread', 'Bakery'), i('5', 'Stamps', null, false, 'Post office'), i('6', 'Batteries', null, false, null)]
-  const a = shoppingActivity('l1', 'Shaws', items, new Map([['Shaws', ['Produce', 'Dairy', 'Bakery', 'Frozen']]]))
+  const a = shoppingActivity('l1', 'Shaws', items, new Map([['Shaws', ['Produce', 'Dairy', 'Bakery', 'Frozen']]]))!
   assert.deepEqual([a.store, a.left, a.next], ['Shaws', 4, { id: '2', title: 'Milk', aisle: 'Dairy' }])
   assert.deepEqual(a.upcoming.map(x => x.title), ['Milk', 'Bread', 'Ice cream', 'Batteries'], 'no aisle known last; other stores left out')
-  const rev = shoppingActivity('l1', 'Shaws', items, new Map([['Shaws', ['Produce', 'Dairy', 'Bakery', 'Frozen']]]), [], true)
+  const rev = shoppingActivity('l1', 'Shaws', items, new Map([['Shaws', ['Produce', 'Dairy', 'Bakery', 'Frozen']]]), [], true)!
   assert.deepEqual(rev.upcoming.map(x => x.title), ['Ice cream', 'Bread', 'Milk', 'Batteries'], 'reversed: aisles backwards, no aisle known still last')
   assert.equal(rev.left, 4)
-  const all = shoppingActivity('l1', '*', items.map(x => ({ ...x, done: true })), new Map())
+  const all = shoppingActivity('l1', '*', items.map(x => ({ ...x, done: true })), new Map())!
   assert.deepEqual([all.store, all.left, all.next], ['Any store', 0, null])
 })
 
@@ -169,7 +169,18 @@ test("medicationActivity: a kid's dose on a parent's phone says whose and when, 
 
 test('shopping: a combined trip counts the other list\'s items too, each saying which list to tick it on', () => {
   const i = (id: string, listId: string, title: string, aisle: string) => ({ id, listId, title, aisle, done: false, store: 'Supercenter', places: [] })
-  const a = shoppingActivity('g', 'Supercenter', [i('1', 'g', 'Milk', 'Aisle 4'), i('2', 'h', 'Batteries', 'Aisle 2')], new Map())
+  const a = shoppingActivity('g', 'Supercenter', [i('1', 'g', 'Milk', 'Aisle 4'), i('2', 'h', 'Batteries', 'Aisle 2'), { ...i('3', 'g', 'Apples', 'Aisle 1'), done: true }], new Map())!
   assert.equal(a.left, 2)
   assert.deepEqual(a.upcoming, [{ id: '2', title: 'Batteries', aisle: 'Aisle 2', listId: 'h' }, { id: '1', title: 'Milk', aisle: 'Aisle 4' }])
+})
+
+
+test('shopping: activity starts with unticked trip items, but never for another store alone', () => {
+  const milk = { id: 'milk', title: 'Milk', done: false, store: 'Market', aisle: null, places: [] }
+  assert.equal(shoppingActivity('g', 'Market', [], new Map()), null)
+  assert.equal(shoppingActivity('g', 'Supercenter', [milk], new Map()), null)
+  assert.equal(shoppingActivity('g', 'Market', [milk], new Map())?.left, 1)
+  const combined = shoppingActivity('g', 'Market', [{ ...milk, listId: 's' }], new Map())
+  assert.equal(combined?.next?.listId, 's', 'an unticked item from the other list is enough')
+  assert.equal(shoppingActivity('g', '*', [milk], new Map())?.left, 1)
 })

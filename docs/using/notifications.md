@@ -119,9 +119,9 @@ Every notification Kinwall sends is also kept in the app, whether or not any dev
 
 ## Live Activities (Kinwall app for iPhone)
 
-In the Kinwall app for iPhone, some things also show on the Lock Screen and in the Dynamic Island while they're happening: a [cooking timer](meals.md#start-cooking), a [shopping trip](lists.md#shopping-mode), and the next leave-by or start-prep time for the person the phone belongs to. Timers and trips appear when started; event following is an explicit personal choice:
+In the Kinwall app for iPhone, some things also show on the Lock Screen and in the Dynamic Island while they're happening: a [cooking timer](meals.md#start-cooking), a [shopping trip](lists.md#shopping-mode), and the next leave-by or start-prep time for the person the phone belongs to. Timers appear when started, and shopping trips appear when started with items; event following is an explicit personal choice:
 
-* A cooking timer or a shopping trip shows when you start one.
+* A cooking timer shows when you start one. A shopping trip shows as soon as it starts with at least one item belonging to that trip, ticked or not. Both lists count on a combined trip; items planned for another store do not. If no items belong to the trip, its Live Activity ends; adding an item brings it back. Shopping mode and the trip stay on if the list becomes empty.
 * A leave-by or start-prep countdown follows the reminders: it shows only on a phone that belongs to someone who has [transition reminders](../settings/family.md#transition-reminders) on, and with the app's notifications allowed. It starts at their first transition reminder and ends when the event starts.
 * A medicine that's due shows on the person's own phone. A grown-up can also see the kids' due doses on their own phone with **Show the kids' doses on this phone** (off by default): see [Medications → On the Lock Screen](medications.md#on-the-lock-screen).
 * A selected timed event can stay on your phone before and during it: open the event and turn on **Countdown on my phones**. See [Follow an event](calendar.md#follow-an-event-on-your-phone). This works without transition reminders and during night hours.

@@ -226,6 +226,8 @@ You can also shop at **Any store**: nothing is tied to one store's layout, so th
 
 ## Shopping mode
 
+Add something to the list before starting shopping mode. On an empty list, **Shop** stays visible with “Add something to shop for first.” Links, Siri and shortcuts open the list with the same explanation. Items that are all ticked still count. A trip already in progress stays on if its list becomes empty, so you can add items in the store.
+
 Shopping mode is the list and nothing else, for your phone in the store: no header, no tab bar, no list settings.
 
 * Tap **Shop** on a shopping list and pick the store (or **Any store**); with only one store it starts there straight away.
@@ -242,7 +244,7 @@ Shopping mode is the list and nothing else, for your phone in the store: no head
 * If the app or browser closes mid-trip, opening Kinwall again takes you straight back to shopping mode on this device.
 * A link to `#/lists/<list id>/shop` opens a list straight in shopping mode, at the [default store](../settings/family.md#shopping) when there is one.
 * Add `?store=<store name>` (`#/lists/<list id>/shop?store=Market`) to start the trip at that store without asking **Where are you shopping?**. The name matches one of the list's stores in any case; `any` means **Any store**. A store that isn't one of the list's asks as usual.
-* In the Kinwall app for iPhone, a trip is also a Live Activity on the Lock Screen and in the Dynamic Island: "Neighborhood market · 5 left · next: Dairy" and the next item, in the store's walking order. **Got it** ticks that item right there, and **Open** opens shopping mode. It follows along as you tick items in the app, and ends at **Done shopping** or **End**.
+* In the Kinwall app for iPhone, a trip with items is also a Live Activity on the Lock Screen and in the Dynamic Island: "Neighborhood market · 5 left · next: Dairy" and the next item, in the store's walking order. **Got it** ticks that item right there, and **Open** opens shopping mode. It appears as soon as the trip starts with an item belonging to that trip, ticked or not, including both lists on a combined trip. If no items belong to the trip, it disappears; adding an item brings it back. Items planned for another store don't count. It stays when everything is ticked, and ends at **Done shopping** or **End**. The trip and shopping mode stay on if the list becomes empty.
 
 ## Get stuff done
 

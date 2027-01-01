@@ -25,12 +25,12 @@ import { CustomColorSwatch } from './ColorSwatch.tsx'
 import { PRIORITY_LABEL, PRIORITY_MARK, PriorityBadge } from './PriorityBadge.tsx'
 import NotesThread from './NotesThread.tsx'
 import { actorName, byLine, nowrap, whenLabel } from './addedBy.ts'
-import { aisleAt, ANY_STORE, anyStoreView, departmentAisle, placeNeeds, setShoppingModeList, setTripReverse, setTripStore, tripLeftovers, tripReverse, tripStore, tripStoreFor, tripView } from './trip.ts'
+import { aisleAt, ANY_STORE, anyStoreView, departmentAisle, placeNeeds, setShoppingModeList, shoppingStartBlocked, setTripReverse, setTripStore, tripLeftovers, tripReverse, tripStore, tripStoreFor, tripView } from './trip.ts'
 import { hashPath, hashQuery, listRoute, useHashParam } from './hashQuery.ts'
 import { holdAwake } from './wakeLock.ts'
 import GetStuffDone from './GetStuffDone.tsx'
-import { shoppingActivity } from './liveActivity.ts'
-import { appBarcodeScanner, endAppActivity, scanBarcode, tellAppActivity, tellAppHere, wallCamera } from './native.ts'
+import { useShoppingActivity } from './shoppingLiveActivity.ts'
+import { appBarcodeScanner, scanBarcode, tellAppHere, wallCamera } from './native.ts'
 import { itemKey, matchItems } from './itemSuggest.ts'
 import { SWIPE_REVEAL, swipeAxis, swipeEnd, swipeOffset } from './swipe.ts'
 import { aisleGroup, canChangeItem, itemKind, listSections, listDefaultChanged, listType, reorderWithin, TYPE_LABEL, typeFields, type ItemKind, type ListType } from './listSections.ts'
@@ -1824,12 +1824,14 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   // A load that comes back after another list was opened is dropped (a slow fetch, or a Checkout
   // sent on the way out of a list), so this pane never shows one list's items under another's name.
   const shownList = useRef(listId)
+  const [loadedStore, setLoadedStore] = useState<string | null | undefined>(undefined)
   useEffect(() => { shownList.current = listId }, [listId])
   const load = () => {
     const id = listId, at = tripStore(id)
     return api.getList(id, at && at !== ANY_STORE ? at : undefined)
-      .then(d => { if (shownList.current !== id) return; setDetail(d); setError(false); onLoaded(d.list) })
-      .catch(() => { if (shownList.current === id) setError(true) })
+      .then(d => { if (shownList.current !== id || tripStore(id) !== at) return; setLoadedStore(at); setDetail(d); setError(false); onLoaded(d.list) })
+      // Offline: use the list already on screen once this store's load has failed.
+      .catch(() => { if (shownList.current !== id || tripStore(id) !== at) return; setLoadedStore(at); setError(true) })
   }
   // "Shopping at": a trip in one store, kept on this device only, until Checkout (or End).
   const [trip, setTrip] = useState<string | null>(() => tripStore(listId))
@@ -1838,6 +1840,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     setTripStore(listId, store); setTrip(store); shopScroll.current = 0; setQuiet(false)
     announce(store ? t('Shopping at {store}', { store: store === ANY_STORE ? t('any store') : store }) : t('Shopping ended'))
   }
+  const emptyShop = shoppingStartBlocked(detail, listId, trip)
   // Walking this store backwards (trip.ts tripReverse): per store, on this device. Not for Any store.
   // #/lists/<id>/shop?store=<name> (Siri, a shortcut): start the trip at that store, skipping the
   // store step. A store that isn't one of the list's leaves the step to ask, as usual.
@@ -1849,7 +1852,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     return () => window.removeEventListener('hashchange', read)
   }, [])
   useEffect(() => {
-    if (storeLink === null || !shopMode || detail?.list.id !== listId) return
+    if (storeLink === null || !shopMode || detail?.list.id !== listId || emptyShop) return
     const current = tripStore(listId)
     const store = tripStoreFor(storeLink, [...detail.suggestions.stores, ...(current && current !== ANY_STORE ? [current] : [])])
     if (store && store !== current) changeTrip(store)
@@ -1870,6 +1873,12 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   // which left shopping mode one Back away, ready to start an ended trip again).
   const enterShop = () => { location.hash = `#/lists/${listId}/shop`; history.replaceState({ ...history.state, kinwallShopFrom: true }, '') }
   const exitShop = () => { if (history.state?.kinwallShopFrom) history.back(); else location.replace(`#/lists/${listId}`) }
+  useEffect(() => {
+    if (!shopMode || !emptyShop) return
+    setStoreLink(null); setPicking(false)
+    toast(t('Add something to shop for first'))
+    location.replace(`#/lists/${listId}`)
+  }, [shopMode, emptyShop, listId]) // eslint-disable-line react-hooks/exhaustive-deps
   useBackClose(exitShop, shopMode) // the app's Back button: like Escape
   const freshLink = useRef(false) // shopping mode opened by a link (Siri), not come back to with Back or Forward
   const [picking, setPicking] = useState(false) // the store step
@@ -1881,7 +1890,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const saveShopScroll = (e: React.UIEvent<HTMLElement>) => { shopScroll.current = e.currentTarget.scrollTop }
   // Kept for a relaunch, the screen stays on, and the app behind is out of reach (the view covers it).
   useEffect(() => {
-    if (!shopMode) return
+    if (!shopMode || emptyShop) return
     freshLink.current = !history.state?.kinwallShopSeen
     history.replaceState({ ...history.state, kinwallShopSeen: true }, '')
     setShoppingModeList(listId); holdAwake('shopping', true)
@@ -1895,7 +1904,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       document.removeEventListener('keydown', onKey); setAdding(false)
       setTimeout(() => document.querySelector<HTMLElement>('.list-shop-btn')?.focus({ preventScroll: true })) // back on the Shop button
     }
-  }, [shopMode, listId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shopMode, listId, emptyShop]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Checkout / Reset: the checked items go (or uncheck) at once on screen, and the server hears about
   // it after a few seconds unless Undo is tapped. Leaving the list sends it straight away.
@@ -1956,19 +1965,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     stockAfterShop.current = null; setCheckout(null); setStocking(null); announce(t('Undone'))
   }
   useEffect(() => { load() }, [listId, refreshTick, trip]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The iPhone app's Live Activity for the trip (liveActivity.ts): what's left and what's next, in the
-  // same walking order as the aisles below, on every change; End or Checkout ends it.
-  const hadTrip = useRef<string | null>(null) // the list whose trip it's showing
-  useEffect(() => {
-    if (!detail || detail.list.id !== listId || detail.list.kind !== 'shopping') return
-    if (!trip) { if (hadTrip.current === listId) endAppActivity('shopping'); hadTrip.current = null; return }
-    hadTrip.current = listId
-    const order = aisleOrderMap(detail)
-    const walked = [...detail.items, ...(trip !== ANY_STORE ? detail.alsoAtStore ?? [] : [])] // a combined trip counts both lists
-    const pending = checkout && !checkout.reset ? walked.filter(i => !checkout.ids.includes(i.id)) : walked
-    const items = trip !== ANY_STORE ? pending : pending.map(i => (i.aisle ? i : { ...i, aisle: departmentAisle(i.category, storeAisles(detail.suggestions, i.store, order)) }))
-    tellAppActivity('shopping', { list: detail.list.name, ...shoppingActivity(listId, trip, items, order, trip !== ANY_STORE ? storeAisles(detail.suggestions, trip, order) : [], reversed) })
-  }, [detail, trip, checkout, listId, reversed])
+  useShoppingActivity({ listId, detail, store: trip, loadedStore, checkout, reversed })
   // Adds, ticks, edits and deletes are queued (api.queue*): shown at once, sent in order, kept
   // offline. A refresh after they sync clears their pending mark (App bumps refreshTick).
   const showQueued = (op: Op | null) => { if (op) setDetail(d => d && applyListOps(d, [op])); else load() }
@@ -2124,7 +2121,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     catch (e) { toast(e instanceof ApiError ? e.message : t('Could not change grouping'), true) }
   }
 
-  const shopping = shopMode && detail?.list.kind === 'shopping'
+  const shopping = shopMode && detail?.list.kind === 'shopping' && !emptyShop
   // Opened on its heading (announced as the view's name), and where the aisles were left.
   useLayoutEffect(() => {
     if (!shopping) return
@@ -2132,7 +2129,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     shopHeading.current?.focus({ preventScroll: true })
   }, [shopping])
   // A link to shopping mode for a list that isn't a shopping list: just the list.
-  useEffect(() => { if (shopMode && detail && !shopping) location.replace(`#/lists/${listId}`) }, [shopMode, detail, shopping, listId])
+  useEffect(() => { if (shopMode && detail && detail.list.kind !== 'shopping') location.replace(`#/lists/${listId}`) }, [shopMode, detail, shopping, listId])
   // Straight into shopping mode with no store yet (a link, Siri): the family's default store for this list type, when there is one.
   const defaultStore = detail?.list.id === listId ? detail.suggestions.defaultStore : null
   // Only on the way in from a link: Checkout ends the trip while still in shopping mode, and mustn't
@@ -2241,6 +2238,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     toast(t('Shopping ended'), false, { label: t('Undo'), run: () => changeTrip(was) })
   }
   const pickStore = (store: string) => {
+    if (emptyShop) return
     if (store !== trip) changeTrip(store)
     setPicking(false)
     if (!shopping) enterShop() // from the list page's Shop button
@@ -2248,11 +2246,12 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   }
   // Shop: at the family's default store for this list type, or with one store (or none), it starts right away; else it asks first.
   const startShop = () => {
+    if (emptyShop) return
     if (tripStores.length > 1 && !suggestions.defaultStore) { setPicking(true); return }
     changeTrip(suggestions.defaultStore ?? tripStores[0] ?? ANY_STORE); enterShop()
   }
   // No store yet (Shop, or a link straight in): ask first; backing out of shopping mode leaves it.
-  const storeSheet = (picking || (shopping && !trip && storeLink === null)) && (
+  const storeSheet = !emptyShop && (picking || (shopping && !trip && storeLink === null)) && (
     <Sheet title={t('Where are you shopping?')} onClose={() => { setPicking(false); if (shopping && !trip) exitShop() }}>
       <div className="shop-store-options">
         {[...tripStores, ANY_STORE].map(st => (
@@ -2405,7 +2404,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
             <button className="btn btn-secondary list-end-btn" onClick={endTrip} aria-label={t('End shopping at {store}', { store: storeLabel ?? '' })}>{t('End')}</button>
             <div className="list-trip-status">{t('Shopping at {store}, {n} left', { store: storeLabel ?? '', n: tripLeft })}</div>
           </div> : (
-            <button className="btn btn-secondary list-shop-btn" onClick={startShop} aria-haspopup={tripStores.length > 1 ? 'dialog' : undefined}>
+            <button className="btn btn-secondary list-shop-btn" onClick={startShop} disabled={emptyShop} aria-describedby={emptyShop ? 'shop-empty-hint' : undefined} aria-haspopup={tripStores.length > 1 ? 'dialog' : undefined}>
               <CartIcon width={18} height={18} />{t('Shop')}
             </button>
           )}
@@ -2413,6 +2412,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
           {!activeTrip && items.length > 0 && viewButton}
         </div>
       )}
+      {emptyShop && <p id="shop-empty-hint" className="field-hint">{t('Add something to shop for first')}</p>}
       {/* To-do and reusable lists: Get stuff done, the list full screen (shopping lists have Shop; a pantry's food isn't jobs to do).
           A phone has no add bar, so scan and View share its row. */}
       {list.kind !== 'shopping' && (isPhone ? scanBtn || items.length > 0 : itemKind(list) !== 'pantry' && items.length > 0) && (
