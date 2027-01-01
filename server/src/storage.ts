@@ -1,5 +1,4 @@
-// Room for the files kept in the database: what families upload (photos, upkeep files) and the pictures
-// kept of places on shared trips (village-places.ts, 20 MiB at most). The host sets the limit
+// Room for what families upload into the database (photos, upkeep files). The host sets the limit
 // (env STORAGE_LIMIT_BYTES; hosted does); unset means no limit, so a self-hosted server can fill its disk.
 import type { Env } from './env.ts';
 import { stored } from './i18n.ts';
@@ -13,7 +12,7 @@ export function storageLimit(env: Env): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export const USED_SQL = '(SELECT COALESCE(SUM(bytes), 0) FROM photos) + (SELECT COALESCE(SUM(bytes), 0) FROM upkeep_files) + (SELECT COALESCE(SUM(LENGTH(data)), 0) FROM village_place_images)';
+export const USED_SQL = '(SELECT COALESCE(SUM(bytes), 0) FROM photos) + (SELECT COALESCE(SUM(bytes), 0) FROM upkeep_files)';
 
 // The tail of an INSERT ... SELECT, so two uploads racing can't both squeeze past the limit.
 export const ROOM_SQL = `WHERE ? IS NULL OR ${USED_SQL} + ? <= ?`;

@@ -13,7 +13,6 @@
 // Never sent: notes, booking or its details, who added a place, who rated, who's coming.
 // They're kept as village_trip_parts, so leaving, taking off, blocking and unsharing remove them.
 import type { Env, WaitCtx } from './env.ts';
-import { fetchRecipeImage } from './outbound.ts';
 import { checkRate } from './ratelimit.ts';
 import type { SharedPlace } from './village-trip-schemas.ts';
 import { asSent, distribute, selfUrl, wireId, type GroupRow } from './village.ts';
@@ -24,10 +23,6 @@ export const MAX_TRIP_PLACES = 100; // every family's
 const MAX_RATINGS = 2 * MAX_TRIP_PLACES; // one family's ratings kept on one trip
 const PLACES_PER_HOUR = 60; // new suggestions taken from one family, over all trips
 const RATINGS_PER_HOUR = 300;
-export const MAX_PLACE_IMAGE_BYTES = 1536 * 1024; // a hosted family's database keeps at most 2 MB in one value
-const MAX_PLACE_IMAGES = 200; // kept in all; the oldest go first and are fetched again when looked at
-export const MAX_PLACE_IMAGES_BYTES = 20 * 1024 * 1024; // and at most this together
-const IMAGE_RETRY_MS = 86400_000; // a picture that couldn't be had is asked for again after this
 
 type Family = { url: string; name: string };
 type About = { groupId: string; tripId: string; family: Family };
@@ -95,33 +90,6 @@ export async function ownHeads(env: Env, ve: TripShareRow): Promise<number | nul
   if (!said) return null;
   const n = (await env.DB.prepare("SELECT count(*) AS n FROM members WHERE id IN (SELECT value FROM trips, json_each(trips.data, '$.memberIds') WHERE trips.id = ?)").bind(ve.event_id).first<{ n: number }>())?.n;
   return n ? Math.min(n, 100) : null;
-}
-
-// One fetch at a time for each picture: several devices open a trip at once.
-const fetching = new WeakMap<object, Map<string, Promise<PlaceImage>>>();
-type PlaceImage = { type: string; data: Uint8Array<ArrayBuffer> } | { error: string; status: 400 | 502 };
-/** A suggestion's picture: from its site the first time someone looks, then the copy kept here. */
-export async function placeImage(env: Env, tripId: string, p: PlacePart): Promise<PlaceImage> {
-  const url = p.image!, gone = { error: 'stay picture unavailable', status: 502 } as const;
-  const kept = await env.DB.prepare('SELECT type, data, at FROM village_place_images WHERE trip_id = ? AND place_id = ? AND url = ?').bind(tripId, p.localId, url).first<{ type: string; data: ArrayBuffer | Uint8Array<ArrayBuffer>; at: string }>();
-  if (kept?.data.byteLength) return { type: kept.type, data: new Uint8Array(kept.data) };
-  if (kept && Date.parse(kept.at) > Date.now() - IMAGE_RETRY_MS) return gone;
-  const running = fetching.get(env.DB) ?? new Map<string, Promise<PlaceImage>>();
-  fetching.set(env.DB, running);
-  const key = JSON.stringify([tripId, p.localId, url]);
-  const work = running.get(key) ?? (async (): Promise<PlaceImage> => {
-    const res = await fetchRecipeImage({ ...env, ALLOW_PRIVATE_FEED_URLS: undefined }, url, 'stay picture', MAX_PLACE_IMAGE_BYTES);
-    const got = 'error' in res ? { type: '', data: new Uint8Array(0) } : { type: res.type, data: res.image };
-    await env.DB.batch([ // only while the place is still here with this picture
-      env.DB.prepare(`INSERT INTO village_place_images (trip_id, place_id, url, type, data, at) SELECT trip_id, local_id, ?, ?, ?, ? FROM village_trip_parts WHERE trip_id = ? AND kind = 'place' AND local_id = ? AND json_extract(signed, '$.image') = ?
-        ON CONFLICT(trip_id, place_id) DO UPDATE SET url = excluded.url, type = excluded.type, data = excluded.data, at = excluded.at`).bind(url, got.type, got.data, new Date().toISOString(), tripId, p.localId, url),
-      env.DB.prepare(`DELETE FROM village_place_images WHERE rowid IN (SELECT id FROM (SELECT rowid AS id, count(*) OVER newest AS n, sum(length(data)) OVER newest AS bytes
-        FROM village_place_images WINDOW newest AS (ORDER BY at DESC, rowid DESC ROWS UNBOUNDED PRECEDING)) WHERE n > ? OR bytes > ?)`).bind(MAX_PLACE_IMAGES, MAX_PLACE_IMAGES_BYTES),
-    ]);
-    return 'error' in res ? res : got;
-  })().finally(() => running.delete(key));
-  running.set(key, work);
-  return work;
 }
 
 // ---- what we send ----

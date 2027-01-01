@@ -23,6 +23,7 @@ import m0213 from '../migrations/0213_rate_limit_expiry.sql';
 import m0214 from '../migrations/0214_village_trip_rosters.sql';
 import m0215 from '../migrations/0215_village_one_trip_share.sql';
 import m0216 from '../migrations/0216_village_places.sql';
+import m0217 from '../migrations/0217_village_place_images_cleared.sql';
 import m0191 from '../migrations/0191_pair_unpair_proof.sql';
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
@@ -436,4 +437,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0214_village_trip_rosters.sql', sql: m0214 },
   { name: '0215_village_one_trip_share.sql', sql: m0215 },
   { name: '0216_village_places.sql', sql: m0216 },
+  { name: '0217_village_place_images_cleared.sql', sql: m0217 },
 ];

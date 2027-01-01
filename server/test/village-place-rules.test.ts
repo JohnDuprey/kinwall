@@ -7,19 +7,20 @@ import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import { flushVillage, signMessage } from '../src/village.ts';
 import { createApiKey } from '../src/auth.ts';
 import { decrypt } from '../src/crypto.ts';
-import { MAX_PLACE_IMAGE_BYTES, MAX_PLACE_IMAGES_BYTES } from '../src/village-places.ts';
+import { MAX_RECIPE_IMAGE_BYTES } from '../src/outbound.ts';
 
 const KEY = 'placerules_fake_admin';
 const peers = new Map<string, any>();
 const wire: { to: string; msg: any; status: number }[] = [];
 const offline = new Set<string>();
 const fetched: string[] = []; // anything asked of an address that isn't a family here
+const sentHeaders: string[] = []; // and what those were told
 const sites = new Map<string, () => Response>(); // what a made-up picture site answers; unknown: 503
 globalThis.fetch = (async (input: any, init: any = {}) => {
   const u = new URL(typeof input === 'string' ? input : input.url);
   const p = peers.get(u.origin);
   if (p && offline.has(u.origin)) return new Response('{}', { status: 503 });
-  if (!p) { fetched.push(u.href); return sites.get(u.href)?.() ?? new Response('{}', { status: 503 }); }
+  if (!p) { fetched.push(u.href); sentHeaders.push(JSON.stringify([...new Headers(init.headers)])); return sites.get(u.href)?.() ?? new Response('{}', { status: 503 }); }
   const res = await p.app.request(u.pathname + u.search, init, p.env);
   if (u.pathname === '/api/village/inbox') wire.push({ to: u.origin, msg: JSON.parse(String(init.body)), status: res.status });
   return res;
@@ -137,78 +138,80 @@ test('suggestions sent at the same moment stay within the 20 places a family can
 });
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...new Array(40).fill(1)]);
-const picture = (body: BodyInit, type = 'image/png') => () => new Response(body, { headers: { 'content-type': type } });
-const look = (f: F, id: string, place: string, key = KEY) => f.app.request(`/api/trips/${id}/village/places/${place}/image`, { headers: { Authorization: `Bearer ${key}` } }, f.env);
-const kept = (f: F) => f.db.prepare('SELECT count(*) n FROM village_place_images WHERE length(data) > 0').first().n;
+const picture = (body: BodyInit, type = 'image/png', headers: Record<string, string> = {}) => () => new Response(body, { headers: { 'content-type': type, ...headers } });
+const look = (f: F, id: string, place: string, key = KEY) => f.app.request(`/api/trips/${id}/village/places/${place}/image`, { headers: { Authorization: `Bearer ${key}`, 'X-Forwarded-For': '203.0.113.9' } }, f.env);
+const copies = (f: F) => f.db.prepare('SELECT count(*) n FROM village_place_images').first().n;
 
-test('a place’s picture is fetched from its site once and kept for every device; a new link is fetched once again; it goes with the place', async () => {
+test('a place’s picture is fetched each time it’s shown and passed on like a stay’s own; no copy is kept; it stops with the place', async () => {
   const { s, a, ta, ts } = await setup();
-  const url = 'https://pictures.example.net/cabin.png?family=parkers', next = 'https://pictures.example.net/porch.png';
-  sites.set(url, picture(PNG)); sites.set(next, picture(PNG));
+  const url = 'https://pictures.example.net/cabin.png', next = 'https://pictures.example.net/porch.png';
+  sites.set(url, picture(PNG, 'image/png', { etag: '"cabin-1"', 'set-cookie': 'visit=1' })); sites.set(next, picture(PNG));
   const mine = await add(s, ts, { image: url });
   await flush(s, a);
   const pl = await named(a, ta, 'Birch Point Lodge');
-  fetched.length = 0;
-  const first = await Promise.all([look(a, ta, pl.id), look(a, ta, pl.id, await kid(a, 1)), look(a, ta, pl.id, await wall(a))]); // at the same moment
-  for (const r of [...first, await look(a, ta, pl.id)]) { assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/png'); assert.deepEqual(new Uint8Array(await r.arrayBuffer()), PNG); }
-  assert.deepEqual(fetched, [url]);
+  assert.deepEqual(fetched, [], 'never on arrival');
+  for (const key of [KEY, await kid(a, 1), await wall(a)]) {
+    const r = await look(a, ta, pl.id, key);
+    assert.equal(r.status, 200);
+    assert.deepEqual(['content-type', 'cache-control', 'etag', 'set-cookie'].map((h) => r.headers.get(h)), ['image/png', 'private, max-age=604800', '"cabin-1"', null]);
+    assert.deepEqual(new Uint8Array(await r.arrayBuffer()), PNG);
+  }
+  assert.deepEqual(fetched, [url, url, url]);
+  assert.ok(!sentHeaders.some((h) => /203\.0\.113\.9|bearer/i.test(h)), 'the site hears nothing about who looks');
   await s.send('PUT', `/api/trips/${ts}/village/places/${mine.id}`, suggestion({ image: next }));
   await flush(s, a);
-  for (let i = 0; i < 3; i++) assert.equal((await look(a, ta, pl.id)).status, 200);
-  assert.deepEqual(fetched, [url, next]);
-  assert.equal(kept(a), 1);
+  fetched.length = 0;
+  assert.equal((await look(a, ta, pl.id)).status, 200);
+  assert.deepEqual(fetched, [next]);
+  assert.equal(copies(a), 0);
+  assert.equal((await a.send('GET', '/api/photos/quota')).body.usedBytes, 0);
   await s.send('DELETE', `/api/trips/${ts}/village/places/${mine.id}`);
   await flush(s, a);
-  assert.equal(a.db.prepare('SELECT count(*) n FROM village_place_images').first().n, 0);
+  fetched.length = 0;
+  for (const [f, trip, id] of [[a, ta, pl.id], [s, ts, mine.id]] as const) assert.equal((await look(f, trip, id)).status, 404);
+  assert.deepEqual(fetched, []);
 });
 
-test('a picture that can’t be had, is too big or isn’t a picture is asked for once a day, never on each look', async () => {
+test('only a JPEG, PNG, WebP or GIF of at most 8 MB from a public https address is passed on, also after a redirect', async () => {
   const { s, a, ta, ts } = await setup();
   const at = (x: string) => `https://pictures.example.net/${x}`;
-  sites.set(at('big'), picture(new Uint8Array(MAX_PLACE_IMAGE_BYTES + 1).fill(1)));
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>', moved = (to: string) => () => new Response(null, { status: 302, headers: { location: to } });
+  const big = new Uint8Array(MAX_RECIPE_IMAGE_BYTES + 1); big.set(PNG);
+  sites.set(at('big'), picture(big));
   sites.set(at('page'), picture('<html>', 'text/html'));
-  sites.set(at('fake'), picture('<html>', 'image/png'));
-  for (const x of ['down', 'big', 'page', 'fake']) await add(s, ts, { name: x, image: at(x) });
+  sites.set(at('svg'), picture(svg, 'image/svg+xml'));
+  sites.set(at('fake'), picture(svg));
+  sites.set(at('lan'), moved('https://192.168.1.10/cabin.png'));
+  sites.set(at('http'), moved('http://pictures.example.net/cabin.png'));
+  sites.set(at('moved'), moved(at('cabin.png'))); sites.set(at('cabin.png'), picture(PNG));
+  const want: Record<string, number> = { down: 502, big: 502, page: 502, svg: 502, fake: 502, lan: 400, http: 400, moved: 200 };
+  for (const x of Object.keys(want)) await add(s, ts, { name: x, image: at(x) });
   await flush(s, a);
+  a.env.ALLOW_PRIVATE_FEED_URLS = '1'; // for the family's own feeds, never for another family's link
   fetched.length = 0;
-  const ids = (await places(a, ta)).places.map((p: any) => p.id);
-  for (let i = 0; i < 3; i++) for (const id of ids) assert.equal((await look(a, ta, id)).status, 502);
-  assert.equal(fetched.length, 4);
-  assert.equal(kept(a), 0);
-  a.db.prepare("UPDATE village_place_images SET at = '2020-01-01T00:00:00.000Z'").run();
-  await look(a, ta, ids[0]);
-  assert.equal(fetched.length, 5);
+  for (const p of (await places(a, ta)).places) assert.equal((await look(a, ta, p.id)).status, want[p.name], p.name);
+  assert.ok(fetched.every((u) => u.startsWith('https://pictures.example.net/')), fetched.join(' '));
+  assert.equal(copies(a), 0);
 });
 
-test('pictures kept from other families stay within 20 MiB in all: the oldest goes first and is fetched again when looked at; they count toward the storage room', async () => {
+test('leaving a trip stops its places’ pictures at once', async () => {
   const { s, a, ta, ts } = await setup();
-  const big = new Uint8Array(MAX_PLACE_IMAGE_BYTES); big.set(PNG);
-  const url = (i: number) => `https://pictures.example.net/p${i}.png`;
-  for (let i = 0; i < 16; i++) { sites.set(url(i), picture(big)); await add(s, ts, { name: `Place ${i}`, image: url(i) }); }
+  const url = 'https://pictures.example.net/dock.png'; sites.set(url, picture(PNG));
+  await add(s, ts, { image: url });
   await flush(s, a);
-  const ids = new Map((await places(a, ta)).places.map((p: any) => [p.name, p.id]));
-  const see = async (i: number) => { const r = await look(a, ta, ids.get(`Place ${i}`) as string); assert.equal(r.status, 200); assert.equal((await r.arrayBuffer()).byteLength, big.length); await new Promise((ok) => setTimeout(ok, 2)); };
-  const bytes = () => a.db.prepare('SELECT coalesce(sum(length(data)), 0) n FROM village_place_images').first().n;
-  const has = (i: number) => !!a.db.prepare('SELECT 1 FROM village_place_images WHERE url = ?').bind(url(i)).first();
-  for (let i = 0; i < 16; i++) { await see(i); assert.ok(bytes() <= MAX_PLACE_IMAGES_BYTES); }
-  assert.equal(kept(a), 13); // 13 × 1.5 MiB
-  assert.deepEqual([0, 1, 2, 3, 15].map(has), [false, false, false, true, true]);
+  const { id } = await named(a, ta, 'Birch Point Lodge');
+  assert.equal((await look(a, ta, id)).status, 200);
+  const left = await a.send('POST', `/api/trips/${ta}/village/leave`, { keep: true });
   fetched.length = 0;
-  await see(15); assert.deepEqual(fetched, [], 'still kept');
-  await see(0); assert.deepEqual(fetched, [url(0)]);
-  assert.deepEqual([0, 3, 4].map(has), [true, false, true]);
-  assert.equal((await a.send('GET', '/api/photos/quota')).body.usedBytes, bytes());
+  for (const trip of [ta, left.body.tripId]) assert.equal((await look(a, trip, id)).status, 404);
+  assert.deepEqual(fetched, []);
 });
 
-test('leaving a trip takes its places’ pictures with it', async () => {
-  const { s, a, ta, ts } = await setup();
-  sites.set('https://pictures.example.net/dock.png', picture(PNG));
-  await add(s, ts, { image: 'https://pictures.example.net/dock.png' });
-  await flush(s, a);
-  await look(a, ta, (await named(a, ta, 'Birch Point Lodge')).id);
-  assert.equal(kept(a), 1);
-  await a.send('POST', `/api/trips/${ta}/village/leave`, { keep: false });
-  assert.equal(kept(a), 0);
+test('copies kept by an earlier version are cleared once when it updates', () => {
+  const db: any = openDb(':memory:'); applyMigrations(db, './migrations');
+  db.exec("INSERT INTO trips (id, data, created_at, updated_at) VALUES ('t1', '{}', '2026-12-31', '2026-12-31'); INSERT INTO village_place_images VALUES ('t1', 'p1', 'https://pictures.example.net/a.png', 'image/png', x'89', '2026-12-31'); DELETE FROM _migrations WHERE name LIKE '0217%'");
+  applyMigrations(db, './migrations');
+  assert.equal(db.prepare('SELECT count(*) n FROM village_place_images').first().n, 0);
 });
 
 test('a kid\'s own device rates only as the kid; a wall rates only people going; a connected app gets nothing', async () => {
