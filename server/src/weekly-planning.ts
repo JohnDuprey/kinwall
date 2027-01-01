@@ -64,7 +64,7 @@ export async function readWeeklyPlanning(db: KinwallDb, requested?: string, opts
       return kit ? [{ id: recipe.id, name: recipe.name, totalMinutes: recipe.totalMinutes ?? null, kit, uses: [] }] : [];
     }).sort((a, b) => a.kit.receivedOn.localeCompare(b.kit.receivedOn));
     // A pantry match must not reintroduce a kit already planned, or one past its cook-by.
-    const suggestions = rankRecipes(recipes.filter(r => !r.kits?.length), safePantry, expiringWithin(safePantry, 6)).slice(0, 8);
+    const suggestions = rankRecipes(recipes.filter(r => !r.kits?.length), safePantry, expiringWithin(safePantry, 6), today).slice(0, 8);
     return {
       weekStart, dates, timezone, sourceVersion: version, revision: row?.revision ?? 0,
       draft: row ? { dinners: features.meals ? JSON.parse(row.draft).dinners : [], prep: features.lists ? JSON.parse(row.draft).prep : [] } : emptyDraft(),

@@ -63,6 +63,7 @@ for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas'
     await act(async () => document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     assert.equal(document.querySelector('[role="dialog"]'), null)
     await press('Ideas')
+    assert.match(document.querySelector('[role="dialog"]')?.textContent ?? '', /None of your saved recipes use this food yet\./)
     await press(/Oats \(tomorrow\)/)
     await press(action)
     assert.equal(document.activeElement?.textContent, 'Undo')

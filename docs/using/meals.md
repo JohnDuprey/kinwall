@@ -417,9 +417,9 @@ Tap a food to see what you can do:
 * **Change the date** lets you edit or clear the use-by date.
 * **Plan it as a meal** opens a new dinner for today with the food's name. A grown-up can change the day, meal or name before saving.
 
-A recipe suggestion shows the food it **Uses** and anything you still **Need**. **Plan it** opens a new dinner with the recipe and links the food under **Uses**. In the meal form, **Food from the pantry** lists those links. Tap **Remove** beside a food if you want to leave it free for another meal.
+A recipe suggestion shows the food it **Uses** and anything you still **Need**. **Plan it** opens a new dinner with the recipe and links the food under **Uses** that can be planned. Food set aside for an occasion can inspire a meal without being linked to it. In the meal form, **Food from the pantry** lists those links. Tap **Remove** beside a food if you want to leave it free for another meal.
 
-Planning keeps the food on the pantry list. Both the pantry list and **Use it up** show **Planned for** with the day, and recipe suggestions leave it out while it's planned. Moving the meal to a different day or slot moves the plan with it. Changing the recipe or an existing meal's name when it has no recipe releases the food, as do deleting the meal or removing the link. Food moved to another list also loses its plan. Food set aside for an occasion still shows its use-by date in **Ideas** and stays available for that occasion.
+Planning keeps the food on the pantry list. Both the pantry list and **Use it up** show **Planned for** with the day, and recipe suggestions leave it out while it's planned. Moving the meal to a different day or slot moves the plan with it. Changing the recipe or an existing meal's name when it has no recipe releases the food, as do deleting the meal or removing the link. Food moved to another list also loses its plan. Food set aside for an occasion also counts in **Ideas**, so the party’s goat cheese can inspire a recipe before it goes off.
 
 When you mark the meal **Cooked**, **Used these?** shows the linked food you can still check off. Everything starts ticked. Untick anything you still have, then tap **Save**, or tap **Skip** to leave everything in the pantry. The meal is already marked cooked, and the pantry no longer shows that food as planned for it. The check-off applies to the whole pantry row, including its quantity. If you undo **Cooked**, food you checked off stays checked off. You can reopen it on its pantry list if needed.
 
@@ -430,7 +430,7 @@ How recipes are picked:
 * Names match when they're the same food, in any case or plural: "Chicken" matches "chicken thighs", "Tomatoes" matches "cherry tomatoes", "Spinach" matches "fresh baby spinach". A different food doesn't match: "Milk" isn't "coconut milk", "Garlic" isn't "garlic powder", "Potatoes" aren't "sweet potatoes", "Beans" aren't "green beans".
 * Each ingredient uses up one thing: with chicken breasts and chicken thighs in the fridge, "Chicken" counts the one that expires first.
 * Salt, pepper, oil and water are assumed: they're never listed as missing and never use anything up ("salt and pepper" doesn't use your peppers).
-* Meal-kit ingredients marked **in the kit** come with the kit. The pantry suggestions skip them.
+* Meal-kit ingredients marked **in the kit** can match food in the pantry. If a box for that recipe is on hand, suggestions assume those ingredients come from the box. They are never listed as missing.
 
 The card hides when nothing expires this week, and while **Lists** is turned off.
 

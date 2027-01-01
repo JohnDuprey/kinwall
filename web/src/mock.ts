@@ -2177,11 +2177,12 @@ export const mock = {
         daysLeft: when?.daysLeft ?? null, status: when?.status ?? null, plannedFor: mockPantryPlannedFor(i.id) }]
     }).sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.title.localeCompare(b.title))
     const expiring = pantry.filter(i => i.daysLeft !== null && i.daysLeft <= days)
-    const available = expiring.filter(i => !i.plannedFor && !i.occasion)
+    const available = expiring.filter(i => !i.plannedFor)
     const recipes = settings.features.meals ? await mockMealRequest('api/recipes', {}) as Recipe[] : []
     const suggestions = recipes.filter(r => !r.archived && (r.kind ?? 'meal') === 'meal').flatMap(recipe => {
+      const kitOnHand = recipe.kits?.some(kit => (kit.kind ?? 'kit') === 'kit' && kit.left > 0 && kit.receivedOn <= today)
       const uses = available.flatMap(item => {
-        const ingredient = recipe.ingredients.find(i => i.qualifier !== KIT_QUALIFIER && i.name.toLowerCase().includes(item.title.toLowerCase()))
+        const ingredient = recipe.ingredients.find(i => (!kitOnHand || i.qualifier !== KIT_QUALIFIER) && i.name.toLowerCase().includes(item.title.toLowerCase()))
         return ingredient ? [{ ...item, ingredient: ingredient.name }] : []
       })
       return uses.length ? [{ recipe: { id: recipe.id, name: recipe.name, imageUrl: recipe.imageUrl ?? null, totalMinutes: recipe.totalMinutes ?? null, rating: recipe.rating?.average ?? null }, score: 1, uses, alsoHave: [], missing: [] }] : []

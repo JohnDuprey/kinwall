@@ -268,13 +268,13 @@ test('pantry: staples never match, one item per ingredient, and meal-kit ingredi
   // "Salt and pepper" is a staple: it doesn't use up the peppers, and isn't missing either.
   await json('/api/recipes', 'POST', { name: 'Roast chicken', ingredients: [{ name: 'Chicken' }, { name: 'Salt and pepper' }, { name: 'Black pepper' }] });
   await json(`/api/lists/${kitchen.id}/items`, 'POST', { title: 'Fajita spice', dueDate: today });
-  await json('/api/recipes/import', 'POST', { source: 'kit', externalId: 'k1', name: 'Kit fajitas', servings: 2, ingredients: [{ text: 'Peppers' }, { text: '1 packet Fajita spice', pantry: false }, { text: 'Tortillas' }] });
+  await json('/api/recipes/import', 'POST', { source: 'kit', externalId: 'k1', name: 'Kit fajitas', servings: 2, ingredients: [{ text: 'Peppers' }, { text: '1 packet Fajita spice', name: 'Fajita spice', pantry: false }, { text: 'Tortillas' }] });
   const res = await json('/api/pantry/suggestions');
   const roast = res.suggestions.find((s: any) => s.recipe.name === 'Roast chicken');
   assert.deepEqual(roast.uses.map((u: any) => u.title), ['Chicken thighs']); // the sooner of the two, counted once
   assert.deepEqual(roast.missing, []);
   const fajitas = res.suggestions.find((s: any) => s.recipe.name === 'Kit fajitas');
-  assert.deepEqual(fajitas.uses.map((u: any) => u.title), ['Peppers']);
+  assert.deepEqual(fajitas.uses.map((u: any) => u.title), ['Fajita spice', 'Peppers']);
   assert.deepEqual(fajitas.missing, ['Tortillas']); // the spice ships in the kit
 });
 
@@ -383,7 +383,7 @@ test('pantry: ranking accepts unsorted pantry items without changing their order
   const second = await json('/api/recipes', 'POST', { name: 'Chicken soup', ingredients: [{ name: 'Chicken' }] });
   const item = (id: string, daysLeft: number | null): PantryItem => ({ id, title: 'Chicken', listId: 'kitchen', listName: 'Kitchen', quantity: null, kept: null, gotOn: null, useBy: null, daysLeft, status: null });
   const pantry = [item('undated', null), item('later', 3), item('soonest', 0)];
-  const suggestions = rankRecipes([first, second], pantry, pantry.slice(1));
+  const suggestions = rankRecipes([first, second], pantry, pantry.slice(1), today);
   assert.equal(suggestions.length, 2);
   for (const suggestion of suggestions) assert.deepEqual(suggestion.uses.map(i => i.id), ['soonest']);
   assert.deepEqual(pantry.map(i => i.id), ['undated', 'later', 'soonest']);
@@ -637,4 +637,43 @@ test('Ready to cook uses its linked food while the pantry review only offers sep
   await json(path, 'PATCH', { status: 'planned' });
   assert.equal((await json('/api/meal-kits'))[0].left, 2);
   assert.equal((await json(base)).items[0].done, true);
+});
+
+test('pantry ideas match ingredients from saved kit recipes when no box is on hand', async () => {
+  const { json } = fixture();
+  const kitchen = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const [trout] = await json(`/api/lists/${kitchen.id}/items`, 'POST', [{ title: 'Steelhead trout', dueDate: today }]);
+  const { recipeId } = await json('/api/recipes/import', 'POST', {
+    source: 'kit', externalId: 'trout', name: 'Roasted trout', servings: 2,
+    ingredients: [{ text: 'Steelhead trout', pantry: false }, { text: 'Dill', pantry: false }],
+  });
+  const suggestions = async () => (await json('/api/pantry/suggestions')).suggestions;
+  const assertUsesTrout = async () => {
+    const [suggested] = await suggestions();
+    assert.equal(suggested?.recipe.id, recipeId);
+    assert.deepEqual(suggested.uses.map((item: PantryItem) => item.id), [trout.id]);
+    assert.deepEqual(suggested.missing, []);
+  };
+  await assertUsesTrout();
+  await json('/api/meal-kits', 'POST', { kind: 'kit', recipeId, receivedOn: inDays(2), quantity: 1 });
+  await assertUsesTrout();
+  const box = await json('/api/meal-kits', 'POST', { kind: 'kit', recipeId, receivedOn: today, quantity: 1 });
+  assert.deepEqual(await suggestions(), []);
+  await json(`/api/meal-kits/${box.id}/done`, 'POST', { count: 1 });
+  await assertUsesTrout();
+});
+
+test('pantry ideas suggest occasion food and can plan the recipe without claiming it', async () => {
+  const { json } = fixture();
+  const occasion = await json('/api/lists', 'POST', { name: 'Picnic', kind: 'todo', purpose: 'pantry', startsOn: today, endsOn: inDays(3) });
+  const [cheese] = await json(`/api/lists/${occasion.id}/items`, 'POST', [{ title: 'Goat cheese', dueDate: today }]);
+  const recipe = await json('/api/recipes', 'POST', { name: 'Goat cheese salad', ingredients: [{ name: 'Goat cheese' }] });
+  const ideas = await json(`/api/pantry/suggestions?listId=${occasion.id}`);
+  assert.deepEqual(ideas.suggestions.map((suggestion: any) => suggestion.recipe.id), [recipe.id]);
+  const [suggested] = ideas.suggestions;
+  assert.deepEqual(suggested.uses.map((item: PantryItem) => item.id), [cheese.id]);
+  assert.deepEqual(ideas.unmatched, []);
+  const plan = await json('/api/meals', 'POST', { date: today, slot: 'dinner', recipeId: recipe.id, pantryItemIds: [cheese.id] });
+  assert.equal(plan.recipeId, recipe.id);
+  assert.equal(plan.pantryItems, undefined);
 });
