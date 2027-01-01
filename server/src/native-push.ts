@@ -7,8 +7,9 @@ import { gatewayForToken, sendGateway, type GatewayKind, type PushGatewayEnv } f
 
 export type NativeAlert = { title: string; body: string; url?: string; tag?: string };
 /** `undeliverable`: nothing was sent and retrying can't help: the token has no usable push gateway
- * credential (its enrollment failed or it expired). The device must register again. */
-export type NativePushResult = { ok: boolean; gone: boolean; undeliverable?: true; refused?: true };
+ * credential (its enrollment failed or it expired). The device must register again.
+ * `uncertain`: the transport may have accepted the push even though no confirmation came back. */
+export type NativePushResult = { ok: boolean; gone: boolean; undeliverable?: true; refused?: true; uncertain?: true };
 export type NativePushRequest =
   | { type: 'sealed-alert' | 'sealed-background'; token: string; sealed: Envelope }
   | { type: 'sealed-liveactivity'; token: string; aps: Record<string, unknown>; priority: 5 | 10 }
@@ -109,6 +110,7 @@ export async function sendNativeLiveActivity(
   rowId?: string,
   /** The card's attributes, for an update or end: sealed for a phone with a key, sent to no one else. */
   card?: Record<string, unknown>,
+  requireSealing = false,
 ): Promise<NativePushResult> {
   try {
     // Pre-upgrade tokens have no fingerprint. Scheduled sends always supply their row ID.
@@ -143,7 +145,10 @@ export async function sendNativeLiveActivity(
         const result = await deliver(env, { type: 'sealed-liveactivity', token, priority, aps: neutralActivity(aps, sealed) });
         if (!result.refused) return result;
       }
+      if (requireSealing) return failed;
       aps = neutralActivity(aps, null);
+    } else if (requireSealing) {
+      return failed;
     } else if (dest?.alert_key != null && aps.event === 'start') {
       // The ordinary medicine reminder already goes to this phone's alert token.
       if ((aps.attributes as { kind?: string })?.kind === 'medication') return { ok: true, gone: false };
@@ -162,7 +167,7 @@ export async function sendNativeLiveActivity(
     }
     return await deliver(env, { type: 'liveactivity', token, aps, priority });
   } catch {
-    return failed;
+    return { ...failed, uncertain: true };
   }
 }
 

@@ -23,15 +23,15 @@ const TokenSchema = z
     token: z.string().regex(/^[0-9a-f]{16,400}$/i).openapi({ description: 'The APNs token, hex. Never returned or logged' }),
     activity: z.string().min(1).max(300).optional().openapi({ description: "An update token's activity, as the app names it: 'leaveBy:<event id>@<start>'" }),
     endsAt: z.string().datetime({ offset: true }).optional().openapi({ description: "An update token's activity: when the server should end it" }),
-    preferences: z.object({ events: z.boolean().default(false), leaveBy: z.boolean().default(true), medications: z.boolean().default(false), medicationNames: z.boolean().default(false), kidDoses: z.boolean().default(false) }).strict().optional().openapi({ description: 'Start token only: per-device capabilities and opt-ins. events enables scheduling of personally followed events; old registrations default off. kidDoses requires a parent device.' }),
+    preferences: z.object({ events: z.boolean().default(false), leaveBy: z.boolean().default(true), medications: z.boolean().default(false), medicationNames: z.boolean().default(false), kidDoses: z.boolean().default(false), medicationPerPerson: z.boolean().optional() }).strict().optional().openapi({ description: 'Start token only: per-device capabilities and opt-ins. events enables scheduling of personally followed events; old registrations default off. kidDoses requires a parent device. medicationPerPerson opts into separate medicine activities on a phone with a Live Activity key.' }),
     encryption: PhoneKey.nullable().optional(),
     gateway: GatewayInput.nullable().optional(),
   })
   .strict()
   .openapi('LiveActivityToken');
 
-// A device legitimately has one push-to-start token and a few running activities (iOS allows about
-// five at once); more than this is a client making up activity names, so the oldest are dropped.
+// Bound storage to one push-to-start token and room for multiple running activities.
+// iOS enforces its own, variable capacity.
 const MAX_TOKENS_PER_DEVICE = 8;
 
 const aad = (id: string) => `live-activity-token:${id}`;
