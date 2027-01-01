@@ -4,7 +4,9 @@ Each person's own place for their days: their [check-in questions](snapshot.md#c
 
 A parent can turn off **Check-ins & journal** in **Settings → General** (tap **Change** under **Features**). That hides check-in questions and points, goal checks, the energy battery, journals and Insights everywhere and stops their notifications; nothing is deleted. See [Features](../settings/general.md#features).
 
-Open it with **Journal** in the menu on a person's own device (under **More** on a phone), **Open the journal** on their [profile](profiles.md), or by tapping the evening goal check push.
+On a person's own device, tap **Journal** (the notebook and pen icon) in the menu. Look under
+**More** if it isn't visible. You can also use **Open the journal** on their [profile](profiles.md)
+or tap the evening goal check push.
 
 Use **Back** at the top to return to the screen you opened the journal from. Your browser's
 Back button and the app's Back button work too. A direct link uses Home as the fallback for
