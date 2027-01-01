@@ -372,3 +372,21 @@ test('exact event wake starts a followed activity without maintenance and does n
   await host.reminders(new Date('2030-03-04T15:45:01Z'));
   assert.equal(f.sent.filter(aps => aps.event === 'start').length, 1);
 });
+
+test('event activities: a phone with a key gets the start’s attributes sealed into every update', async () => {
+  const f = await setup();
+  const { announcement, openSealed } = await import('./phone-key.ts');
+  const sent: any[] = [];
+  f.env.NATIVE_PUSH_SEND = async (r) => { sent.push(r); return { ok: true, gone: false }; };
+  const opened = async () => { assert.equal(sent.at(-1).type, 'sealed-liveactivity'); return (await openSealed(sent.at(-1).aps['content-state'].sealed.c)).aps; };
+  await f.json(`/api/events/${f.event.id}/follow`, 'PUT', { enabled: true }, f.phone.key);
+  await f.json('/api/live-activities/tokens', 'PUT', { kind: 'start', token: 'ab'.repeat(32), encryption: announcement, preferences: { events: true, leaveBy: false } }, f.phone.key);
+  await runEventLiveActivities(f.env, new Date('2030-03-04T15:45:00Z'));
+  const start = await opened();
+  await f.db.prepare("INSERT INTO live_activity_tokens(id,device,api_key_id,kind,activity,token,created_at) VALUES(?,?,?,'update',?,?,?)")
+    .bind('update', `key:${f.phone.id}`, f.phone.id, start.attributes.activity, await seal(f.env, 'cd'.repeat(32), 'live-activity-token:update'), '2030-03-04T15:46:00Z').run();
+  await runEventLiveActivities(f.env, new Date('2030-03-04T16:05:00Z'));
+  const update = await opened();
+  assert.equal(update.event, 'update');
+  assert.deepEqual(update.attributes, start.attributes);
+});

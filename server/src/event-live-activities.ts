@@ -51,12 +51,12 @@ export async function runEventLiveActivities(env: Env, now = new Date(), readPla
     // Medicine settings and start-token renewals must not create a new event start claim.
     // An explicit follow choice has its own revision in the activity identity.
     const claimKey = async (activity: string) => `ela:${await sha256Hex(`${device}:${owner ?? ''}:${activity}`)}`;
-    const send = async (row: (typeof rows)[number], aps: Record<string, unknown>) => {
+    const send = async (row: (typeof rows)[number], aps: Record<string, unknown>, card?: Record<string, unknown>) => {
       const r = await sendNativeLiveActivity(
         env,
         await unseal(env, row.token, `live-activity-token:${row.id}`),
         { timestamp: unixSeconds(now.getTime()), ...aps },
-        10, row.id,
+        10, row.id, card,
       );
       if (r.gone)
         await db
@@ -108,6 +108,7 @@ export async function runEventLiveActivities(env: Env, now = new Date(), readPla
       done: false,
       event: next,
     };
+    const attributes = { kind: 'event', name: 'Event', eventId: next.eventId, activity: next.activity };
     const hash = await sha256Hex(JSON.stringify(content)),
       current = rows.find((r) => r.kind === 'update' && r.activity === next.activity);
     if (current) {
@@ -116,7 +117,7 @@ export async function runEventLiveActivities(env: Env, now = new Date(), readPla
         event: 'update',
         'content-state': content,
         'stale-date': unixSeconds(Date.parse(next.endsAt)),
-      });
+      }, attributes);
       if (r.ok)
         await db
           .prepare('UPDATE live_activity_tokens SET state_hash=?,ends_at=? WHERE id=? AND token=?')
@@ -137,7 +138,7 @@ export async function runEventLiveActivities(env: Env, now = new Date(), readPla
       const r = await send(start, {
         event: 'start',
         'attributes-type': 'KinwallActivityAttributes',
-        attributes: { kind: 'event', name: 'Event', eventId: next.eventId, activity: next.activity },
+        attributes,
         'content-state': content,
         'stale-date': unixSeconds(Date.parse(next.endsAt)),
         alert: { title: next.title, body: headline },

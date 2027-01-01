@@ -201,3 +201,21 @@ test('a phone with only an alert key gets one medicine alert and legacy activity
    assert.match(JSON.stringify(sent[0].aps['content-state']), /Still time for Sam/);
  }
 });
+
+test('a phone with a key gets the start’s attributes sealed into every update', async t => {
+ const f = await fixture(t);
+ const { announcement, openSealed } = await import('./phone-key.ts');
+ const sent: NativePushRequest[] = [];
+ f.env.NATIVE_PUSH_SEND = async r => { sent.push(r); return { ok: true, gone: false }; };
+ const opened = async () => { const r = sent.at(-1)!; assert.equal(r.type, 'sealed-liveactivity'); return (await openSealed((r as any).aps['content-state'].sealed.c)).aps; };
+ await f.json('/api/live-activities/tokens', 'PUT', { kind: 'start', token: START, encryption: announcement, preferences: { leaveBy: false, medications: true } }, f.phone.key);
+ await f.tick('08:00');
+ const start = await opened();
+ assert.equal(start.attributes.dose.medicationId, f.med.id);
+ assert.equal(start.alert, undefined);
+ await f.json('/api/live-activities/tokens', 'PUT', { kind: 'update', token: UPDATE, activity: start.attributes.activity, endsAt: at('20:00').toISOString() }, f.phone.key);
+ await f.tick('14:00');
+ const update = await opened();
+ assert.equal(update.event, 'update');
+ assert.deepEqual(update.attributes, start.attributes);
+});
