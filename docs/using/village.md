@@ -21,7 +21,7 @@ When two families you can see go by the same name (yours included, ignoring capi
 3. They tap **Join their village** and confirm the name other families see if asked. Their Kinwall uses the code and gets a key that lets it send to yours, and nothing else. They see “Waiting for them to confirm”.
 4. You see "Used your invite" (and a note in the bell). Tap **Confirm and invite back**. Your Kinwall uses the invite back their Kinwall sent with the code, and gets its own key for theirs. Now the link works both ways. Until you confirm, nothing is shared.
 
-Opening or copying an invite leaves it available to use. If you open your own link while signed in, you can copy it to send to the other family.
+Opening or copying an invite leaves it available to use. If you open your own link while signed in, you can copy it to send to the other family. Tap **Open my Kinwall** to return to **Settings → Family → Village**.
 
 Tap a family to **Remove** them (their groups leave your calendar, and they leave yours) or **Block** them (they can't use an invite from you again until you remove the block). Access ends right away. If you're both in a group another family runs, a removed family still sees what you share there; block them to hide those groups. Kinwall retries an encrypted removal notice for seven days, then drops it. The other family’s Kinwall may keep what it already received; a saved copy cannot be recalled.
 
