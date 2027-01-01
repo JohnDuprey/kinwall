@@ -175,3 +175,29 @@ test('an old activity the server can no longer reach does not block the next dos
  await f.tick('09:00');
  assert.deepEqual(f.sent.slice(before).map(s=>s.aps.event),['start'],'nothing holds back the next dose');
 });
+
+test('a phone with only an alert key gets one medicine alert and legacy activity updates', async t => {
+ const f = await fixture(t);
+ const { announcement } = await import('./phone-key.ts');
+ const { runMedicineReminders } = await import('../src/notify.ts');
+ const { medicineActivityId } = await import('../src/medicine-live-activities.ts');
+ const sent: NativePushRequest[] = [];
+ f.env.NATIVE_PUSH_SEND = async r => { sent.push(r); return { ok: true, gone: false }; };
+ await f.json('/api/push/native', 'PUT', { token: 'ef'.repeat(32), encryption: announcement }, f.phone.key);
+ await f.register();
+
+ await runMedicineReminders(f.env, at('08:00'));
+ assert.deepEqual(sent.map(r => r.type), ['sealed-alert']);
+
+ const activity = await medicineActivityId(f.med.id, '2030-03-04', '08:00', false, at('20:00').getTime());
+ mock.timers.setTime(at('14:00').getTime());
+ sent.length = 0;
+ await f.json('/api/live-activities/tokens', 'PUT', { kind: 'update', token: UPDATE, activity, endsAt: at('20:00').toISOString() }, f.phone.key);
+ await f.tick('14:00');
+ assert.equal(sent.length, 1);
+ assert.equal(sent[0].type, 'liveactivity');
+ if (sent[0].type === 'liveactivity') {
+   assert.equal(sent[0].aps.event, 'update');
+   assert.match(JSON.stringify(sent[0].aps['content-state']), /Still time for Sam/);
+ }
+});

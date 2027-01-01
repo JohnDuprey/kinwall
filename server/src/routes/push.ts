@@ -75,7 +75,7 @@ async function ownsOrAdmin(c: Context<{ Bindings: Env }>, row: PushSubRow): Prom
 
 // Check the current rows inside the same transaction as the transfer and upsert.
 const phoneUpdate = `phone_key=CASE WHEN ? THEN excluded.phone_key ELSE phone_key END,
-  auth=CASE WHEN endpoint=excluded.endpoint THEN auth ELSE excluded.auth END,
+  auth=CASE WHEN endpoint=excluded.endpoint AND auth IS NOT ? THEN auth ELSE excluded.auth END,
   endpoint=excluded.endpoint,device_name=excluded.device_name,member_ids=excluded.member_ids,prefs=excluded.prefs`;
 
 function phoneGatewayUpdate(preserve: boolean, ...columns: string[]) {
@@ -85,17 +85,25 @@ function phoneGatewayUpdate(preserve: boolean, ...columns: string[]) {
 }
 
 async function savePhone(
-  db: Env['DB'], id: string, endpoint: string, announced: z.infer<typeof PhoneKey> | null | undefined,
+  db: Env['DB'], id: string, endpoint: string,
   upsert: (guard: string, params: unknown[]) => KinwallStatement,
 ) {
-  const guard = '(? OR NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE id=? AND endpoint<>? AND phone_key IS NOT NULL))';
-  const params = [Number(announced !== null), id, endpoint];
+  const params = [endpoint, id];
   const [, saved] = await db.batch<PushSubRow>([
-    db.prepare(`DELETE FROM push_subscriptions WHERE endpoint=? AND id<>? AND (? OR phone_key IS NULL) AND ${guard}`)
-      .bind(endpoint, id, Number(!!announced), ...params),
-    upsert(`${guard} AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint=? AND id<>?)`, [...params, endpoint, id]),
+    db.prepare('DELETE FROM push_subscriptions WHERE endpoint=? AND id<>? AND phone_key IS NULL').bind(...params),
+    upsert('NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint=? AND id<>?)', params),
   ]);
   return saved.results[0];
+}
+
+// Keep a working ciphertext stable for retries. A resumed app can repair its own token
+// if the server no longer has the family key that encrypted it.
+async function phoneAuth(env: Env, existing: PushSubRow | null, endpoint: string, token: string, id: string) {
+  const previous = existing?.endpoint === endpoint ? existing.auth : null;
+  if (previous?.startsWith('v1:') && await decrypt(env, previous, id).catch(() => null) === token) {
+    return { auth: previous, unreadableAuth: null };
+  }
+  return { auth: await encrypt(env, token, id), unreadableAuth: previous };
 }
 
 pushRoutes.openapi(createRoute({
@@ -128,23 +136,22 @@ pushRoutes.openapi(createRoute({
   const kid = await deviceOwner(c);
   const prefs = { ...DEFAULT_PUSH_PREFS, ...(existing ? JSON.parse(existing.prefs) : {}), eventReminders: false };
   const memberIds = JSON.stringify(kid ? [kid] : existing ? parseMemberIds(existing.member_ids) : []);
+  const { auth, unreadableAuth } = await phoneAuth(c.env, existing, endpoint, token, id);
   // The app re-registers on every resume: when nothing changed, answer without writing (hosted
   // pays per row written and re-plans reminders after any write).
-  if (announced !== null && existing && existing.phone_key === phone.value && existing.endpoint === endpoint && existing.device_name === body.deviceName && existing.prefs === JSON.stringify(prefs)
+  if (unreadableAuth === null && announced !== null && existing && existing.phone_key === phone.value && existing.endpoint === endpoint && existing.device_name === body.deviceName && existing.prefs === JSON.stringify(prefs)
     && JSON.stringify(parseMemberIds(existing.member_ids)) === memberIds && await sameGateway(c.env, existing, body.gateway, gatewayExpiresAt)) {
     return c.json({ ...phone.reply, ...await nativePushStatus(c.env, token, 'alert'), subscription: toApi(existing) }, 200);
   }
-  // The same physical phone may sign in again. Move its token out of the previous sign-in so
-  // it cannot receive two copies, or continue receiving the previous person's notifications.
-  const auth = existing?.endpoint === endpoint ? existing.auth : await encrypt(c.env, token, id);
-  const row = await savePhone(c.env.DB, id, endpoint, announced, (guard, params) =>
+  // A legacy token can move to a fresh sign-in without carrying over the previous preferences.
+  const row = await savePhone(c.env.DB, id, endpoint, (guard, params) =>
     c.env.DB.prepare(`INSERT INTO push_subscriptions (id,phone_key,api_key_id,oauth_grant_id,endpoint,p256dh,auth,device_name,member_ids,prefs,created_at,gateway_credential,gateway_expires_at)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard}
       ON CONFLICT(id) DO UPDATE SET ${phoneUpdate},${phoneGatewayUpdate(body.gateway === undefined, 'gateway_credential', 'gateway_expires_at')}
       RETURNING *`)
       .bind(id, phone.value, keyId, grant, endpoint, '', auth, body.deviceName,
         memberIds, JSON.stringify(prefs), existing?.created_at ?? new Date().toISOString(), gatewayCredential, gatewayExpiresAt,
-        ...params, Number(announced !== undefined)));
+        ...params, Number(announced !== undefined), unreadableAuth));
   if (!row) return c.json({ error: 'Different device' }, 403);
   return c.json({ ...phone.reply, ...await nativePushStatus(c.env, token, 'alert'), subscription: toApi(row) }, 200);
 });
@@ -183,15 +190,14 @@ pushRoutes.openapi(createRoute({
   if (!phone) return c.json({ error: 'Invalid public key' }, 400);
   const kid = await deviceOwner(c);
   const prefs = { ...DEFAULT_PUSH_PREFS, ...(existing ? JSON.parse(existing.prefs) : {}), eventReminders: false };
-  const auth = existing?.endpoint === endpoint ? existing.auth : await encrypt(c.env, token, id);
+  const { auth, unreadableAuth } = await phoneAuth(c.env, existing, endpoint, token, id);
   const keepGateway = gateway === undefined && existing?.endpoint === endpoint;
   const gatewayCredential = gateway ? await encrypt(c.env, gateway.credential, gatewayAad(id)) : keepGateway ? existing.gateway_credential : null;
   const gatewayExpiresAt = gateway ? gatewayExpiry : keepGateway ? existing.gateway_expires_at : null;
   const gatewayFingerprint = gateway ? await sha256Hex(gateway.credential) : keepGateway ? existing.gateway_fingerprint : null;
   const gatewayServer = gateway ? await fcmOrigin(c.env) : keepGateway ? existing.gateway_server : null;
-  // Token renewal is an upsert of the same device, not a reset of its choices. Signing in
-  // again transfers the destination away from the previous person without copying their prefs.
-  const row = await savePhone(c.env.DB, id, endpoint, announced, (guard, params) =>
+  // Token renewal preserves this device's choices.
+  const row = await savePhone(c.env.DB, id, endpoint, (guard, params) =>
     c.env.DB.prepare(`INSERT INTO push_subscriptions (id,phone_key,api_key_id,oauth_grant_id,endpoint,p256dh,auth,device_name,member_ids,prefs,created_at,gateway_credential,gateway_expires_at,gateway_fingerprint,gateway_server)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${guard}
       ON CONFLICT(id) DO UPDATE SET ${phoneUpdate},${phoneGatewayUpdate(gateway === undefined, 'gateway_credential', 'gateway_expires_at', 'gateway_fingerprint', 'gateway_server')}
@@ -199,7 +205,7 @@ pushRoutes.openapi(createRoute({
       .bind(id, phone.value, keyId, grant, endpoint, '', auth, deviceName,
         JSON.stringify(kid ? [kid] : existing ? parseMemberIds(existing.member_ids) : []), JSON.stringify(prefs),
         existing?.created_at ?? new Date().toISOString(), gatewayCredential, gatewayExpiresAt, gatewayFingerprint, gatewayServer,
-        ...params, Number(announced !== undefined)));
+        ...params, Number(announced !== undefined), unreadableAuth));
   if (!row) return c.json({ error: 'Different device' }, 403);
   return c.json({ ...phone.reply, ...await androidPushStatus(c.env, token), subscription: toApi(row) }, 200);
 });

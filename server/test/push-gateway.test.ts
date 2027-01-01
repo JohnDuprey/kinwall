@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { unseal } from '../src/crypto.ts';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import { createApiKey, sha256Hex } from '../src/auth.ts';
@@ -177,7 +178,13 @@ test('self-hosted gateway: medicine failures retry per destination, and taken do
   setStatus(503);
   await runNotifications(env, new Date('2030-03-04T08:01:00Z'));
   assert.equal(calls.filter(c => c.url.endsWith('/send')).length, 1);
-  assert.ok((await DB.prepare('SELECT payload FROM push_retries').first<any>()).payload.startsWith('enc:v1:'));
+  const retry = (await DB.prepare('SELECT id,payload FROM push_retries').first<{ id: string; payload: string }>())!;
+  assert.ok(retry.payload.startsWith('enc:v1:'));
+  const { payload } = JSON.parse(await unseal(env, retry.payload, `push-retry:${retry.id}`));
+  assert.deepEqual(payload, {
+    title: "Time for Sam's medicine", body: 'Tap to mark it taken.',
+    url: `/#/medications/${sam.id}`, tag: `med:${sam.id}`,
+  });
   setStatus(200);
   await runNotifications(env, new Date('2030-03-04T08:06:00Z'));
   assert.equal(calls.filter(c => c.url.endsWith('/send')).length, 2);
