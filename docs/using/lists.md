@@ -226,6 +226,8 @@ You can also shop at **Any store**: nothing is tied to one store's layout, so th
 
 ## Shopping mode
 
+Add something to the list before starting shopping mode. On an empty list, **Shop** stays visible with “Add something to shop for first.” Links, Siri and shortcuts open the list with the same explanation. Items that are all ticked still count. A trip already in progress stays on if its list becomes empty, so you can add items in the store.
+
 Shopping mode is the list and nothing else, for your phone in the store: no header, no tab bar, no list settings.
 
 * Tap **Shop** on a shopping list and pick the store (or **Any store**); with only one store it starts there straight away.

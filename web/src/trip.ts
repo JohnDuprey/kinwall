@@ -113,3 +113,8 @@ export function tripStoreFor(name: string | null, stores: string[]): string | nu
   if (n === 'any') return ANY_STORE
   return stores.find(s => s.toLowerCase() === n) ?? null
 }
+
+/** Only block a new trip after this list has loaded. Existing trips can stay empty. */
+export function shoppingStartBlocked(detail: { list: { id: string; kind: string }; items: unknown[] } | null, listId: string, trip: string | null): boolean {
+  return !trip && detail?.list.id === listId && detail.list.kind === 'shopping' && detail.items.length === 0
+}
