@@ -1,3 +1,4 @@
+import { OPEN_PANTRY, PLANNED_FOR } from './meal-pantry.ts';
 // The pantry: what food the family has, on pantry lists (to-do lists with purpose 'pantry', 0143). An item's due_date
 // is its use-by date and its category is where it's kept (Fridge, Freezer, Pantry...). This module
 // reads what's expiring and ranks the family's recipes by how much of it they use up. Pure matching
@@ -59,21 +60,22 @@ export const isStaple = (name: string) => STAPLES.has((name.normalize('NFKC').to
 
 export type PantryItem = {
   id: string; listId: string; listName: string; title: string; quantity: string | null
+  plannedFor?: string; memberId?: string | null; listMemberIds?: string[]; occasion?: boolean;
   kept: string | null; useBy: string | null; gotOn: string | null; daysLeft: number | null; status: UseByStatus | null
 };
-type ItemRow = { id: string; list_id: string; list_name: string; title: string; quantity: string | null; category: string | null; due_date: string | null; got_on: string | null };
+type ItemRow = { planned_for: string | null; member_id: string | null; member_ids: string; starts_on: string | null; id: string; list_id: string; list_name: string; title: string; quantity: string | null; category: string | null; due_date: string | null; got_on: string | null };
 
 /** Every open item on the (unarchived) pantry lists, or one list's, soonest use-by first, then A-Z. */
 export async function readPantry(db: KinwallDb, today: string, listId?: string): Promise<PantryItem[]> {
   const { results } = await db.prepare(
-    `SELECT li.id, li.list_id, l.name AS list_name, li.title, li.quantity, li.category, li.due_date, li.got_on
+    `SELECT li.id, li.list_id, l.name AS list_name, li.title, li.quantity, li.category, li.due_date, li.got_on, li.member_id, l.member_ids, l.starts_on, ${PLANNED_FOR} AS planned_for
        FROM list_items li JOIN lists l ON l.id = li.list_id
-      WHERE l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND li.done = 0 AND (?1 IS NULL OR l.id = ?1)`,
+      WHERE ${OPEN_PANTRY} AND (?1 IS NULL OR l.id = ?1)`,
   ).bind(listId ?? null).all<ItemRow>();
   return results
     .map((r) => {
       const when = expiryStatus(r.due_date, today);
-      return { id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, quantity: r.quantity, kept: r.category, useBy: r.due_date, gotOn: r.got_on, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null };
+      return { ...(r.planned_for ? { plannedFor: r.planned_for } : {}), memberId: r.member_id, listMemberIds: JSON.parse(r.member_ids), occasion: !!r.starts_on, id: r.id, listId: r.list_id, listName: r.list_name, title: r.title, quantity: r.quantity, kept: r.category, useBy: r.due_date, gotOn: r.got_on, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null };
     })
     .sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
 }
@@ -104,10 +106,9 @@ export function rankRecipes(recipes: Recipe[], pantry: PantryItem[], expiring: P
     const seen = new Set<string>();
     for (const ing of recipe.ingredients) {
       // Assumed on hand, and never matched: "Peppers" aren't the pepper in "salt and pepper".
-      if (isStaple(ing.name)) continue;
+      if (isStaple(ing.name) || ing.qualifier === KIT_QUALIFIER) continue;
       const found = ordered.filter((i) => foodMatches(i.title, ing.name));
-      // Nothing to buy for what ships in a meal kit.
-      if (!found.length) { if (ing.qualifier !== KIT_QUALIFIER && !missing.includes(ing.name)) missing.push(ing.name); continue; }
+      if (!found.length) { if (!missing.includes(ing.name)) missing.push(ing.name); continue; }
       // One item per ingredient (two packs of chicken don't make the curry count twice), one ingredient per item.
       const item = found.find((i) => !seen.has(i.id));
       if (!item) continue;
@@ -130,9 +131,11 @@ export function rankRecipes(recipes: Recipe[], pantry: PantryItem[], expiring: P
 export async function pantrySuggestions(db: KinwallDb, today: string, opts: { days: number; limit: number; listId?: string }) {
   const pantry = await readPantry(db, today, opts.listId);
   const expiring = expiringWithin(pantry, opts.days);
-  const suggestions = expiring.length ? rankRecipes(await readRecipes(db, { kind: 'meal' }), pantry, expiring).slice(0, opts.limit) : [];
+  const available = pantry.filter(i => !i.plannedFor && !i.occasion);
+  const eligible = expiringWithin(available, opts.days);
+  const suggestions = opts.limit > 0 && eligible.length ? rankRecipes(await readRecipes(db, { kind: 'meal' }), available, eligible).slice(0, opts.limit) : [];
   const used = new Set(suggestions.flatMap((s) => s.uses.map((u) => u.id)));
-  return { today, days: opts.days, expiring, suggestions, unmatched: expiring.filter((i) => !used.has(i.id)) };
+  return { today, days: opts.days, expiring, suggestions, unmatched: eligible.filter((i) => !used.has(i.id)) };
 }
 
 // Occasions (docs/using/lists.md "Set aside for an occasion"): a pantry list with a rough date range

@@ -52,3 +52,6 @@ export function expiryShort(item: Pick<PantryItem, 'useBy' | 'daysLeft' | 'statu
 export function pantryOfferAt(s: { pantryAtCheckout?: boolean; pantryAtCheckoutStores?: Record<string, boolean> }, store: string | null): boolean {
   return (store ? s.pantryAtCheckoutStores?.[store] : undefined) ?? s.pantryAtCheckout !== false
 }
+
+export const plannedForLabel = (date: string) =>
+  t('Planned for {day}', { day: formatDate(new Date(`${date}T12:00:00`), { weekday: 'short', month: 'short', day: 'numeric' }) })

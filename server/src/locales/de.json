@@ -56,6 +56,8 @@
   "Drizzle": "Nieselregen",
   "Due today: {list}": "Heute fällig: {list}",
   "Eating there": "Vor Ort essen",
+  "error|Choose one pantry action at a time.": "Wähle jeweils nur eine Aktion für den Vorrat.",
+  "error|This food changed. Refresh and try again.": "Dieses Lebensmittel wurde geändert. Aktualisiere die Ansicht und versuche es erneut.",
   "Every sticker pack": "Alle Stickerpakete",
   "Feeling {feeling}": "Gefühl: {feeling}",
   "Felt great or good less often on days with chores done": "An Tagen mit erledigten Aufgaben seltener super oder gut gefühlt",

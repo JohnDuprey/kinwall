@@ -63,6 +63,8 @@
   "Drizzle": "Llovizna",
   "Due today: {list}": "Para hoy: {list}",
   "Eating there": "Comer allí",
+  "error|Choose one pantry action at a time.": "Elige una sola acción de despensa a la vez.",
+  "error|This food changed. Refresh and try again.": "Este alimento cambió. Actualiza la página e inténtalo de nuevo.",
   "Every sticker pack": "Todos los paquetes de pegatinas",
   "Feeling {feeling}": "Estado de ánimo: {feeling}",
   "Felt great or good less often on days with chores done": "Se sintió bien o muy bien con menor frecuencia los días con tareas completadas",

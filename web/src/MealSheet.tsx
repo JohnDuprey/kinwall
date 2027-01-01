@@ -17,17 +17,19 @@ import { t, tm } from './i18n.ts'
 import { MEAL_SLOTS, mealCooks, SLOT_LABEL, SLOT_WORD, isOrderNight, mealDayLabel, minutesLabel, recipeTime, recipeTypeLabel, servingsLabel, startBy, statusLabel, swapCandidates, swapWindow } from './meal-date.ts'
 import RecipeSelector from './RecipeSelector.tsx'
 import { mainDish } from './recipe-search.ts'
-import type { Meal, MealInput, MealKind, MealSlot, MealStatus, OrderType, Recipe, Restaurant } from './meal-types.ts'
+import type { Meal, MealInput, MealKind, MealPantryFood, MealSlot, MealStatus, OrderType, Recipe, Restaurant } from './meal-types.ts'
 import type { Me } from './types.ts'
 import PickField, { Choose } from './PickField.tsx'
 import { pickSummary } from './pick.ts'
 import { OrderSheet, OrderSummary, useMealRestaurant } from './Orders.tsx'
 import { ORDER_TYPE_LABEL } from './orders.ts'
 import { Face } from './Face'
+import { PantryFoodLabel, PantryReview } from './PantryReview.tsx'
+import { pantryLinkEdit, reviewedPantryFood } from './pantry-meal-flow.ts'
 import { everyoneWord } from './family.ts'
 
 /** Where a new meal starts. recipe, restaurant or title (a poll's winner: Polls.tsx) also prefill an existing meal. */
-export type MealDraft = { date: string; slot: MealSlot; recipe?: Recipe; restaurant?: Restaurant; title?: string; readyId?: string }
+export type MealDraft = { date: string; slot: MealSlot; recipe?: Recipe; restaurant?: Restaurant; title?: string; readyId?: string; pantryItems?: MealPantryFood[] }
 
 /** Small overlapping avatars of who's eating (planner card, Board, meal sheet). */
 export function EaterAvatars({ ids, members, label }: { ids: string[]; members: Member[]; label?: string }) {
@@ -43,7 +45,11 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
   me?: Me | null; startOrders?: boolean // a link from "Ask for orders" opens the order sheet over it
   onClose: () => void; onSaved: (saved?: Meal) => void; onRecipe: (recipe: Recipe) => void; onChanged?: () => void // onChanged: orders changed (the sheet stays open)
 }) {
-  const { members, settings, toast } = useApp()
+  const { members, settings, toast, parentDevice, meMemberId, reloadCore } = useApp()
+  const kid = parentDevice ? null : meMemberId
+  const [removedFood, setRemovedFood] = useState<string[]>([])
+  const [reviewMeal, setReviewMeal] = useState<Meal | null>(null)
+  const pantryEnabled = settings.features.lists && settings.features.meals
   const dialog = useDialog()
   const formId = useId()
   const [draft, setDraft] = useState<MealInput>(() => ({
@@ -96,15 +102,28 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
     setRefreshRecipe(false); setPicking(false)
   }
   const update = <K extends keyof MealInput>(key: K, value: MealInput[K]) => setDraft(d => ({ ...d, [key]: value }))
+  const changedFood = meal
+    ? draft.mealKind !== meal.mealKind || draft.recipeId !== meal.recipeId || (meal.mealKind === 'freeform' && draft.title.trim() !== meal.title)
+    : draft.mealKind !== (initial.recipe ? 'recipe' : 'freeform') || draft.recipeId !== (initial.recipe?.id ?? null)
+  const pantryItems = pantryEnabled && !changedFood && draft.mealKind !== 'dining_out'
+    ? (meal?.pantryItems ?? initial.pantryItems ?? []).filter(i => !removedFood.includes(i.id)) : []
+  const finishSave = (saved: Meal) => { toast(t('Meal saved')); onSaved(saved) }
   const save = async () => {
     if (!canUpdate) return
     if (admin && (!draft.title.trim() || (draft.mealKind === 'recipe' && !snapshot))) { setError(draft.mealKind === 'recipe' && !snapshot ? t('Pick a recipe first.') : t('Give the meal a name first.')); return }
     setBusy(true); setError('')
     try {
-      const body = { ...draft, title: draft.title.trim(), recipeId: draft.mealKind === 'recipe' ? draft.recipeId : null }
-      const saved = meal ? await api.updateMeal(meal.id, admin ? { ...body, ...(refreshRecipe ? { refreshRecipe: true } : {}) } : { notes: draft.notes, status: draft.status })
-        : await api.createMeal(body)
-      toast(t('Meal saved')); onSaved(saved)
+      const linkEdit = pantryEnabled && !changedFood ? pantryLinkEdit(pantryItems, meal ? (meal.pantryItems ?? []) : undefined) : {}
+      const body = { ...draft, ...linkEdit, title: draft.title.trim(), recipeId: draft.mealKind === 'recipe' ? draft.recipeId : null }
+      const statusEdit = { ...(pantryItems.length && meal?.status === 'planned' && draft.status === 'prepared' ? { reviewPantry: true } : {}) }
+      const saved = meal ? await api.updateMeal(meal.id, admin ? { ...body, ...statusEdit, ...(refreshRecipe ? { refreshRecipe: true } : {}) }
+        : { notes: draft.notes, status: draft.status, ...statusEdit }) : await api.createMeal(body)
+      if (!meal && body.pantryItemIds?.length && (saved.pantryItems?.length ?? 0) < body.pantryItemIds.length) {
+        toast(t('Meal saved. Some food was no longer available to plan.'), true)
+        onSaved(saved)
+      } else if (saved.pantryReview && reviewedPantryFood(saved.pantryReview.items, kid).length) {
+        setReviewMeal(saved)
+      } else finishSave(saved)
     } catch (e) { setError(e instanceof Error ? e.message : t('Could not save meal.')) }
     finally { setBusy(false) }
   }
@@ -126,7 +145,18 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
   }
   const close = () => { if (!busy) onClose() }
   const showOrders = linkedMeal?.mealKind === 'dining_out' && !isOrderNight(linkedMeal)
-  return <Sheet title={meal ? admin ? t('Edit meal') : meal.title : t('Plan a meal')} onClose={close} dismissable={!busy} dirty={canUpdate ? 'auto' : false} actions={!choosing && canUpdate ? <button type="submit" form={formId} className="btn btn-primary" disabled={busy}>{busy ? t('Saving…') : meal ? t('Save') : t('Add meal')}</button> : undefined}>
+  const pantryField = pantryItems.length > 0 && <section className="field" aria-label={t('Food from the pantry')}>
+    <h3 className="meal-pantry-heading">{t('Food from the pantry')}</h3>
+    <ul className="meal-pantry-food">
+      {pantryItems.map(item => <li key={item.id}>
+        <PantryFoodLabel item={item} />
+        {admin && <button type="button" className="btn btn-secondary" disabled={busy}
+          aria-label={t('Remove {item} from the meal', { item: item.title })}
+          onClick={() => setRemovedFood(removed => [...removed, item.id])}>{t('Remove')}</button>}
+      </li>)}
+    </ul>
+  </section>
+  return <Sheet title={meal ? admin ? t('Edit meal') : meal.title : t('Plan a meal')} onClose={close} dismissable={!busy} dirty={canUpdate ? (removedFood.length > 0 || 'auto') : false} actions={!choosing && canUpdate ? <button type="submit" form={formId} className="btn btn-primary" disabled={busy}>{busy ? t('Saving…') : meal ? t('Save') : t('Add meal')}</button> : undefined}>
     {choosing ? <MealChooser recipes={recipes} slot={draft.slot} date={draft.date}
       onRecipe={recipe => { setDraft(d => ({ ...d, mealKind: 'recipe', recipeId: recipe.id, title: recipe.name, servings: recipe.defaultServings })); setChoosing(false) }}
       onOther={(kind, title) => { setDraft(d => ({ ...d, mealKind: kind, recipeId: null, title })); setChoosing(false) }} /> :
@@ -162,6 +192,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
             ]} /></div>
         </>}
         <div className="field"><label htmlFor={`${formId}-title`}>{draft.mealKind === 'dining_out' ? t('Place or meal name') : t('Meal name')}</label><input id={`${formId}-title`} type="text" required maxLength={200} placeholder={draft.mealKind === 'dining_out' ? t('Eating out, school cafeteria…') : t('What are we eating?')} value={draft.title} onChange={e => update('title', e.target.value)} /></div>
+        {pantryField}
         {/* Swapping is the usual edit, so it sits right under what the meal is. */}
         {swapRange && <div className="sheet-links"><button className="sheet-link" type="button" aria-haspopup="dialog" onClick={() => setSwapping(true)}><CalendarIcon /><span>{t('Swap with…')}<small>{t('Trade days with another meal this week')}</small></span><ChevronRight /></button></div>}
         <div className="meal-form-row">
@@ -183,6 +214,7 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
           : members.length > 0 && draft.servings > 0 && <p className="field-hint meal-eaters-hint">{!draft.eaterIds.length ? (draft.servings === 1 ? t('{servings}: pick who’s eating', { servings: servingsLabel(1) }) : t('{servings}: pick {n} people', { servings: servingsLabel(draft.servings), n: draft.servings })) : draft.eaterIds.length === draft.servings ? t('{n} of {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) }) : t('{n} selected for {servings}', { n: draft.eaterIds.length, servings: servingsLabel(draft.servings) })}</p>}
         {draft.mealKind === 'dining_out' && !draft.restaurantId && <div className="field"><label htmlFor={`${formId}-url`}>{t('Website (optional)')}</label><input id={`${formId}-url`} type="url" pattern="https?://.*" maxLength={2000} value={draft.sourceUrl ?? ''} onChange={e => update('sourceUrl', e.target.value || null)} /></div>}
       </fieldset> : <>
+        {pantryField}
         <p>{mealDayLabel(draft.date)} · {tm(SLOT_LABEL[draft.slot])}{draft.plannedTime ? ` · ${formatTime(draft.plannedTime)}` : ''}</p>
         <p>{draft.mealKind === 'dining_out' ? [t('Eating out'), draft.orderType && tm(ORDER_TYPE_LABEL[draft.orderType])].filter(Boolean).join(' · ') : `${servingsLabel(draft.servings)} · ${t('Cooking: {who}', { who: pickSummary(members.map(m => ({ value: m.id, label: m.name })), draft.cookIds ?? [], t('nobody yet')) })}`}</p>
         {draft.eaterIds.length > 0 && <p className="meal-eaters-row">{t('Eating')} <EaterAvatars ids={draft.eaterIds} members={members} /></p>}
@@ -192,10 +224,10 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
         {meal?.recipeSnapshot && <p className="field-hint">{t('The recipe is saved with this meal, so later recipe edits don’t change it.')}</p>}
         {admin && meal?.recipeSnapshot && selectedRecipe && !selectedRecipe.archived && draft.recipeId === meal.recipeId && <Switch checked={refreshRecipe} onChange={setRefreshRecipe} label={t('Refresh from the current recipe when saving')} disabled={busy} />}
       </section>}
-      {draft.mealKind !== 'recipe' && <p className="field-hint">{draft.mealKind === 'dining_out' ? t('Eating out doesn’t add anything to the grocery list.') : t('Only recipes add to the grocery list.')}</p>}
+      {draft.mealKind !== 'recipe' && !pantryItems.length && <p className="field-hint">{draft.mealKind === 'dining_out' ? t('Eating out doesn’t add anything to the grocery list.') : t('Only recipes add to the grocery list.')}</p>}
       {canUpdate ? <fieldset className="meal-fieldset meal-spaced" disabled={busy}>
         {/* On an order night the status locks everyone's orders: a grown-up's call (the server says so too). */}
-        {(admin || draft.mealKind !== 'dining_out') && !showOrders && <div className="field"><label htmlFor={`${formId}-status`}>{t('Status')}</label><Choose hideLabel label={t('Status')} id={`${formId}-status`} value={draft.status} onChange={next => update('status', next as MealStatus)}
+        {(admin || draft.mealKind !== 'dining_out') && !showOrders && (meal || !initial.pantryItems?.length) && <div className="field"><label htmlFor={`${formId}-status`}>{t('Status')}</label><Choose hideLabel label={t('Status')} id={`${formId}-status`} value={draft.status} onChange={next => update('status', next as MealStatus)}
           options={(['planned', 'prepared'] as const).map(status => ({ value: status, label: statusLabel({ status, mealKind: draft.mealKind }) }))} /></div>}
         <div className="field"><label htmlFor={`${formId}-notes`}>{t('Notes')}</label><textarea id={`${formId}-notes`} maxLength={10000} value={draft.notes ?? ''} onChange={e => update('notes', e.target.value || null)} /></div>
       </fieldset> : <><p>{t('Status: {status}', { status: statusLabel(draft) })}</p>{draft.notes && <p className="meal-prose">{draft.notes}</p>}</>}
@@ -211,6 +243,8 @@ export default function MealSheet({ meal, initial, recipes, admin, owner, me = n
       {error && <p className="field-error" role="alert">{error}</p>}
       {meal && admin && <div className="sheet-danger-zone"><button type="button" className="link-btn link-danger" disabled={busy} onClick={remove}>{t('Delete meal…')}</button></div>}
     </form>}
+    {reviewMeal?.pantryReview && <PantryReview review={reviewMeal.pantryReview} kid={kid}
+      onClose={() => setReviewMeal(null)} onGone={() => finishSave(reviewMeal)} onChanged={reloadCore} />}
     {swapping && meal && swapRange && <SwapPicker meal={meal} range={swapRange} recipes={recipes} onPick={other => void swap(other)} onClose={() => setSwapping(false)} />}
     {picking && <RecipePicker recipes={recipes} currentId={draft.recipeId} saved={savedRecipe} onPick={pick} onClose={() => setPicking(false)} />}
     {ordering && linkedMeal && <OrderSheet meal={linkedMeal} restaurant={restaurant} me={me} onClose={() => setOrdering(false)} onSaved={ordersChanged} />}

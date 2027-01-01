@@ -19,11 +19,11 @@ To add a meal, tap **+ Dinner** (or **+ Add** once dinner is planned) at the bot
 
 Use **Cooking history** to show **Cooked** or **Never cooked**, and **Sort** for name, favorites, top rated, date added (newest or oldest first), most cooked or last cooked. These choices also appear in the first meal chooser, week planner, poll recipe picker and recipe library. The week planner starts with **Use food soon first**, keeping pantry suggestions at the top until you choose another sort. Cooking history counts linked meals marked **Cooked** across all dates; planned meals do not count. **Last cooked** uses the meal’s date, not when you tapped the button.
 
-Only recipe meals add to the grocery list; something else and eating out don't.
+The shopping preview adds ingredients from recipe meals. Checking off linked pantry food after cooking can also restock it.
 
 To trade two meals around, open a planned meal's sheet and tap **Swap with…**, right under the meal's name: it lists the other meals from today through the end of that meal's week, and picking one swaps their days and slots (Tuesday's dinner and Thursday's dinner change places). A calendar event Kinwall made for either meal moves with it; an event you linked yourself stays put.
 
-A slot can hold more than one meal. Tap a meal with a recipe to see the recipe, with the meal's day and time, who's eating and its status on top. **Mark cooked** there (parents, and the cook's own device) marks it **Cooked** in one tap, with **Undo**; **Edit meal** or, for a non-admin, **Meal details** opens the meal sheet; tap a meal without one to open its sheet directly, where **Delete meal** at the bottom deletes it (after asking). A night out from the [binder](#restaurants) opens its [orders](#ordering-together) instead, with **Edit meal** (parents) for the meal's sheet. A planned meal shows small avatars of who's eating.
+A slot can hold more than one meal. Tap a meal with a recipe to see the recipe, with the meal's day and time, who's eating and its status on top. **Mark cooked** there (parents, and the cook's own device) marks it **Cooked**, with **Undo**. If pantry food is linked, [Used these?](#use-it-up) follows. Tap **Edit meal** or **Meal details** to open the meal sheet. Meals without a recipe open that sheet directly. A grown-up can use **Delete meal…** at the bottom to remove the meal after confirming. A night out from the [binder](#restaurants) opens its [orders](#ordering-together) instead, with **Edit meal** (parents) for the meal's sheet. A planned meal shows small avatars of who's eating.
 
 Can't decide? Start a [family poll](polls.md) for that meal: it shows **🗳 Vote open** in the slot until it closes, and **Plan it** fills the meal in with the winner.
 
@@ -409,13 +409,19 @@ Some amounts don't scale, and Kinwall shows them as they are with **Check amount
 
 ![Use it up below the week: compact food chips and Ideas open recipe suggestions with Plan it](../screenshots/ipad-use-it-up.png)
 
-When something on a [Pantry list](lists.md#pantry) has a use-by date in the next 7 days (or already past), the week planner shows **🥫 Use it up** below the week, on every screen (**Plan it** only on a parent's device):
+When food on a [Pantry list](lists.md#pantry) has a use-by date in the next seven days or is past its date, **🥫 Use it up** appears below the week planner. Tap a food in the strip to open its actions, or tap **Ideas** to see all the food and the recipes that use it. **+N** opens the same sheet when some food doesn't fit in the strip. Food past its date keeps its **⚠ expired** warning, including when you open it or plan it.
 
-* A compact, single row shows what to use this week, soonest first. Chips that do not fit are counted in **+N**; tap it to see all the food. On phones, the row scrolls sideways. For example: "Spinach (today)", "Chicken breast (tomorrow)", "Greek yogurt (Tue)". Past dates appear as **today** in the strip; the Ideas sheet keeps the **⚠ expired** warning and count so you can check food before cooking.
-* **Ideas** shows a recipe count and opens a sheet with all the food and your recipes that use it up, best first, each with what it uses ("Uses Spinach (today), Chicken breast (tomorrow)") and what you'd still need ("Needs Garlic", or "You have everything").
-* Food [set aside for an occasion](lists.md#set-aside-for-an-occasion) counts too, so the party's goat cheese is suggested before it goes off.
-* Tap a recipe to open it. **Plan it** (grown-ups) opens a new dinner for today with that recipe, ready to change the day or slot.
-* Food none of your recipes use is listed at the bottom of the sheet, along with a hint to ask an AI assistant ("No recipe uses Strawberries yet."). Ask an AI assistant connected over [MCP](../integrations/mcp.md) for ideas: its **Use it up** prompt, or just "what should we make with what's expiring?"
+Tap a food to see what you can do:
+
+* **Used it up** checks it off. If the pantry list adds used-up food to Groceries, that happens here too. **Threw it out** checks it off without adding it to Groceries. Both offer **Undo** where you checked off the food.
+* **Change the date** lets you edit or clear the use-by date.
+* **Plan it as a meal** opens a new dinner for today with the food's name. A grown-up can change the day, meal or name before saving.
+
+A recipe suggestion shows the food it **Uses** and anything you still **Need**. **Plan it** opens a new dinner with the recipe and links the food under **Uses**. In the meal form, **Food from the pantry** lists those links. Tap **Remove** beside a food if you want to leave it free for another meal.
+
+Planning keeps the food on the pantry list. Both the pantry list and **Use it up** show **Planned for** with the day, and recipe suggestions leave it out while it's planned. Moving the meal to a different day or slot moves the plan with it. Changing the recipe or an existing meal's name when it has no recipe releases the food, as do deleting the meal or removing the link. Food moved to another list also loses its plan. Food set aside for an occasion still shows its use-by date in **Ideas** and stays available for that occasion.
+
+When you mark the meal **Cooked**, **Used these?** shows the linked food you can still check off. Everything starts ticked. Untick anything you still have, then tap **Save**, or tap **Skip** to leave everything in the pantry. The meal is already marked cooked, and the pantry no longer shows that food as planned for it. The check-off applies to the whole pantry row, including its quantity. If you undo **Cooked**, food you checked off stays checked off. You can reopen it on its pantry list if needed.
 
 How recipes are picked:
 
@@ -424,7 +430,7 @@ How recipes are picked:
 * Names match when they're the same food, in any case or plural: "Chicken" matches "chicken thighs", "Tomatoes" matches "cherry tomatoes", "Spinach" matches "fresh baby spinach". A different food doesn't match: "Milk" isn't "coconut milk", "Garlic" isn't "garlic powder", "Potatoes" aren't "sweet potatoes", "Beans" aren't "green beans".
 * Each ingredient uses up one thing: with chicken breasts and chicken thighs in the fridge, "Chicken" counts the one that expires first.
 * Salt, pepper, oil and water are assumed: they're never listed as missing and never use anything up ("salt and pepper" doesn't use your peppers).
-* Meal-kit ingredients that ship in the box (**in the kit**) are never listed as missing.
+* Meal-kit ingredients marked **in the kit** come with the kit. The pantry suggestions skip them.
 
 The card hides when nothing expires this week, and while **Lists** is turned off.
 
@@ -481,7 +487,7 @@ A parent can turn off **Meals** in **Settings → General** (tap **Change** unde
 |---|---|---|
 | `GET` | `/api/recipes?search=&category=&archived=&kind=` | Recipes with their ingredients; `kind=basic` or `kind=meal` lists only those. |
 | `GET` | `/api/pantry/expiring?days=&listId=` | Open items on pantry lists with a use-by date within `days` (default 7, 0 to 365; 0 is today and anything past), soonest first: `{ today, days, items: [{ id, listId, listName, title, quantity, kept, useBy, daysLeft, status }] }`. `status` is `expired`, `today`, `soon` (within 3 days) or `later`; `kept` is where it's kept. `listId` limits it to one pantry list (`404` for any other list, or an archived one). |
-| `GET` | `/api/pantry/suggestions?days=&limit=&listId=` | [Use it up](#use-it-up): `{ today, days, expiring, suggestions, unmatched }`. Each suggestion is `{ recipe: { id, name, imageUrl, totalMinutes, rating }, score, uses, alsoHave, missing }`: `uses` are the expiring items it uses (with the `ingredient` each matched), `alsoHave` other pantry items it uses, `missing` its other ingredient names. `unmatched` are expiring items no suggested recipe uses. `limit` 1 to 50 (default 10). |
+| `GET` | `/api/pantry/suggestions?days=&limit=&listId=` | [Use it up](#use-it-up): `{ today, days, expiring, suggestions, unmatched }`. Each suggestion is `{ recipe: { id, name, imageUrl, totalMinutes, rating }, score, uses, alsoHave, missing }`: `uses` are the expiring items it uses (with the `ingredient` each matched), `alsoHave` other pantry items it uses, `missing` its other ingredient names. `unmatched` are unplanned, available expiring items no suggested recipe uses. `limit` 1 to 50 (default 10). |
 | `POST` / `PATCH` / `DELETE` | `/api/recipes`, `/api/recipes/{id}` | Add, edit (`archived: true` archives) or delete a recipe (admin). |
 | `POST` | `/api/recipes/import` | Import or update a recipe by `{ source, externalId }` and optionally plan it (admin). See below. |
 | `POST` | `/api/recipes/{id}/link-uses` | For a basic: link the other recipes' unlinked ingredient lines that name it `{ linked }` (admin). 400 for a meal. |

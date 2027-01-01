@@ -4,6 +4,7 @@ import type { Actor } from './auth.ts';
 import { KIT_QUALIFIER, type Ingredient, type Meal, type Recipe, type RecipeTag, type RecipeStep, type Projection } from './meal-schemas.ts';
 import { fillPlace, itemKey, recall } from './item-memory.ts';
 import { words, type Lang } from './i18n.ts';
+import { mealPantryColumn } from './meal-pantry.ts';
 import { readMealKits } from './meal-kits.ts';
 import { recipeIngredientsPlan } from './ingredient-read-cache.ts';
 import { germanUnit, germanUnitFor } from './recipe-units.ts';
@@ -83,7 +84,7 @@ export function recipeStorageKind(kind: Recipe['kind']) {
   return { kind: kind === 'basic' ? 'basic' : 'meal', course: kind === 'side' || kind === 'dessert' ? kind : null };
 }
 export type IngredientRow = { id: string; recipe_id: string; name: string; normalized_name: string; quantity: number | null; unit: string | null; preparation: string | null; qualifier: string | null; category: string | null; sort: number; basic_id?: string | null; basic_name?: string | null };
-export type MealRow = { ready_id?: string | null; prep_on?: string | null; id: string; date: string; slot: Meal['slot']; title: string; meal_kind: Meal['mealKind']; recipe_id: string | null; recipe_snapshot: string | null; servings: number; assignee_member_id: string | null; cook_ids?: string | null; meal_slot?: string | null; eater_ids?: string | null; notes: string | null; planned_time: string | null; calendar_event_id: string | null; calendar_event_start?: 'meal' | 'cooking' | null; status: Meal['status']; source_url: string | null; restaurant_id?: string | null; order_type?: Meal['orderType']; orders_json?: string | null; recipe_photo?: number | null; created_at: string; updated_at: string };
+export type MealRow = { pantry_json?: string; ready_id?: string | null; prep_on?: string | null; id: string; date: string; slot: Meal['slot']; title: string; meal_kind: Meal['mealKind']; recipe_id: string | null; recipe_snapshot: string | null; servings: number; assignee_member_id: string | null; cook_ids?: string | null; meal_slot?: string | null; eater_ids?: string | null; notes: string | null; planned_time: string | null; calendar_event_id: string | null; calendar_event_start?: 'meal' | 'cooking' | null; status: Meal['status']; source_url: string | null; restaurant_id?: string | null; order_type?: Meal['orderType']; orders_json?: string | null; recipe_photo?: number | null; created_at: string; updated_at: string };
 export function ingredientApi(r: IngredientRow): Ingredient {
   return { id: r.id, name: r.name, normalizedName: r.normalized_name, quantity: r.quantity, unit: r.unit, preparation: r.preparation, qualifier: r.qualifier, category: r.category, sort: r.sort, scalable: isScalable(r), basicId: r.basic_id ?? null, basicName: r.basic_name ?? null };
 }
@@ -116,8 +117,8 @@ export function stepsText(steps: RecipeStep[]): string {
 }
 // Snapshots saved before ingredients carried `scalable` get it on the way out.
 const snapshotApi = (s: NonNullable<Meal['recipeSnapshot']>) => ({ ...s, ingredients: s.ingredients.map((i) => ({ ...i, scalable: isScalable(i) })) });
-export function mealApi(r: MealRow): Meal {
-  return { readyId: r.ready_id ?? null, prepOn: r.prep_on ?? null, id: r.id, date: r.date, slot: (r.meal_slot ?? r.slot) as Meal['slot'], title: r.title, mealKind: r.meal_kind, recipeId: r.recipe_id, recipeSnapshot: r.recipe_snapshot ? snapshotApi(JSON.parse(r.recipe_snapshot)) : null, servings: r.servings, assigneeMemberId: r.assignee_member_id, cookIds: r.cook_ids ? JSON.parse(r.cook_ids) : r.assignee_member_id ? [r.assignee_member_id] : [], eaterIds: r.eater_ids ? JSON.parse(r.eater_ids) : [], notes: r.notes, plannedTime: r.planned_time, calendarEventId: r.calendar_event_id, calendarEventStart: r.calendar_event_start ?? null, status: r.status, sourceUrl: r.source_url, restaurantId: r.restaurant_id ?? null, orderType: r.order_type ?? null, orders: r.orders_json ? JSON.parse(r.orders_json) : [], recipePhoto: !!r.recipe_photo, createdAt: r.created_at, updatedAt: r.updated_at };
+export function mealApi(r: MealRow, forExport = false): Meal {
+  return { ...(r.pantry_json && (forExport || r.pantry_json !== '[]') ? { pantryItems: JSON.parse(r.pantry_json) } : {}), readyId: r.ready_id ?? null, prepOn: r.prep_on ?? null, id: r.id, date: r.date, slot: (r.meal_slot ?? r.slot) as Meal['slot'], title: r.title, mealKind: r.meal_kind, recipeId: r.recipe_id, recipeSnapshot: r.recipe_snapshot ? snapshotApi(JSON.parse(r.recipe_snapshot)) : null, servings: r.servings, assigneeMemberId: r.assignee_member_id, cookIds: r.cook_ids ? JSON.parse(r.cook_ids) : r.assignee_member_id ? [r.assignee_member_id] : [], eaterIds: r.eater_ids ? JSON.parse(r.eater_ids) : [], notes: r.notes, plannedTime: r.planned_time, calendarEventId: r.calendar_event_id, calendarEventStart: r.calendar_event_start ?? null, status: r.status, sourceUrl: r.source_url, restaurantId: r.restaurant_id ?? null, orderType: r.order_type ?? null, orders: r.orders_json ? JSON.parse(r.orders_json) : [], recipePhoto: !!r.recipe_photo, createdAt: r.created_at, updatedAt: r.updated_at };
 }
 export async function readRecipes(db: KinwallDb, opts: { id?: string; search?: string; archived?: boolean; category?: string; kind?: Recipe['kind']; customTypeId?: string; favoriteOf?: string; tagIds?: string[]; includeTags?: boolean } = {}): Promise<Recipe[]> {
   // The reverse index finds recipes with all requested tags. The same candidate set bounds
@@ -187,12 +188,12 @@ export const SLOT_ORDER = "CASE COALESCE(meal_slot, slot) WHEN 'breakfast' THEN 
 export const storedSlot = (slot: string) => ({ slot: slot === 'brunch' ? 'breakfast' : slot, mealSlot: slot === 'brunch' ? slot : null });
 /** Who's cooking, from either field: cookIds when given, else the single assigneeMemberId. */
 export const mealCooks = (meal: { cookIds?: string[]; assigneeMemberId?: string | null }) => meal.cookIds ?? (meal.assigneeMemberId ? [meal.assigneeMemberId] : []);
-export async function readMeals(db: KinwallDb, from: string, to: string): Promise<Meal[]> {
-  const { results } = await db.prepare(`SELECT ${MEAL_COLUMNS} FROM meals WHERE date >= ? AND date <= ? ORDER BY date, ${SLOT_ORDER}, planned_time, created_at, id`).bind(from, to).all<MealRow>();
-  return results.map(mealApi);
+export async function readMeals(db: KinwallDb, from: string, to: string, forExport = false): Promise<Meal[]> {
+  const { results } = await db.prepare(`SELECT ${MEAL_COLUMNS}, ${mealPantryColumn(forExport)} FROM meals WHERE date >= ? AND date <= ? ORDER BY date, ${SLOT_ORDER}, planned_time, created_at, id`).bind(from, to).all<MealRow>();
+  return results.map(row => mealApi(row, forExport));
 }
 export async function readMeal(db: KinwallDb, id: string): Promise<Meal | null> {
-  const row = await db.prepare(`SELECT ${MEAL_COLUMNS} FROM meals WHERE id = ?`).bind(id).first<MealRow>();
+  const row = await db.prepare(`SELECT ${MEAL_COLUMNS}, ${mealPantryColumn()} FROM meals WHERE id = ?`).bind(id).first<MealRow>();
   return row ? mealApi(row) : null;
 }
 export function mealWrite(db: KinwallDb, meal: Omit<Meal, 'eaterIds' | 'cookIds' | 'calendarEventStart' | 'restaurantId' | 'orderType' | 'orders'> & { eaterIds?: string[]; cookIds?: string[]; calendarEventStart?: Meal['calendarEventStart']; restaurantId?: string | null; orderType?: Meal['orderType'] }): KinwallStatement {

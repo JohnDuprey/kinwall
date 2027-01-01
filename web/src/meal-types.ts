@@ -86,7 +86,14 @@ export interface RecipeImport {
   servings?: number; prepMinutes?: number | null; totalMinutes?: number | null; kind?: RecipeKind; customTypeId?: string | null; makes?: string | null; ingredients: (string | RecipePreview['ingredients'][number])[]; steps?: RecipeStep[]
 }
 export interface RecipeSnapshot { name: string; defaultServings: number; prepMinutes?: number | null; totalMinutes?: number | null; ingredients: RecipeIngredient[] }
+export interface MealPantryFood {
+  id: string; listId: string; title: string; quantity: string | null; useBy: string | null
+  memberId?: string | null; listMemberIds?: string[]
+}
+export interface MealPantryReview { id: string; items: MealPantryFood[] }
 export interface MealInput {
+  pantryItemIds?: string[]
+
   readyId?: string | null
   prepOn?: string | null
   date: string
@@ -110,6 +117,8 @@ export type OrderType = 'dine_in' | 'pickup' | 'delivery'
 export interface OrderItem { menuItemId: string | null; name: string; qty: number; note: string | null }
 export interface MealOrder { memberId: string; items: OrderItem[]; note: string | null; updatedAt: string }
 export interface Meal extends MealInput {
+  pantryItems?: MealPantryFood[]
+  pantryReview?: MealPantryReview
   id: string
   recipeSnapshot: RecipeSnapshot | null
   calendarEventId: string | null

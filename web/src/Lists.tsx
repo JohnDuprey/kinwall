@@ -18,7 +18,7 @@ import { isSingleEmoji } from './emoji.ts'
 import { colorName } from './color.ts'
 import { SHORT_LANDSCAPE, useIsPhone, useMediaQuery } from './useIsPhone.ts'
 import { BasketIcon, CalendarIcon, CartIcon, CheckIcon, ChevronLeft, ChevronRight, EditIcon, FilterIcon, InfoIcon, JarIcon, NoteIcon, PlusIcon, RepeatIcon, TrashIcon } from './icons.tsx'
-import { KEPT_STARTERS, expiryLabel, pantryOfferAt, soonestGroupFirst } from './pantry.ts'
+import { KEPT_STARTERS, expiryLabel, plannedForLabel, pantryOfferAt, soonestGroupFirst } from './pantry.ts'
 import { CheckRow, Switch, announce, filterSortLabel, pressable, Segmented } from './a11y.tsx'
 import { useDialog } from './dialog.tsx'
 import { CustomColorSwatch } from './ColorSwatch.tsx'
@@ -877,6 +877,7 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
   const useBy = pantry ? expiryLabel(item, todayKey()) : null
   const due = pantry ? (useBy && { text: useBy.text, overdue: useBy.status === 'expired' }) : dueLabel(item)
   const got = pantry && item.gotOn ? t('Got {date}', { date: formatDate(new Date(`${item.gotOn}T12:00:00`), DAY) }) : null
+  const planned = pantry && !item.done && item.plannedFor ? plannedForLabel(item.plannedFor) : null
   const prio = !pantry && item.priority !== 'normal' ? item.priority : null // food has no priority (one kept from before it was a pantry list can't be changed there)
   const notesOn = useApp().settings.features.notes // off: an item's own notes still show, its thread's count doesn't
   const row = (
@@ -886,7 +887,7 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
         {item.done && <CheckIcon width={20} height={20} />}
       </button>
       <div className="list-item-body" {...pressable(onOpen)}
-        aria-label={[t('Edit {title}', { title: item.title }), item.done && t('checked off'), prio && t('{priority} priority', { priority: tm(PRIORITY_LABEL[prio]) }), forLabel, due?.text, got, (item.notes || (notesOn && item.noteCount)) && t('has notes'), item.stepsTotal > 0 && t('{done} of {total} steps done', { done: item.stepsDone, total: item.stepsTotal })].filter(Boolean).join(', ')}>
+        aria-label={[t('Edit {title}', { title: item.title }), item.done && t('checked off'), prio && t('{priority} priority', { priority: tm(PRIORITY_LABEL[prio]) }), forLabel, due?.text, got, planned, (item.notes || (notesOn && item.noteCount)) && t('has notes'), item.stepsTotal > 0 && t('{done} of {total} steps done', { done: item.stepsDone, total: item.stepsTotal })].filter(Boolean).join(', ')}>
         <div className="list-item-title-row">
           {prio && <PriorityBadge p={prio} />}
           <div className="list-item-title">{item.title}</div>
@@ -909,6 +910,7 @@ function ItemRow({ item, kind, groupBy, members, event, onToggle, onOpen, handle
         )}
         {askFirst && <div className="list-item-meta list-item-ask"><span aria-hidden="true">🙋 </span>{t('Ask {name} first', { name: askFirst.name })}</div>}
         {untouched && <div className="list-item-meta">{t('Nobody’s had any yet')}</div>}
+        {planned && <div className="list-item-meta list-item-meals"><span aria-hidden="true">🍽️ </span>{planned}</div>}
         {!!item.meals?.length && <div className="list-item-meta list-item-meals"><span aria-hidden="true">🍽️ </span>{t('For {meals}', { meals: item.meals.join(', ') })}</div>}
         {event && <div className="list-item-meta" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><CalendarIcon width={12} height={12} style={{ flexShrink: 0 }} />{eventLabel(event)}</div>}
       </div>

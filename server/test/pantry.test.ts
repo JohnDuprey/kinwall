@@ -17,7 +17,7 @@ function fixture() {
   applyMigrations(db, fileURLToPath(new URL('../migrations', import.meta.url)));
   const env: Env = { DB: db, ADMIN_API_KEY: 'test-admin', PUBLIC_URL: 'http://localhost', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' };
   const app = createApp();
-  const request = (path: string, method = 'GET', body?: unknown) => app.request(path, { method, headers: { Authorization: 'Bearer test-admin', 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
+  const request = (path: string, method = 'GET', body?: unknown, key = 'test-admin') => app.request(path, { method, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env);
   const json = async (path: string, method = 'GET', body?: unknown): Promise<any> => {
     const res = await request(path, method, body); const data = await res.json();
     assert.ok(res.ok, `${method} ${path}: ${res.status} ${JSON.stringify(data)}`); return data;
@@ -178,7 +178,7 @@ test('pantry: expiring lists open pantry items due within the window, across pan
   assert.equal(week.today, today);
   assert.equal(week.days, 7);
   assert.deepEqual(week.items.map((i: any) => i.title), ['Spinach', 'Milk', 'Peas']);
-  assert.deepEqual(week.items[0], { id: week.items[0].id, listId: kitchen.id, listName: 'Kitchen', title: 'Spinach', quantity: null, kept: null, useBy: inDays(-2), gotOn: null, daysLeft: -2, status: 'expired' });
+  assert.deepEqual(week.items[0], { id: week.items[0].id, listId: kitchen.id, listName: 'Kitchen', memberId: null, listMemberIds: [], occasion: false, title: 'Spinach', quantity: null, kept: null, useBy: inDays(-2), gotOn: null, daysLeft: -2, status: 'expired' });
   assert.deepEqual({ kept: week.items[1].kept, quantity: week.items[1].quantity, status: week.items[1].status }, { kept: 'Fridge', quantity: '½ gal', status: 'soon' });
   assert.equal(week.items[2].listName, 'Garage freezer');
 
@@ -267,6 +267,7 @@ test('pantry: staples never match, one item per ingredient, and meal-kit ingredi
   ]);
   // "Salt and pepper" is a staple: it doesn't use up the peppers, and isn't missing either.
   await json('/api/recipes', 'POST', { name: 'Roast chicken', ingredients: [{ name: 'Chicken' }, { name: 'Salt and pepper' }, { name: 'Black pepper' }] });
+  await json(`/api/lists/${kitchen.id}/items`, 'POST', { title: 'Fajita spice', dueDate: today });
   await json('/api/recipes/import', 'POST', { source: 'kit', externalId: 'k1', name: 'Kit fajitas', servings: 2, ingredients: [{ text: 'Peppers' }, { text: '1 packet Fajita spice', pantry: false }, { text: 'Tortillas' }] });
   const res = await json('/api/pantry/suggestions');
   const roast = res.suggestions.find((s: any) => s.recipe.name === 'Roast chicken');
@@ -463,4 +464,177 @@ test("pantry: a wall screen and a kid's device read Use it up like the pantry li
     assert.equal(stock.status, 403);
   }
   assert.deepEqual((await json(`/api/lists/${kitchen.id}`)).items.map((i: any) => i.title), ['Spinach'], 'nothing was put away');
+});
+
+test('pantry meal claims are exclusive, follow a rescheduled meal, and release when changed or cooked elsewhere', async () => {
+  const { json } = fixture();
+  const pantry = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const base = `/api/lists/${pantry.id}`;
+  const [food] = await json(`${base}/items`, 'POST', [{ title: 'Soup', dueDate: today }]);
+  const plan = { date: today, slot: 'lunch', title: 'Soup', pantryItemIds: [food.id] };
+  const [a, b] = await Promise.all([json('/api/meals', 'POST', plan), json('/api/meals', 'POST', plan)]);
+  const winner = [a, b].find(m => m.pantryItems?.length);
+  assert.ok(winner);
+  assert.equal([a, b].filter(m => m.pantryItems?.length).length, 1);
+  const path = `/api/meals/${winner.id}`;
+  await json(path, 'PATCH', { date: inDays(3) });
+  assert.equal((await json('/api/pantry/suggestions')).expiring[0].plannedFor, inDays(3));
+  assert.equal((await json(base)).items[0].plannedFor, inDays(3));
+  await json(path, 'PATCH', { title: 'Sandwiches', pantryItemIds: [food.id] });
+  assert.equal((await json(base)).items[0].plannedFor ?? null, null);
+  const later = await json('/api/meals', 'POST', plan);
+  const cooked = await json(`/api/meals/${later.id}`, 'PATCH', { status: 'prepared' });
+  assert.equal(cooked.pantryReview, undefined);
+  assert.equal((await json(base)).items[0].done, false);
+  assert.equal((await json(base)).items[0].plannedFor ?? null, null);
+});
+
+test('pantry review is opt-in, respects a new claim and skips food moved out and back', async () => {
+  const { json, request } = fixture();
+  const pantry = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const occasion = await json('/api/lists', 'POST', { name: 'Picnic', kind: 'todo', purpose: 'pantry', startsOn: today, endsOn: today });
+  const base = `/api/lists/${pantry.id}`;
+  const [soup, rolls, chips] = await json(`${base}/items`, 'POST', ['Soup','Rolls','Chips'].map(title => ({ title, dueDate: today })));
+  const meal = await json('/api/meals', 'POST', { date: today, slot: 'lunch', title: 'Lunch', pantryItemIds: [soup.id, rolls.id, chips.id] });
+  const cooked = await json(`/api/meals/${meal.id}`, 'PATCH', { status: 'prepared', reviewPantry: true });
+  assert.equal(cooked.status, 'prepared');
+  assert.equal(cooked.pantryReview.items.length, 3);
+  assert.equal((await json(base)).items.some((i: any) => i.done || i.plannedFor), false);
+  await json('/api/meals', 'POST', { date: today, slot: 'dinner', title: 'Rolls', pantryItemIds: [rolls.id] });
+  await json(`${base}/items/move`, 'POST', { toListId: occasion.id, itemIds: [chips.id] });
+  await json(`/api/lists/${occasion.id}/items/move`, 'POST', { toListId: pantry.id, itemIds: [chips.id] });
+  for (const [food, status] of [[soup, 200], [rolls, 409], [chips, 409]] as const) {
+    assert.equal((await request(`${base}/items/${food.id}`, 'PATCH', { pantryAction: { action: 'used', reviewId: cooked.pantryReview.id } })).status, status);
+  }
+  assert.deepEqual((await json(base)).items.filter((i: any) => i.done).map((i: any) => i.title), ['Soup']);
+  await json(`/api/meals/${meal.id}`, 'PATCH', { status: 'planned' });
+  assert.equal((await json(base)).items.find((i: any) => i.id === soup.id).done, true);
+});
+
+test('pantry actions restock used food, skip tossed food, and undo both', async () => {
+  const { json } = fixture();
+  const grocery = await json('/api/lists', 'POST', { name: 'Groceries', kind: 'shopping' });
+  const pantry = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry', restock: true });
+  const base = `/api/lists/${pantry.id}`;
+  const [soup, milk] = await json(`${base}/items`, 'POST', [{ title: 'Soup', quantity: 'x3' }, { title: 'Milk' }]);
+  const used = await json(`${base}/items/${soup.id}`, 'PATCH', { pantryAction: { action: 'used' } });
+  const tossed = await json(`${base}/items/${milk.id}`, 'PATCH', { pantryAction: { action: 'tossed' } });
+  assert.equal(used.done, true);
+  assert.equal(used.quantity, 'x3');
+  assert.equal(tossed.done, true);
+  assert.deepEqual((await json(`/api/lists/${grocery.id}`)).items.map((i: any) => i.title), ['Soup']);
+  for (const item of [used, tossed]) {
+    assert.equal((await json(`${base}/items/${item.id}`, 'PATCH', { pantryAction: { action: 'undo', undoId: item.pantryUndoId } })).done, false);
+  }
+  assert.deepEqual((await json(`/api/lists/${grocery.id}`)).items, []);
+});
+
+test('pantry claims suppress suggestions and drop permanently on manual check-off, unlink or meal deletion', async () => {
+  const { json } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const base = `/api/lists/${list.id}`;
+  const [spinach, beans] = await json(`${base}/items`, 'POST', [{ title: 'Spinach', dueDate: today }, { title: 'Beans', dueDate: inDays(1) }]);
+  const recipe = await json('/api/recipes', 'POST', { name: 'Spinach and beans', ingredients: [{ name: 'Spinach' }, { name: 'Beans' }] });
+  const ideas = await json('/api/pantry/suggestions');
+  const ids = ideas.suggestions[0].uses.map((i: any) => i.id);
+  assert.deepEqual(ids, [spinach.id, beans.id]);
+  const before = (await json(base)).list.itemsRev;
+  const meal = await json('/api/meals', 'POST', { date: today, slot: 'dinner', recipeId: recipe.id, pantryItemIds: ids });
+  const path = `/api/meals/${meal.id}`;
+  assert.equal((await json('/api/pantry/suggestions')).suggestions.length, 0);
+  assert.ok((await json(base)).list.itemsRev > before);
+  await json(path, 'PATCH', { removePantryItemIds: [spinach.id] });
+  assert.deepEqual((await json('/api/pantry/suggestions')).suggestions[0].uses.map((i: any) => i.id), [spinach.id]);
+  const beanPath = `${base}/items/${beans.id}`;
+  await json(beanPath, 'PATCH', { done: true });
+  await json(beanPath, 'PATCH', { done: false });
+  assert.equal((await json(path)).pantryItems, undefined);
+  await json(path, 'PATCH', { pantryItemIds: ids });
+  await json(beanPath, 'DELETE');
+  assert.deepEqual((await json(path)).pantryItems.map((i: any) => i.id), [spinach.id]);
+  await json(path, 'DELETE');
+  assert.equal((await json(base)).items[0].plannedFor, undefined);
+});
+
+test('a kid assigned to cook can request review and change only the pantry items they can normally edit', async () => {
+  const { json, request } = fixture();
+  const maya = await json('/api/members', 'POST', { name: 'Maya', color: '#665599' });
+  const leo = await json('/api/members', 'POST', { name: 'Leo', color: '#665599' });
+  const key = await json('/api/keys', 'POST', { name: 'Maya’s tablet', scope: 'display' });
+  await json(`/api/keys/${key.id}`, 'PATCH', { kind: 'kid', owner: maya.id });
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const base = `/api/lists/${list.id}`;
+  const [mine, other] = await json(`${base}/items`, 'POST', [{ title: 'Soup', memberId: maya.id }, { title: 'Rolls', memberId: leo.id }]);
+  const plan = { title: 'Soup and rolls', date: today, slot: 'lunch', cookIds: [maya.id], pantryItemIds: [mine.id, other.id] };
+  assert.equal((await request('/api/meals', 'POST', plan, key.key)).status, 403);
+  const meal = await json('/api/meals', 'POST', plan);
+  const mealPath = `/api/meals/${meal.id}`;
+  assert.equal((await request(mealPath, 'PATCH', { removePantryItemIds: [other.id] }, key.key)).status, 403);
+  const marked = await request(mealPath, 'PATCH', { status: 'prepared', reviewPantry: true }, key.key);
+  assert.equal(marked.status, 200);
+  const { pantryReview } = await marked.json() as any;
+  const action = { pantryAction: { action: 'used', reviewId: pantryReview.id } };
+  assert.equal((await request(`${base}/items/${other.id}`, 'PATCH', action, key.key)).status, 403);
+  assert.equal((await request(`${base}/items/${other.id}`, 'PATCH', { pantryAction: { action: 'date', useBy: today } }, key.key)).status, 403);
+  const sameFood = await Promise.all([1, 2].map(() => request(`${base}/items/${mine.id}`, 'PATCH', action, key.key)));
+  assert.deepEqual(sameFood.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await json(base)).items.find((i: any) => i.id === mine.id).doneBy, maya.id);
+});
+
+test('switching Lists or Meals off hides claims, blocks new links and invalidates open reviews', async () => {
+  const { json, request } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const base = `/api/lists/${list.id}`;
+  const [stew, soup] = await json(`${base}/items`, 'POST', [{ title: 'Stew', dueDate: today }, { title: 'Soup', dueDate: today }]);
+  const plan = { date: today, slot: 'lunch' };
+  const claimed = await json('/api/meals', 'POST', { ...plan, title: 'Stew', pantryItemIds: [stew.id] });
+  const meal = await json('/api/meals', 'POST', { ...plan, title: 'Soup', pantryItemIds: [soup.id] });
+  const cooked = await json(`/api/meals/${meal.id}`, 'PATCH', { status: 'prepared', reviewPantry: true });
+  const { features } = await json('/api/settings');
+  for (const feature of ['lists', 'meals']) {
+    await json('/api/settings', 'PATCH', { features: { ...features, [feature]: false } });
+    assert.equal((await json(`/api/meals/${claimed.id}`)).pantryItems, undefined);
+    assert.equal((await json(base)).items.some((i: any) => i.plannedFor), false);
+    assert.equal((await json('/api/pantry/suggestions')).suggestions.length, 0);
+    assert.equal((await json('/api/meals', 'POST', { ...plan, title: 'Soup', pantryItemIds: [soup.id] })).pantryItems, undefined);
+    await json('/api/settings', 'PATCH', { features });
+  }
+  assert.equal((await json(`/api/meals/${claimed.id}`)).pantryItems[0].id, stew.id);
+  assert.equal((await request(`${base}/items/${soup.id}`, 'PATCH', { pantryAction: { action: 'used', reviewId: cooked.pantryReview.id } })).status, 409);
+  const dated = await json(`${base}/items/${soup.id}`, 'PATCH', { pantryAction: { action: 'date', useBy: inDays(4) } });
+  assert.equal(dated.dueDate, inDays(4));
+});
+
+test('export and import keep active pantry links and omit a cooked meal’s review', async () => {
+  const { json } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const [soup, toast] = await json(`/api/lists/${list.id}/items`, 'POST', [{ title: 'Soup' }, { title: 'Toast' }]);
+  const meal = await json('/api/meals', 'POST', { date: today, slot: 'lunch', title: 'Soup', pantryItemIds: [soup.id] });
+  const eaten = await json('/api/meals', 'POST', { date: today, slot: 'breakfast', title: 'Toast', pantryItemIds: [toast.id] });
+  await json(`/api/meals/${eaten.id}`, 'PATCH', { status: 'prepared', reviewPantry: true });
+  const backup = await json('/api/export');
+  const other = fixture();
+  await other.json('/api/import', 'POST', backup);
+  const restored = await other.json(`/api/meals/${meal.id}`);
+  assert.equal(restored.pantryItems[0].id, soup.id);
+  const restoredCooked = await other.json(`/api/meals/${eaten.id}`);
+  assert.equal(restoredCooked.pantryReview, undefined);
+  assert.equal(restoredCooked.pantryItems, undefined);
+});
+
+test('Ready to cook uses its linked food while the pantry review only offers separate pantry rows', async () => {
+  const { json } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const base = `/api/lists/${list.id}`;
+  const [rolls] = await json(`${base}/items`, 'POST', [{ title: 'Dinner rolls' }]);
+  const ready = await json('/api/meal-kits', 'POST', { kind: 'frozen', title: 'Tomato soup', receivedOn: today, quantity: 2 });
+  const meal = await json('/api/meals', 'POST', { date: today, slot: 'lunch', readyId: ready.id, pantryItemIds: [rolls.id] });
+  const path = `/api/meals/${meal.id}`;
+  const cooked = await json(path, 'PATCH', { status: 'prepared', reviewPantry: true });
+  assert.equal((await json('/api/meal-kits'))[0].left, 1);
+  assert.deepEqual(cooked.pantryReview.items.map((i: any) => i.id), [rolls.id]);
+  await json(`${base}/items/${rolls.id}`, 'PATCH', { pantryAction: { action: 'used', reviewId: cooked.pantryReview.id } });
+  await json(path, 'PATCH', { status: 'planned' });
+  assert.equal((await json('/api/meal-kits'))[0].left, 2);
+  assert.equal((await json(base)).items[0].done, true);
 });

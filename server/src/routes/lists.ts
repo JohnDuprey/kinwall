@@ -44,7 +44,9 @@ import {
   HadOneSchema,
   LeftoversSchema,
   LeftoversDoneSchema,
+  PantryActionSchema,
 } from '../schemas.ts';
+import { OPEN_PANTRY, PANTRY_LINKS_ON, PANTRY_LISTS_ON, PLANNED_FOR, REGULAR_PANTRY } from '../meal-pantry.ts';
 import { countDown } from '../pantry.ts';
 
 export const listsRoutes = createRouter();
@@ -98,6 +100,7 @@ export type ListItemRow = {
   sort: number;
   created_at: string;
   updated_at: string;
+  planned_for?: string | null;
 } & ActorCols;
 
 /** Who added and who checked off an item or step (migration 0078; absent on rows from older queries). */
@@ -175,6 +178,7 @@ export function toItemApi(row: ListItemRow, steps: ListItemStepRow[] = []) {
     doneAt: row.done_at,
     doneBy: row.done_by,
     addedBy: actorApi(row.added_by, row.added_by_label),
+    ...(row.planned_for ? { plannedFor: row.planned_for } : {}),
     checkedBy: actorApi(row.done_by, row.done_by_label),
     sort: row.sort,
     createdAt: row.created_at,
@@ -292,9 +296,9 @@ async function restockWrites(
 ): Promise<{ writes: KinwallStatement[]; listId: string | null; added: string | null }> {
   const db = c.env.DB;
   const none = { writes: [], listId: null, added: null };
-  if (!existing.restock) return none;
-  const link = (to: string | null) => db.prepare('UPDATE list_items SET restock_item_id = ? WHERE id = ?').bind(to, existing.id);
-  if (!existing.done && updated.done) {
+  if (!existing.restock && !existing.restock_item_id) return none;
+  const link = (to: string | null) => db.prepare('UPDATE list_items SET restock_item_id = (SELECT id FROM list_items WHERE id = ?) WHERE id = ?').bind(to, existing.id);
+  if (existing.restock && !existing.done && updated.done) {
     const target = await groceriesList(db);
     if (!target) return none;
     const key = itemKey(updated.title);
@@ -308,7 +312,9 @@ async function restockWrites(
       writes: [
         db.prepare(
           `INSERT INTO list_items (id, list_id, title, name_key, store, category, aisle, for_member_ids, priority, done, added_by, added_by_label, sort, created_at, updated_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', 'normal', 0, ?8, ?9, COALESCE(MAX(sort), -1) + 1, ?10, ?10 FROM list_items WHERE list_id = ?2`,
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', 'normal', 0, ?8, ?9, (SELECT COALESCE(MAX(sort), -1) + 1 FROM list_items WHERE list_id = ?2), ?10, ?10
+           WHERE EXISTS (SELECT 1 FROM lists WHERE id = ?2 AND kind = 'shopping' AND archived = 0 AND coalesce(catalog, 'groceries') = 'groceries')
+             AND NOT EXISTS (SELECT 1 FROM list_items WHERE list_id = ?2 AND name_key = ?4 AND done = 0)`,
         ).bind(added, target.id, updated.title, key, place.store, place.category, place.aisle, who.memberId, who.label, now),
         link(added),
       ],
@@ -718,7 +724,7 @@ listsRoutes.openapi(
     const ingredientPlan = groceryIngredientsPlan(c.env.DB, id, want);
     const batch = await c.env.DB.batch<unknown>([
       c.env.DB.prepare('SELECT * FROM lists WHERE id = ?').bind(id),
-      c.env.DB.prepare('SELECT * FROM list_items WHERE list_id = ?').bind(id), // ordered below, by the list's sortBy
+      c.env.DB.prepare(`SELECT li.*, CASE WHEN li.done = 0 THEN ${PLANNED_FOR} END AS planned_for FROM list_items li WHERE li.list_id = ?`).bind(id), // ordered below, by the list's sortBy
       c.env.DB.prepare('SELECT * FROM list_groups WHERE list_id = ? ORDER BY kind, sort').bind(id),
       c.env.DB.prepare(LIST_STEPS_SQL).bind(id),
       // Every store/category/aisle used on any item, in one pass (with memoryRes: stores, categories and aisles below).
@@ -1171,12 +1177,67 @@ listsRoutes.openapi(
   },
 );
 
+async function actOnPantryItem(c: Context<{ Bindings: Env }>, listId: string, itemId: string, action: z.infer<typeof PantryActionSchema>) {
+  const db = c.env.DB;
+  const stale = stored('error', 'This food changed. Refresh and try again.');
+  const existing = await db.prepare(`SELECT li.*, l.restock, l.member_ids, l.starts_on FROM list_items li JOIN lists l ON l.id = li.list_id
+    WHERE li.id = ? AND l.id = ? AND l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0 AND ${PANTRY_LISTS_ON}`)
+    .bind(itemId, listId).first<ListItemRow & { restock: number; restock_item_id: string | null; member_ids: string; starts_on: string | null }>();
+  if (!existing) return c.json({ error: stale }, 409);
+  const owner = await deviceOwner(c);
+  if (owner && existing.member_id && existing.member_id !== owner
+    && (existing.starts_on || !parseMemberIds(existing.member_ids).includes(owner))) {
+    return c.json({ error: await ownerBlock(c, existing.member_id) ?? 'Forbidden' }, 403);
+  }
+  const undoing = action.action === 'undo';
+  const ticking = action.action === 'used' || action.action === 'tossed';
+  const reviewId = action.action === 'used' ? action.reviewId : undefined;
+  const token = ticking ? crypto.randomUUID() : null;
+  const now = new Date().toISOString();
+  const by = ticking ? await actorOf(c) : null;
+  const done = +ticking;
+  const guard = db.prepare(`INSERT INTO pantry_action_guard (matched) VALUES ((SELECT 1
+    FROM list_items li JOIN lists l ON l.id = li.list_id
+    WHERE li.id = ?1 AND li.list_id = ?2 AND li.updated_at = ?3
+      AND li.title = ?4 AND li.member_id IS ?5 AND l.member_ids = ?6 AND l.restock = ?7 AND l.starts_on IS ?8
+      AND ${PANTRY_LISTS_ON}
+      AND ${undoing ? "li.done = 1 AND li.pantry_action_id = ?9 AND l.kind = 'todo' AND l.purpose = 'pantry' AND l.archived = 0" : reviewId ? REGULAR_PANTRY : OPEN_PANTRY}
+      ${reviewId ? `AND ${PANTRY_LINKS_ON} AND EXISTS (
+        SELECT 1 FROM meal_pantry mp JOIN meals m ON m.id = mp.meal_id
+        WHERE mp.item_id = li.id AND mp.review_id = ?9 AND m.status = 'prepared')` : ''}
+    ))`).bind(itemId, listId, existing.updated_at, existing.title, existing.member_id, existing.member_ids, existing.restock, existing.starts_on,
+      ...(undoing ? [action.undoId] : reviewId ? [reviewId] : []));
+  const restock = action.action === 'used' || undoing
+    ? await restockWrites(c, existing, { ...existing, done }, by, now)
+    : null;
+  try {
+    await db.batch([
+      guard,
+      ...(restock?.writes ?? []),
+      action.action === 'date'
+        ? db.prepare('UPDATE list_items SET due_date = ?, updated_at = ? WHERE id = ?').bind(action.useBy, now, itemId)
+        : db.prepare('UPDATE list_items SET done = ?, done_at = ?, done_by = ?, done_by_label = ?, on_sale = CASE WHEN ? THEN 0 ELSE on_sale END, updated_at = ?, pantry_action_id = ? WHERE id = ?')
+          .bind(done, ticking ? now : null, by?.memberId ?? null, by?.label ?? null, done, now, token, itemId),
+      ...(action.action === 'date' ? [] : [db.prepare('UPDATE list_item_steps SET done = ?1, done_at = ?2, done_by = ?3, done_by_label = ?4 WHERE item_id = ?5 AND done != ?1')
+        .bind(done, ticking ? now : null, by?.memberId ?? null, by?.label ?? null, itemId)]),
+      db.prepare('DELETE FROM pantry_action_guard'),
+    ]);
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('pantry_action_guard.matched')) return c.json({ error: stale }, 409);
+    throw e;
+  }
+  emit(c, 'list.item.changed', { listId, id: itemId });
+  if (restock?.listId) emit(c, 'list.item.changed', { listId: restock.listId, ids: restock.added ? [restock.added] : [] });
+  const item = await loadItem(db, listId, itemId);
+  return item ? c.json({ ...item, ...(token ? { pantryUndoId: token } : {}) }, 200) : c.json({ error: stale }, 409);
+}
+
 listsRoutes.openapi(
   createRoute({
     method: 'patch',
     path: '/api/lists/{id}/items/{itemId}', middleware: [people('body:doneBy', 'body:memberId')] as const,
     tags: ['Lists'],
-    summary: 'Update a list item. done:true sets doneAt/doneBy and ticks every step; done:false clears both and unticks every step. Always bumps updatedAt.',
+    summary: 'Update a list item. done:true sets doneAt/doneBy and ticks every step; done:false clears both and unticks every step. Always bumps updatedAt. Use pantryAction by itself for a guarded pantry operation.',
     security: [{ Bearer: [] }],
     request: {
       params: z.object({ id: z.string(), itemId: z.string() }),
@@ -1187,11 +1248,16 @@ listsRoutes.openapi(
       400: { description: 'event not found', content: { 'application/json': { schema: ErrorSchema } } },
       403: { description: "this device may not change that event's tasks", content: { 'application/json': { schema: ErrorSchema } } },
       404: { description: 'not found', content: { 'application/json': { schema: ErrorSchema } } },
+      409: { description: 'food or its meal review changed', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
   async (c) => {
     const { id, itemId } = c.req.valid('param');
     const body = c.req.valid('json');
+    if (body.pantryAction) {
+      if (Object.keys(body).length !== 1) return c.json({ error: stored('error', 'Choose one pantry action at a time.') }, 400);
+      return actOnPantryItem(c, id, itemId, body.pantryAction);
+    }
     // A member's own device may take an item or tick it for itself, never hand it to or tick it as someone else.
     const blocked = (await itemOwnerBlock(c, id, oneItem(itemId))) ?? (await ownerBlock(c, body.memberId, body.doneBy));
     if (blocked) return c.json({ error: blocked }, 403);

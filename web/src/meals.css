@@ -551,8 +551,11 @@ span.menu-star { width: 44px; text-align: center; }
 .use-it-up-strip { display: flex; align-items: center; gap: 8px; min-width: 320px; }
 .use-it-up-strip h2 { flex: none; margin: 0; font-size: 0.9375rem; white-space: nowrap; }
 .use-it-up-strip-food { position: relative; display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; overflow: clip; }
-.use-it-up-strip-items { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.use-it-up-strip .use-it-up-item { flex: none; white-space: nowrap; font-size: 0.8125rem; }
+.use-it-up-strip-items { min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.use-it-up-strip-items > li { min-width: 0; }
+.use-it-up-strip .use-it-up-item { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.8125rem; }
+.use-it-up-strip button.use-it-up-item { min-height: 44px; outline-offset: -3px; }
+.use-it-up-strip .use-it-up-item:not(.chip) { padding-block: 4px; }
 .use-it-up-strip .btn { flex: none; width: auto; min-width: 44px; min-height: 44px; padding: 8px 12px; white-space: nowrap; }
 .use-it-up-measure { position: absolute; display: flex; gap: 8px; width: max-content; visibility: hidden; pointer-events: none; }
 @media (max-width: 599px) {
@@ -613,3 +616,40 @@ span.menu-star { width: 44px; text-align: center; }
 /* A back control on its own line, above a page's hero (Journal, Insights, Medicines, Free time). */
 .page-back { display: flex; margin-bottom: 8px; }
 @media (max-width: 600px) { .back-btn-compact { padding: 0; justify-content: center; } .back-btn-compact .back-btn-word { display: none; } }
+
+.use-it-up-items button.use-it-up-item {
+  min-height: 44px;
+  white-space: normal;
+  text-align: start;
+}
+.meal-pantry-heading { margin-top: 0; }
+.meal-pantry-food {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.meal-pantry-food li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.meal-pantry-food .btn { flex: none; min-height: 44px; }
+
+.use-it-up-items > li, .meal-pantry-food .pantry-food-label, .pantry-review-sheet .sheet-link > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.use-it-up-items .use-it-up-item { display: block; max-width: 100%; white-space: normal; }
+.pantry-food-detail { display: inline-block; white-space: nowrap; }
+.pantry-food-date { display: block; margin: 0; }
+.pantry-food-label .pantry-food-date {
+  white-space: normal;
+  overflow: visible;
+}
+.pantry-review-sheet .sheet-link .list-overdue { color: var(--danger); }
+.use-it-up-sheet .sheet-actions, .use-it-up-undo { align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
+.use-it-up-undo { display: flex; gap: 10px; margin-top: 8px; }
+.use-it-up-sheet .sheet-actions .btn, .use-it-up-undo .btn, .pantry-date-actions .btn { flex: none; }
+.pantry-date-actions { display: flex; flex-wrap: wrap; gap: 8px; }

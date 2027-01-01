@@ -943,6 +943,7 @@ export interface List {
 /** GET /api/pantry/*: an open pantry item with how long it keeps (days in the household's calendar). */
 export type UseByStatus = 'expired' | 'today' | 'soon' | 'later'
 export interface PantryItem {
+  plannedFor?: string; memberId?: string | null; listMemberIds?: string[]; occasion?: boolean
   id: string; listId: string; listName: string; title: string; quantity: string | null
   kept: string | null // where it's kept (the item's category)
   gotOn?: string | null
@@ -963,6 +964,8 @@ export interface PantrySuggestions {
 export type Actor = { memberId?: string; label?: string }
 
 export interface ListItem {
+  plannedFor?: string
+  pantryUndoId?: string
   id: string
   listId: string
   title: string
@@ -1138,7 +1141,12 @@ export interface BarcodeLookup { title: string; source: 'family' | 'openfoodfact
 
 /** PATCH /api/lists/{id}/items/{itemId}. aisleStore: on a shopping trip, the store `aisle` is at
  * (remembered there; the item takes it only if planned for that store or for anywhere). */
-export type ListItemPatch = Partial<ListItem> & { aisleStore?: string }
+export type PantryAction =
+  | { action: 'used'; reviewId?: string }
+  | { action: 'tossed' }
+  | { action: 'date'; useBy: string | null }
+  | { action: 'undo'; undoId: string }
+export type ListItemPatch = Partial<ListItem> & { aisleStore?: string; pantryAction?: PantryAction }
 
 export const LIST_EMOJI = ['📝', '🛒', '✅', '🧳', '🎒', '📋', '🧺', '🍽️', '🧹', '🎁']
 

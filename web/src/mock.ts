@@ -21,14 +21,14 @@ import { dateKey } from './date.ts'
 import { dayStyles, starterDays, type CountdownGate, type CountdownLock, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
 import type { PantryItem, PantryReceipt, PantrySuggestions, PendingApproval } from './types.ts'
-import type { Recipe } from './meal-types.ts'
+import { KIT_QUALIFIER, type Recipe } from './meal-types.ts'
 import { mealWeek, moveMealDate } from './meal-date.ts'
 import { setLogDay } from './reading.ts'
 import { DEMO_DRAWINGS, drawingPhoto } from './mock-drawings.ts'
 import { SECURITY_PAGE, matchesSecurityQuery } from './securityActivity.ts'
 import { FILTER_PRESETS, NO_FILTER, filterShows } from './calendarFilter.ts'
 import { MAYA_ANALYSIS, MAYA_BATTERY, MAYA_DAYS, NEWS_TITLES } from './mock-insights.ts'
-import { lang } from './i18n.ts'
+import { lang, t } from './i18n.ts'
 import type { Contact, ContactCategory, ContactInput, ImportPreviewEntry } from './contact-types.ts'
 import { emptyContact } from './contact-types.ts'
 import { duplicateScore, parseVCards } from './vcard.ts'
@@ -2158,26 +2158,36 @@ export const mock = {
     }
     return { added: adding.length ? await mock.addListItems(listId, adding) : [], skipped }
   },
+  pantryFood: (id: string) => {
+    const item = listItems.find(i => i.id === id && !i.done)
+    const list = item && lists.find(l => l.id === item.listId && l.purpose === 'pantry' && !l.archived)
+    return item && list ? { id, listId: list.id, title: item.title, quantity: item.quantity, useBy: item.dueDate,
+      memberId: item.memberId, listMemberIds: list.memberIds, occasion: !!list.startsOn } : null
+  },
+  pantryLinksOn: () => settings.features.lists && settings.features.meals,
   // Simple demo ingredient matches; the server handles food matching and recipe ranking.
   getPantrySuggestions: async (days = 7): Promise<PantrySuggestions> => {
     const today = dateKey(new Date())
-    const pantryIds = new Set(lists.filter(l => l.kind === 'todo' && l.purpose === 'pantry' && !l.archived).map(l => l.id))
-    const pantry: PantryItem[] = listItems.filter(i => pantryIds.has(i.listId) && !i.done).map(i => {
+    const { mockMealRequest, mockPantryPlannedFor } = await import('./mock-meals.ts')
+    const pantry: PantryItem[] = (settings.features.lists ? listItems : []).flatMap(i => {
+      const food = mock.pantryFood(i.id)
+      if (!food) return []
       const when = expiryStatus(i.dueDate, today)
-      return { id: i.id, listId: i.listId, listName: lists.find(l => l.id === i.listId)!.name, title: i.title, quantity: i.quantity, kept: i.category, useBy: i.dueDate, gotOn: i.gotOn ?? null, daysLeft: when?.daysLeft ?? null, status: when?.status ?? null }
+      return [{ ...food, listName: lists.find(l => l.id === i.listId)!.name, kept: i.category, gotOn: i.gotOn ?? null,
+        daysLeft: when?.daysLeft ?? null, status: when?.status ?? null, plannedFor: mockPantryPlannedFor(i.id) }]
     }).sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.title.localeCompare(b.title))
     const expiring = pantry.filter(i => i.daysLeft !== null && i.daysLeft <= days)
-    const { mockMealRequest } = await import('./mock-meals.ts')
-    const recipes = await mockMealRequest('api/recipes', {}) as Recipe[]
+    const available = expiring.filter(i => !i.plannedFor && !i.occasion)
+    const recipes = settings.features.meals ? await mockMealRequest('api/recipes', {}) as Recipe[] : []
     const suggestions = recipes.filter(r => !r.archived && (r.kind ?? 'meal') === 'meal').flatMap(recipe => {
-      const uses = expiring.flatMap(item => {
-        const ingredient = recipe.ingredients.find(i => i.name.toLowerCase().includes(item.title.toLowerCase()))
+      const uses = available.flatMap(item => {
+        const ingredient = recipe.ingredients.find(i => i.qualifier !== KIT_QUALIFIER && i.name.toLowerCase().includes(item.title.toLowerCase()))
         return ingredient ? [{ ...item, ingredient: ingredient.name }] : []
       })
       return uses.length ? [{ recipe: { id: recipe.id, name: recipe.name, imageUrl: recipe.imageUrl ?? null, totalMinutes: recipe.totalMinutes ?? null, rating: recipe.rating?.average ?? null }, score: 1, uses, alsoHave: [], missing: [] }] : []
     }).slice(0, 10)
     const used = new Set(suggestions.flatMap(s => s.uses.map(u => u.id)))
-    return { today, days, expiring, suggestions, unmatched: expiring.filter(i => !used.has(i.id)) }
+    return { today, days, expiring, suggestions, unmatched: available.filter(i => !used.has(i.id)) }
   },
   reorderLists: async (ids: string[]) => {
     reorderWithin(lists, ids).forEach((id, i) => { lists.find(l => l.id === id)!.sort = i })
@@ -2197,8 +2207,9 @@ export const mock = {
     const l = lists.find(x => x.id === id); if (!l) throw new Error('not found')
     const ownOrder = aisleOrder.filter(o => o.catalog === catalogOf(id)).map(({ store, aisles }) => ({ store, aisles })) // the list type's own
     const order = aisleOrderMap({ aisleOrder: ownOrder })
+    const plannedFor = l.purpose === 'pantry' ? (await import('./mock-meals.ts')).mockPantryPlannedFor : undefined
     const items = listItems.filter(i => i.listId === id).sort(compareItems(l.sortBy, dateKey(new Date()), { keepChecked: l.keepChecked, aisleOrder: order }))
-      .map(i => ({ ...i, noteCount: noteCount('list_item', i.id), ...(l.kind === 'shopping' ? { places: placesOf(i.title, catalogOf(id)) } : {}) }))
+      .map(i => ({ ...i, plannedFor: plannedFor?.(i.id), noteCount: noteCount('list_item', i.id), ...(l.kind === 'shopping' ? { places: placesOf(i.title, catalogOf(id)) } : {}) }))
     const groups = listGroups.filter(g => g.name) // per-list groups aren't keyed by list in this fixture; kept simple for demo
     const known = [...listItems, ...remembered].filter(inCatalog(catalogOf(id)))
     const uniq = (v: (string | null)[]) => [...new Set(v.filter((x): x is string => !!x))].sort()
@@ -2225,6 +2236,9 @@ export const mock = {
     Object.assign(l, patch, patch.kind && patch.kind !== 'shopping' ? { catalog: null } : patch.kind === 'shopping' && !l.catalog ? { catalog: patch.catalog ?? 'groceries' } : {})
     if (l.kind !== 'todo') l.purpose = null
     if (l.purpose !== 'pantry') Object.assign(l, { restock: false, startsOn: null, endsOn: null })
+    if (wasPantry && (l.archived || l.startsOn || l.purpose !== 'pantry')) {
+      (await import('./mock-meals.ts')).releaseMockFood(listItems.filter(i => i.listId === id).map(i => i.id))
+    }
     if ((l.purpose === 'pantry') !== wasPantry) {
       const view: Pick<List, 'groupBy' | 'sortBy'> = l.purpose === 'pantry' ? { groupBy: 'category', sortBy: 'due' } : l.kind === 'shopping' ? { groupBy: 'aisle', sortBy: 'aisle' } : { groupBy: 'none', sortBy: 'manual' }
       Object.assign(l, { groupBy: patch.groupBy ?? view.groupBy, sortBy: patch.sortBy ?? view.sortBy }) // unless the request sets them
@@ -2264,7 +2278,7 @@ export const mock = {
     })
     listItems.push(...created); recomputeListCounts(listId); bump(); return created
   },
-  updateListItem: async (listId: string, itemId: string, { aisleStore, ...patch }: ListItemPatch) => {
+  updateListItem: async (listId: string, itemId: string, { aisleStore, pantryAction, ...patch }: ListItemPatch) => {
     const i = listItems.find(x => x.id === itemId && x.listId === listId); if (!i) throw new Error('not found')
     // A trip's aisle: remembered for that store; the item takes it only if planned there or anywhere.
     if (aisleStore && patch.aisle !== undefined) {
@@ -2275,8 +2289,24 @@ export const mock = {
     // Like the server: a pantry list with restock on puts used-up food on the grocery list (default,
     // else first), unless it's open there already; unticking takes back the one it added, if not bought.
     const from = lists.find(l => l.id === listId)
+    const pantry = from?.purpose === 'pantry'
+    const mealLinks = pantry && (pantryAction || patch.done === true) ? await import('./mock-meals.ts') : null
+    const stale = () => new ApiError(409, t('This food changed. Refresh and try again.'))
+    if (pantryAction) {
+      if (!pantry || from.archived || !settings.features.lists) throw stale()
+      if (pantryAction.action === 'undo') {
+        if (!i.done || i.pantryUndoId !== pantryAction.undoId) throw stale()
+        patch.done = false
+      } else {
+        if (i.done) throw stale()
+        if (pantryAction.action === 'used' && pantryAction.reviewId && !mealLinks?.canReviewMockFood(pantryAction.reviewId, itemId)) throw stale()
+        if (pantryAction.action === 'date') patch.dueDate = pantryAction.useBy
+        else patch.done = true
+      }
+    }
+    if (patch.done && !i.done) mealLinks?.releaseMockFood([itemId])
     if (patch.done && !i.done && from?.startsOn && from.endsOn) i.hadAt ??= iso()
-    if (patch.done !== undefined && !!patch.done !== i.done && from?.purpose === 'pantry' && from.restock) {
+    if (patch.done !== undefined && !!patch.done !== i.done && pantry && (patch.done ? from.restock && pantryAction?.action !== 'tossed' : restocked.has(i.id))) {
       if (patch.done) {
         const target = lists.filter(l => l.kind === 'shopping' && (l.catalog ?? 'groceries') === 'groceries' && !l.archived).sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault) || byListOrder(a, b))[0]
         if (target && !listItems.some(x => x.listId === target.id && !x.done && itemKey(x.title) === itemKey(i.title))) {
@@ -2293,6 +2323,9 @@ export const mock = {
       i.doneAt = patch.done ? new Date().toISOString() : null
       i.doneBy = patch.done ? (patch.doneBy ?? null) : null
       i.checkedBy = patch.done && patch.doneBy ? { memberId: patch.doneBy } : null // the demo doesn't know whose device this is
+    }
+    if (pantry && (patch.done !== undefined || patch.title !== undefined || patch.quantity !== undefined || patch.dueDate !== undefined)) {
+      i.pantryUndoId = patch.done && pantryAction ? uid() : undefined
     }
     Object.assign(i, patch, { updatedAt: new Date().toISOString() })
     if (i.done) i.onSale = false // a sale ends at check-off
@@ -2376,6 +2409,7 @@ export const mock = {
     const top = Math.max(-1, ...listItems.filter(i => i.listId === toListId).map(i => i.sort))
     const occasion = (id: string) => !!lists.find(l => l.id === id)?.endsOn
     // Like the server: into an occasion remembers where it came from; out of one forgets it.
+    if (moved.length && listId !== toListId) (await import('./mock-meals.ts')).releaseMockFood(moved.map(i => i.id))
     moved.forEach((i, n) => Object.assign(i, { listId: toListId, sort: top + 1 + n, updatedAt: iso(), fromListId: !occasion(toListId) ? null : occasion(listId) ? i.fromListId ?? null : listId }))
     recomputeListCounts(listId); recomputeListCounts(toListId); bump(); return moved
   },
@@ -2421,7 +2455,7 @@ export const mock = {
   },
   deleteListItem: async (listId: string, itemId: string) => {
     const i = listItems.findIndex(x => x.id === itemId && x.listId === listId)
-    if (i >= 0) listItems.splice(i, 1)
+    if (i >= 0) { (await import('./mock-meals.ts')).releaseMockFood([itemId]); listItems.splice(i, 1) }
     recomputeListCounts(listId); bump()
   },
   clearListCompleted: async (listId: string, itemIds?: string[], store?: string) => {
@@ -2638,13 +2672,13 @@ function openItems(today: string, keep: (i: ListItem) => boolean) {
 function mockWeather(dates: string[]) {
   if (!settings.location) return null
   const f = settings.temperatureUnit === 'fahrenheit', c = (n: number) => (n - 32) * 5 / 9
-  const t = (n: number) => f ? n : Math.round(c(n))
+  const temperature = (n: number) => f ? n : Math.round(c(n))
   const forecast: [number, number, number, number][] = [[2, 68, 52, 10], [61, 61, 50, 80], [0, 72, 54, 0], [3, 66, 51, 5], [80, 63, 49, 60], [0, 70, 53, 0], [1, 71, 55, 5]]
   const WX: Record<number, [string, string]> = { 0: ['☀️', 'Clear'], 1: ['🌤️', 'Mostly clear'], 2: ['⛅', 'Partly cloudy'], 3: ['☁️', 'Cloudy'], 61: ['🌧️', 'Light rain'], 80: ['🌦️', 'Showers'] }
   return {
     location: settings.location.name, unit: settings.temperatureUnit,
-    now: { temp: t(64), code: 2, emoji: '⛅', text: 'Partly cloudy', rainChance: 10 },
-    days: dates.slice(0, forecast.length).map((date, i) => { const [code, hi, lo, rain] = forecast[i]; return { date, code, emoji: WX[code][0], text: WX[code][1], high: t(hi), low: t(lo), celsius: { high: c(hi), low: c(lo) }, rainChance: rain } }),
+    now: { temp: temperature(64), code: 2, emoji: '⛅', text: 'Partly cloudy', rainChance: 10 },
+    days: dates.slice(0, forecast.length).map((date, i) => { const [code, hi, lo, rain] = forecast[i]; return { date, code, emoji: WX[code][0], text: WX[code][1], high: temperature(hi), low: temperature(lo), celsius: { high: c(hi), low: c(lo) }, rainChance: rain } }),
   }
 }
 

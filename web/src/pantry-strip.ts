@@ -11,7 +11,7 @@ export function chipsThatFit(widths: number[], available: number, more: number, 
     used += width + gap
     count++
   }
-  return count
+  return Math.max(count, 1)
 }
 
 /** Soonest first; food past its date stays marked as expired, as in the sheet. */
