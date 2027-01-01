@@ -48,8 +48,8 @@ export async function runMedicineLiveActivities(env: Env, now = new Date()): Pro
   }
   const { results: members } = await db.prepare("SELECT id,name,grown_up,language FROM members WHERE kind = 'person'").all<Person>();
   const member = new Map(members.map(m => [m.id,m]));
-  const send = async (token: Token, aps: Record<string,unknown>, priority: 5 | 10 = 10) => {
-    const result = await sendNativeLiveActivity(env,await unseal(env,token.token,`live-activity-token:${token.id}`),{timestamp:unixSeconds(now.getTime()),...aps},priority,token.id);
+  const send = async (token: Token, aps: Record<string,unknown>, priority: 5 | 10 = 10, card?: Record<string,unknown>) => {
+    const result = await sendNativeLiveActivity(env,await unseal(env,token.token,`live-activity-token:${token.id}`),{timestamp:unixSeconds(now.getTime()),...aps},priority,token.id,card);
     if (result.gone) await db.prepare('DELETE FROM live_activity_tokens WHERE id=? AND token=?').bind(token.id,token.token).run();
     return result;
   };
@@ -99,19 +99,20 @@ export async function runMedicineLiveActivities(env: Env, now = new Date()): Pro
       ? late ? t("Still time for {name}'s medicine",{name}) : t("Time for {name}'s medicine",{name})
       : `${name} · ${p.medicationNames ? medicineLabel(next.m) : next.time === 'wake' ? t('Start-of-day medicine') : t('{time} medicine',{time:formatTime(next.time,{h12})})}`;
     const content = {title:headline+(candidates.length>1 ? ` · ${t('+{n} more',{n:candidates.length-1})}` : ''),detail:late?'late':'due',date:swiftDate(next.until),count:0,done:false};
+    const attributes = {kind:'medication',name:label,activity:next.activity,endsAt:swiftDate(next.until),dose:{medicationId:next.m.id,date:next.date,time:next.time}};
     const current = updates.find(u => u.activity === next.activity);
     if (current) {
       const hash = await sha256Hex(JSON.stringify(content));
       if (current.state_hash === hash) continue;
       const changed = await db.prepare('UPDATE live_activity_tokens SET state_hash=? WHERE id=? AND token=? AND state_hash=?').bind(hash,current.id,current.token,current.state_hash).run();
       if (!changed.meta.changes) continue;
-      const result = await send(current,{event:'update','content-state':content,'stale-date':unixSeconds(next.until)},5);
+      const result = await send(current,{event:'update','content-state':content,'stale-date':unixSeconds(next.until)},5,attributes);
       if (!result.ok && !result.gone) await db.prepare('UPDATE live_activity_tokens SET state_hash=? WHERE id=? AND token=? AND state_hash=?').bind(current.state_hash,current.id,current.token,hash).run();
     } else {
       const key = `mla:${await sha256Hex(`${device}:${start.generation}:${next.activity}:${next.snooze}:${next.edited}`)}`;
       const claimed = await db.prepare('INSERT INTO sent_notifications(key,sent_at) VALUES(?,?) ON CONFLICT(key) DO NOTHING').bind(key,now.toISOString()).run();
       if (!claimed.meta.changes) continue;
-      const result = await send(start,{event:'start','attributes-type':'KinwallActivityAttributes',attributes:{kind:'medication',name:label,activity:next.activity,endsAt:swiftDate(next.until),dose:{medicationId:next.m.id,date:next.date,time:next.time}},'content-state':content,'stale-date':unixSeconds(next.until),alert:{title:headline,body:t('Tap to mark it taken.')}});
+      const result = await send(start,{event:'start','attributes-type':'KinwallActivityAttributes',attributes,'content-state':content,'stale-date':unixSeconds(next.until),alert:{title:headline,body:t('Tap to mark it taken.')}});
       if (!result.ok && !result.gone) await db.prepare('DELETE FROM sent_notifications WHERE key=? AND sent_at=?').bind(key,now.toISOString()).run();
     }
   }

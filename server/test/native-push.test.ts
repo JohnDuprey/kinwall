@@ -449,3 +449,33 @@ test('subscription replies add only the encrypted flag for browsers and phones',
   assert.equal((await put(null)).status, 200);
   assert.equal((await list()).find(s => s.deviceName === 'iPhone')?.encrypted, false);
 });
+
+test('sealed Live Activities carry the card, never the alert, and clip long names by bytes', async () => {
+  const { env, sent, request } = await fixture();
+  const { announcement, openSealed } = await import('./phone-key.ts');
+  const { sendNativeLiveActivity } = await import('../src/native-push.ts');
+  const put = (encryption: unknown) => request('/api/live-activities/tokens', 'PUT', { kind: 'start', token: TOKEN, encryption });
+  const long = '🎉é"'.repeat(200);
+  const event = { activity: 'event:demo', eventId: 'demo', title: long, location: long };
+  const card = { kind: 'event', name: long, eventId: 'demo', activity: 'event:demo' };
+  const aps = { event: 'update', timestamp: 100, 'content-state': { title: long, detail: long, count: 0, done: false, event } };
+
+  assert.equal((await put(announcement)).status, 200);
+  assert.equal((await sendNativeLiveActivity(env, TOKEN, { ...aps, alert: { title: 'secret', body: 'secret' } }, 10, undefined, card)).ok, true);
+  const sealed = JSON.parse(sent[0].body).aps['content-state'].sealed;
+  assert.ok(sealed, 'fits the sealed limit');
+  const opened = await openSealed(sealed.c);
+  assert.ok(Buffer.byteLength(JSON.stringify(opened)) <= 2048);
+  assert.equal(opened.aps.alert, undefined);
+  assert.deepEqual([opened.aps.attributes.activity, opened.aps.attributes.eventId, opened.aps['content-state'].event.activity], ['event:demo', 'demo', 'event:demo']);
+  for (const name of [opened.aps.attributes.name, opened.aps['content-state'].title, opened.aps['content-state'].detail,
+    opened.aps['content-state'].event.title, opened.aps['content-state'].event.location]) {
+    assert.ok(name.endsWith('…') && Buffer.byteLength(name) <= 200, name);
+    assert.ok(long.startsWith(name.slice(0, -1)), 'cut between characters');
+  }
+
+  // A phone without a key gets exactly what it was sent before: no card on an update.
+  assert.equal((await put(null)).status, 200);
+  await sendNativeLiveActivity(env, TOKEN, aps, 10, undefined, card);
+  assert.deepEqual(JSON.parse(sent[1].body), { aps });
+});

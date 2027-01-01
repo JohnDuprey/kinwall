@@ -58,6 +58,32 @@ function clip(s: string, limit: number) {
   return result + '…';
 }
 
+/** What an iPhone with a key gets sealed for a Live Activity. Apple keeps a card's attributes fixed
+ * at their neutral values and the phone can't save them while drawing, so every start, update and end
+ * carries them. The alert is left out: the phone never reads it. */
+export function activityContent(aps: Record<string, unknown>, card?: Record<string, unknown>) {
+  const { alert: _, ...rest } = aps;
+  const attributes = aps.attributes ?? card;
+  return { type: 'liveactivity', aps: { ...rest, ...(attributes ? { attributes } : {}) } };
+}
+
+type Names = Record<string, unknown>;
+// Only what people read is cut; ids, which the phone matches cards by, never are.
+function clipNames(aps: Names, limit: number): Names {
+  const cut = (value: unknown, ...keys: string[]) => {
+    if (!value || typeof value !== 'object') return value;
+    const copy = { ...(value as Names) };
+    for (const key of keys) if (typeof copy[key] === 'string') copy[key] = clip(copy[key], limit);
+    return copy;
+  };
+  const state = cut(aps['content-state'], 'title', 'detail') as Names | undefined;
+  return {
+    ...aps,
+    ...(aps.attributes ? { attributes: cut(aps.attributes, 'name') } : {}),
+    ...(state ? { 'content-state': { ...state, ...(state.event ? { event: cut(state.event, 'title', 'location') } : {}) } } : {}),
+  };
+}
+
 export async function envelope(
   env: PushGatewayEnv,
   destination: Destination,
@@ -79,6 +105,9 @@ export async function envelope(
         json = JSON.stringify({ ...message, body });
       }
     }
+    if (content.type === 'liveactivity')
+      for (let limit = 200; length(json) > 2048 && limit >= 25; limit /= 2)
+        json = JSON.stringify({ ...message, aps: clipNames(content.aps as Names, limit) });
     const bytes = length(json);
     const target = limits.find((n) => n >= bytes);
     if (!target) return null;

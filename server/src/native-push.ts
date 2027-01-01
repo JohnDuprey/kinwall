@@ -1,4 +1,4 @@
-import { alertContent, alertDestination, envelope, generic, neutralActivity, type Envelope } from './phone-seal.ts';
+import { activityContent, alertContent, alertDestination, envelope, generic, neutralActivity, type Envelope } from './phone-seal.ts';
 import { decrypt, unseal } from './crypto.ts';
 import { sha256Hex } from './auth.ts';
 import { apnsConfigured, sendAlert, sendBackground, sendLiveActivity, type ApnsEnv } from './apns.ts';
@@ -107,6 +107,8 @@ export async function sendNativeLiveActivity(
   aps: Record<string, unknown>,
   priority: 5 | 10 = 10,
   rowId?: string,
+  /** The card's attributes, for an update or end: sealed for a phone with a key, sent to no one else. */
+  card?: Record<string, unknown>,
 ): Promise<NativePushResult> {
   try {
     // Pre-upgrade tokens have no fingerprint. Scheduled sends always supply their row ID.
@@ -136,7 +138,7 @@ export async function sendNativeLiveActivity(
       } else if (token !== await unseal(env, dest.token, `live-activity-token:${rowId}`)) return failed;
     }
     if (dest?.phone_key != null) {
-      const sealed = await envelope(env, dest, { type: 'liveactivity', aps });
+      const sealed = await envelope(env, dest, activityContent(aps, card));
       if (sealed) {
         const result = await deliver(env, { type: 'sealed-liveactivity', token, priority, aps: neutralActivity(aps, sealed) });
         if (!result.refused) return result;

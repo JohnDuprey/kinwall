@@ -363,7 +363,10 @@ For APNs, a sealed alert includes `aps.alert` with the title “New notification
 body “Open Kinwall to read it.”, `sound: "default"` and `mutable-content: 1`. A sealed
 background wake includes only `content-available: 1` inside `aps`. Both put the envelope
 in top-level `sealed`. Sealed activities put neutral `aps` at the top level and their
-envelope in `aps["content-state"].sealed`. A phone with an alert key and no Live Activity
+envelope in `aps["content-state"].sealed`. A sealed activity's content is its `aps` without
+`alert`; medicine and event starts and updates also carry the card's `attributes` there,
+because a phone can't save them while it draws. Names too long for 2048 bytes are shortened.
+A phone with an alert key and no Live Activity
 key receives its regular medicine reminder without a server-started medicine card.
 Updates and ends for unannounced Live Activities use the legacy activity format.
 
