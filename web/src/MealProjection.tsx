@@ -92,9 +92,9 @@ export default function MealProjection({ from: initialFrom, to: initialTo, admin
       {lists && lists.length > 1 && <div className="field"><label htmlFor={`${id}-list`}>{t('Grocery list')}</label><Choose hideLabel label={t('Grocery list')} id={`${id}-list`} value={listId} onChange={next => { setListId(next); setOmitted([]) }} sheet
         options={[
           { value: '', label: t('Choose a grocery list') },
-          ...lists.map(list => ({ value: list.id, label: `${list.emoji ?? ''} ${list.name}` })),
+          ...lists.map(list => ({ value: list.id, label: [list.emoji, list.name].filter(Boolean).join(' ') })),
         ]} /></div>}
-      {lists?.length === 1 && <p className="field-hint">{t('Adding to {list}.', { list: `${lists[0].emoji} ${lists[0].name}` })}</p>}
+      {lists?.length === 1 && <p className="field-hint">{t('Adding to {list}.', { list: [lists[0].emoji, lists[0].name].filter(Boolean).join(' ') })}</p>}
       {lists?.length === 0 && <p>{noLists[0]}<a href="#/lists" onClick={close}>{t('Create a Groceries list in Lists')}</a>{noLists[1]}</p>}
       {admin && <Switch checked={includeNotes} onChange={setIncludeNotes} label={t('Add a note on each item saying which meals need it')} />}
       {!admin && <p className="field-hint">{t('A grown-up can add these to a grocery list.')}</p>}
