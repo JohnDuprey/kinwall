@@ -13,7 +13,7 @@ import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
-import { actorOf, createApiKey, deviceAppGrant, DEVICE_APP_SCHEME, isDeviceAppLink, resolveKey, sha256Hex, validOwner, type Actor, type KeyScope } from '../auth.ts';
+import { actorOf, createApiKey, deviceAppGrant, DEVICE_APP_SCHEME, isDeviceAppLink, prepareApiKey, resolveKey, sha256Hex, validOwner, type Actor, type KeyScope } from '../auth.ts';
 import { deviceOwnerEvent, recordSecurityEvent, securityEventStmts } from './security-events.ts';
 import { effectivePublicUrl } from '../providers/config.ts';
 import { emit } from '../bus.ts';
@@ -118,6 +118,10 @@ export async function revokeGrant(db: KinwallDb, grantId: string, log: { by?: Ac
   ]);
 }
 
+function tokenResponse(access: string, refresh: string, scope: KeyScope) {
+  return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh, scope: SCOPES[scope] };
+}
+
 async function issueTokens(db: KinwallDb, grant: { id: string; scope: KeyScope; clientName: string; owner: string | null }) {
   const now = Date.now();
   const access = await createApiKey(db, grant.clientName, grant.scope, { kind: 'oauth', expiresAt: new Date(now + ACCESS_TTL_S * 1000).toISOString(), owner: grant.owner });
@@ -129,7 +133,7 @@ async function issueTokens(db: KinwallDb, grant: { id: string; scope: KeyScope; 
     // Expired access tokens of this grant are dead weight.
     db.prepare('DELETE FROM api_keys WHERE oauth_grant_id = ? AND expires_at < ?').bind(grant.id, new Date(now).toISOString()),
   ]);
-  return { access_token: access.key, token_type: 'Bearer', expires_in: ACCESS_TTL_S, refresh_token: refresh, scope: SCOPES[grant.scope] };
+  return tokenResponse(access.key, refresh, grant.scope);
 }
 
 // Discovery and the token/registration endpoints are called cross-origin by browser-based MCP
@@ -313,16 +317,25 @@ mcpOAuthRoutes.post('/oauth/token', async (c) => {
     const client = await getClient(db, row.client_id);
     if (!client) return oauthError(c, 'invalid_client', 'unknown client');
     const grantId = crypto.randomUUID();
-    // Claim the code in one statement first, so two exchanges landing together can't both pass.
-    const claimed = (await db.prepare('UPDATE oauth_codes SET grant_id = ? WHERE hash = ? AND grant_id IS NULL').bind(grantId, hash).run()).meta.changes;
-    if (!claimed) return oauthError(c, 'invalid_grant', 'code already used');
-    await db.batch([
+    const issuedAt = Date.now();
+    const access = await prepareApiKey(db, client.name, row.scope, { kind: 'oauth', expiresAt: new Date(issuedAt + ACCESS_TTL_S * 1000).toISOString(), owner: row.owner, oauthGrantId: grantId });
+    const refresh = randomToken();
+    // Publish redemption and both tokens together. A request that read an unused code can lose
+    // the claim, in which case its grant and token inserts must all be no-ops.
+    const [claim] = await db.batch([
+      db.prepare('UPDATE oauth_codes SET grant_id = ? WHERE hash = ? AND grant_id IS NULL RETURNING grant_id').bind(grantId, hash),
       // A family device only when it signed in on the Kinwall app's own link (auth.ts deviceAppGrant).
-      db.prepare('INSERT INTO oauth_grants (id, client_id, scope, approved_by, created_at, owner, device_app) VALUES (?,?,?,?,?,?,?)').bind(grantId, client.id, row.scope, row.approved_by, now, row.owner, isDeviceAppLink(row.redirect_uri) ? 1 : 0),
-      db.prepare('DELETE FROM oauth_codes WHERE expires_at < ?').bind(new Date(Date.now() - 24 * 3600e3).toISOString()),
+      db.prepare(`INSERT INTO oauth_grants (id, client_id, scope, approved_by, created_at, owner, device_app, last_used_at)
+        SELECT ?, client_id, scope, approved_by, ?, owner, ?, ? FROM oauth_codes WHERE hash = ? AND grant_id = ?`)
+        .bind(grantId, now, isDeviceAppLink(row.redirect_uri) ? 1 : 0, new Date(issuedAt).toISOString(), hash, grantId),
+      access.insert,
+      db.prepare('INSERT INTO oauth_refresh_tokens (hash, grant_id, expires_at) SELECT ?, id, ? FROM oauth_grants WHERE id = ?')
+        .bind(await sha256Hex(refresh), new Date(issuedAt + REFRESH_TTL_MS).toISOString(), grantId),
+      db.prepare('DELETE FROM oauth_codes WHERE expires_at < ?').bind(new Date(issuedAt - 24 * 3600e3).toISOString()),
     ]);
+    if (!claim.results.length) return oauthError(c, 'invalid_grant', 'code already used');
     c.header('Cache-Control', 'no-store');
-    return c.json(await issueTokens(db, { id: grantId, scope: row.scope, clientName: client.name, owner: row.owner }));
+    return c.json(tokenResponse(access.key, refresh, row.scope));
   }
 
   if (p.grant_type === 'refresh_token') {
