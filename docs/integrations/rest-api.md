@@ -366,6 +366,10 @@ envelope in `aps["content-state"].sealed`.
 Return `{ok:false,gone:false,refused:true}` only for a definitive format refusal. A resulting
 generic host alert carries `generic: true`, which means to omit routing metadata.
 
+Subscription responses include an `encrypted` boolean. It is true for browser
+subscriptions and phones with a stored alert key. Subscription objects contain no
+encryption key material or key ID.
+
 Push subscription `prefs.choreNudgeAnyone` opts this device into Anyone chores in its daily chore nudge (`choreNudge`); it defaults to false, including for existing subscriptions. Set it through `POST /api/push/subscriptions` or `PATCH /api/push/subscriptions/{id}`. Omitting it from a patch preserves the saved choice. Personal chores still follow `memberIds`; the household notification feed is unchanged.
 
 Push subscription `prefs.newChores` (default false) sends a push when an active chore is created with `POST /api/chores` or handed out with `POST /api/chore-library/{id}/assign`. Set it through the same subscription endpoints; omitting it from a patch preserves the choice. Assigned chores follow `memberIds`; Anyone chores reach all opted-in devices, independently of `choreNudgeAnyone` and `choreNudge`. The creator's device and other devices belonging to that person are excluded. The notification feed records one `chore` entry with the same recipient and creator filtering, even without push subscribers. Edits, imports, inactive chores and library templates do not notify. Turning off the chores feature suppresses these notifications.
@@ -376,8 +380,8 @@ Push subscription `prefs.sharedRecipes` (default true) gets a push when someone 
 authenticated Kinwall app sign-in or paired device key. `token` is an opaque, case-sensitive FCM registration token
 (1–4096 printable non-space ASCII characters), never an APNs token or an Expo Push Service token.
 The response is `{push, delivery: 'direct' | 'gateway' | 'unavailable', gatewayAvailable,
-gatewayServer, gatewayExpiresAt?, encryptionKeyId?, subscription}` using the existing
-subscription shape (`id`, `deviceName`, `memberIds`, `prefs`, `createdAt`, `lastSuccessAt`).
+gatewayServer, gatewayExpiresAt?, encryptionKeyId?, subscription}` using the
+subscription shape (`id`, `deviceName`, `encrypted`, `memberIds`, `prefs`, `createdAt`, `lastSuccessAt`).
 `gatewayServer` is the canonical family origin (null without one). The app enrolls at the push
 gateway with it rather than the address it connects through, because the server only accepts a
 gateway credential bound to its canonical origin. Tokens

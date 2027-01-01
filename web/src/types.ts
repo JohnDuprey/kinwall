@@ -1195,6 +1195,7 @@ export interface AppNotification {
 export interface PushSubscription {
   id: string
   deviceName: string
+  encrypted?: boolean
   memberIds: string[]
   prefs: PushSubscriptionPrefs
   createdAt: string

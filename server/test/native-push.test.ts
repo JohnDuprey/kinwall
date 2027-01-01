@@ -348,3 +348,28 @@ test('host generic fallback tells the adapter to omit the registered address', a
     payload: { title: 'New notification', body: 'Open Kinwall to read it.' },
   });
 });
+
+test('subscription replies add only the encrypted flag for browsers and phones', async () => {
+  const { request } = await fixture();
+  const { announcement } = await import('./phone-key.ts');
+  const path = '/api/push/subscriptions';
+  const browser = await request(path, 'POST', {
+    subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/demo', keys: { p256dh: 'fake-browser-key', auth: 'fake-browser-auth' } },
+    deviceName: 'Demo browser',
+  });
+  assert.equal(browser.status, 201);
+  const put = (encryption: unknown) => request('/api/push/native', 'PUT', { token: TOKEN, encryption });
+  const list = async () => await (await request(path)).json() as { deviceName: string; encrypted: boolean }[];
+  assert.equal((await put(null)).status, 200);
+  assert.deepEqual(Object.fromEntries((await list()).map(s => [s.deviceName, s.encrypted])), { 'Demo browser': true, iPhone: false });
+  assert.equal((await put(announcement)).status, 200);
+  for (const sub of await list()) {
+    assert.equal(sub.encrypted, true);
+    assert.deepEqual(Object.keys(sub).sort(), ['createdAt', 'deviceName', 'encrypted', 'id', 'lastSuccessAt', 'memberIds', 'prefs']);
+    for (const secret of [announcement.k, announcement.auth, announcement.p256dh, TOKEN, 'fake-browser-key', 'fake-browser-auth']) {
+      assert.ok(!JSON.stringify(sub).includes(secret));
+    }
+  }
+  assert.equal((await put(null)).status, 200);
+  assert.equal((await list()).find(s => s.deviceName === 'iPhone')?.encrypted, false);
+});

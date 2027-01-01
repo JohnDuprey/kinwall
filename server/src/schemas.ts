@@ -1321,6 +1321,7 @@ export const PushSubscriptionSchema = z
   .object({
     id: z.string(),
     deviceName: z.string(),
+    encrypted: z.boolean().openapi({ description: 'True for browser push or when the server stores an alert encryption key for this phone.' }),
     memberIds: z.array(z.string()),
     prefs: PushSubscriptionPrefsSchema,
     createdAt: z.string(),

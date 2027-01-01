@@ -53,6 +53,7 @@ function toApi(row: PushSubRow) {
   return {
     id: row.id,
     deviceName: row.device_name,
+    encrypted: !nativeEndpoint(row.endpoint) || row.phone_key != null,
     memberIds: parseMemberIds(row.member_ids),
     prefs: { ...DEFAULT_PUSH_PREFS, ...prefs },
     createdAt: row.created_at,
