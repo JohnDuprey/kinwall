@@ -53,7 +53,7 @@ async function authorize(t: ReturnType<typeof setup>, scope?: 'admin' | 'display
   return { clientId: reg.client_id as string, code: back.searchParams.get('code')!, verifier };
 }
 
-const exchange = (t: ReturnType<typeof setup>, a: { clientId: string; code: string; verifier: string }) =>
+const exchange = async (t: ReturnType<typeof setup>, a: { clientId: string; code: string; verifier: string }) =>
   t.req('/oauth/token', t.form({ grant_type: 'authorization_code', code: a.code, code_verifier: a.verifier, client_id: a.clientId, redirect_uri: REDIRECT }));
 
 test('oauth: discovery documents point clients at Kinwall', async () => {
@@ -161,12 +161,47 @@ test('oauth: PKCE, code reuse, expiry and redirect mismatches are refused', asyn
   assert.equal(((await (await exchange(t, b)).json()) as any).error, 'invalid_grant');
 });
 
-test('oauth: two exchanges of the same code at once issue tokens only once', async () => {
+test('oauth: two exchanges of the same code at once issue tokens only once', async (tc) => {
   const t = setup();
   const a = await authorize(t);
-  const results = await Promise.all([exchange(t, a), exchange(t, a)]);
-  assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
-  assert.equal((await (t.env.DB as any).prepare('SELECT COUNT(*) AS n FROM oauth_grants').first()).n, 1, 'one sign-in, not two');
+  let startedHashing!: () => void;
+  let continueHashing!: () => void;
+  const hashingAccessKey = new Promise<void>((resolve) => { startedHashing = resolve; });
+  const resume = new Promise<void>((resolve) => { continueHashing = resolve; });
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  let paused = false;
+  tc.mock.method(crypto.subtle, 'digest', async (algorithm: AlgorithmIdentifier, data: Uint8Array<ArrayBuffer>) => {
+    if (!paused && /^kw_[a-f0-9]{32}$/.test(new TextDecoder().decode(data))) {
+      paused = true;
+      startedHashing();
+      await resume;
+    }
+    return digest(algorithm, data);
+  });
+
+  // Hold the first request at access-token preparation until the second has finished.
+  const first = exchange(t, a);
+  await Promise.race([hashingAccessKey, first.then((r) => assert.fail(`finished before preparing an access token: ${r.status}`))]);
+  const second = await exchange(t, a).finally(continueHashing);
+  const results = [await first, second].sort((a, b) => a.status - b.status);
+  assert.deepEqual(results.map((r) => r.status), [200, 400]);
+  const tokens = await results[0].json() as { access_token: string; refresh_token: string };
+  assert.equal((await results[1].json() as { error: string }).error, 'invalid_grant');
+  assert.equal((await t.env.DB.prepare('SELECT COUNT(*) AS n FROM oauth_grants').first<{ n: number }>())?.n, 1);
+  assert.equal((await t.env.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE kind = 'oauth'").first<{ n: number }>())?.n, 1);
+  assert.equal((await t.env.DB.prepare('SELECT COUNT(*) AS n FROM oauth_refresh_tokens').first<{ n: number }>())?.n, 1);
+  assert.equal((await t.mcp(tokens.access_token)).status, 200);
+
+  const refresh = (refresh_token: string) => t.req('/oauth/token', t.form({ grant_type: 'refresh_token', refresh_token }));
+  const rotated = await refresh(tokens.refresh_token);
+  assert.equal(rotated.status, 200);
+  const next = await rotated.json() as typeof tokens;
+  const replay = await exchange(t, a);
+  assert.equal(replay.status, 400);
+  assert.equal((await replay.json() as { error: string }).error, 'invalid_grant');
+  assert.equal((await t.mcp(tokens.access_token)).status, 401);
+  assert.equal((await t.mcp(next.access_token)).status, 401);
+  assert.equal((await refresh(next.refresh_token)).status, 400);
 });
 
 test('oauth: registration and authorize only send the browser to registered, safe addresses', async () => {

@@ -30,21 +30,29 @@ export type KeyScope = 'admin' | 'display';
 // media: resolved from a media token (mediaTokenFor), good only for GET on MEDIA_PATH.
 export type ResolvedKey = { id?: string; scope: KeyScope; name: string; kind: 'api' | 'session' | 'oauth'; lastUsedAt?: string | null; owner?: string | null; deviceKind?: KeyDeviceKind | null; media?: true };
 
-// Shared by POST /api/keys and the pairing-approval flow (routes/pair.ts) so key creation +
-// hashing lives in exactly one place. `kind` defaults to 'api' (permanent automation keys);
-// passkey login mints 'session' keys with an expiry instead.
-export async function createApiKey(
+type ApiKeyOptions = { kind?: 'api' | 'session' | 'oauth'; expiresAt?: string; passkeyId?: string; owner?: string | null; deviceKind?: KeyDeviceKind | null; parentKeyId?: string | null; parentGrantId?: string | null };
+
+// OAuth code redemption can include the access key in the same batch as its grant.
+export async function prepareApiKey(
   db: KinwallDb,
   name: string,
   scope: KeyScope,
-  opts: { kind?: 'api' | 'session' | 'oauth'; expiresAt?: string; passkeyId?: string; owner?: string | null; deviceKind?: KeyDeviceKind | null; parentKeyId?: string | null; parentGrantId?: string | null } = {},
-): Promise<{ id: string; key: string }> {
+  opts: ApiKeyOptions & { oauthGrantId?: string },
+) {
   const key = generateApiKey();
   const id = crypto.randomUUID();
-  await db
-    .prepare('INSERT INTO api_keys (id, name, hash, prefix, scope, created_at, kind, expires_at, passkey_id, owner, device_kind, parent_key_id, parent_grant_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(id, name, await sha256Hex(key), key.slice(0, 8), scope, new Date().toISOString(), opts.kind ?? 'api', opts.expiresAt ?? null, opts.passkeyId ?? null, opts.owner ?? null, opts.deviceKind ?? null, opts.parentKeyId ?? null, opts.parentGrantId ?? null)
-    .run();
+  const grantId = opts.oauthGrantId ?? null;
+  const insert = db
+    .prepare(`INSERT INTO api_keys (id, name, hash, prefix, scope, created_at, kind, expires_at, passkey_id, owner, device_kind, parent_key_id, parent_grant_id, oauth_grant_id)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM oauth_grants WHERE id = ?)`)
+    .bind(id, name, await sha256Hex(key), key.slice(0, 8), scope, new Date().toISOString(), opts.kind ?? 'api', opts.expiresAt ?? null, opts.passkeyId ?? null, opts.owner ?? null, opts.deviceKind ?? null, opts.parentKeyId ?? null, opts.parentGrantId ?? null, grantId, grantId, grantId);
+  return { id, key, insert };
+}
+
+// `kind` defaults to 'api' (permanent automation keys); passkey logins mint 'session' keys.
+export async function createApiKey(db: KinwallDb, name: string, scope: KeyScope, opts: ApiKeyOptions = {}): Promise<{ id: string; key: string }> {
+  const { id, key, insert } = await prepareApiKey(db, name, scope, opts);
+  await insert.run();
   return { id, key };
 }
 
