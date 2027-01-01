@@ -71,12 +71,12 @@ export type ShoppingActivity = { listId: string; store: string; left: number; ne
 
 /** How many are left and what's next, in the trip's walking order (trip.ts): so "Got it" on the
  * Lock Screen can tick the next one and show the one after without the page, `upcoming` carries
- * the next few. Null until something on this trip is in the cart (ticked). Items planned for other
+ * the next few. Null when no items belong to this trip. Items planned for other
  * stores aren't on this trip. `reverse`: the store walked backwards. */
 export function shoppingActivity(listId: string, store: string, items: TripItem[], order: AisleOrder, storeAisles: string[] = [], reverse = false): ShoppingActivity | null {
   const view = store === ANY_STORE ? anyStoreView(items, order) : tripView(items, store, order, storeAisles, reverse)
   const onTrip = [...view.aisles.flatMap(g => g.items.map(i => ({ i, aisle: store === ANY_STORE ? i.aisle ?? null : g.aisle }))), ...view.unknown.map(i => ({ i, aisle: null }))]
-  if (!onTrip.some(x => x.i.done)) return null
+  if (!onTrip.length) return null
   const walk = onTrip.filter(x => !x.i.done)
   const upcoming = walk.slice(0, 5).map(({ i, aisle }) => ({ id: i.id, title: i.title, aisle, ...(i.listId && i.listId !== listId ? { listId: i.listId } : {}) }))
   return { listId, store: store === ANY_STORE ? t('Any store') : store, left: walk.length, next: upcoming[0] ?? null, upcoming }

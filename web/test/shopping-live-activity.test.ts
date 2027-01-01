@@ -8,7 +8,7 @@ import * as types from '../src/types.ts'
 import * as trip from '../src/trip.ts'
 import { readFileSync } from 'node:fs'
 
-test('shopping bridge: only a loaded trip with items in its cart has an activity', async () => {
+test('shopping bridge: only a loaded trip with items belonging to it has an activity', async () => {
   const dom = installDOM()
   const messages: any[] = []
   Object.assign(window, { webkit: { messageHandlers: { kinwall: { postMessage: (m: unknown) => messages.push(m) } } } })
@@ -32,7 +32,8 @@ test('shopping bridge: only a loaded trip with items in its cart has an activity
     const ended = messages.length
     await render({ detail: detail([item('Milk')]) })
     await render({ detail: detail([item('Milk')]) })
-    assert.equal(messages.length, ended, 'starting an unticked trip does not start or repeatedly end an activity')
+    assert.equal(messages.length, ended + 1, 'starting an unticked trip starts once')
+    assert.equal(last().type, 'activity')
 
     for (const source of ['tap', 'barcode scan', 'another device', 'watch']) {
       // Taps/scans arrive through the optimistic detail; remote/watch ticks through a refreshed detail.
@@ -44,7 +45,7 @@ test('shopping bridge: only a loaded trip with items in its cart has an activity
       await render({ detail: detail([item('Milk', true), item('Bread')]) })
       assert.equal(messages.length, started, 'unchanged refresh does not flicker')
       await render({ detail: detail([item('Milk'), item('Bread')]) })
-      assert.equal(last().type, 'activityEnd', 'unticking the whole cart ends it')
+      assert.equal(last().type, 'activity', 'unticking the whole cart keeps the trip activity')
     }
     await render({ detail: detail([item('Milk', true)]) })
     assert.equal(last().payload.left, 0, 'all ticked stays active')
@@ -75,7 +76,11 @@ test('shopping bridge: only a loaded trip with items in its cart has an activity
     await render({ detail: null, loadedStore: undefined })
     assert.equal(last().type, 'activity', 'reopening waits without briefly ending an existing activity')
     await render({ detail: detail([item('Milk')]), loadedStore: '*' })
-    assert.equal(last().type, 'activityEnd', 'a reopened unticked trip clears the old activity without starting one')
+    assert.equal(last().type, 'activity', 'a reopened unticked trip shows its next item')
+    await render({ detail: detail([]) })
+    assert.equal(last().type, 'activityEnd', 'a trip that runs empty clears the activity')
+    await render({ detail: detail([item('Milk')]) })
+    assert.equal(last().type, 'activity', 'adding an item brings the activity back')
   } finally {
     await act(async () => root.unmount())
     dom.window.close()
@@ -124,9 +129,9 @@ test('shopping load failure uses the displayed list offline and a later success 
     await render(2)
     assert.equal(messages.length, 0, 'starting a trip waits while loading')
     await act(async () => fail())
-    assert.equal(messages.at(-1)?.type, 'activityEnd', 'offline empty cart reconciles after the load fails')
+    assert.equal(messages.at(-1)?.payload.store, 'Market', 'offline trip with unticked items starts after the load fails')
     await act(async () => tick(true))
-    assert.equal(messages.at(-1)?.payload.store, 'Market', 'first offline tick starts the activity')
+    assert.equal(messages.at(-1)?.payload.store, 'Market', 'first offline tick updates the activity')
     const count = messages.length
     store = 'Corner store'
     await render(3)
@@ -138,7 +143,7 @@ test('shopping load failure uses the displayed list offline and a later success 
     await act(async () => fail())
     assert.equal(messages.at(-1)?.payload.store, 'Market')
     await act(async () => tick(false))
-    assert.equal(messages.at(-1)?.type, 'activityEnd', 'offline untick ends it')
+    assert.equal(messages.at(-1)?.type, 'activity', 'offline untick keeps the trip activity')
     await act(async () => tick(true))
     const beforeOnline = messages.length
     await render(5)
@@ -147,7 +152,7 @@ test('shopping load failure uses the displayed list offline and a later success 
     assert.equal(messages.length, beforeOnline, 'matching online content takes over without flicker')
     await render(6)
     await act(async () => succeed(detail(false)))
-    assert.equal(messages.at(-1)?.type, 'activityEnd', 'fresh online content takes over')
+    assert.equal(messages.at(-1)?.payload.left, 1, 'fresh online content takes over')
     await render(7)
     const beforeStale = messages.length
     shown = 'another-list'

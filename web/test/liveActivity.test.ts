@@ -173,3 +173,14 @@ test('shopping: a combined trip counts the other list\'s items too, each saying 
   assert.equal(a.left, 2)
   assert.deepEqual(a.upcoming, [{ id: '2', title: 'Batteries', aisle: 'Aisle 2', listId: 'h' }, { id: '1', title: 'Milk', aisle: 'Aisle 4' }])
 })
+
+
+test('shopping: activity starts with unticked trip items, but never for another store alone', () => {
+  const milk = { id: 'milk', title: 'Milk', done: false, store: 'Market', aisle: null, places: [] }
+  assert.equal(shoppingActivity('g', 'Market', [], new Map()), null)
+  assert.equal(shoppingActivity('g', 'Supercenter', [milk], new Map()), null)
+  assert.equal(shoppingActivity('g', 'Market', [milk], new Map())?.left, 1)
+  const combined = shoppingActivity('g', 'Market', [{ ...milk, listId: 's' }], new Map())
+  assert.equal(combined?.next?.listId, 's', 'an unticked item from the other list is enough')
+  assert.equal(shoppingActivity('g', '*', [milk], new Map())?.left, 1)
+})

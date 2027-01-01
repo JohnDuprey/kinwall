@@ -4,7 +4,7 @@ import { endAppActivity, tellAppActivity } from './native.ts'
 import { ANY_STORE, departmentAisle } from './trip.ts'
 import { aisleOrderMap, type ListDetail } from './types.ts'
 
-/** Only the cart controls the activity; the trip and its reminders stay on when it's empty.
+/** Only items on this trip control the activity; the trip and reminders stay on when empty.
  * Wait for this store's list (including the other list on a combined trip) before updating it. */
 export function useShoppingActivity({ listId, detail, store, loadedStore, checkout, reversed }: {
   listId: string; detail: ListDetail | null; store: string | null; loadedStore: string | null | undefined
