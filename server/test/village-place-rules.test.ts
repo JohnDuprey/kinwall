@@ -7,7 +7,7 @@ import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import { flushVillage, signMessage } from '../src/village.ts';
 import { createApiKey } from '../src/auth.ts';
 import { decrypt } from '../src/crypto.ts';
-import { MAX_PLACE_IMAGE_BYTES } from '../src/village-places.ts';
+import { MAX_PLACE_IMAGE_BYTES, MAX_PLACE_IMAGES_BYTES } from '../src/village-places.ts';
 
 const KEY = 'placerules_fake_admin';
 const peers = new Map<string, any>();
@@ -178,6 +178,26 @@ test('a picture that can’t be had, is too big or isn’t a picture is asked fo
   a.db.prepare("UPDATE village_place_images SET at = '2020-01-01T00:00:00.000Z'").run();
   await look(a, ta, ids[0]);
   assert.equal(fetched.length, 5);
+});
+
+test('pictures kept from other families stay within 20 MiB in all: the oldest goes first and is fetched again when looked at; they count toward the storage room', async () => {
+  const { s, a, ta, ts } = await setup();
+  const big = new Uint8Array(MAX_PLACE_IMAGE_BYTES); big.set(PNG);
+  const url = (i: number) => `https://pictures.example.net/p${i}.png`;
+  for (let i = 0; i < 16; i++) { sites.set(url(i), picture(big)); await add(s, ts, { name: `Place ${i}`, image: url(i) }); }
+  await flush(s, a);
+  const ids = new Map((await places(a, ta)).places.map((p: any) => [p.name, p.id]));
+  const see = async (i: number) => { const r = await look(a, ta, ids.get(`Place ${i}`) as string); assert.equal(r.status, 200); assert.equal((await r.arrayBuffer()).byteLength, big.length); await new Promise((ok) => setTimeout(ok, 2)); };
+  const bytes = () => a.db.prepare('SELECT coalesce(sum(length(data)), 0) n FROM village_place_images').first().n;
+  const has = (i: number) => !!a.db.prepare('SELECT 1 FROM village_place_images WHERE url = ?').bind(url(i)).first();
+  for (let i = 0; i < 16; i++) { await see(i); assert.ok(bytes() <= MAX_PLACE_IMAGES_BYTES); }
+  assert.equal(kept(a), 13); // 13 × 1.5 MiB
+  assert.deepEqual([0, 1, 2, 3, 15].map(has), [false, false, false, true, true]);
+  fetched.length = 0;
+  await see(15); assert.deepEqual(fetched, [], 'still kept');
+  await see(0); assert.deepEqual(fetched, [url(0)]);
+  assert.deepEqual([0, 3, 4].map(has), [true, false, true]);
+  assert.equal((await a.send('GET', '/api/photos/quota')).body.usedBytes, bytes());
 });
 
 test('leaving a trip takes its places’ pictures with it', async () => {

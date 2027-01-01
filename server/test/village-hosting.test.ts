@@ -14,10 +14,11 @@ const KEY = 'hosting_fake_admin';
 const peers = new Map<string, any>();
 const offline = new Set<string>();
 let posts = 0;
+const triedAt: string[] = []; // where each message was sent, answered or not
 let onPost: (() => Promise<void>) | null = null;
 globalThis.fetch = (async (input: any, init: any = {}) => {
   const u = new URL(typeof input === 'string' ? input : input.url), p = peers.get(u.origin);
-  if (u.pathname === '/api/village/inbox') { posts++; await onPost?.(); }
+  if (u.pathname === '/api/village/inbox') { posts++; triedAt.push(u.origin); await onPost?.(); }
   return !p || offline.has(u.origin) ? new Response('{}', { status: 503 }) : p.app.request(u.pathname, init, p.env);
 }) as typeof fetch;
 
@@ -70,6 +71,33 @@ test('news for a group of 20 families goes out in one wake; families that are of
   posts = 0;
   await flushVillage(hub.env);
   assert.ok(posts <= 8, `a wake doesn't go on through families that don't answer (${posts})`);
+  offline.clear();
+});
+
+test('families that don’t answer hold up nobody else: the rest get all their news in the same wake, and each is tried once', async () => {
+  const hub = await family('The Rivers'), g = await group(hub), members: F[] = [];
+  for (let i = 0; i < 20; i++) { members.push(await family(`Family ${i}`)); await join(hub, members[i], g); }
+  await settle(hub, hub);
+  const down = members.slice(0, 3), up = members.slice(3), due = () => hub.db.prepare("UPDATE village_outbox SET next_at = '2000-01-01T00:00:00.000Z', attempts = 0").run();
+  for (const m of members) offline.add(m.origin);
+  for (const title of ['Lake day', 'Beach day', 'Kite day']) await shareEvent(hub, g, title);
+  await settle(hub);
+  for (const m of up) offline.delete(m.origin);
+  due(); triedAt.length = 0;
+  await flushVillage(hub.env);
+  for (const m of up) assert.deepEqual(titles(m), ['Beach day', 'Kite day', 'Lake day']);
+  for (const m of down) assert.equal(triedAt.filter((o) => o === m.origin).length, 1, 'tried once in a wake, though it has more waiting');
+  // At most 8 families that don't answer in one wake (10 s each), and the others still get theirs in the end.
+  for (const m of members) offline.add(m.origin);
+  await shareEvent(hub, g, 'Picnic'); await settle(hub);
+  for (const m of members.slice(12)) offline.delete(m.origin);
+  let wakes = 0;
+  while (wakes < 5 && members.slice(12).some((m) => !titles(m).includes('Picnic'))) {
+    wakes++; due(); triedAt.length = 0; await flushVillage(hub.env);
+    const silent = triedAt.filter((o) => offline.has(o));
+    assert.ok(silent.length <= 8 && new Set(silent).size === silent.length, `families that didn't answer in one wake: ${silent.length}`);
+  }
+  assert.ok(wakes <= 3, `wakes: ${wakes}`);
   offline.clear();
 });
 
