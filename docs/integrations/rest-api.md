@@ -1002,6 +1002,14 @@ returns `platform` for each report, or `null` for older devices. Omitting the fi
 previously known platform. The value is descriptive device metadata, never an authorization input.
 Mac app permissions stay local; this API does not accept or return a local allowlist.
 
+## Pantry food for meals
+
+`POST /api/meals` and `PATCH /api/meals/{id}` accept optional `pantryItemIds`. When present on a new plan or an edit that keeps the existing recipe or free-form name, it replaces the meal's pantry links. Links require a planned meal and open food on a regular pantry list. If two meals try to take the same row, the first link wins and the other meal still saves. Check the resulting `pantryItems` to see what was saved. `removePantryItemIds` on a patch removes only the named links. A recipe or meal type change, or a new name on a meal without a recipe, releases the old links. Pantry list items and pantry suggestions show the optional `plannedFor` day.
+
+A patch with `status: "prepared"` can also send `reviewPantry: true` to opt into a `pantryReview` result with an ID and current linked food. The status change always releases the links. No food is checked off by the status patch. To confirm a selected food, send `{ "pantryAction": { "action": "used", "reviewId": "…" } }` to `PATCH /api/lists/{listId}/items/{itemId}`. It skips stale reviews with a `409`, follows the normal list permissions, and applies restock. A new meal can claim the food as soon as the original meal is cooked. That claim invalidates the old review for the food.
+
+On its own, `pantryAction` accepts `used` or `tossed` to check off a pantry row, or `date` with a nullable `useBy` date. `tossed` skips restock. Use the check-off response's `pantryUndoId` in `{ "pantryAction": { "action": "undo", "undoId": "…" } }` to reopen that row. Existing clients can keep using the original meal status and list item patches.
+
 ## Pet family members
 
 Member input/output adds `kind: person | pet` (omitted input defaults to person), `petType: dog | cat | fish | bird | smallAnimal | reptile | other`, and `caregiverIds` (grown-up family member IDs, at least one for a pet). Existing member kinds cannot be converted. Pet IDs are rejected as device owners, human actors, point/reward recipients, voters, meal participants, students and Free time subjects. Shared calendar/event member tags may include pets.

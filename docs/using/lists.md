@@ -368,7 +368,8 @@ In the Kinwall app for iPhone and Android, tap 📷 beside the add field to scan
 * The list's card and header count what's past its date: "8 left · ⚠ 1 expired".
 * Tap the circle when something's used up (or thrown out). It moves to **Done**, and its sheet says who used it up (**Used up by Maya · Tue 5:02 PM**); **Clear used up** removes those.
 * **Add used-up food to the grocery list** (in the list's **Edit**, off until you turn it on): checking something off adds it to your default Groceries list (else your first one), with the store and aisle remembered for it, unless it's already on there. Untick it by mistake and it comes back off the grocery list, as long as nobody has checked it off there yet. A pantry list has no **Get stuff done**: food isn't a job to do.
-* [Meals](meals.md#use-it-up) shows what to use this week and which of your recipes use it up. An AI assistant connected over [MCP](../integrations/mcp.md) can read the same thing and suggest meals for food none of your recipes use.
+* [Meals → Use it up](meals.md#use-it-up) shows what to use this week. It lets you check off food you used or threw out, undo either action, and change its use-by date. Use **Threw it out** there to skip the grocery list. Like the circle on a pantry list, these actions check off the whole row. **Had one** on an occasion is how you count down a single item.
+* Food linked to a meal shows **Planned for** with the day and stays in the pantry until someone checks it off. Moving it to another pantry list or setting it aside for an occasion releases the link. When someone marks the meal **Cooked**, they can choose which linked food to check off.
 
 ### Set aside for an occasion
 

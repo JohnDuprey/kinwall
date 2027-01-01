@@ -338,7 +338,27 @@ async function projection(from: string, to: string, listId: string | null, basic
 }
 
 /** The demo menu for the Board and a member's day (the server's readMeals). */
-export const mockMeals = (from: string, to: string) => meals.filter(m => m.date >= from && m.date <= to)
+const pantryReviews = new Map<string, { mealId: string; ids: string[] }>()
+const pantryClaim = (itemId: string) => meals.find(m => m.status === 'planned' && m.pantryItems?.some(i => i.id === itemId))
+export const mockPantryPlannedFor = (itemId: string) => mock.pantryLinksOn() ? pantryClaim(itemId)?.date : undefined
+export const canReviewMockFood = (reviewId: string, id: string) =>
+  mock.pantryLinksOn() && !pantryClaim(id) && !!pantryReviews.get(reviewId)?.ids.includes(id)
+
+export function releaseMockFood(ids: string[]) {
+  for (const meal of meals) if (meal.pantryItems) meal.pantryItems = meal.pantryItems.filter(i => !ids.includes(i.id))
+  for (const [key, review] of pantryReviews) {
+    review.ids = review.ids.filter(id => !ids.includes(id))
+    if (!review.ids.length) pantryReviews.delete(key)
+  }
+}
+const mealWithPantry = (meal: Meal) => {
+  const pantryItems = mock.pantryLinksOn() ? (meal.pantryItems ?? []).flatMap(i => {
+    const food = mock.pantryFood(i.id)
+    return food && !food.occasion ? [food] : []
+  }) : undefined
+  return { ...meal, pantryItems }
+}
+export const mockMeals = (from: string, to: string) => meals.filter(m => m.date >= from && m.date <= to).map(mealWithPantry)
 
 const arrived = dateKey(new Date(Date.now() - 2 * 86400000))
 let kitBoxes: { id: string; recipe_id: string | null; title: string | null; kind: ReadyKind; cook_by: string | null; provider: string; received_on: string; quantity: number; servings?: number | null; done: number }[] = [
@@ -521,9 +541,9 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
     return { ok: true }
   }
   const old = meals.find(m => m.id === id)
-  if (method === 'GET' && !id) return meals.filter(m => m.date >= url.searchParams.get('from')! && m.date <= url.searchParams.get('to')!)
+  if (method === 'GET' && !id) return mockMeals(url.searchParams.get('from')!, url.searchParams.get('to')!)
   if (id && !old) throw new ApiError(404, 'Meal not found')
-  if (method === 'GET' && !action) return { ...old }
+  if (method === 'GET' && !action) return mealWithPantry(old!)
   const demoKid = mock.demoKid
   if (action === 'orders' && sub) {
     if (old!.status !== 'planned' && demoKid()) throw new Error('This order is in already. Ask a grown-up to change it.')
@@ -554,13 +574,19 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
     }
     return { ...old }
   }
-  if (method === 'DELETE') { meals = meals.filter(m => m.id !== id); return { ok: true } }
-  const input = body as MealInput & { refreshRecipe?: boolean }
-  const saved: Meal = { ...meals[0], ...old, ...input, id: old?.id ?? crypto.randomUUID(), readyId: input.readyId === undefined ? old?.readyId ?? null : input.readyId, prepOn: input.prepOn === undefined ? old?.prepOn ?? null : input.prepOn, recipeSnapshot: old?.recipeSnapshot ?? null, calendarEventId: old?.calendarEventId ?? null, createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
+  if (method === 'DELETE') {
+    for (const [key, review] of pantryReviews) if (review.mealId === id) pantryReviews.delete(key)
+    meals = meals.filter(m => m.id !== id)
+    return { ok: true }
+  }
+  const { pantryItemIds, removePantryItemIds, reviewPantry, refreshRecipe, ...input } = body as MealInput & {
+    refreshRecipe?: boolean; reviewPantry?: boolean; removePantryItemIds?: string[]
+  }
+  const saved: Meal = { ...meals[0], ...old, ...input, status: input.status ?? old?.status ?? 'planned', id: old?.id ?? crypto.randomUUID(), readyId: input.readyId === undefined ? old?.readyId ?? null : input.readyId, prepOn: input.prepOn === undefined ? old?.prepOn ?? null : input.prepOn, recipeSnapshot: old?.recipeSnapshot ?? null, calendarEventId: old?.calendarEventId ?? null, createdAt: old?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() }
   // The server's rule (routes/meals.ts buildMeal): cookIds, or an older app's single cook, and the first is the assignee.
   saved.cookIds = input.cookIds ?? (input.assigneeMemberId !== undefined ? (input.assigneeMemberId ? [input.assigneeMemberId] : []) : old?.cookIds ?? [])
   saved.assigneeMemberId = saved.cookIds[0] ?? null
-  if (saved.mealKind === 'recipe' && (!old || saved.recipeId !== old.recipeId || input.refreshRecipe || !saved.recipeSnapshot)) {
+  if (saved.mealKind === 'recipe' && (!old || saved.recipeId !== old.recipeId || refreshRecipe || !saved.recipeSnapshot)) {
     const chosen = recipes.find(r => r.id === saved.recipeId && !r.archived)
     if (!chosen) throw new Error('Recipe not found or archived')
     saved.recipeSnapshot = { name: chosen.name, defaultServings: chosen.defaultServings, ingredients: chosen.ingredients.map(i => ({ ...i })) }
@@ -569,5 +595,37 @@ export async function mockMealRequest(path: string, options: RequestInit): Promi
   if (saved.mealKind !== 'dining_out') { saved.restaurantId = null; saved.orderType = null }
   else if (saved.restaurantId && saved.restaurantId !== old?.restaurantId && !input.title) saved.title = restaurants.find(r => r.id === saved.restaurantId)?.name ?? saved.title
   saved.orders ??= []
-  meals = [...meals.filter(m => m.id !== saved.id), saved]; return saved
+  const changedFood = old && (old.mealKind !== saved.mealKind || old.recipeId !== saved.recipeId
+    || (saved.mealKind === 'freeform' && old.title !== saved.title))
+  const kept = (old?.pantryItems ?? []).filter(i => !removePantryItemIds?.includes(i.id))
+  let review: Meal['pantryReview']
+  if (changedFood || old?.status !== saved.status) {
+    for (const [key, pending] of pantryReviews) if (pending.mealId === saved.id) pantryReviews.delete(key)
+  }
+  if (saved.status === 'planned' && saved.mealKind !== 'dining_out' && !changedFood) {
+    saved.pantryItems = kept
+    if (pantryItemIds && mock.pantryLinksOn()) {
+      saved.pantryItems = [...new Set(pantryItemIds)].flatMap(id => {
+        const food = mock.pantryFood(id)
+        const claim = pantryClaim(id)
+        if (!food || food.occasion || removePantryItemIds?.includes(id) || (claim && claim.id !== saved.id)) return []
+        for (const pending of pantryReviews.values()) pending.ids = pending.ids.filter(i => i !== id)
+        return [food]
+      })
+    }
+  } else {
+    saved.pantryItems = []
+    if (saved.status === 'prepared' && old?.status === 'planned' && !changedFood && reviewPantry && mock.pantryLinksOn()) {
+      const items = kept.flatMap(i => {
+        const food = mock.pantryFood(i.id)
+        return food && !food.occasion ? [food] : []
+      })
+      if (items.length) {
+        review = { id: crypto.randomUUID(), items }
+        pantryReviews.set(review.id, { mealId: saved.id, ids: items.map(i => i.id) })
+      }
+    }
+  }
+  meals = [...meals.filter(m => m.id !== saved.id), saved]
+  return { ...mealWithPantry(saved), ...(review ? { pantryReview: review } : {}) }
 }

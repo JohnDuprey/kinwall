@@ -6,6 +6,8 @@ import { formatTime } from './timeFormat.ts'
 import { OrderNightFacts, OrderSheet, OrderSummary, OrderNightSheet, useMealRestaurant } from './Orders.tsx'
 import { CheckIcon, EditIcon } from './icons.tsx'
 import MealSheet, { EaterAvatars } from './MealSheet.tsx'
+import { PantryReview } from './PantryReview.tsx'
+import { reviewedPantryFood } from './pantry-meal-flow.ts'
 import MealPlanFacts from './MealPlanFacts.tsx'
 import RecipeSheet, { ratingOwner } from './RecipeSheet.tsx'
 import type { Meal, Recipe } from './meal-types.ts'
@@ -42,17 +44,23 @@ export function PlannedMealSheet({ meal: initial, recipes, me, startOrders, star
 /** A planned meal's recipe, on top: when, who's eating and its status, and Mark cooked for whoever may
  * (parents, and the cook's own device), with Undo. */
 function MealStrip({ meal, recipe, me, onChanged }: { meal: Meal; recipe: Recipe; me: Me | null; onChanged: (meal: Meal) => void }) {
-  const { settings, members, toast } = useApp()
+  const { settings, members, toast, parentDevice, meMemberId, reloadCore } = useApp()
+  const kid = parentDevice ? null : meMemberId
+  const [review, setReview] = useState<Meal['pantryReview']>()
   const [busy, setBusy] = useState(false)
   const time = meal.plannedTime ?? settings.mealTimes[meal.slot]
   const canMark = me?.scope === 'admin' || (!!me?.owner && mealCooks(meal).includes(me.owner))
   const mark = async (status: Meal['status']) => {
     setBusy(true)
     try {
-      onChanged(await api.updateMeal(meal.id, { status }))
-      if (status === 'prepared') toast(t('Marked cooked'), false, { label: t('Undo'), run: () => void mark('planned') })
+      const saved = await api.updateMeal(meal.id, { status,
+        ...(status === 'prepared' && meal.pantryItems?.length && settings.features.lists ? { reviewPantry: true } : {}) })
+      onChanged(saved)
+      if (saved.pantryReview && reviewedPantryFood(saved.pantryReview.items, kid).length) setReview(saved.pantryReview)
+      else if (status === 'prepared') cookedToast()
     } catch (e) { toast(e instanceof Error ? e.message : t('Could not save.'), true) } finally { setBusy(false) }
   }
+  const cookedToast = () => toast(t('Marked cooked'), false, { label: t('Undo'), run: () => void mark('planned') })
   const when = { day: mealDayLabel(meal.date, { weekday: 'short', month: 'short', day: 'numeric' }), meal: tm(SLOT_WORD[meal.slot]) }
   return <div className="meal-strip">
     <span className="meal-strip-when">{time ? t('{day}, {meal} at {time}', { ...when, time: formatTime(time) }) : t('{day}, {meal}', when)}</span>
@@ -61,6 +69,7 @@ function MealStrip({ meal, recipe, me, onChanged }: { meal: Meal; recipe: Recipe
     {meal.status !== 'planned' ? <span className="chip chip-static">✓ {statusLabel(meal)}</span>
       : canMark ? <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void mark('prepared')}><CheckIcon width={20} height={20} /> {t('Mark cooked')}</button>
       : <span className="chip chip-static">{statusLabel(meal)}</span>}
+    {review && <PantryReview review={review} kid={kid} onClose={() => setReview(undefined)} onGone={cookedToast} onChanged={reloadCore} />}
   </div>
 }
 

@@ -907,6 +907,8 @@ export const ListItemSchema = z
     stepsDone: z.number(),
     stepsTotal: z.number(),
     noteCount: z.number().optional(), // notes in this item's thread (GET /api/lists/{id} only)
+    plannedFor: z.iso.date().optional().describe('On a pantry list, the day this food is linked to a planned meal.'),
+    pantryUndoId: z.string().optional().describe('Returned when a pantry action checks off food. Use with the undo action.'),
     meals: z.array(z.string()).optional().openapi({ description: 'Planned meals this item was added for (GET /api/lists/{id} only).' }),
     places: z
       .array(z.object({ store: z.string().nullable(), aisle: z.string().nullable() }))
@@ -940,8 +942,15 @@ const ListItemInputSchema = z.object({
 // POST /api/lists/:id/items accepts a single item or an array (always returns an array).
 export const ListItemInputBodySchema = z.union([ListItemInputSchema, z.array(ListItemInputSchema).max(1000)]).openapi('ListItemInputBody');
 
+export const PantryActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('used'), reviewId: z.string().min(1).optional() }).strict(),
+  z.object({ action: z.literal('tossed') }).strict(),
+  z.object({ action: z.literal('date'), useBy: z.iso.date().nullable() }).strict(),
+  z.object({ action: z.literal('undo'), undoId: z.string().min(1) }).strict(),
+]).describe('Pantry only, sent by itself. Used checks off the whole row and honors restock. Tossed checks it off without restocking. Date edits its use-by date. Undo reverses the matching check-off. reviewId limits a used action to a still-eligible item in that cooked meal’s review.');
 export const ListItemPatchSchema = z
   .object({
+    pantryAction: PantryActionSchema.optional(),
     gotOn: z.iso.date().nullable().optional().openapi({ description: 'YYYY-MM-DD food was bought or received (pantry lists). null clears it; omitted keeps it.' }),
     title: z
       .string()
@@ -985,6 +994,10 @@ export const PantryItemSchema = z
     id: z.string().openapi({ description: 'The list item id (PATCH /api/lists/{listId}/items/{id} with done: true marks it used up).' }),
     listId: z.string(),
     listName: z.string(),
+    memberId: z.string().nullable().optional(),
+    listMemberIds: z.array(z.string()).optional(),
+    occasion: z.boolean().optional().describe('Food set aside for an occasion cannot be linked to meals.'),
+    plannedFor: z.iso.date().optional().describe('The day this food is linked to a planned meal, if any.'),
     title: z.string(),
     quantity: z.string().nullable(),
     kept: z.string().nullable().openapi({ description: "Where it's kept (the item's category), e.g. Fridge." }),

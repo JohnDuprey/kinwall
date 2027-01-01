@@ -173,7 +173,13 @@ export const MealOrderInputSchema = z.object({
   items: z.array(OrderItemSchema).max(50), note: z.string().trim().max(1000).nullable().optional().describe('"I\'ll share with Leo".'),
 }).strict().openapi('MealOrderInput');
 export const MealOrderSchema = z.object({ memberId: z.string(), items: z.array(OrderItemSchema), note: z.string().nullable(), updatedAt: z.string() }).openapi('MealOrder');
+export const MealPantryFoodSchema = z.object({
+  id: z.string(), listId: z.string(), title: z.string(), quantity: z.string().nullable(), useBy: z.string().nullable(),
+  memberId: z.string().nullable(), listMemberIds: z.array(z.string()),
+});
+export type MealPantryFood = z.infer<typeof MealPantryFoodSchema>;
 export const MealInputSchema = z.object({
+  pantryItemIds: z.array(z.string().min(1)).max(100).optional().describe('Pantry items to plan with. Replaces this meal’s links when supplied. Items that are gone, set aside or already planned elsewhere are skipped.'),
   readyId: z.string().min(1).nullable().optional(), prepOn: MealDateSchema.nullable().optional(),
   date: MealDateSchema, slot: MealSlotSchema, title: z.string().trim().min(1).max(200).optional(),
   mealKind: z.enum(['recipe', 'freeform', 'dining_out']).optional(), recipeId: z.string().nullable().optional(),
@@ -184,8 +190,14 @@ export const MealInputSchema = z.object({
   restaurantId: z.string().nullable().optional().describe('Dining out: the restaurant (from the binder). Without a title, the meal takes its name.'),
   orderType: OrderTypeSchema.nullable().optional(),
 }).strict().openapi('MealInput');
-export const MealPatchSchema = MealInputSchema.partial().extend({ refreshRecipe: z.boolean().optional() }).strict().openapi('MealPatch');
+export const MealPatchSchema = MealInputSchema.partial().extend({
+  refreshRecipe: z.boolean().optional(),
+  removePantryItemIds: z.array(z.string().min(1)).max(100).optional().describe('Unlink only these pantry items.'),
+  reviewPantry: z.boolean().optional().describe('When marking a meal cooked, return food to review. This does not check off any food.'),
+}).strict().openapi('MealPatch');
 export const MealSchema = z.object({
+  pantryItems: z.array(MealPantryFoodSchema).optional().describe('Food still linked to this planned meal.'),
+  pantryReview: z.object({ id: z.string(), items: z.array(MealPantryFoodSchema) }).optional().describe('Returned only when this request marked the meal cooked with reviewPantry enabled.'),
   readyId: z.string().nullable().optional(), prepOn: MealDateSchema.nullable().optional(),
   id: z.string(), date: MealDateSchema, slot: MealSlotSchema, title: z.string(),
   mealKind: z.enum(['recipe', 'freeform', 'dining_out']), recipeId: z.string().nullable(), recipeSnapshot: RecipeSnapshotSchema.nullable(),

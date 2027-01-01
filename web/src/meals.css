@@ -613,3 +613,23 @@ span.menu-star { width: 44px; text-align: center; }
 /* A back control on its own line, above a page's hero (Journal, Insights, Medicines, Free time). */
 .page-back { display: flex; margin-bottom: 8px; }
 @media (max-width: 600px) { .back-btn-compact { padding: 0; justify-content: center; } .back-btn-compact .back-btn-word { display: none; } }
+
+.use-it-up-items button.use-it-up-item {
+  min-height: 44px;
+  white-space: normal;
+  text-align: start;
+}
+.meal-pantry-food {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.meal-pantry-food li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.meal-pantry-food .btn, .pantry-date-input .btn { flex: none; min-height: 44px; }
+.pantry-date-input { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

@@ -4,6 +4,7 @@ import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
 import type { Env } from '../env.ts';
 import { ErrorSchema, PantryExpiringSchema, PantryQuerySchema, PantryRecentQuerySchema, PantryRecentSchema, PantryStockSchema, PantryStockedSchema, PantrySuggestionsQuerySchema, PantrySuggestionsSchema } from '../schemas.ts';
+import { readFeatures } from './settings.ts';
 import { actorOf } from '../auth.ts';
 import { emit } from '../bus.ts';
 import { itemKey } from '../item-memory.ts';
@@ -59,7 +60,10 @@ pantryRoutes.openapi(
     const { days = DEFAULT_DAYS, limit = DEFAULT_LIMIT, listId } = c.req.valid('query');
     const refused = await wrongList(c, listId);
     if (refused) return refused;
-    return c.json(await pantrySuggestions(c.env.DB, await householdToday(c.env.DB), { days, limit, listId }), 200);
+    const db = c.env.DB;
+    const [today, features] = await Promise.all([householdToday(db), readFeatures(db)]);
+    if (!features.lists) return c.json({ today, days, expiring: [], suggestions: [], unmatched: [] }, 200);
+    return c.json(await pantrySuggestions(db, today, { days, limit: features.meals ? limit : 0, listId }), 200);
   },
 );
 

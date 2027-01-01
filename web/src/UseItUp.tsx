@@ -1,14 +1,16 @@
 // Meals' "Use it up" strip: food on pantry lists that expires soon, and the family's recipes that use
 // it (GET /api/pantry/suggestions). Meal kits on hand are in ReadyToCook.tsx.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { chipsThatFit, stripFood } from './pantry-strip.ts'
 import { api } from './api.ts'
 import { t, tn } from './i18n.ts'
-import { expiryShort } from './pantry.ts'
-import type { PantryItem, PantrySuggestions } from './types.ts'
-import type { Recipe } from './meal-types.ts'
+import { PantryFoodLabel } from './PantryReview.tsx'
+import { canActOnPantryFood, canPlanPantryFood } from './pantry-meal-flow.ts'
+import { plannedForLabel, expiryShort } from './pantry.ts'
+import type { PantryAction, PantryItem, PantrySuggestions } from './types.ts'
+import type { MealPantryFood, Recipe } from './meal-types.ts'
 
 /** The family-wide refresh (any change anywhere) refetches at most this often: suggestions read every recipe. */
 const POLL_EVERY = 5 * 60_000
@@ -40,11 +42,11 @@ function PantryStrip({ items, count, onIdeas }: { items: PantryItem[]; count: nu
       <h2 id="use-it-up-title">🥫 <span>{t('Use it up')}</span></h2>
       <div className="use-it-up-strip-food" ref={space}>
         <ul className="use-it-up-strip-items" aria-label={t('Food to use soon')}>
-          {food.slice(0, visible).map(i => <li key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}>{i.status === 'expired' && <span aria-hidden="true">⚠ </span>}{itemWhen(i)}</li>)}
+          {food.slice(0, visible).map(i => <li key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></li>)}
         </ul>
         {visible < food.length && <button type="button" className="btn btn-secondary use-it-up-more" aria-label={tn(food.length - visible, '{n} more thing to use soon', '{n} more things to use soon')} onClick={onIdeas}>+{food.length - visible}</button>}
         <div className="use-it-up-measure" ref={measure} aria-hidden="true">
-          {food.map(i => <span key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}>{i.status === 'expired' && <span aria-hidden="true">⚠ </span>}{itemWhen(i)}</span>)}
+          {food.map(i => <span key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></span>)}
           <span className="btn btn-secondary use-it-up-more">+{food.length}</span>
         </div>
       </div>
@@ -57,30 +59,54 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
   recipes: Recipe[]; admin: boolean
   reload: number // a change made here (a meal planned, a recipe saved): refetch now
   poll: number // the app's refresh after a change anywhere: refetch, at most every POLL_EVERY
-  onOpen: (recipe: Recipe) => void; onPlan: (recipe: Recipe) => void
+  onOpen: (recipe: Recipe) => void; onPlan: (food: MealPantryFood[], recipe?: Recipe) => void
 }) {
-  const { settings } = useApp()
+  const { parentDevice, meMemberId, toast } = useApp()
+  const kid = parentDevice ? null : meMemberId
+  const [change, setChange] = useState(0)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [undo, setUndo] = useState<{ item: PantryItem; id: string; message: string } | null>(null)
   const [data, setData] = useState<PantrySuggestions | null>(null)
   const [ideas, setIdeas] = useState(false)
-  const fetched = useRef<{ reload: number; at: number } | null>(null)
+  const fetched = useRef<{ reload: number; change: number; at: number } | null>(null)
   useEffect(() => {
-    if (!settings.features.lists) { setData(null); return }
     const last = fetched.current
-    if (last && last.reload === reload && Date.now() - last.at < POLL_EVERY) return
+    if (!ideas && last && last.reload === reload && last.change === change && Date.now() - last.at < POLL_EVERY) return
     let canceled = false
     // Noted once it lands (not when asked), so a canceled request never stops the next one.
-    const done = () => { fetched.current = { reload, at: Date.now() } }
+    const done = () => { fetched.current = { reload, change, at: Date.now() } }
     // An older server has no pantry: no card, nothing to report.
-    api.getPantrySuggestions(7).then(d => { if (!canceled) { setData(d); done() } }).catch(() => { if (!canceled) { setData(null); done() } })
+    api.getPantrySuggestions(7).then(d => { if (!canceled) { setData(d); done() } }).catch(() => { if (!canceled) done() })
     return () => { canceled = true }
-  }, [reload, poll, settings.features.lists])
-  if (!data?.expiring.length) return null
+  }, [reload, poll, change, ideas])
+  if (!data || (!data.expiring.length && !ideas)) return null
+  const food = data.expiring.find(i => i.id === selected)
+  const refresh = () => setChange(n => n + 1)
+  const closeIdeas = () => {
+    setIdeas(false); setSelected(null); setUndo(null)
+    if (undo) toast(undo.message, false, { label: t('Undo'), run: () => void act(undo.item, { action: 'undo', undoId: undo.id }) })
+  }
+  const act = async (item: PantryItem, action: PantryAction) => {
+    if (action.action === 'undo') setUndo(null)
+    try {
+      const saved = await api.updateListItem(item.listId, item.id, { pantryAction: action })
+      const undoId = saved.pantryUndoId
+      if (action.action === 'date') toast(t('Saved'))
+      if (undoId) setUndo({ item, id: undoId,
+        message: action.action === 'tossed' ? t('Threw out {item}', { item: item.title }) : t('Used up {item}', { item: item.title }) })
+      setSelected(null)
+    } catch (e) { toast(e instanceof Error ? e.message : t('Could not save.'), true) }
+    finally { refresh() }
+  }
   const expired = data.expiring.filter(i => i.status === 'expired').length
   const shown = data.suggestions
   return (
-    <section className="use-it-up" aria-labelledby="use-it-up-title">
-      <PantryStrip items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} />
-      {ideas && <Sheet title={t('Use it up')} onClose={() => setIdeas(false)}>
+    <section className="use-it-up" aria-labelledby={data.expiring.length ? 'use-it-up-title' : undefined}>
+      {data.expiring.length > 0 && <PantryStrip items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} />}
+      {ideas && <Sheet title={t('Use it up')} onClose={closeIdeas} actions={undo && <>
+        <span role="status">{undo.message}</span>
+        <button key={undo.id} autoFocus type="button" className="btn btn-secondary" onClick={() => void act(undo.item, { action: 'undo', undoId: undo.id })}>{t('Undo')}</button>
+      </>}>
         <div className="use-it-up-head">
           <p className="field-hint">
             {tn(data.expiring.length, '{n} thing in your pantry to use this week', '{n} things in your pantry to use this week')}
@@ -89,33 +115,73 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
         </div>
         <ul className="use-it-up-items" aria-label={t('Food to use soon')}>
           {data.expiring.map(i => (
-            <li key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}>
-              <span aria-hidden="true">{i.status === 'expired' ? '⚠ ' : i.status === 'later' ? '' : '⏳ '}</span>{itemWhen(i)}
+            <li key={i.id}>
+              {canActOnPantryFood(i, kid) || canPlanPantryFood(i, admin)
+                ? <button type="button" className={`chip use-it-up-item ${i.status ?? ''}`} aria-haspopup="dialog" onClick={() => setSelected(i.id)}><FoodChip item={i} /></button>
+                : <span className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></span>}
             </li>
           ))}
         </ul>
-        {shown.length > 0 ? (
+        {shown.length > 0 && (
           <ul className="use-it-up-recipes">
             {shown.map(s => {
               const recipe = recipes.find(r => r.id === s.recipe.id)
               return (
                 <li key={s.recipe.id} className="use-it-up-recipe">
-                  <button type="button" className="use-it-up-open" disabled={!recipe} onClick={() => { if (recipe) { setIdeas(false); onOpen(recipe) } }}>
+                  <button type="button" className="use-it-up-open" disabled={!recipe} onClick={() => { if (recipe) { closeIdeas(); onOpen(recipe) } }}>
                     <strong>{s.recipe.name}</strong>
                     <span>{t('Uses {items}', { items: s.uses.map(itemWhen).join(', ') })}</span>
                     <span className="use-it-up-missing">{s.missing.length ? t('Needs {items}', { items: s.missing.join(', ') }) : t('You have everything')}</span>
                   </button>
-                  {admin && recipe && <button type="button" className="btn btn-secondary" onClick={() => { setIdeas(false); onPlan(recipe) }}>{t('Plan it')}</button>}
+                  {admin && recipe && <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => onPlan(s.uses.filter(item => item.listMemberIds !== undefined), recipe)}>{t('Plan it')}</button>}
                 </li>
               )
             })}
           </ul>
-        ) : <p className="field-hint">{t('None of your recipes use these yet.')}</p>}
-        {data.unmatched.length > 0 && (
-          <p className="field-hint">{t('No recipe uses {items} yet.', { items: data.unmatched.map(i => i.title).join(', ') })}</p>
         )}
-        <p className="field-hint">{t('Ask an AI assistant connected over MCP for more ideas for food to use up.')}</p>
+        {food && <FoodActions key={food.id} item={food} mayEdit={canActOnPantryFood(food, kid)} mayPlan={canPlanPantryFood(food, admin)}
+          onClose={() => setSelected(null)} onPlan={() => onPlan([food])} onAct={action => act(food, action)} />}
       </Sheet>}
     </section>
   )
+}
+
+function FoodChip({ item }: { item: PantryItem }) {
+  return <><span aria-hidden="true">{item.status === 'expired' ? '⚠ ' : item.status === 'later' ? '' : '⏳ '}</span>
+    {itemWhen(item)}{item.plannedFor && <> · {plannedForLabel(item.plannedFor)}</>}
+  </>
+}
+
+function FoodActions({ item, mayEdit, mayPlan, onClose, onPlan, onAct }: {
+  item: PantryItem; mayEdit: boolean; mayPlan: boolean; onClose: () => void; onPlan: () => void
+  onAct: (action: PantryAction) => Promise<void>
+}) {
+  const id = useId()
+  const [editing, setEditing] = useState(false)
+  const [date, setDate] = useState(item.useBy ?? '')
+  const [busy, setBusy] = useState(false)
+  const plan = useRef(false)
+  const act = async (action: PantryAction) => {
+    setBusy(true)
+    try { await onAct(action) } finally { setBusy(false) }
+  }
+  return <Sheet title={<PantryFoodLabel item={item} />} variant="dialog" onClose={onClose} dismissable={!busy}
+    onGone={() => { if (plan.current) onPlan() }}>
+    {item.plannedFor && <p className="field-hint">{plannedForLabel(item.plannedFor)}</p>}
+    {editing && mayEdit ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'date', useBy: date || null }) }}>
+      <div className="field">
+        <label htmlFor={id}>{t('Use by')}</label>
+        <div className="pantry-date-input">
+          <input id={id} type="date" value={date} onChange={e => setDate(e.target.value)} disabled={busy} />
+          {!!date && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setDate('')}>{t('Clear')}</button>}
+        </div>
+      </div>
+      <button type="submit" className="btn btn-primary" disabled={busy || date === (item.useBy ?? '')}>{t('Save')}</button>
+    </form> : <div className="sheet-links">
+      {mayEdit && <button type="button" className="sheet-link" disabled={busy} onClick={() => void act({ action: 'used' })}><span>{t('Used it up')}</span></button>}
+      {mayEdit && <button type="button" className="sheet-link" disabled={busy} onClick={() => void act({ action: 'tossed' })}><span>{t('Threw it out')}</span></button>}
+      {mayPlan && <button type="button" className="sheet-link" aria-haspopup="dialog" disabled={busy} onClick={() => { plan.current = true; onClose() }}><span>{t('Plan it as a meal')}</span></button>}
+      {mayEdit && <button type="button" className="sheet-link" disabled={busy} onClick={() => setEditing(true)}><span>{t('Change the date')}</span></button>}
+    </div>}
+  </Sheet>
 }

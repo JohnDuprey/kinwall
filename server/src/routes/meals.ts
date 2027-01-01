@@ -18,6 +18,7 @@ import { pushToMembers, recordNotification } from '../notify.ts';
 import { fetchRecipeImage, fetchRecipePage, fetchRecipePdf } from '../outbound.ts';
 import { detectRecipeKind, parseRecipeHtml, parseRecipeText, previewWarnings, type RecipePreview } from '../recipe-web.ts';
 import { withShares } from './recipe-share.ts';
+import { mealPantryFood, readPantryReview, replaceMealPantry, startPantryReview } from '../meal-pantry.ts';
 import { readMealKits, type KitRow } from '../meal-kits.ts';
 import { checkRate } from '../ratelimit.ts';
 import { bytesToBase64 } from '../crypto.ts';
@@ -405,9 +406,12 @@ mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals/prep', tags:
   return c.json({ ok: true }, 200);
 });
 mealsRoutes.openapi(createRoute({ method: 'post', path: '/api/meals', middleware: [people('body:assigneeMemberId', 'body:cookIds', 'body:eaterIds')] as const, tags: ['Meals'], summary: 'Plan a meal and snapshot its recipe (admin)', security: [{ Bearer: [] }], request: { body: body(MealInputSchema) }, responses: { 201: mealResponse, ...errors } }), async (c) => {
-  const meal = await buildMeal(c.env.DB, c.req.valid('json'));
+  const input = c.req.valid('json');
+  const meal = await buildMeal(c.env.DB, input);
   if (typeof meal === 'string') return c.json({ error: meal }, 400);
-  await mealWrite(c.env.DB, meal).run(); emit(c, 'meal.changed', { id: meal.id });
+  const db = c.env.DB;
+  const links = input.pantryItemIds?.length ? replaceMealPantry(db, meal.id, input.pantryItemIds) : [];
+  await db.batch([mealWrite(db, meal), ...links]); emit(c, 'meal.changed', { id: meal.id });
   return c.json(await readMeal(c.env.DB, meal.id) as Meal, 201);
 });
 mealsRoutes.openapi(createRoute({ method: 'get', path: '/api/meals/{id}', tags: ['Meals'], summary: 'Get a planned meal', security: [{ Bearer: [] }], request: { params }, responses: { 200: mealResponse, ...errors } }), async (c) => {
@@ -419,7 +423,7 @@ mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', midd
   if (!old) return c.json({ error: 'meal not found' }, 404);
   const patch = c.req.valid('json');
   const key = await resolveKey(c);
-  if (key?.scope !== 'admin' && (!key?.owner || !old.cookIds.includes(key.owner) || Object.keys(patch).some((k) => k !== 'notes' && k !== 'status'))) return c.json({ error: stored('error', 'A parent changes the meal plan. The cooks can add notes and mark it cooked.') }, 403);
+  if (key?.scope !== 'admin' && (!key?.owner || !old.cookIds.includes(key.owner) || Object.keys(patch).some((k) => k !== 'notes' && k !== 'status' && k !== 'reviewPantry'))) return c.json({ error: stored('error', 'A parent changes the meal plan. The cooks can add notes and mark it cooked.') }, 403);
   // On an order night the status locks and reopens everyone's orders ("Ordered"), which is a grown-up's call.
   if (key?.scope !== 'admin' && old.mealKind === 'dining_out' && patch.status !== undefined && patch.status !== old.status) return c.json({ error: 'Only a grown-up can mark an order night ordered or reopen it' }, 403);
   const meal = await buildMeal(c.env.DB, patch, old);
@@ -427,9 +431,27 @@ mealsRoutes.openapi(createRoute({ method: 'patch', path: '/api/meals/{id}', midd
   // The event first: when a synced calendar refuses the change, the meal stays as it was so the two agree.
   const failed = await syncMealEvent(c, old, meal);
   if (failed) return c.json({ error: `Couldn't update the meal's calendar event: ${failed.error}` }, failed.status);
-  await mealWrite(c.env.DB, meal).run();
+  const db = c.env.DB;
+  const changedFood = old.mealKind !== meal.mealKind || old.recipeId !== meal.recipeId
+    || (meal.mealKind === 'freeform' && old.title !== meal.title);
+  const reviewId = patch.reviewPantry && !changedFood && old.status === 'planned' && meal.status === 'prepared'
+    ? crypto.randomUUID() : null;
+  const links = meal.status === 'planned' && patch.pantryItemIds && !changedFood
+    ? replaceMealPantry(db, meal.id, patch.pantryItemIds) : [];
+  const removals = patch.removePantryItemIds?.length ? [
+    db.prepare('DELETE FROM meal_pantry WHERE meal_id = ? AND item_id IN (SELECT value FROM json_each(?))')
+      .bind(meal.id, JSON.stringify(patch.removePantryItemIds)),
+  ] : [];
+  const results = await db.batch([
+    ...(reviewId ? removals : []),
+    ...(reviewId ? [startPantryReview(db, meal.id, reviewId)] : []),
+    mealWrite(db, meal), ...links, ...(reviewId ? [] : removals),
+    ...(reviewId ? [readPantryReview(db, reviewId)] : []),
+  ]);
+  const items = reviewId ? results.at(-1)!.results as Parameters<typeof mealPantryFood>[0][] : [];
   emit(c, 'meal.changed', { id: meal.id });
-  return c.json(await readMeal(c.env.DB, meal.id) as Meal, 200);
+  const saved = await readMeal(db, meal.id) as Meal;
+  return c.json({ ...saved, ...(reviewId && items.length ? { pantryReview: { id: reviewId, items: items.map(mealPantryFood) } } : {}) }, 200);
 });
 mealsRoutes.openapi(createRoute({ method: 'delete', path: '/api/meals/{id}', tags: ['Meals'], summary: 'Remove a meal and the calendar event Kinwall created for it, on any calendar (keeps a linked event of your own and shopping items)', security: [{ Bearer: [] }], request: { params }, responses: { 200: ok, ...errors, ...providerError } }), async (c) => {
   const { id } = c.req.valid('param');
