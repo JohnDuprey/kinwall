@@ -65,6 +65,8 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
   const kid = parentDevice ? null : meMemberId
   const [change, setChange] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const focusUndo = useRef(false)
   const [undo, setUndo] = useState<{ item: PantryItem; id: string; message: string } | null>(null)
   const [data, setData] = useState<PantrySuggestions | null>(null)
   const [ideas, setIdeas] = useState(false)
@@ -92,6 +94,7 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
       const saved = await api.updateListItem(item.listId, item.id, { pantryAction: action })
       const undoId = saved.pantryUndoId
       if (action.action === 'date') toast(t('Saved'))
+      focusUndo.current = !!undoId
       if (undoId) setUndo({ item, id: undoId,
         message: action.action === 'tossed' ? t('Threw out {item}', { item: item.title }) : t('Used up {item}', { item: item.title }) })
       setSelected(null)
@@ -105,7 +108,7 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
       {data.expiring.length > 0 && <PantryStrip items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} />}
       {ideas && <Sheet title={t('Use it up')} onClose={closeIdeas} actions={undo && <>
         <span role="status">{undo.message}</span>
-        <button key={undo.id} autoFocus type="button" className="btn btn-secondary" onClick={() => void act(undo.item, { action: 'undo', undoId: undo.id })}>{t('Undo')}</button>
+        <button key={undo.id} ref={undoButton} type="button" className="btn btn-secondary" onClick={() => void act(undo.item, { action: 'undo', undoId: undo.id })}>{t('Undo')}</button>
       </>}>
         <div className="use-it-up-head">
           <p className="field-hint">
@@ -117,7 +120,7 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
           {data.expiring.map(i => (
             <li key={i.id}>
               {canActOnPantryFood(i, kid) || canPlanPantryFood(i, admin)
-                ? <button type="button" className={`chip use-it-up-item ${i.status ?? ''}`} aria-haspopup="dialog" onClick={() => setSelected(i.id)}><FoodChip item={i} /></button>
+                ? <button type="button" className={`chip use-it-up-item ${i.status ?? ''}`} aria-haspopup="dialog" onClick={() => { focusUndo.current = false; setSelected(i.id) }}><FoodChip item={i} /></button>
                 : <span className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></span>}
             </li>
           ))}
@@ -140,7 +143,7 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
           </ul>
         )}
         {food && <FoodActions key={food.id} item={food} mayEdit={canActOnPantryFood(food, kid)} mayPlan={canPlanPantryFood(food, admin)}
-          onClose={() => setSelected(null)} onPlan={() => onPlan([food])} onAct={action => act(food, action)} />}
+          returnFocus={() => focusUndo.current ? undoButton.current : null} onClose={() => setSelected(null)} onPlan={() => onPlan([food])} onAct={action => act(food, action)} />}
       </Sheet>}
     </section>
   )
@@ -152,8 +155,9 @@ function FoodChip({ item }: { item: PantryItem }) {
   </>
 }
 
-function FoodActions({ item, mayEdit, mayPlan, onClose, onPlan, onAct }: {
+function FoodActions({ item, mayEdit, mayPlan, onClose, onPlan, onAct, returnFocus }: {
   item: PantryItem; mayEdit: boolean; mayPlan: boolean; onClose: () => void; onPlan: () => void
+  returnFocus: () => HTMLElement | null
   onAct: (action: PantryAction) => Promise<void>
 }) {
   const id = useId()
@@ -165,7 +169,7 @@ function FoodActions({ item, mayEdit, mayPlan, onClose, onPlan, onAct }: {
     setBusy(true)
     try { await onAct(action) } finally { setBusy(false) }
   }
-  return <Sheet title={<PantryFoodLabel item={item} />} variant="dialog" onClose={onClose} dismissable={!busy}
+  return <Sheet title={<PantryFoodLabel item={item} />} variant="dialog" returnFocus={returnFocus} onClose={onClose} dismissable={!busy}
     onGone={() => { if (plan.current) onPlan() }}>
     {item.plannedFor && <p className="field-hint">{plannedForLabel(item.plannedFor)}</p>}
     {editing && mayEdit ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'date', useBy: date || null }) }}>

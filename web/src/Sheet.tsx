@@ -10,7 +10,7 @@ import { t } from './i18n.ts'
 
 let nextToken = 0
 
-export default function Sheet({ title, onClose, children, actions, headerAction, variant, className, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone }: {
+export default function Sheet({ title, onClose, children, actions, headerAction, variant, className, role = 'dialog', describedBy, dismissable = true, onCancel, dirty = false, onGone, returnFocus }: {
   title: ReactNode // usually a string; a lead emoji goes in an aria-hidden span
   onClose: () => void
   children: ReactNode
@@ -28,6 +28,7 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   // "Discard changes?" first. Only on forms with a Save/Add button, never on read-only sheets.
   // 'auto': once anything has been typed, picked or ticked in its fields.
   dirty?: boolean | 'auto'
+  returnFocus?: () => HTMLElement | null // use a replacement when the action removes the opener
   onGone?: () => void // after the sheet has closed and its history entry is gone (dialog.tsx)
 }) {
   const backdropRef = useRef<HTMLDivElement>(null)
@@ -36,6 +37,8 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
   const titleId = useId()
   const [opener] = useState(() => document.activeElement as HTMLElement | null) // at first render, before the sheet takes focus
   onCloseRef.current = onClose
+  const returnFocusRef = useRef(returnFocus)
+  returnFocusRef.current = returnFocus
   const [typed, setTyped] = useState(false)
   // Text in any sheet holds idle only while it differs from its starting value. Successful
   // inline saves remove/reset their editor; failures leave it (and its hold) alone.
@@ -147,7 +150,11 @@ export default function Sheet({ title, onClose, children, actions, headerAction,
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
     }
     sheet.addEventListener('keydown', onKey)
-    return () => { sheet.removeEventListener('keydown', onKey); opener?.focus?.({ preventScroll: true }) }
+    return () => {
+      sheet.removeEventListener('keydown', onKey)
+      const target = returnFocusRef.current?.() ?? opener
+      target?.focus({ preventScroll: true })
+    }
   }, [opener])
 
   // Keyboard up (keyboard.ts): the sheet drops its home-indicator padding (the keyboard covers that
