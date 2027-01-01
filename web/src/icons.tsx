@@ -52,6 +52,13 @@ export const BookIcon = (p: P) => (
   // open book, after Lucide's book-open (ISC license, lucide.dev)
   <svg {...base(p)}><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" /></svg>
 )
+export const JournalIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="4" y="3" width="10" height="18" rx="2" />
+    <path d="M2 8h4M2 12h4M2 16h4" />
+    <path d="M18 6a2 2 0 0 1 4 0v10l-2 4-2-4zM18 8h4" />
+  </svg>
+)
 export const PersonIcon = (p: P) => (
   // person silhouette, after Lucide's user-round (ISC license, lucide.dev)
   <svg {...base(p)}><circle cx="12" cy="8" r="3.5" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></svg>
