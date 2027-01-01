@@ -5,7 +5,10 @@ import { installDOM, loadComponent } from './helpers/render.ts'
 import { editsText, unsavedChanges, unsavedSheets } from '../src/sheetHistory.ts'
 import * as strip from '../src/pantry-strip.ts'
 
-for (const action of ['Used it up', 'Threw it out']) test(`pantry ${action} leaves keyboard focus on Undo after refresh`, async () => {
+for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas', 'Meals row', 'Meals row with earlier food']) test(
+  `pantry ${action} keeps keyboard focus ${view} after refresh`, async () => {
+  const fromIdeas = view === 'Ideas'
+  const earlier = view === 'Meals row with earlier food'
   const dom = installDOM()
   const { createRoot } = await import('react-dom/client')
   const i18n = { t: (s: string, fields = {}) => s.replace(/\{(\w+)\}/g, (_, key) => fields[key]), tn: (n: number, one: string, many: string) => (n === 1 ? one : many).replace('{n}', String(n)) }
@@ -26,7 +29,7 @@ for (const action of ['Used it up', 'Threw it out']) test(`pantry ${action} leav
     './pantry-meal-flow.ts': { canActOnPantryFood: () => true, canPlanPantryFood: () => false },
     './pantry.ts': { expiryShort: () => 'tomorrow' },
     './api.ts': { api: {
-      getPantrySuggestions: async () => ({ expiring: available ? [food] : [], suggestions: [] }),
+      getPantrySuggestions: async () => ({ expiring: [...(earlier && undoCount ? [{ ...food, id: 'spinach', title: 'Spinach' }] : []), ...(available ? [food] : [])], suggestions: [] }),
       updateListItem: async (_list, _id, { pantryAction }) => {
         available = pantryAction.action === 'undo'
         if (available) undoCount++
@@ -44,6 +47,18 @@ for (const action of ['Used it up', 'Threw it out']) test(`pantry ${action} leav
   try {
     await act(async () => root.render(h(UseItUp, { recipes: [], admin: true, reload: 0, poll: 0 })))
     await press(/Oats \(tomorrow\)/)
+    if (!fromIdeas) {
+      await press(action)
+      assert.equal(document.activeElement?.textContent, 'Undo')
+      // Simulate the button click that the browser generates on Enter.
+      await act(async () => (document.activeElement as HTMLButtonElement).click())
+      assert.equal(undoCount, 1)
+      const label = earlier ? 'Ideas' : 'Oats (tomorrow)'
+      const target = [...document.querySelectorAll('.use-it-up-strip button')].find(button => button.textContent?.trim().endsWith(label))
+      assert.ok(target, label)
+      assert.ok(document.activeElement === target, `Restores focus to ${label}`)
+      return
+    }
     assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, 'the strip opens the food directly')
     await act(async () => document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     assert.equal(document.querySelector('[role="dialog"]'), null)
