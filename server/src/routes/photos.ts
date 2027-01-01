@@ -51,7 +51,7 @@ const PhotoSchema = z
   })
   .openapi('Photo');
 const QuotaSchema = z
-  .object({ count: z.number(), bytes: z.number(), usedBytes: z.number(), memoryPhotos: z.number(), maxBytes: z.number().nullable(), maxPhotoBytes: z.number() }) // count/bytes include memoryPhotos; usedBytes adds upkeep files and shared trips' place pictures, and counts toward maxBytes (null: no limit)
+  .object({ count: z.number(), bytes: z.number(), usedBytes: z.number(), memoryPhotos: z.number(), maxBytes: z.number().nullable(), maxPhotoBytes: z.number() }) // count/bytes include memoryPhotos; usedBytes adds upkeep files and counts toward maxBytes (null: no limit)
   .openapi('PhotoQuota');
 
 const toApi = (r: PhotoRow): z.infer<typeof PhotoSchema> => ({

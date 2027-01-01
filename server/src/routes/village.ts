@@ -18,8 +18,9 @@ import { readTrip } from './travel.ts';
 import { stayPricesAllowed, tripVisible } from '../trip-audience.ts';
 import { people } from '../pets.ts';
 import { SharedPlaceSchema } from '../village-trip-schemas.ts';
-import { decidePlaces, MAX_PLACES, MAX_TRIP_PLACES, overallScore, ownHeads, ownRating, ownStars, placeImage, placeTotal, raters, removePlace, savePlace, splitPlace, tripNights, tripPlaces, type PlacePart, type Rating } from '../village-places.ts';
+import { decidePlaces, MAX_PLACES, MAX_TRIP_PLACES, overallScore, ownHeads, ownRating, ownStars, placeTotal, raters, removePlace, savePlace, splitPlace, tripNights, tripPlaces, type PlacePart, type Rating } from '../village-places.ts';
 import { acceptInvite, declineInvite, inviteFamilies, leaveTrip, ownParts, ownStamp, parts, sharedTrip, shareTrip, tripInvites, uninvite, unshareTrip, type AudienceRow, type InviteResult, type InviteRow, type TripShareRow } from '../village-trips.ts';
+import { fetchRecipeImage } from '../outbound.ts';
 import { checkRate, clientIp } from '../ratelimit.ts';
 import { stored } from '../i18n.ts';
 import {
@@ -813,14 +814,14 @@ villageRoutes.openapi(
   },
 );
 villageRoutes.openapi(
-  createRoute({ method: 'get', path: '/api/trips/{id}/village/places/{placeId}/image', tags: ['Village'], summary: 'A suggested place’s picture, fetched by this server the first time someone looks (never on arrival) with the same checks as a listing picture, then kept here for every device until the place goes', security: [{ Bearer: [] }], request: { params: placeParams }, responses: { 200: { description: 'Image bytes' }, 400: err('not a picture link we open'), 404: err('no picture'), 502: err('unavailable') } }),
+  createRoute({ method: 'get', path: '/api/trips/{id}/village/places/{placeId}/image', tags: ['Village'], summary: 'A suggested place’s picture, fetched by this server each time it’s shown (never on arrival) with the same checks as a listing picture (public https, JPEG/PNG/WebP/GIF, at most 8 MB); no copy is kept here', security: [{ Bearer: [] }], request: { params: placeParams }, responses: { 200: { description: 'Image bytes' }, 400: err('not a picture link we open'), 404: err('no picture'), 502: err('unavailable') } }),
   async (c) => {
     const ve = await placesTrip(c), place = ve && (await placeOf(c, ve));
     if (!ve || !place?.image) return c.json({ error: 'not found' }, 404);
-    const res = await placeImage(c.env, ve.event_id, place);
+    const res = await fetchRecipeImage({ ...c.env, ALLOW_PRIVATE_FEED_URLS: undefined }, place.image, 'stay picture');
     if ('error' in res) return c.json({ error: res.error }, res.status);
     c.header('Cache-Control', 'private, max-age=604800');
-    return c.body(res.data, 200, { 'Content-Type': res.type });
+    return c.body(res.image, 200, { 'Content-Type': res.type, ...(res.etag ? { ETag: res.etag } : {}) });
   },
 );
 
