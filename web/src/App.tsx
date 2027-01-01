@@ -7,6 +7,7 @@ import { navRailFit } from './navRailFit.ts'
 import { hashPath } from './hashQuery.ts'
 import { encode } from 'uqr'
 import { inAppShareHash, shareCodeOfHash } from './shareLink.ts'
+import { incomingVillageInvite, isVillageInvitePage } from './villageInvite.ts'
 import { api, checkKey, clearKey, getKey, OFFLINE_MESSAGE, onSynced, setAdminKey, setKey, useOffline, usePoll, useSaveState, verifyAdminKey, ApiError, MOCK } from './api.ts'
 import { dayStartDue } from './medications.ts'
 import { AppContext, useApp, type ToastAction } from './AppContext.tsx'
@@ -95,6 +96,7 @@ const Meals = lazy(screenLoaders.Meals)
 const Activities = lazy(screenLoaders.Activities)
 const Rewards = lazy(screenLoaders.Rewards)
 const SettingsView = lazy(screenLoaders.SettingsView)
+const VillageInvitePage = lazy(() => import('./VillageInvitePage.tsx'))
 const AuthorizeScreen = lazy(screenLoaders.AuthorizeScreen)
 const Setup = lazy(screenLoaders.Setup)
 const Profile = lazy(screenLoaders.Profile)
@@ -245,7 +247,10 @@ export const IDLE_RESET_EVENT = 'kinwall:idle-reset'
 function useHashTab() {
   const [tab, setTab] = useState(() => (location.hash.replace('#/', '').split('?')[0] || 'home'))
   useEffect(() => {
-    const onHash = () => { setTab(location.hash.replace('#/', '').split('?')[0] || 'home'); tellAppHere() }
+    const onHash = () => {
+      setTab(location.hash.replace('#/', '').split('?')[0] || 'home')
+      if (!incomingVillageInvite(location.hash) && !isVillageInvitePage(location.hash)) tellAppHere()
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -534,7 +539,7 @@ function ManualKeyGate({ onKey, onBack }: { onKey: () => void; onBack: () => voi
   )
 }
 
-/** Signs in with a one-time recovery code, then lands on Settings → Access to add a new passkey. */
+/** Signs in with a one-time recovery code and resumes the invite or opens Settings → Access. */
 function RecoveryCodeGate({ onKey, onBack }: { onKey: (banner?: string) => void; onBack: () => void }) {
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
@@ -545,7 +550,7 @@ function RecoveryCodeGate({ onKey, onBack }: { onKey: (banner?: string) => void;
     try {
       const res = await api.recoveryLogin(value.trim())
       setKey(res.key)
-      location.hash = '#/settings?tab=access'
+      if (!incomingVillageInvite(location.hash)) location.hash = '#/settings?tab=access'
       onKey(res.remaining <= 2
         ? tn(res.remaining, 'Signed in with a recovery code — add a new passkey now ({n} recovery code left)', 'Signed in with a recovery code — add a new passkey now ({n} recovery codes left)')
         : t('Signed in with a recovery code — add a new passkey now'))
@@ -1235,6 +1240,22 @@ function ScreenLoading() {
 }
 
 export default function App() {
+  const inviteHref = () => isVillageInvitePage(location.hash) ? location.href : null
+  const [href, setHref] = useState(inviteHref)
+  useEffect(() => {
+    const onHash = () => setHref(inviteHref())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  if (href) return (
+    <Suspense fallback={<div className="gate-screen"><ScreenLoading /></div>}>
+      <VillageInvitePage key={href} href={href} />
+    </Suspense>
+  )
+  return <FamilyApp />
+}
+
+function FamilyApp() {
   // Fetch every screen's code once things settle, so the first visit to Lists or Meals doesn't wait
   // on a download (and the native app's web view has them for offline). Not with Data Saver on.
   useEffect(() => {
@@ -1298,6 +1319,9 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // the app takes it from here: it refreshes and reloads, or shows its own sign-in screen.
   const [rejected, setRejected] = useState(false)
   const tab = useHashTab()
+  // The Settings panel can remount when the signed-in family’s language loads.
+  const [inviteDraft, setInviteDraft] = useState<string | null>(null)
+  useEffect(() => { if (tab !== 'settings' || !hasKey) setInviteDraft(null) }, [tab, hasKey])
   const [route, sub, ...more] = tab.split('/') // #/activities/paint -> nav item 'activities', sub-page 'paint'
   const section = route === 'recipes' ? 'meals' : route // #/recipes/import?url=… (a shared link) opens in Meals
   const rest = more.join('/') // #/activities/plugin/sight-words -> 'sight-words'
@@ -1508,7 +1532,11 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     api.getPlugins().then(l => setPluginsOn(l.some(p => p.enabled))).catch(() => { /* keep what we knew */ })
   }, [hasKey, builtInActivities, pollTick, manualTick])
   const redirect = settings && featureRedirect(settings, section, sub, pluginsOn, lockView)
-  useEffect(() => { if (redirect) location.replace(redirect) }, [redirect])
+  useEffect(() => {
+    if (!redirect) return
+    if (incomingVillageInvite(location.hash)) setToastMsg({ msg: t('Open this invite on a parent’s device.'), persist: true })
+    location.replace(redirect)
+  }, [redirect])
   const nav = settings ? navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId) : []
   // Where this screen opens and rests (This screen → Open Kinwall to; Lock view wins), else Home.
   const startTo = settings ? startHash(device.startPage, lockView, nav, settings.features.newscast !== false) : restingHash(lockView)
@@ -1606,7 +1634,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
             <h1 className="sr-only">{tabLabel}</h1>
             {section === 'home' && <WrappedBanner />}
             <Suspense key={section} fallback={<ScreenLoading />}>
-              {redirect ? null : section === 'wrapped' ? <WrappedPage memberId={sub} /> : section === 'routine' ? <RoutineMode /> : section === 'profile' ? <Profile memberId={sub} /> : section === 'journal' ? <Journal memberId={sub} /> : section === 'insights' ? <Insights memberId={sub} /> : section === 'medications' ? <Medications memberId={sub} /> : section === 'activities' ? <Activities sub={sub} rest={rest} /> : section === 'rewards' ? <Rewards memberId={sub} /> : section === 'meals' ? <Meals /> : section === 'outings' ? <Outings /> : section === 'upkeep' ? <Upkeep /> : section === 'trips' ? <Trips /> : section === 'away' ? <Away /> : section === 'school' ? <School /> : tab === 'chores' ? <Chores /> : section === 'lists' ? <Lists /> : section === 'contacts' ? <Contacts /> : section === 'trackers' ? <Trackers sub={sub} /> : tab === 'settings' ? <SettingsView /> : section === 'calendar' ? <CalendarView key="calendar" place="calendar" /> : <CalendarView key="home" place="home" />}
+              {redirect ? null : section === 'wrapped' ? <WrappedPage memberId={sub} /> : section === 'routine' ? <RoutineMode /> : section === 'profile' ? <Profile memberId={sub} /> : section === 'journal' ? <Journal memberId={sub} /> : section === 'insights' ? <Insights memberId={sub} /> : section === 'medications' ? <Medications memberId={sub} /> : section === 'activities' ? <Activities sub={sub} rest={rest} /> : section === 'rewards' ? <Rewards memberId={sub} /> : section === 'meals' ? <Meals /> : section === 'outings' ? <Outings /> : section === 'upkeep' ? <Upkeep /> : section === 'trips' ? <Trips /> : section === 'away' ? <Away /> : section === 'school' ? <School /> : tab === 'chores' ? <Chores /> : section === 'lists' ? <Lists /> : section === 'contacts' ? <Contacts /> : section === 'trackers' ? <Trackers sub={sub} /> : tab === 'settings' ? <SettingsView inviteDraft={inviteDraft} setInviteDraft={setInviteDraft} /> : section === 'calendar' ? <CalendarView key="calendar" place="calendar" /> : <CalendarView key="home" place="home" />}
             </Suspense>
           </main>
           {navMode === 'bottom' && <Nav tab={navTab} mode={navMode} items={nav} toApprove={toApprove} rewardRequests={rewardRequests} />}

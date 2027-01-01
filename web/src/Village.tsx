@@ -1,6 +1,6 @@
 // The village (docs/using/village.md; server: routes/village.ts, village.ts): Settings → Family →
 // Village, and the village part of an event's sheet. Parents' devices only (the server refuses the rest).
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
@@ -37,20 +37,33 @@ const ANSWERS: { key: VillageAnswer; emoji: string; label: string }[] = [
 type Family = { url: string; name: string }
 type Label = (f: Family) => string
 /** Settings → Family → Village: the families we're linked with, invites, and our groups. */
-export function VillageSettings({ toast }: { toast: Toast }) {
+export function VillageSettings({ toast, initialInvite }: { toast: Toast; initialInvite: string | null }) {
   const [village, setVillage] = useState<Village | null>(null)
   const [invite, setInvite] = useState<{ invite: string; expiresAt: string } | null>(null)
-  const [joinText, setJoinText] = useState('')
+  const [joinText, setJoinText] = useState(initialInvite ?? '')
+  const inviteLabel = useRef<HTMLLabelElement>(null)
+  const canJoin = !!village?.address
+  useLayoutEffect(() => {
+    if (!initialInvite || !canJoin) return
+    const focused = document.activeElement
+    if (focused === document.body || focused?.id === 'village-title') inviteLabel.current?.focus()
+  }, [canJoin, initialInvite])
   const [blockQuestionClosed, setBlockQuestionClosed] = useState(false)
   const [openLink, setOpenLink] = useState<VillageLink | null>(null)
   const [openGroup, setOpenGroup] = useState<VillageGroup | 'new' | null>(null)
   const [nameDraft, setNameDraft] = useState('')
   const [nameFirst, setNameFirst] = useState<(() => void) | null>(null) // inviting, joining or accepting waits for the name
   const dialog = useDialog()
-  const load = () => api.getVillage().then(v => { setVillage(v); setNameDraft(v.name); rememberSameNames(sameNames(villageFamilies(v))) }).catch(failed(toast, t('Could not load your village')))
+  const [loadFailed, setLoadFailed] = useState(false)
+  const load = () => api.getVillage().then(v => { setVillage(v); setNameDraft(v.name); rememberSameNames(sameNames(villageFamilies(v))) }).catch(e => {
+    if (village) failed(toast, t('Could not load your village'))(e)
+    else setLoadFailed(true)
+  })
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!village) return null
-  if (!village.address) return <p className="settings-row-sub">{t('This Kinwall needs its public address set before it can join a village. Whoever set up the server can add it (PUBLIC_URL).')}</p>
+  if (!village) return loadFailed
+    ? <p className="settings-row-sub" role="status">{t('Could not load your village')}</p>
+    : <p className="settings-row-sub" role="status">{t('Loading…')}</p>
+  if (!village.address) return <p className="settings-row-sub" role="status">{t('This Kinwall needs its public address set before it can join a village. Whoever set up the server can add it (PUBLIC_URL).')}</p>
 
   const same = sameNames(villageFamilies(village))
   const label: Label = f => familyLabel(f, same)
@@ -71,8 +84,17 @@ export function VillageSettings({ toast }: { toast: Toast }) {
   const status = (l: VillageLink) => ({ confirm: t('Used your invite. Confirm to link both ways.'), waiting: t('Waiting for them to confirm'), linked: t('Linked both ways'), blocked: t('Blocked') })[l.status]
   const linked = village.links.filter(l => l.status === 'linked')
 
+  const joinField = (
+    <div className="field">
+      <label ref={inviteLabel} htmlFor="village-join" tabIndex={initialInvite ? -1 : undefined}>{t('Got an invite from another family?')}</label>
+      <input id="village-join" type="text" value={joinText} onChange={e => setJoinText(e.target.value)} placeholder={t('Paste their invite link')} autoComplete="off" spellCheck={false} enterKeyHint="go" onKeyDown={e => { if (e.key === 'Enter' && joinText.trim()) named(join)() }} />
+      <button type="button" className="btn btn-secondary" style={{ flex: 'none', alignSelf: 'flex-start', marginTop: 8 }} disabled={!joinText.trim()} onClick={named(join)}>{t('Join their village')}</button>
+    </div>
+  )
+
   return (
     <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+      {initialInvite && joinField}
       <p className="settings-row-sub">{t('Families you link with see only the events and trips you share with a group, never your calendar, your family or your kids.')}</p>
       <div className="field">
         <label htmlFor="village-name">{t('Name other families see')}</label>
@@ -98,15 +120,11 @@ export function VillageSettings({ toast }: { toast: Toast }) {
         <div className="field">
           <label htmlFor="village-invite">{t('Send this to the other family')}</label>
           <input id="village-invite" type="text" readOnly value={invite.invite} onFocus={e => e.target.select()} />
-          <div className="settings-row-sub">{t('It works once, for 24 hours (until {time}). They paste it into Village on their Kinwall, then you confirm here.', { time: new Date(invite.expiresAt).toLocaleString(intlLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) })}</div>
+          <div className="settings-row-sub">{t('It works once, for 24 hours (until {time}). Send them the link, then confirm here after they join.', { time: new Date(invite.expiresAt).toLocaleString(intlLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) })}</div>
           <button type="button" className="btn btn-secondary" style={{ flex: 'none', alignSelf: 'flex-start', marginTop: 8 }} onClick={copy}>{t('Copy invite')}</button>
         </div>
       )}
-      <div className="field">
-        <label htmlFor="village-join">{t('Got an invite from another family?')}</label>
-        <input id="village-join" type="text" value={joinText} onChange={e => setJoinText(e.target.value)} placeholder={t('Paste their invite link')} enterKeyHint="go" onKeyDown={e => { if (e.key === 'Enter' && joinText.trim()) named(join)() }} />
-        <button type="button" className="btn btn-secondary" style={{ flex: 'none', alignSelf: 'flex-start', marginTop: 8 }} disabled={!joinText.trim()} onClick={named(join)}>{t('Join their village')}</button>
-      </div>
+      {!initialInvite && joinField}
 
       {village.blocks?.filter(b => b.choice === 'stay').map(b => <p key={`${b.groupId}:${b.family}`} className="state-card" role="note">{t('{family} is blocked. What they share in {group} is kept out of here, but they can still see what you share there.', { family: label({ url: b.family, name: b.name }), group: village.groups.find(g => g.id === b.groupId)?.name ?? '' })}</p>)}
       <h3 className="notes-title">{t('Groups')}</h3>

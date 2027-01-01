@@ -62,6 +62,7 @@ import { PictureSheet } from './MemberPicture.tsx'
 import { EVENT_LENGTHS } from './eventEnd.ts'
 import { CommunityCalendars } from './Outings.tsx'
 import { VillageSettings } from './Village.tsx'
+import { incomingVillageInvite, VILLAGE_SETTINGS } from './villageInvite.ts'
 import { TaskAppsRows } from './TaskApps.tsx'
 import { appName } from './taskSync.ts'
 import { intlLocale, lang, shortDate, languageName, LANGUAGES, pickLang, t, tc, tn, type Lang, msg, tm } from './i18n.ts'
@@ -77,7 +78,7 @@ const SETTINGS_TABS: { key: SettingsTab; label: string; admin?: boolean }[] = [
   { key: 'access', label: msg('Access'), admin: true },
 ]
 
-export default function SettingsView() {
+export default function SettingsView({ inviteDraft, setInviteDraft }: { inviteDraft: string | null; setInviteDraft: (invite: string) => void }) {
   const { settings, members, categories, toast, reloadCore } = useApp()
   const [openAccountId, setOpenAccountId] = useState<string | null>(null)
   // The tab rides in the hash query (#/settings?tab=family) so reloads and links keep it; an OAuth
@@ -92,11 +93,23 @@ export default function SettingsView() {
   // The spot a link points at (section=…), or the family's Night card when back from Google Photos.
   const jumpFromHash = () => { const q = new URLSearchParams(location.hash.split('?')[1] || ''); return q.get('section') ?? (q.get('googlePhotos') ? 'night' : null) }
   const [jumpTo, setJumpTo] = useState(jumpFromHash)
-  useEffect(() => {
-    const onHash = () => { if (location.hash.startsWith('#/settings')) { setTab(tabFromHash()); setJumpTo(jumpFromHash()) } }
+  useLayoutEffect(() => {
+    const captureInvite = () => {
+      const invite = incomingVillageInvite(location.hash)
+      if (!invite) return
+      history.replaceState(history.state, '', VILLAGE_SETTINGS)
+      setInviteDraft(invite)
+    }
+    const onHash = () => {
+      if (!location.hash.startsWith('#/settings')) return
+      captureInvite()
+      setTab(tabFromHash())
+      setJumpTo(jumpFromHash())
+    }
+    captureInvite()
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [setInviteDraft])
   // Picking a tab during a search ends it, so the tab shows whole.
   const pickTab = (next: SettingsTab) => { setTab(next); setQuery(''); setSearchShut(new Set()); history.replaceState(history.state, '', `#/settings?tab=${next}`) }
   // Fails CLOSED to the display-only view until /api/me answers — a display key must never see
@@ -155,6 +168,7 @@ export default function SettingsView() {
     const key = el.closest<HTMLElement>('[data-acc]')?.dataset.acc
     if (key && !open.has(key)) { toggle(key, true); return } // runs again once it's open
     el.closest('details')?.setAttribute('open', '')
+    if (jumpTo === 'village' && inviteDraft) document.getElementById('village-title')?.focus({ preventScroll: true })
     el.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
     const q = new URLSearchParams(location.hash.split('?')[1] || '')
     if (q.has('section')) { q.delete('section'); q.set('tab', current); history.replaceState(history.state, '', `#/settings?${q}`) }
@@ -175,6 +189,15 @@ export default function SettingsView() {
     watch.observe(panel, { childList: true, subtree: true, characterData: true })
     return () => watch.disconnect()
   }, [query, current]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const villageSection = (inviteDraft || (!isDisplay && settings.features.village)) && (
+    <Section id="village" title={t('Village')} keywords={[t('Groups'), t('Invite a family')]}>
+      {!meReady ? <p className="settings-row-sub" role="status">{t('Loading…')}</p>
+        : isDisplay ? <p className="settings-row-sub">{t('Open this invite on a parent’s device.')}</p>
+        : settings.features.village ? <VillageSettings key={inviteDraft ?? ''} toast={toast} initialInvite={inviteDraft} />
+        : <EnableVillageForInvite onSaved={reloadCore} toast={toast} />}
+    </Section>
+  )
 
   return (
     <div className="content scroll-y">
@@ -216,6 +239,7 @@ export default function SettingsView() {
               </SettingsGroup>
             </>}
             {k === 'family' && <>
+              {inviteDraft && villageSection}
               <MembersSection members={members} onChanged={reloadCore} toast={toast} canManage={!isDisplay} />
               <CategoriesSection categories={categories} onChanged={reloadCore} toast={toast} canManage={!isDisplay} />
               {/* Chore rules are family settings a display key can't save (auth.ts), like General's family group. */}
@@ -230,7 +254,7 @@ export default function SettingsView() {
               {!isDisplay && settings.features.lists && <ShoppingSettingsSection settings={settings} onSaved={reloadCore} toast={toast} />}
               {/* Community calendars are a parent's to manage (routes/outing-feeds.ts refuses walls and kids' devices). */}
               {!isDisplay && settings.features.outings !== false && <Section id="outings" title={t('Outings')}><CommunityCalendars /></Section>}
-              {!isDisplay && settings.features.village && <Section id="village" title={t('Village')} keywords={[t('Groups'), t('Invite a family')]}><VillageSettings toast={toast} /></Section>}
+              {!inviteDraft && villageSection}
             </>}
             {k === 'calendars' && <>
               <CalendarsSection openAccountId={openAccountId} onOpenedAccount={() => setOpenAccountId(null)} toast={toast} />
@@ -270,6 +294,24 @@ export default function SettingsView() {
       </div>
     </div>
   )
+}
+
+function EnableVillageForInvite({ onSaved, toast }: { onSaved: () => void; toast: (m: string, persist?: boolean) => void }) {
+  const [busy, setBusy] = useState(false)
+  const enable = async () => {
+    setBusy(true)
+    try {
+      const current = await api.getSettings()
+      if (!current.features.village) await api.updateSettings({ features: { ...current.features, village: true } })
+      onSaved()
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('Could not save settings'), true)
+    } finally { setBusy(false) }
+  }
+  return <div className="field village-invite-receive">
+    <p>{t('Turn on Village to use this invite.')}</p>
+    <button type="button" className="btn btn-primary" disabled={busy} onClick={enable}>{t('Turn on Village')}</button>
+  </div>
 }
 
 // Cards under a group heading (General tab) drop a heading level, so the outline reads group > card.

@@ -30,6 +30,8 @@
 // repeats in) and place (never its notes,
 // people or anything else), each family's answer, and comments; for a shared trip, what village-trips.ts
 // lists. Never members, kids, calendars or health data.
+import { encodeVillageInviteName, okName } from './village-invite-link.ts';
+export { MAX_NAME, okName } from './village-invite-link.ts';
 import { z } from '@hono/zod-openapi';
 import type { Env, WaitCtx } from './env.ts';
 import { hostTimezone, waitUntil } from './env.ts';
@@ -85,11 +87,6 @@ const privatePeers = (env: Env) => env.ALLOW_PRIVATE_VILLAGE_URLS === '1';
 
 // The wall's starting family name in every language Kinwall speaks: what every new Kinwall is called.
 const DEFAULT_NAMES = new Set(['our family', 'unsere familie', 'nuestra familia', 'notre famille']);
-// Control and text-direction characters: a name that hides or flips the words around it.
-const HIDDEN_CHARS = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
-export const MAX_NAME = 80; // what every Kinwall takes from another (FamilySchema, RedeemSchema)
-/** A family name another family may show: trimmed first, 1 to 80 characters, none hidden. */
-export const okName = (name: string) => name.length > 0 && name.length <= MAX_NAME && !HIDDEN_CHARS.test(name);
 /** Why a name can't be the one other families see (blank, the default one, or one we refuse), or null. */
 export function nameProblem(name: string): 'blank' | 'default' | 'invalid' | null {
   const n = name.trim();
@@ -497,7 +494,11 @@ async function tripRoute(env: Env, group: GroupRow, m: Record<string, any>): Pro
 export async function createInvite(env: Env): Promise<{ invite: string; expiresAt: string }> {
   const code = newCode();
   await saveCode(env, code, null, INVITE_HOURS * 3600_000);
-  return { invite: selfUrl(env) + '/#/village?code=' + code, expiresAt: new Date(Date.now() + INVITE_HOURS * 3600_000).toISOString() };
+  const invite = selfUrl(env) + '/#/village?code=' + code;
+  // Keep the code first for older Kinwalls, which look for the first code-shaped text.
+  const name = await confirmedName(env);
+  const named = name && okName(name) ? invite + '&name=' + encodeVillageInviteName(name) : invite;
+  return { invite: named.length <= 500 ? named : invite, expiresAt: new Date(Date.now() + INVITE_HOURS * 3600_000).toISOString() };
 }
 
 /** An invite as pasted: the inviting family's address and the code. */

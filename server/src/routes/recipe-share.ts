@@ -2,6 +2,7 @@
 // with the link gets a server-rendered page at /r/{token} with the recipe and nothing else: no
 // members, ratings, meals, notes or preparation notes. The page carries schema.org Recipe JSON-LD,
 // so Kinwall's own link import (recipe-web.ts) and other apps can read it back.
+import { APP_LINK_MEDIA, APP_LINK_WAIT_MS, APP_PAGE_PREFIX, appPageUrl } from '../app-page-link.ts';
 import { createRoute, z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { createRouter } from '../router.ts';
@@ -226,7 +227,7 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;text-d
 aside{margin-top:32px}aside h2{margin-top:0}.hint{color:var(--dim);font-size:.9rem;margin:0}footer{color:var(--dim);font-size:.9rem;margin-top:32px;text-align:center}footer a{color:inherit}
 .desc,ol.steps p{white-space:pre-line}
 .app-link{display:none;margin:12px 0 0}.app-link a:not(.btn),.get a,.mine:not([hidden])~.app-link .btn{display:inline-flex;align-items:center;width:auto;min-height:44px;padding:0;color:var(--dim);background:none;font-weight:600}.app-link .btn{width:100%;text-align:center}#noapp p{margin:8px 0 0}.get{display:flex;flex-wrap:wrap;gap:0 20px}
-@media (pointer:coarse) and (max-width:700px),(pointer:coarse) and (max-height:500px){.app-link{display:block}.desk{display:none}}
+@media ${APP_LINK_MEDIA}{.app-link{display:block}.desk{display:none}}
 .mine{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 20px;padding:14px 16px;background:var(--card);border:2px solid var(--accent);border-radius:20px}.mine[hidden]{display:none}.mine p{flex:1 1 260px;margin:0}.mine .btn{flex:none}
 @media (hover:hover) and (pointer:fine){button:hover,.btn:hover{filter:brightness(1.12)}}
 @media print{:root{--bg:#fff;--card:#fff;--text:#000;--dim:#444;--border:#ccc}body{font-size:12pt}main{max-width:none;padding:0}aside,.mine,.app-link,#noapp{display:none}.hero{max-height:240px;width:auto;max-width:100%}.step-img{max-width:200px}ul.ing li,ol.steps>li{break-inside:avoid}}`;
@@ -257,17 +258,14 @@ function familyOnly(lang: Lang, code: string, self: string, top?: string) {
 }
 const metaTags = (rows: string[][]) => rows.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('');
 const familyHead = (nonce: string, tags = '') => `${tags}<script nonce="${nonce}">document.addEventListener('DOMContentLoaded',function(){${FAMILY_JS}${APP_JS}})</script>`;
-/** The app's link for a page here (kinwall-mobile src/links.ts schemeLink): the recipe in the app when
- * it's signed in to this family, else this page in the browser. */
-const appUrl = (page: string) => 'kinwall://open?link=' + encodeURIComponent(page);
 /** iPhone and iPad Safari: Apple's own banner, opening the same link. The argument is percent-encoded,
  * so no comma in it can end it early. */
-const smartBanner = (page: string) => metaTags([['name', 'apple-itunes-app', ['app-id=6825375031', 'app-argument=' + appUrl(page)].join(', ')]]);
+const smartBanner = (page: string) => metaTags([['name', 'apple-itunes-app', ['app-id=6825375031', 'app-argument=' + appPageUrl(page)].join(', ')]]);
 /** Phones only (CSS): a button to open this page in the Kinwall app. The page can't know whether the app
  * is there, so it's never followed by itself, and when nothing opens a hint says where to get it. */
 function appLink(lang: Lang, page: string) {
   const { t } = words(lang);
-  return el('p', { class: 'app-link' }, el('a', { id: 'app', class: 'btn', href: appUrl(page) }, esc(t('Open in the Kinwall app'))))
+  return el('p', { class: 'app-link' }, el('a', { id: 'app', class: 'btn', href: appPageUrl(page) }, esc(t('Open in the Kinwall app'))))
     + el('div', { class: 'hint', id: 'noapp', hidden: true }, el('p', {}, esc(t("Nothing opened? The Kinwall app isn't on this phone, or it needs an update.")))
       + el('p', { class: 'get' }, el('a', { href: 'https://apps.apple.com/us/app/kinwall/id6825375031' }, esc(t('Download on the App Store')))
         + el('a', { href: 'https://docs.kinwall.family/getting-started/apps#android-closed-test' }, esc(t('Android: join the closed test')))));
@@ -277,9 +275,9 @@ const el = (name: string, attrs: Record<string, string | true>, inner: string) =
   `<${name}${Object.entries(attrs).map(([k, v]) => (v === true ? ` ${k}` : ` ${k}="${esc(v)}"`)).join('')}>${inner}</${name}>`;
 // The app gets the whole address as the visitor has it. Still here (visible, never hidden or left) after
 // a moment: no app took it.
-const APP_JS = `(function(){var a=document.getElementById('app'),n=document.getElementById('noapp');if(!a||!n)return;a.href='kinwall://open?link='+encodeURIComponent(location.href);
+const APP_JS = `(function(){var a=document.getElementById('app'),n=document.getElementById('noapp');if(!a||!n)return;a.href='${APP_PAGE_PREFIX}'+encodeURIComponent(location.href);
 a.addEventListener('click',function(){var left=false,f=function(){left=true};document.addEventListener('visibilitychange',f,{once:true});window.addEventListener('pagehide',f,{once:true});window.addEventListener('blur',f,{once:true});
-setTimeout(function(){if(!left&&document.visibilityState==='visible')n.hidden=false},1600)})})();`;
+setTimeout(function(){if(!left&&document.visibilityState==='visible')n.hidden=false},${APP_LINK_WAIT_MS})})})();`;
 /** A family-only link with its preview code: the same page, with only the name and photo (the owner's
  * choice, so a texted link isn't a blank card). No ingredients, steps, description, people or family. */
 function previewPage(c: Ctx, nonce: string, lang: Lang, r: Recipe, code: string, preview: string, hero: boolean) {

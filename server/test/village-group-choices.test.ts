@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { acceptInvites } from './village-accept.ts';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
-import { createInvite, redeem, signMessage, flushVillage } from '../src/village.ts';
+import { createInvite, parseInvite, redeem, signMessage, flushVillage } from '../src/village.ts';
 import { decrypt } from '../src/crypto.ts';
 
 const KEY = 'final_village_fake_admin';
@@ -177,7 +177,7 @@ test('a busy group at the queue total never pushes out another group\'s unsent s
 
 test('one invite redeemed concurrently by two origins makes one link', async () => {
   const a = await family();
-  const code = (await createInvite(a.env)).invite.split('code=')[1];
+  const code = parseInvite((await createInvite(a.env)).invite)!.code;
   const r = await Promise.all([1, 2].map((i) => redeem(a.env, { code, url: `http://localhost:${29000 + i}`, name: 'Our Family', replyCode: 'ABCDE-FGHJK-MNPQR-STUVW' }, `10.0.0.${i}`)));
   assert.equal(r.filter((x) => x.status === 200).length, 1);
   assert.equal(a.db.prepare('SELECT count(*) n FROM village_links').first().n, 1);
@@ -188,7 +188,7 @@ test('one invite redeemed concurrently by two origins makes one link', async () 
 test('a family already linked that uses a new invite hears so', async () => {
   const a = await family(), b = await family();
   await link(a, b);
-  const code = (await createInvite(a.env)).invite.split('code=')[1];
+  const code = parseInvite((await createInvite(a.env)).invite)!.code;
   const r = await redeem(a.env, { code, url: b.origin, name: 'Our Family', replyCode: 'ABCDE-FGHJK-MNPQR-STUVW' }, '10.0.0.9');
   assert.deepEqual([r.status, r.body.error], [409, "You're already in each other's village."]);
 });

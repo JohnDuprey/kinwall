@@ -4994,7 +4994,7 @@ html:root[data-cast] {
   :where(.place-stars-edit button, .wrapped-icon, .wrapped-btn, .wrapped-banner-close, .wrapped-banner-watch, .news-wrapped, .profile-wrapped, .back-btn, .leaderboard-pill, a.chores-away-line, a.chore-free-time, .btn-primary, .btn-danger, .swipe-delete, .icon-btn, .fab, .today-btn, .segmented button, .tab-btn, .nav-rail-btn, .who-btn,
     .family-row, .family-pick, .board-tile, .snap-row, .shop-row, .board-empty-tap, .notif-item, .member-list-item, .cal-edit-btn,
     .schedule-item, .month-cell, .mini-month-day, .list-item-row, .lists-section-head, .add-row-btn, .trk-book-main, .trk-visit-main, .trk-memory, .lib-book,
-    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .event-trip-leg > .sheet-link, .sheet-links > .sheet-link, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
+    .activity-card, .cd-gift, .rw-person, .school-work-main, .school-work.compact, button.school-plan-day, .school-kid-toggle, .chore-card-edit, .list-card-edit, button.plugin-chore-chip, .recipe-step, .menu-pick, .order-tick, .order-row, .note, .event-trip-leg > .sheet-link, .sheet-links > .sheet-link, .more-row, .setup-chore-tap, .board-poll-btn, .board-slot-row, .board-slot-chip, a.board-slot-full, button.board-slot-full, .board-slot-head-link, .catalog-row-main, .paint-btn, .trip-plan-link, .paint-brush-tile, .paint-stamp, .paint-size, .settings-acc-btn, .village-invite-card .link-btn, button.profile-bonus-row, .toast-action, .outing-pile-head, .outing-pile-item, .item-suggest li):not(:disabled, .active):hover {
     background-image: linear-gradient(color-mix(in srgb, var(--text) 8%, transparent) 0 0);
   }
   /* Switches: a soft accent ring (the "off" track keeps its own inset ring). */
@@ -5512,3 +5512,28 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 /* The share sheet's preview: the full-size canvas, shown small. */
 .wrapped-share-preview { display: block; margin: 12px auto; width: auto; max-width: 100%; height: min(46vh, 420px); border-radius: 16px; box-shadow: var(--shadow); }
 .wrapped-share-preview.square { height: auto; width: min(100%, 320px); }
+
+/* Public Village invite and the action in Family settings. */
+.village-invite-page { padding: max(20px, var(--safe-t)) max(20px, var(--safe-r)) max(20px, var(--safe-b)) max(20px, var(--safe-l)); }
+.village-invite-card { flex: none; max-width: 520px; padding: clamp(20px, 5vw, 36px); }
+:root[data-theme="dark"] .village-invite-card {
+  --accent: #6CB4EE;
+  --accent-text: var(--accent);
+  --accent-strong: var(--accent);
+  --accent-ink: #0B1622;
+}
+.village-invite-card h1 { font-size: 1.65rem; margin-bottom: 12px; }
+.village-invite-card p { margin: 0 0 12px; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.village-invite-card .village-invite-address { margin-top: -8px; font-size: 0.875rem; }
+.village-invite-card .btn { width: 100%; }
+.village-invite-card a.btn { text-decoration: none; }
+.village-invite-card .link-btn { display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+.village-invite-form { margin: 20px 0 0; text-align: start; }
+.village-invite-card .field input { width: 100%; min-width: 0; }
+.village-invite-form[hidden] { display: none; }
+.village-invite-form p { margin: 0 0 6px; font-size: 0.8125rem; }
+.village-invite-form p[role="alert"] { color: var(--danger); }
+.village-invite-footer { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; }
+.village-invite-footer [role="status"]:not(:empty) { margin-top: 8px; }
+.village-invite-footer .field { margin-top: 12px; text-align: start; }
+.village-invite-receive { align-items: flex-start; }
