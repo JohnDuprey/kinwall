@@ -50,8 +50,8 @@ test('shopping links wait for the list, reject empty starts and preserve existin
   const reject = source.slice(rejectStart, source.indexOf('  useBackClose(exitShop', rejectStart))
   for (const store of [null, 'Market', '*']) {
     const calls: unknown[] = []
-    new Function('useEffect', 'shopMode', 'emptyShop', 'listId', 'toast', 't', 'location', 'setStoreLink', 'setPicking', reject)(
-      (f: () => void) => f(), true, shoppingStartBlocked(detail([]), 'g', store), 'g',
+    new Function('useEffect', 'shopMode', 'emptyShop', 'checkout', 'listId', 'toast', 't', 'location', 'setStoreLink', 'setPicking', reject)(
+      (f: () => void) => f(), true, shoppingStartBlocked(detail([]), 'g', store), null, 'g',
       (s: string) => calls.push(s), (s: string) => s, { replace: (s: string) => calls.push(s) }, () => {}, () => {})
     assert.deepEqual(calls, store ? [] : ['Add something to shop for first', '#/lists/g'])
   }

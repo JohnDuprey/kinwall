@@ -1840,7 +1840,14 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     setTripStore(listId, store); setTrip(store); shopScroll.current = 0; setQuiet(false)
     announce(store ? t('Shopping at {store}', { store: store === ANY_STORE ? t('any store') : store }) : t('Shopping ended'))
   }
-  const emptyShop = shoppingStartBlocked(detail, listId, trip)
+  const [checkout, setCheckout] = useState<{ ids: string[]; reset: boolean; trip: string | null; shop: boolean; left: number } | null>(null)
+  const [deleting, setDeleting] = useState<ListItem | null>(null)
+  // A pending Checkout shows as done already: those items gone (or unchecked, for a Reset).
+  const shown = deleting ? (detail?.items ?? []).filter(i => i.id !== deleting.id) : (detail?.items ?? []) // a swipe-delete waiting on Undo
+  const pending = !checkout ? shown
+    : checkout.reset ? shown.map(i => (checkout.ids.includes(i.id) ? { ...i, done: false } : i))
+    : shown.filter(i => !checkout.ids.includes(i.id))
+  const emptyShop = shoppingStartBlocked(detail && { ...detail, items: pending }, listId, trip)
   // Walking this store backwards (trip.ts tripReverse): per store, on this device. Not for Any store.
   // #/lists/<id>/shop?store=<name> (Siri, a shortcut): start the trip at that store, skipping the
   // store step. A store that isn't one of the list's leaves the step to ask, as usual.
@@ -1876,7 +1883,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   useEffect(() => {
     if (!shopMode || !emptyShop) return
     setStoreLink(null); setPicking(false)
-    toast(t('Add something to shop for first'))
+    if (!checkout?.shop) toast(t('Add something to shop for first'))
     location.replace(`#/lists/${listId}`)
   }, [shopMode, emptyShop, listId]) // eslint-disable-line react-hooks/exhaustive-deps
   useBackClose(exitShop, shopMode) // the app's Back button: like Escape
@@ -1908,7 +1915,6 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
 
   // Checkout / Reset: the checked items go (or uncheck) at once on screen, and the server hears about
   // it after a few seconds unless Undo is tapped. Leaving the list sends it straight away.
-  const [checkout, setCheckout] = useState<{ ids: string[]; reset: boolean; trip: string | null; shop: boolean; left: number } | null>(null)
   const pendingCheckout = useRef<(() => void) | null>(null)
   const checkoutTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const commitCheckout = () => { clearTimeout(checkoutTimer.current); const run = pendingCheckout.current; pendingCheckout.current = null; run?.() }
@@ -1934,7 +1940,11 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
       // A combined trip checks out each list's own ticked items.
       const byList = new Map<string, string[]>()
       for (const i of checked) byList.set(i.listId || listId, [...(byList.get(i.listId || listId) ?? []), i.id])
-      try { await Promise.all([...byList].map(([id, its]) => (reset ? api.resetList(id, its) : api.clearListCompleted(id, its, trip && trip !== ANY_STORE ? trip : undefined)))) }
+      try {
+        await Promise.all([...byList].map(([id, its]) => (reset ? api.resetList(id, its) : api.clearListCompleted(id, its, trip && trip !== ANY_STORE ? trip : undefined))))
+        // The server has it: drop them here too, so a slow or dropped refresh can't bring them (or Shop) back.
+        setDetail(d => d && { ...d, items: reset ? d.items.map(i => ids.includes(i.id) ? { ...i, done: false } : i) : d.items.filter(i => !ids.includes(i.id)) })
+      }
       catch (e) { toast(e instanceof ApiError ? e.message : reset ? t('Could not reset the list') : t('Could not clear checked items'), true) }
       setCheckout(null); load()
     }
@@ -1943,7 +1953,6 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const closeStocking = () => { setStocking(null); if (pendingCheckout.current) checkoutTimer.current = setTimeout(commitCheckout, 5000) }
   // Swipe-to-delete (parent devices): the item goes at once on screen and is deleted after a few
   // seconds unless Undo is tapped, so Undo brings it back whole (steps, notes, added-by, places, place in the list).
-  const [deleting, setDeleting] = useState<ListItem | null>(null)
   const pendingDelete = useRef<(() => void) | null>(null)
   const deleteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const commitDelete = () => { clearTimeout(deleteTimer.current); const run = pendingDelete.current; pendingDelete.current = null; run?.() }
@@ -2146,11 +2155,6 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   const { list, groups, suggestions } = detail
   const onList = new Set(detail.items.filter(i => !i.done).map(i => itemKey(i.title))) // not suggested again
   const aisleOrder = aisleOrderMap(detail)
-  // A pending Checkout shows as done already: those items gone (or unchecked, for a Reset).
-  const shown = deleting ? detail.items.filter(i => i.id !== deleting.id) : detail.items // a swipe-delete waiting on Undo
-  const pending = !checkout ? shown
-    : checkout.reset ? shown.map(i => (checkout.ids.includes(i.id) ? { ...i, done: false } : i))
-    : shown.filter(i => !checkout.ids.includes(i.id))
   // Shopping: an item with no aisle sorts and groups in its store's aisle named like its department
   // (shown, never saved - the editor opens the item as stored).
   const items = list.kind !== 'shopping' ? pending
