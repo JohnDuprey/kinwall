@@ -620,17 +620,32 @@ Parents only: wall screens and kids' devices get 403. `features.inbox=false` mak
 ### Medicine Live Activity choices
 
 `PUT /api/live-activities/tokens` accepts optional `preferences` on a `kind: "start"` registration:
-`{ leaveBy: boolean, medications: boolean, medicationNames: boolean, kidDoses: boolean }`.
+`{ leaveBy: boolean, medications: boolean, medicationNames: boolean, kidDoses: boolean, medicationPerPerson?: boolean }`.
 Omitting preferences preserves leave-by starts and opts out of medicine starts. Medicine names and
 kids’ doses are off unless explicitly enabled. `kidDoses` requires a parent device belonging to a
 grown-up; kids’ own devices only receive their own medicines. Connected apps cannot enroll medicine
 activities. Permissions, the Health feature and medication switch are rechecked before delivery.
 
+Set `medicationPerPerson: true` only if the app handles several medicine cards and their individual
+update tokens. A Live Activity encryption key is required for stacked starts. Kinwall picks up to
+three people per device in earliest-due order and counts extra doses for each person's card only.
+Older registrations keep the single card. Phones that announced only an alert key still receive
+their regular medicine notifications, with medicine push-to-start suppressed. The app should give
+the server ownership of starts before enrolling in per-person mode on a push-capable phone and
+continue registering update tokens for every running card. Stacked starts and updates add a
+`person` fingerprint inside the sealed attributes, so the app can reconcile different doses
+for the same person without fetching a schedule. It is the SHA-256 hex digest of the UTF-8
+string `medication-person:<member id>`. The public attributes and sealed envelope are unchanged.
+
 An update token’s opaque `activity` identifies the dose/window and name-privacy choice, without storing
 medicine names, member IDs, dose dates or times in the token table. The native app uses the same
 SHA-256 identifier as the server. Existing registrations remain opted out until an updated app
 registers its medicine choices. Tokens remain encrypted. Failed sends are retried by subsequent
-reminder ticks; successful starts and unchanged updates are deduplicated. Successful medicine,
+reminder ticks. A start that never reports an update token frees its slot once the dose is
+marked, snoozed, or no longer due. A retired update token holds the slot for up to ten minutes
+to allow rotation. When the app unregisters a dismissed card, the slot frees immediately.
+These releases do not resend the same due dose. A snooze can start a new card when it ends.
+Unchanged updates are deduplicated. Successful medicine,
 settings, ownership and token changes also reconcile activities, independently of the app being open.
 
 ### Personal event countdowns

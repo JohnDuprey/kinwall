@@ -219,3 +219,292 @@ test('a phone with a key gets the start’s attributes sealed into every update'
  assert.equal(update.event, 'update');
  assert.deepEqual(update.attributes, start.attributes);
 });
+
+const perPerson = { medications: true, kidDoses: true, medicationPerPerson: true };
+async function stackedFixture(t: { after(f: () => void): void }) {
+ const f = await fixture(t);
+ const { announcement, openSealed } = await import('./phone-key.ts');
+ const sent: { token: string; event: string; aps: any; outer: any }[] = [];
+ const alerts: NativePushRequest[] = [];
+ let result = (_token: string, _event: string): { ok: boolean; gone: boolean; undeliverable?: true } => ({ ok: true, gone: false });
+ f.env.NATIVE_PUSH_SEND = async request => {
+   if (request.type === 'sealed-liveactivity') {
+     const outer = request.aps;
+     const aps = (await openSealed((outer['content-state'] as any).sealed.c)).aps;
+     sent.push({ token: request.token, event: aps.event, aps, outer });
+     return result(request.token, aps.event);
+   }
+   if (request.type === 'alert' || request.type === 'sealed-alert') alerts.push(request);
+   return { ok: true, gone: false };
+ };
+ await f.json('/api/live-activities/tokens','PUT',{kind:'start',token:START,encryption:announcement,preferences:perPerson},f.phone.key);
+ const add = (memberId: string, time: string, lateWindow = 'evening') =>
+   f.json('/api/medications','POST',{memberId,name:'Sample medicine',times:[time],lateWindow});
+ const track = (medicationId: string, token: string) => {
+   const a = sent.find(s => s.event === 'start' && s.aps.attributes.dose.medicationId === medicationId)!.aps.attributes;
+   return f.json('/api/live-activities/tokens','PUT',{kind:'update',token,activity:a.activity,endsAt:at('20:00').toISOString()},f.phone.key);
+ };
+ const mark = (medicationId: string, time: string, action: string, key?: string) =>
+   f.json(`/api/medications/${medicationId}/doses`,'POST',{date:'2030-03-04',time,action},key);
+ return { ...f, sent, alerts, add, track, mark, setResult: (value: typeof result) => { result = value; } };
+}
+
+test('the owner and two kids have separate quiet starts, with only the owner’s extra dose counted on their card', async t => {
+ const f = await stackedFixture(t);
+ const maya = await f.json('/api/members','POST',{name:'Maya',color:'#FF8FA3'});
+ const leo = await f.add(f.leo.id,'08:01');
+ const mayaMed = await f.add(maya.id,'08:02');
+ await f.add(f.sam.id,'08:03');
+ await f.tick('08:03');
+ assert.deepEqual(f.sent.map(s => s.aps.attributes.dose.medicationId), [f.med.id, leo.id, mayaMed.id]);
+ assert.deepEqual(f.sent.map(s => s.aps['content-state'].title.includes('+1 more')), [true,false,false]);
+ assert.equal(new Set(f.sent.map(s => s.aps.attributes.person)).size,3);
+ const person = f.sent[0].aps.attributes.person;
+ assert.match(person,/^[a-f0-9]{64}$/);
+ assert.ok(!JSON.stringify(f.sent[0].outer).includes(person));
+ const stored = JSON.stringify((await f.db.prepare('SELECT * FROM medicine_activity_starts').all()).results);
+ for (const privateValue of [f.sam.id,f.med.id,person,'Sample medicine']) assert.ok(!stored.includes(privateValue));
+ for (const { outer } of f.sent) {
+   assert.ok(outer.alert);
+   assert.equal(outer.alert.sound, undefined);
+   assert.ok(!JSON.stringify(outer).includes('Sample medicine'));
+ }
+ await f.tick('08:04');
+ assert.equal(f.sent.length,3,'an accepted start awaiting its update token is not sent twice');
+});
+
+test('a failed end holds only that person; when it succeeds the next dose starts', async t => {
+ const f = await stackedFixture(t);
+ const second = await f.add(f.sam.id,'08:01');
+ const leo = await f.add(f.leo.id,'08:01');
+ await f.tick('08:00');
+ await f.track(f.med.id,UPDATE);
+ f.setResult((token,event) => ({ ok: token !== UPDATE || event !== 'end', gone: false }));
+ await f.mark(f.med.id,'08:00','taken');
+ await f.tick('08:01');
+ assert.deepEqual(f.sent.filter(s=>s.event==='start').map(s=>s.aps.attributes.dose.medicationId),[f.med.id,leo.id]);
+ f.setResult(() => ({ok:true,gone:false}));
+ await f.tick('08:02');
+ assert.equal(f.sent.at(-1)?.aps.attributes.dose.medicationId,second.id);
+ assert.equal(f.sent.at(-1)?.aps.attributes.person,f.sent[0].aps.attributes.person);
+});
+
+test('a dose mark frees an unregistered start on concurrent ticks and a late token still ends it', async t => {
+ const f = await stackedFixture(t);
+ const second = await f.add(f.sam.id,'08:01');
+ const leo = await f.add(f.leo.id,'08:01');
+ await f.tick('08:00');
+ await f.mark(f.med.id,'08:00','taken');
+ mock.timers.setTime(at('08:01').getTime());
+ await Promise.all([runMedicineLiveActivities(f.env,at('08:01')),runMedicineLiveActivities(f.env,at('08:01'))]);
+ assert.deepEqual(f.sent.map(s=>s.aps.attributes.dose.medicationId).sort(),[f.med.id,leo.id,second.id].sort());
+ await f.track(f.med.id,UPDATE);
+ assert.deepEqual(f.sent.slice(3).map(s=>s.event),['end']);
+});
+
+test('stacked starts are capped at three earliest people and the next person joins when a slot frees', async t => {
+ const f = await stackedFixture(t);
+ const maya = await f.json('/api/members','POST',{name:'Maya',color:'#FF8FA3'});
+ const alex = await f.json('/api/members','POST',{name:'Alex',color:'#FF8FA3'});
+ const leo = await f.add(f.leo.id,'08:01');
+ const mayaMed = await f.add(maya.id,'08:02');
+ const alexMed = await f.add(alex.id,'08:03','3h');
+ await f.tick('08:03');
+ assert.deepEqual(f.sent.map(s=>s.aps.attributes.dose.medicationId),[f.med.id,leo.id,mayaMed.id]);
+ await f.json('/api/push/native','PUT',{token:'12'.repeat(32)},f.phone.key);
+ const { runMedicineReminders } = await import('../src/notify.ts');
+ mock.timers.setTime(at('08:33').getTime());
+ await runMedicineReminders(f.env,at('08:33'));
+ assert.ok(f.alerts.some(r=>r.type==='alert' && /Alex.*hasn't been marked yet/.test(r.payload.title)));
+ await f.track(f.med.id,UPDATE);
+ await f.mark(f.med.id,'08:00','taken');
+ assert.equal(f.sent.at(-1)?.aps.attributes.dose.medicationId,alexMed.id);
+});
+
+test('snoozing one person leaves a sibling card up; a late card updates and an expired card ends', async t => {
+ const f = await stackedFixture(t);
+ const leo = await f.add(f.leo.id,'08:01','none');
+ const leoToken = 'ef'.repeat(32);
+ await f.tick('08:01');
+ await f.track(f.med.id,UPDATE);
+ await f.track(leo.id,leoToken);
+ f.sent.length = 0;
+ await f.mark(leo.id,'08:01','snooze',f.phone.key);
+ assert.deepEqual(f.sent.map(s=>[s.token,s.event]),[[leoToken,'end']]);
+ await f.tick('08:11');
+ await f.track(leo.id,leoToken);
+ f.sent.length = 0;
+ await f.tick('09:01');
+ assert.deepEqual(f.sent.map(s=>[s.token,s.event]),[[leoToken,'end']]);
+ f.sent.length = 0;
+ await f.tick('14:00');
+ assert.deepEqual(f.sent.map(s=>[s.token,s.aps['content-state'].detail]),[[UPDATE,'late']]);
+});
+
+test('definitive start failure retries only that slot and a lost response does not resend a start', async t => {
+ const f = await stackedFixture(t);
+ const leo = await f.add(f.leo.id,'08:01');
+ let startCount = 0;
+ f.setResult(() => ++startCount === 1 ? {ok:false,gone:false} : {ok:true,gone:false});
+ await f.tick('08:00');
+ await f.tick('08:01');
+ await f.tick('08:02');
+ assert.deepEqual(f.sent.map(s=>s.aps.attributes.dose.medicationId),[f.med.id,f.med.id,leo.id]);
+ const maya = await f.json('/api/members','POST',{name:'Maya',color:'#FF8FA3'});
+ const mayaMed = await f.add(maya.id,'08:03');
+ f.setResult(() => { throw new Error('Lost response'); });
+ await f.tick('08:03');
+ await f.tick('08:04');
+ assert.equal(f.sent.filter(s=>s.aps.attributes.dose.medicationId===mayaMed.id).length,1);
+});
+
+test('a gone update token is retired but a rotation can still end its card before replacement', async t => {
+ const f = await stackedFixture(t);
+ const second = await f.add(f.sam.id,'08:01');
+ const leo = await f.add(f.leo.id,'08:01');
+ await f.tick('08:00');
+ await f.track(f.med.id,UPDATE);
+ f.setResult((token,event) => ({ok:token!==UPDATE||event!=='end',gone:token===UPDATE&&event==='end'}));
+ await f.mark(f.med.id,'08:00','taken');
+ await f.tick('08:01');
+ assert.equal(f.sent.at(-1)?.aps.attributes.dose.medicationId,leo.id);
+ assert.equal(await f.db.prepare("SELECT 1 FROM live_activity_tokens WHERE kind='update'").first(),null);
+ await f.track(f.med.id,'ef'.repeat(32));
+ assert.equal(f.sent.at(-1)?.aps.attributes.dose.medicationId,second.id);
+});
+
+test('a gone start token is retired and renewed registration starts only once per person', async t => {
+ const f = await stackedFixture(t);
+ const leo = await f.add(f.leo.id,'08:01');
+ f.setResult(() => ({ok:false,gone:true}));
+ await f.tick('08:01');
+ assert.equal(f.sent.length,1);
+ assert.equal(await f.db.prepare("SELECT 1 FROM live_activity_tokens WHERE kind='start'").first(),null);
+ f.setResult(() => ({ok:true,gone:false}));
+ const { announcement } = await import('./phone-key.ts');
+ await f.json('/api/live-activities/tokens','PUT',{kind:'start',token:'ef'.repeat(32),encryption:announcement,preferences:perPerson},f.phone.key);
+ await f.tick('08:02');
+ assert.deepEqual(f.sent.slice(1).map(s=>s.aps.attributes.dose.medicationId),[f.med.id,leo.id]);
+});
+
+test('existing apps and registrations without a Live Activity key stay on the single card', async t => {
+ const f = await fixture(t);
+ const { announcement, openSealed } = await import('./phone-key.ts');
+ await f.json('/api/medications','POST',{memberId:f.leo.id,name:'Other medicine',times:['08:01']});
+ const messages: NativePushRequest[] = [];
+ f.env.NATIVE_PUSH_SEND = async r => { messages.push(r); return {ok:true,gone:false}; };
+ await f.json('/api/live-activities/tokens','PUT',{kind:'start',token:START,encryption:announcement,preferences:{medications:true,kidDoses:true}},f.phone.key);
+ await f.tick('08:01');
+ assert.equal(messages.length,1);
+ assert.match((await openSealed((messages[0] as any).aps['content-state'].sealed.c)).aps['content-state'].title,/\+1 more/);
+ await f.json('/api/live-activities/tokens','PUT',{kind:'start',token:START,encryption:null,preferences:{...perPerson,medicationNames:true}},f.phone.key);
+ assert.equal(messages.length,2);
+ assert.equal(messages[1].type,'liveactivity');
+ assert.match((messages[1] as any).aps['content-state'].title,/\+1 more/);
+});
+
+test('child and limited sign-ins can announce support but only see their own doses', async t => {
+ const f = await fixture(t);
+ const { announcement, openSealed } = await import('./phone-key.ts');
+ const leo = await f.json('/api/medications','POST',{memberId:f.leo.id,name:'Other medicine',times:['08:01']});
+ const limited = await createApiKey(f.db,"Sam's limited phone",'display',{owner:f.sam.id});
+ const seen = new Map<string,string>();
+ f.env.NATIVE_PUSH_SEND = async r => {
+   if (r.type==='sealed-liveactivity') seen.set(r.token,(await openSealed((r.aps['content-state'] as any).sealed.c)).aps.attributes.dose.medicationId);
+   return {ok:true,gone:false};
+ };
+ const kidStart = 'ef'.repeat(32);
+ for (const [token,key] of [[START,limited.key],[kidStart,f.kid.key]]) {
+   const body = {kind:'start',token,encryption:announcement,preferences:perPerson};
+   assert.equal((await f.req('/api/live-activities/tokens','PUT',body,key)).status,403);
+   await f.json('/api/live-activities/tokens','PUT',{...body,preferences:{...perPerson,kidDoses:false}},key);
+ }
+ await f.tick('08:01');
+ assert.deepEqual(seen,new Map([[START,f.med.id],[kidStart,leo.id]]));
+});
+
+test('a dose marked elsewhere ends that person’s cards on both phones', async t => {
+ const f = await stackedFixture(t);
+ const leo = await f.add(f.leo.id,'08:01');
+ const { announcement } = await import('./phone-key.ts');
+ await f.json('/api/live-activities/tokens','PUT',{
+   kind:'start',token:'12'.repeat(32),encryption:announcement,preferences:{...perPerson,kidDoses:false},
+ },f.kid.key);
+ await f.tick('08:01');
+ await f.track(f.med.id,UPDATE);
+ await f.track(leo.id,'ef'.repeat(32));
+ const leoCard = f.sent.find(s=>s.event==='start' && s.aps.attributes.dose.medicationId===leo.id)!.aps.attributes;
+ await f.json('/api/live-activities/tokens','PUT',{
+   kind:'update',token:'34'.repeat(32),activity:leoCard.activity,endsAt:at('20:00').toISOString(),
+ },f.kid.key);
+ f.sent.length = 0;
+ await f.mark(leo.id,'08:01','taken');
+ assert.deepEqual(f.sent.map(s=>[s.token,s.event]).sort(),[['34'.repeat(32),'end'],['ef'.repeat(32),'end']]);
+ const remaining = await f.db.prepare("SELECT COUNT(*) AS count FROM live_activity_tokens WHERE kind='update'").first<{count:number}>();
+ assert.equal(remaining?.count,1);
+});
+
+test('410 after Taken on the phone frees the slot before the next dose later that day', async t => {
+ const f = await stackedFixture(t);
+ const second = await f.add(f.sam.id,'11:00');
+ await f.tick('08:00');
+ await f.track(f.med.id,UPDATE);
+ f.setResult((token,event) => ({ok:token!==UPDATE||event!=='end',gone:token===UPDATE&&event==='end'}));
+ await f.mark(f.med.id,'08:00','taken',f.phone.key);
+ await f.tick('11:00');
+ assert.deepEqual(f.sent.filter(s=>s.event==='start').map(s=>s.aps.attributes.dose.medicationId),[f.med.id,second.id]);
+});
+
+for (const dismissal of ['gone', 'unregister', 'expired']) test(`frees capacity for the fourth person without restarting the same dose (${dismissal})`, async t => {
+ const f = await stackedFixture(t);
+ const maya = await f.json('/api/members','POST',{name:'Maya',color:'#FF8FA3'});
+ const alex = await f.json('/api/members','POST',{name:'Alex',color:'#FF8FA3'});
+ if (dismissal === 'expired') await f.json(`/api/medications/${f.med.id}`,'PATCH',{lateWindow:'none'});
+ const leo = await f.add(f.leo.id,'08:01');
+ const mayaMed = await f.add(maya.id,'08:02');
+ const alexMed = await f.add(alex.id,'08:03');
+ const started = () => f.sent.filter(s=>s.event==='start').map(s=>s.aps.attributes.dose.medicationId);
+ await f.tick('08:03');
+ assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id]);
+ if (dismissal === 'gone') {
+   await f.track(f.med.id,UPDATE);
+   f.setResult((token,event) => ({ok:token!==UPDATE||event!=='update',gone:token===UPDATE&&event==='update'}));
+   await f.tick('14:00');
+   await f.tick('14:09');
+   const { runMedicineReminders } = await import('../src/notify.ts');
+   await runMedicineReminders(f.env,at('14:09'));
+   assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id]);
+   const { nextReminderAt } = await import('../src/reminder-schedule.ts');
+   assert.equal(await nextReminderAt(f.env,at('14:09'),at('14:30')),at('14:10').getTime());
+   await f.tick('14:10');
+ } else if (dismissal === 'unregister') {
+   await f.track(f.med.id,UPDATE);
+   const activity = f.sent[0].aps.attributes.activity;
+   await f.json('/api/live-activities/tokens','DELETE',{activity},f.phone.key);
+ } else {
+   await f.tick('08:59');
+   assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id]);
+   await f.tick('09:00');
+ }
+ assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id,alexMed.id]);
+});
+
+for (const tokenState of ['missing', 'gone']) test(`snooze restarts on time with a ${tokenState} update token`, async t => {
+ const f = await stackedFixture(t);
+ await f.tick('08:00');
+ if (tokenState === 'gone') {
+   await f.track(f.med.id,UPDATE);
+   f.setResult((token,event) => ({ok:token!==UPDATE||event!=='end',gone:token===UPDATE&&event==='end'}));
+ }
+ await f.mark(f.med.id,'08:00','snooze',f.phone.key);
+ if (tokenState === 'gone') {
+   // The server can see the retired token just after the snooze was saved.
+   await f.db.prepare('UPDATE medicine_activity_starts SET gone_until=? WHERE gone_until IS NOT NULL')
+     .bind(at('08:11').getTime()).run();
+ }
+ await f.tick('08:09');
+ assert.equal(f.sent.filter(s=>s.event==='start').length,1);
+ await f.tick('08:10');
+ await f.tick('08:11');
+ assert.equal(f.sent.filter(s=>s.event==='start').length,2);
+});

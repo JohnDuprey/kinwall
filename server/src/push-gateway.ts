@@ -85,6 +85,9 @@ export async function sendGateway(env: PushGatewayEnv, request: NativePushReques
     }
     const result = z.object({ ok: z.boolean(), gone: z.boolean() }).safeParse(await smallJson(response));
     return { ok: response.status === 200 && result.success && result.data.ok && !result.data.gone,
-      gone: response.status === 410 && result.success && result.data.gone };
-  } catch { return { ok: false, gone: false }; }
+      gone: response.status === 410 && result.success && result.data.gone,
+      ...((response.status >= 500 || response.status === 200 && !result.success) && request.type.endsWith('liveactivity') ? { uncertain: true as const } : {}) };
+  } catch {
+    return { ok: false, gone: false, ...(request.type.endsWith('liveactivity') ? { uncertain: true as const } : {}) };
+  }
 }

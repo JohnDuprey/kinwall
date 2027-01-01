@@ -23,7 +23,7 @@ test('apns: Live Activity logs only allowlisted reasons and never transport exce
     env.APNS_SEND = async () => ({ status: 410, reason: 'Unregistered' });
     assert.deepEqual(await sendLiveActivity(env, TOKEN, {}), { ok: false, gone: true });
     env.APNS_SEND = async () => { const e = new Error(secret); e.name = secret; throw e; };
-    assert.deepEqual(await sendLiveActivity(env, TOKEN, {}), { ok: false, gone: false });
+    assert.deepEqual(await sendLiveActivity(env, TOKEN, {}), { ok: false, gone: false, uncertain: true });
     assert.ok(logs.some(l => l.includes('503') && l.includes('request rejected')));
     assert.ok(logs.some(l => l.includes('410') && l.includes('Unregistered')));
     assert.ok(logs.every(l => !l.includes(secret) && !l.includes(TOKEN)));

@@ -97,7 +97,7 @@ export async function sendBackground(env: ApnsEnv & { PUBLIC_URL?: string }, tok
 }
 
 /** Sends one Live Activity push. `gone`: Apple says the token is no longer valid, so drop it. */
-export async function sendLiveActivity(env: ApnsEnv, token: string, aps: Record<string, unknown>, priority: 5 | 10 = 10): Promise<{ ok: boolean; gone: boolean; refused?:true }> {
+export async function sendLiveActivity(env: ApnsEnv, token: string, aps: Record<string, unknown>, priority: 5 | 10 = 10): Promise<{ ok: boolean; gone: boolean; refused?:true; uncertain?:true }> {
   try {
     const { status, reason } = await (env.APNS_SEND ?? fetchSend)({
       host: env.APNS_SANDBOX === '1' ? 'api.sandbox.push.apple.com' : 'api.push.apple.com',
@@ -117,7 +117,7 @@ export async function sendLiveActivity(env: ApnsEnv, token: string, aps: Record<
     return { ok: false, gone: status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered' };
   } catch {
     console.error('Live Activity push failed: transport error');
-    return { ok: false, gone: false };
+    return { ok: false, gone: false, uncertain: true };
   }
 }
 

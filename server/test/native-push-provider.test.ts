@@ -36,7 +36,7 @@ test('native push provider: a transport exception retains registrations and logs
   console.error = (...args: unknown[]) => { logs.push(args); };
   try {
     assert.deepEqual(await sendNativeAlert(env, 'token', { title: 'Hello', body: 'Test' }), { ok: false, gone: false });
-    assert.deepEqual(await sendNativeLiveActivity(env, 'token', {}), { ok: false, gone: false });
+    assert.deepEqual(await sendNativeLiveActivity(env, 'token', {}), { ok: false, gone: false, uncertain: true });
     assert.deepEqual(logs, []);
   } finally { console.error = error; }
 });
