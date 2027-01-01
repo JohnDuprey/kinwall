@@ -889,7 +889,7 @@ function WeekView({ days, events, tz, members, categories, onTap, onSlotTap, onD
         </div>}
         {lanes > 0 && (
           <div className="allday-scroll" role="region" aria-label={t('All-day and multi-day events')} tabIndex={0}>
-            <div className="allday-row" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${lanes}, minmax(44px, auto))` }}>
+            <div className="allday-row" style={{ gridTemplateColumns: `50px repeat(${days.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${lanes}, minmax(var(--allday-lane-min, 44px), auto))` }}>
               <div style={{ gridColumn: 1, gridRow: '1 / -1' }} />
               {dayKeys.map((key, i) => <div className="allday-cell" key={key} style={{ gridColumn: i + 2, gridRow: '1 / -1' }} />)}
               {bars.map(bar => <AllDayEventBar key={`${bar.ev.id}|${bar.ev.start}`} bar={bar} dayKeys={dayKeys} tz={tz} members={members} categories={categories} onTap={() => onTap(bar.ev)} />)}
