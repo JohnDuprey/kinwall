@@ -150,7 +150,7 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
             <li key={i.id}><FoodChip item={i} onOpen={mayAct(i) ? openFood : undefined} /></li>
           ))}
         </ul>
-        {shown.length > 0 && (
+        {shown.length > 0 ? (
           <ul className="use-it-up-recipes">
             {shown.map(s => {
               const recipe = recipes.find(r => r.id === s.recipe.id)
@@ -161,12 +161,12 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
                     <span>{t('Uses {items}', { items: s.uses.map(itemWhen).join(', ') })}</span>
                     <span className="use-it-up-missing">{s.missing.length ? t('Needs {items}', { items: s.missing.join(', ') }) : t('You have everything')}</span>
                   </button>
-                  {admin && recipe && <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => onPlan(s.uses.filter(item => item.listMemberIds !== undefined), recipe)}>{t('Plan it')}</button>}
+                  {admin && recipe && <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => onPlan(s.uses.filter(item => !item.occasion && item.listMemberIds !== undefined), recipe)}>{t('Plan it')}</button>}
                 </li>
               )
             })}
           </ul>
-        )}
+        ) : data.expiring.some(item => !item.plannedFor) && <p className="field-hint">{t('None of your saved recipes use this food yet.')}</p>}
         {actions}
       </Sheet>}
       {!ideas && actions}

@@ -50,7 +50,7 @@ test('demo pantry suggestions show simple ingredient matches without ranking or 
     assert.ok(suggestion.uses.length > 0)
   }
   const used = new Set(result.suggestions.flatMap(s => s.uses.map(i => i.id)))
-  assert.deepEqual(result.unmatched, result.expiring.filter(i => !i.occasion && !i.plannedFor && !used.has(i.id)))
+  assert.deepEqual(result.unmatched, result.expiring.filter(i => !i.plannedFor && !used.has(i.id)))
 })
 
 test('pantryOfferAt: a store with its own choice uses it; others and no store follow the family switch', () => {

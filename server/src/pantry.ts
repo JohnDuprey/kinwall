@@ -95,20 +95,22 @@ const urgency = (i: PantryItem) => 1 / (1 + Math.max(0, i.daysLeft ?? Infinity))
 /** The family's main dishes (not archived) that use at least one expiring item, best first:
  * the more and sooner-expiring items a recipe uses up the higher it ranks, then what else it uses
  * from the pantry, then fewer things to buy, then the family's rating, then A-Z. */
-export function rankRecipes(recipes: Recipe[], pantry: PantryItem[], expiring: PantryItem[]): PantrySuggestion[] {
+export function rankRecipes(recipes: Recipe[], pantry: PantryItem[], expiring: PantryItem[], today: string): PantrySuggestion[] {
   const soon = new Set(expiring.map((i) => i.id));
   const out: PantrySuggestion[] = [];
   // Soonest to expire first, so each ingredient uses up the item that needs it most.
   const ordered = [...pantry].sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
   for (const recipe of recipes) {
     if (recipe.archived || recipe.kind !== 'meal') continue;
+    const kitOnHand = recipe.kits?.some(kit => (kit.kind ?? 'kit') === 'kit' && kit.left > 0 && kit.receivedOn <= today);
     const uses: PantryUse[] = [], alsoHave: PantryUse[] = [], missing: string[] = [];
     const seen = new Set<string>();
     for (const ing of recipe.ingredients) {
       // Assumed on hand, and never matched: "Peppers" aren't the pepper in "salt and pepper".
-      if (isStaple(ing.name) || ing.qualifier === KIT_QUALIFIER) continue;
+      if (isStaple(ing.name) || (kitOnHand && ing.qualifier === KIT_QUALIFIER)) continue;
       const found = ordered.filter((i) => foodMatches(i.title, ing.name));
-      if (!found.length) { if (!missing.includes(ing.name)) missing.push(ing.name); continue; }
+      // In-kit ingredients can use separate pantry stock, but never count as missing.
+      if (!found.length) { if (ing.qualifier !== KIT_QUALIFIER && !missing.includes(ing.name)) missing.push(ing.name); continue; }
       // One item per ingredient (two packs of chicken don't make the curry count twice), one ingredient per item.
       const item = found.find((i) => !seen.has(i.id));
       if (!item) continue;
@@ -131,9 +133,9 @@ export function rankRecipes(recipes: Recipe[], pantry: PantryItem[], expiring: P
 export async function pantrySuggestions(db: KinwallDb, today: string, opts: { days: number; limit: number; listId?: string }) {
   const pantry = await readPantry(db, today, opts.listId);
   const expiring = expiringWithin(pantry, opts.days);
-  const available = pantry.filter(i => !i.plannedFor && !i.occasion);
+  const available = pantry.filter(i => !i.plannedFor);
   const eligible = expiringWithin(available, opts.days);
-  const suggestions = opts.limit > 0 && eligible.length ? rankRecipes(await readRecipes(db, { kind: 'meal' }), available, eligible).slice(0, opts.limit) : [];
+  const suggestions = opts.limit > 0 && eligible.length ? rankRecipes(await readRecipes(db, { kind: 'meal' }), available, eligible, today).slice(0, opts.limit) : [];
   const used = new Set(suggestions.flatMap((s) => s.uses.map((u) => u.id)));
   return { today, days: opts.days, expiring, suggestions, unmatched: eligible.filter((i) => !used.has(i.id)) };
 }
