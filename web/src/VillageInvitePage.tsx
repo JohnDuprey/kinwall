@@ -4,7 +4,7 @@ import { api, getKey } from './api.ts'
 import { Brand } from './Brand.tsx'
 import { t } from './i18n.ts'
 import { useMediaQuery } from './useIsPhone.ts'
-import { browserInviteUrl, villageInvitePage } from './villageInvite.ts'
+import { browserInviteUrl, villageInvitePage, VILLAGE_SETTINGS } from './villageInvite.ts'
 
 export default function VillageInvitePage({ href }: { href: string }) {
   const { invite, name, address } = villageInvitePage(href)
@@ -69,6 +69,7 @@ export default function VillageInvitePage({ href }: { href: string }) {
         {name && <p className="village-invite-address" dir="ltr">{address}</p>}
         {own ? <p role="status">{t('This is your family’s invite. Send it to the other family from here.')}</p>
           : <p>{t('The other family still needs to confirm after you join.')}</p>}
+        {own && <button type="button" className="btn btn-secondary" onClick={() => window.location.replace(VILLAGE_SETTINGS)}>{t('Open my Kinwall')}</button>}
 
         {!own && phone && <>
           <a className="btn btn-primary" href={appPageUrl(invite)} onClick={openApp}>{t('Open in the Kinwall app')}</a>
