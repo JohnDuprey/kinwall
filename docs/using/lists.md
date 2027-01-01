@@ -242,7 +242,7 @@ Shopping mode is the list and nothing else, for your phone in the store: no head
 * If the app or browser closes mid-trip, opening Kinwall again takes you straight back to shopping mode on this device.
 * A link to `#/lists/<list id>/shop` opens a list straight in shopping mode, at the [default store](../settings/family.md#shopping) when there is one.
 * Add `?store=<store name>` (`#/lists/<list id>/shop?store=Market`) to start the trip at that store without asking **Where are you shopping?**. The name matches one of the list's stores in any case; `any` means **Any store**. A store that isn't one of the list's asks as usual.
-* In the Kinwall app for iPhone, a trip is also a Live Activity on the Lock Screen and in the Dynamic Island: "Neighborhood market · 5 left · next: Dairy" and the next item, in the store's walking order. **Got it** ticks that item right there, and **Open** opens shopping mode. It follows along as you tick items in the app, and ends at **Done shopping** or **End**.
+* In the Kinwall app for iPhone, a trip with at least one item ticked is also a Live Activity on the Lock Screen and in the Dynamic Island: "Neighborhood market · 5 left · next: Dairy" and the next item, in the store's walking order. **Got it** ticks that item right there, and **Open** opens shopping mode. It starts with the first item ticked on this trip, including items from both lists on a combined trip. It follows along as items are ticked in the app, by a scan, on another device or on the watch. Unticking everything ends it; ticking an item again brings it back. It stays when everything is ticked, and ends at **Done shopping** or **End**. An empty cart keeps shopping mode and the trip on without a Live Activity.
 
 ## Get stuff done
 

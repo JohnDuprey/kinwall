@@ -29,8 +29,8 @@ import { aisleAt, ANY_STORE, anyStoreView, departmentAisle, placeNeeds, setShopp
 import { hashPath, hashQuery, listRoute, useHashParam } from './hashQuery.ts'
 import { holdAwake } from './wakeLock.ts'
 import GetStuffDone from './GetStuffDone.tsx'
-import { shoppingActivity } from './liveActivity.ts'
-import { appBarcodeScanner, endAppActivity, scanBarcode, tellAppActivity, tellAppHere, wallCamera } from './native.ts'
+import { useShoppingActivity } from './shoppingLiveActivity.ts'
+import { appBarcodeScanner, scanBarcode, tellAppHere, wallCamera } from './native.ts'
 import { itemKey, matchItems } from './itemSuggest.ts'
 import { SWIPE_REVEAL, swipeAxis, swipeEnd, swipeOffset } from './swipe.ts'
 import { aisleGroup, canChangeItem, itemKind, listSections, listDefaultChanged, listType, reorderWithin, TYPE_LABEL, typeFields, type ItemKind, type ListType } from './listSections.ts'
@@ -1824,11 +1824,12 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
   // A load that comes back after another list was opened is dropped (a slow fetch, or a Checkout
   // sent on the way out of a list), so this pane never shows one list's items under another's name.
   const shownList = useRef(listId)
+  const [loadedStore, setLoadedStore] = useState<string | null | undefined>(undefined)
   useEffect(() => { shownList.current = listId }, [listId])
   const load = () => {
     const id = listId, at = tripStore(id)
     return api.getList(id, at && at !== ANY_STORE ? at : undefined)
-      .then(d => { if (shownList.current !== id) return; setDetail(d); setError(false); onLoaded(d.list) })
+      .then(d => { if (shownList.current !== id || tripStore(id) !== at) return; setLoadedStore(at); setDetail(d); setError(false); onLoaded(d.list) })
       .catch(() => { if (shownList.current === id) setError(true) })
   }
   // "Shopping at": a trip in one store, kept on this device only, until Checkout (or End).
@@ -1956,19 +1957,7 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     stockAfterShop.current = null; setCheckout(null); setStocking(null); announce(t('Undone'))
   }
   useEffect(() => { load() }, [listId, refreshTick, trip]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The iPhone app's Live Activity for the trip (liveActivity.ts): what's left and what's next, in the
-  // same walking order as the aisles below, on every change; End or Checkout ends it.
-  const hadTrip = useRef<string | null>(null) // the list whose trip it's showing
-  useEffect(() => {
-    if (!detail || detail.list.id !== listId || detail.list.kind !== 'shopping') return
-    if (!trip) { if (hadTrip.current === listId) endAppActivity('shopping'); hadTrip.current = null; return }
-    hadTrip.current = listId
-    const order = aisleOrderMap(detail)
-    const walked = [...detail.items, ...(trip !== ANY_STORE ? detail.alsoAtStore ?? [] : [])] // a combined trip counts both lists
-    const pending = checkout && !checkout.reset ? walked.filter(i => !checkout.ids.includes(i.id)) : walked
-    const items = trip !== ANY_STORE ? pending : pending.map(i => (i.aisle ? i : { ...i, aisle: departmentAisle(i.category, storeAisles(detail.suggestions, i.store, order)) }))
-    tellAppActivity('shopping', { list: detail.list.name, ...shoppingActivity(listId, trip, items, order, trip !== ANY_STORE ? storeAisles(detail.suggestions, trip, order) : [], reversed) })
-  }, [detail, trip, checkout, listId, reversed])
+  useShoppingActivity({ listId, detail, store: trip, loadedStore, checkout, reversed })
   // Adds, ticks, edits and deletes are queued (api.queue*): shown at once, sent in order, kept
   // offline. A refresh after they sync clears their pending mark (App bumps refreshTick).
   const showQueued = (op: Op | null) => { if (op) setDetail(d => d && applyListOps(d, [op])); else load() }
