@@ -77,7 +77,7 @@ export default defineConfig({
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined), cssTarget: ['safari12', 'chrome111', 'firefox114', 'edge111'] },
   server: {
     host: true,
-    fs: { allow: ['.', '../server/src/nudges.ts', '../server/src/chore-goal.ts', '../server/src/routine-websites.ts'] }, // web/src/nudges.ts re-exports it
+    fs: { allow: ['.', '../server/src/app-page-link.ts', '../server/src/village-invite-link.ts', '../server/src/nudges.ts', '../server/src/chore-goal.ts', '../server/src/routine-websites.ts'] }, // web/src/nudges.ts re-exports it
     proxy: {
       '/api': 'http://localhost:8080',
       '/docs': 'http://localhost:8080',

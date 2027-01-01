@@ -63,8 +63,17 @@ test('village: link two families, share an event with a group, answer, comment, 
 
   // An invite code (100 bits, single use, a day), redeemed by the other family's server; our parent
   // then confirms, which uses their invite back. Only then is the link active, both ways.
+  const codeLikeName = 'Alex & Sam ABCDE-FGHJK-LMNPQ-RSTUV';
+  await a.send('PUT', '/api/village/name', { name: codeLikeName });
   const invite = (await a.send('POST', '/api/village/invites')).body;
-  assert.match(invite.invite, /^http:\/\/a\.test\/#\/village\?code=[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/);
+  const fragment = new URL(invite.invite).hash;
+  const params = new URLSearchParams(fragment.split('?')[1]);
+  assert.match(fragment, /^#\/village\?code=[A-Z2-9]{5}(-[A-Z2-9]{5}){3}&name=/);
+  assert.equal(Buffer.from(params.get('name')!, 'base64url').toString(), codeLikeName);
+  assert.equal(invite.invite.toUpperCase().match(/[A-Z0-9]{5}(-[A-Z0-9]{5}){3}/)?.[0], params.get('code'), 'an older Kinwall finds the real code first');
+  assert.equal((await a.send('GET', '/api/village', undefined, '')).status, 401);
+  assert.equal((await a.send('POST', '/api/village/join', { invite: invite.invite }, '')).status, 401);
+  await a.send('PUT', '/api/village/name', { name: 'Lake Family' });
   assert.ok(Math.abs(Date.parse(invite.expiresAt) - Date.now() - 24 * 3600_000) < 60_000);
   const joined = await b.send('POST', '/api/village/join', { invite: invite.invite });
   assert.equal(joined.status, 201, JSON.stringify(joined.body));
@@ -392,4 +401,18 @@ test('village trips: a family shares a trip with a group another family made; ev
   const kept = await eventually(async () => { const x = (await c.send('GET', `/api/trips/${onC.id}`)).body; return x && !x.village && x; }, 'c keeps its own copy');
   assert.deepEqual([kept.stops.length, kept.legs.map((l: any) => l.from), kept.items.map((i: any) => i.title)], [0, ['Albany'], ['Fishing']], "only c's own parts stay");
   assert.ok(!(await b.send('GET', `/api/trips/${t.id}`)).body.items.some((i: any) => i.title === 'Fishing'), "c's entries leave b's trip");
+});
+
+test('village: turning it on still requires a parent and never creates a link', async () => {
+  const f = await family('http://receiving.test', 'Alex & Sam');
+  const features = (await f.send('GET', '/api/settings')).body.features;
+  await f.send('PATCH', '/api/settings', { features: { ...features, village: false } });
+  const wall = (await f.send('POST', '/api/keys', { name: 'Kitchen wall', scope: 'display' })).body.key;
+  assert.ok(wall);
+  assert.equal((await f.send('GET', '/api/village')).status, 404);
+  assert.equal((await f.send('PATCH', '/api/settings', { features }, wall)).status, 403);
+  assert.equal((await f.send('GET', '/api/settings')).body.features.village, false);
+  assert.equal((await f.send('PATCH', '/api/settings', { features })).status, 200);
+  assert.deepEqual((await f.send('GET', '/api/village')).body.links, []);
+  assert.equal((await f.send('GET', '/api/village', undefined, wall)).status, 403);
 });

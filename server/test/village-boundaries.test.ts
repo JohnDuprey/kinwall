@@ -9,7 +9,7 @@ import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import type { Env } from '../src/env.ts';
 import { decrypt } from '../src/crypto.ts';
-import { groupIdFor } from '../src/village.ts';
+import { groupIdFor, parseInvite } from '../src/village.ts';
 import { loadSchoolDays } from '../src/school-days.ts';
 import { copyFileSync, mkdtempSync, readdirSync } from 'node:fs';
 import os from 'node:os';
@@ -270,14 +270,14 @@ test('the limit on invite codes counts per address, so one never uses it up for 
     await a.send('POST', '/api/village/redeem', { code: 'AAAAA-BBBBB-CCCCC-DDDDD', url: 'http://x.test', name: 'X', replyCode: 'AAAAA-BBBBB-CCCCC-DDDDD' });
   }
   ip = '198.51.100.7';
-  const code = (await a.send('POST', '/api/village/invites')).body.invite.split('code=')[1];
+  const code = parseInvite((await a.send('POST', '/api/village/invites')).body.invite)!.code;
   const res = await a.send('POST', '/api/village/redeem', { code, url: 'http://honest10.test', name: 'Grandma', replyCode: 'AAAAA-BBBBB-CCCCC-DDDDD' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
 });
 
 test("a family's address is kept as an origin, so one server is linked once", async () => {
   const a = await family('http://hub11.test', 'Lake Family');
-  const code = (await a.send('POST', '/api/village/invites')).body.invite.split('code=')[1];
+  const code = parseInvite((await a.send('POST', '/api/village/invites')).body.invite)!.code;
   const res = await a.send('POST', '/api/village/redeem', { code, url: 'http://others11.test#x', name: 'Others', replyCode: 'AAAAA-BBBBB-CCCCC-DDDDD' });
   assert.equal(res.status, 400, 'an address with anything after the host is refused');
 });

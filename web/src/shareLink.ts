@@ -2,8 +2,8 @@
 // tap on one of this server's /r/ links in the app goes there too, instead of the public page.
 
 /** The routes this web app has beyond its tabs, space-separated. The Kinwall phone app reads
- * <html data-routes> before loading #/r/ (an older web app sends an unknown route to Home). */
-export const ROUTES = 'r'
+ * <html data-routes> before handing off an invite or opening #/r/ on an older web app. */
+export const ROUTES = 'r village-invite'
 
 /** What follows #/r/ (decoded), or null. */
 export function shareCodeOfHash(hash: string): string | null {
