@@ -74,6 +74,23 @@ for (const tz of ['Pacific/Auckland', 'Europe/Berlin', 'America/New_York', 'UTC'
   })
 }
 
+test('a crowded day gives every event its own lane in both phone grids', () => {
+  const day = '2026-12-31'
+  const recess = event('Holiday recess', '2026-12-28', '2027-01-04')
+  const stacked = Array.from({ length: 12 }, (_, i) => event(`Family event ${i + 1}`, day, '2027-01-01'))
+  for (const days of [[day], [day, '2027-01-01', '2027-01-02']]) {
+    const { bars, lanes } = layoutAllDayRow([recess, ...stacked], days, 'UTC')
+    assert.equal(lanes, 13)
+    assert.deepEqual(bars.map(bar => bar.lane), Array.from({ length: lanes }, (_, i) => i))
+    const [spanning, ...singleDay] = bars
+    assert.equal(spanning.ev, recess)
+    assert.equal(spanning.to, days.length - 1)
+    assert.ok(spanning.continuesBefore && spanning.continuesAfter)
+    assert.ok(singleDay.every(bar => bar.from === 0 && bar.to === 0))
+    assert.deepEqual(new Set(singleDay.map(bar => bar.ev)), new Set(stacked))
+  }
+})
+
 // Build local fixtures in each household zone, while passing UTC instants to the helpers.
 const at = (day: number, hour = 0, minute = 0) => new Date(2026, 10, day, hour, minute).toISOString()
 for (const tz of ['Pacific/Auckland', 'Europe/Berlin', 'America/New_York', 'UTC']) {
