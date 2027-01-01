@@ -1830,7 +1830,8 @@ function ListDetailPane({ listId, lists, isPhone, shopMode, onBack, onArchivedOr
     const id = listId, at = tripStore(id)
     return api.getList(id, at && at !== ANY_STORE ? at : undefined)
       .then(d => { if (shownList.current !== id || tripStore(id) !== at) return; setLoadedStore(at); setDetail(d); setError(false); onLoaded(d.list) })
-      .catch(() => { if (shownList.current === id) setError(true) })
+      // Offline: use the list already on screen once this store's load has failed.
+      .catch(() => { if (shownList.current !== id || tripStore(id) !== at) return; setLoadedStore(at); setError(true) })
   }
   // "Shopping at": a trip in one store, kept on this device only, until Checkout (or End).
   const [trip, setTrip] = useState<string | null>(() => tripStore(listId))

@@ -6,6 +6,7 @@ import * as activity from '../src/liveActivity.ts'
 import * as native from '../src/native.ts'
 import * as types from '../src/types.ts'
 import * as trip from '../src/trip.ts'
+import { readFileSync } from 'node:fs'
 
 test('shopping bridge: only a loaded trip with items in its cart has an activity', async () => {
   const dom = installDOM()
@@ -75,6 +76,83 @@ test('shopping bridge: only a loaded trip with items in its cart has an activity
     assert.equal(last().type, 'activity', 'reopening waits without briefly ending an existing activity')
     await render({ detail: detail([item('Milk')]), loadedStore: '*' })
     assert.equal(last().type, 'activityEnd', 'a reopened unticked trip clears the old activity without starting one')
+  } finally {
+    await act(async () => root.unmount())
+    dom.window.close()
+  }
+})
+
+test('shopping load failure uses the displayed list offline and a later success takes over', async () => {
+  const dom = installDOM()
+  const { createRoot } = await import('react-dom/client')
+  const { useState, useEffect } = await import('react')
+  // Exercise the pane's actual load closure without mounting its unrelated sheets and services.
+  const source = readFileSync(new URL('../src/Lists.tsx', import.meta.url), 'utf8')
+  const body = source.slice(source.indexOf('  const load = () => {', source.indexOf('function ListDetailPane')), source.indexOf('  // "Shopping at":', source.indexOf('function ListDetailPane')))
+  const makeLoad = new Function('api', 'tripStore', 'ANY_STORE', 'shownList', 'listId', 'setLoadedStore', 'setDetail', 'setError', 'onLoaded', `${body}; return load`)
+  const messages: any[] = []
+  Object.assign(window, { webkit: { messageHandlers: { kinwall: { postMessage: (m: unknown) => messages.push(m) } } } })
+  native.tellAppActivity('shopping', { listId: 'old-trip' })
+  messages.length = 0 // model a shell with an activity left from a previous page
+  const { useShoppingActivity } = loadComponent('../../src/shoppingLiveActivity.ts', {
+    './liveActivity.ts': activity, './native.ts': native, './types.ts': types, './trip.ts': trip,
+  })
+  let store: string | null = null, shown = 'g', tick: (done: boolean) => void, fail: () => void, succeed: (d: any) => void
+  const detail = (done = false) => ({ list: { id: 'g', name: 'Groceries', kind: 'shopping' },
+    items: [{ id: 'Milk', title: 'Milk', done, store: 'Market', aisle: 'Dairy', places: [] }],
+    suggestions: { aisles: [], stores: [], categories: [] }, aisleOrder: [] })
+  function Pane({ revision = 0 }: { revision?: number }) {
+    const [d, setDetail] = useState<any>(null)
+    const [loadedStore, setLoadedStore] = useState<string | null | undefined>()
+    const [, setError] = useState(false)
+    const load = makeLoad({ getList: () => new Promise((resolve, reject) => { succeed = resolve; fail = () => reject(Error('offline')) }) },
+      () => store, '*', { get current() { return shown } }, 'g', setLoadedStore, setDetail, setError, () => {})
+    tick = done => setDetail((d: any) => ({ ...d, items: d.items.map((i: any) => ({ ...i, done })) }))
+    useEffect(() => { load() }, [revision])
+    useShoppingActivity({ listId: 'g', detail: d, store, loadedStore, checkout: null, reversed: false })
+    return null
+  }
+  const root = createRoot(document.getElementById('root')!)
+  const render = async (revision: number) => act(async () => root.render(h(Pane, { revision })))
+  try {
+    await render(0)
+    await act(async () => fail())
+    assert.equal(messages.length, 0, 'failed initial load must not send anything')
+    await render(1)
+    await act(async () => succeed(detail()))
+    store = 'Market'
+    await render(2)
+    assert.equal(messages.length, 0, 'starting a trip waits while loading')
+    await act(async () => fail())
+    assert.equal(messages.at(-1)?.type, 'activityEnd', 'offline empty cart reconciles after the load fails')
+    await act(async () => tick(true))
+    assert.equal(messages.at(-1)?.payload.store, 'Market', 'first offline tick starts the activity')
+    const count = messages.length
+    store = 'Corner store'
+    await render(3)
+    assert.equal(messages.length, count, 'store change waits while loading')
+    await act(async () => fail())
+    assert.equal(messages.at(-1)?.type, 'activityEnd', 'failed store change clears the previous store’s cart')
+    store = 'Market'
+    await render(4)
+    await act(async () => fail())
+    assert.equal(messages.at(-1)?.payload.store, 'Market')
+    await act(async () => tick(false))
+    assert.equal(messages.at(-1)?.type, 'activityEnd', 'offline untick ends it')
+    await act(async () => tick(true))
+    const beforeOnline = messages.length
+    await render(5)
+    assert.equal(messages.length, beforeOnline)
+    await act(async () => succeed(detail(true)))
+    assert.equal(messages.length, beforeOnline, 'matching online content takes over without flicker')
+    await render(6)
+    await act(async () => succeed(detail(false)))
+    assert.equal(messages.at(-1)?.type, 'activityEnd', 'fresh online content takes over')
+    await render(7)
+    const beforeStale = messages.length
+    shown = 'another-list'
+    await act(async () => fail())
+    assert.equal(messages.length, beforeStale, 'a failed load for another list is ignored')
   } finally {
     await act(async () => root.unmount())
     dom.window.close()
