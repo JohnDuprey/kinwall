@@ -10,7 +10,7 @@ let rsvps: any[] = []
 const { SplitCard, PlaceBody } = loadComponent('../../src/TripPlaces.tsx', {
   './a11y.tsx': { Segmented: ({ options }: any) => h('div', { role: 'group' }, options.map((o: any) => h('button', { key: o.key }, o.label))) },
   './api.ts': {}, './AppContext.tsx': {}, './dialog.tsx': {}, './Face': {}, './icons.tsx': {},
-  './i18n.ts': { t, tn }, './PickField.tsx': {}, './places.ts': words, './Sheet.tsx': {}, './trips.ts': { kindLabel: () => 'Rental', priceLabel: () => '$1,908', STAY_EMOJI: {} },
+  './i18n.ts': { t, tn }, './PickField.tsx': {}, './places.ts': words, './Sheet.tsx': {}, './StayShare.tsx': {}, './trips.ts': { kindLabel: () => 'Rental', priceLabel: () => '$1,908', STAY_EMOJI: {} },
   './tripShared.tsx': {}, './Trips.tsx': { tripHref: () => '#families' },
   './useFamilyLabel.ts': { useFamilyLabel: () => (f: any) => f.name },
   './Village.tsx': { useTripTalk: () => [{ rsvps }] },

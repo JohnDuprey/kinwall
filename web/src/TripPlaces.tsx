@@ -4,7 +4,7 @@
 // only shows what came. Ratings never choose: a grown-up of the family that shared the trip does.
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { announce, LoadError, Segmented } from './a11y.tsx'
-import { api } from './api.ts'
+import { api, MOCK } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { Face } from './Face'
@@ -13,6 +13,7 @@ import { t, tn } from './i18n.ts'
 import PickField from './PickField.tsx'
 import { capacityHint, byPrice, familiesRated, priceSortable, ratedLine, score, shareLine, splitLine, totalLine } from './places.ts'
 import Sheet from './Sheet.tsx'
+import StayShare from './StayShare.tsx'
 import { fromMinor, KINDS, kindLabel, priceLabel, STAY_EMOJI, toMinor } from './trips.ts'
 import { Choose, errText, Labeled, useActingAs, useTripsTick, useTripWho } from './tripShared.tsx'
 import { tripHref, type TripApi } from './Trips.tsx'
@@ -27,7 +28,7 @@ const familyNames = (names: string[]) => new Intl.ListFormat(undefined, { type: 
 /** A shared trip's suggested places: null when it isn't shared (or Village is off), undefined until read. */
 export function usePlaces(trip: Trip) {
   const { refreshTick, toast, settings } = useApp()
-  const on = !!settings.features.village
+  const on = !!settings.features.village || (MOCK && trip.id === 'trip-road')
   const [places, setPlaces] = useState<VillagePlaces | null | undefined>(undefined)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -122,7 +123,7 @@ export function PlaceBody({ trip, p, v }: { trip: Trip; p: VillagePlace; v: Vill
   </>
 }
 
-export function PlacesPage({ t_: { trip }, placeId }: { t_: TripApi; placeId: string | null }) {
+export function PlacesPage({ t_: { trip }, placeId, removed }: { t_: TripApi; placeId: string | null; removed: boolean }) {
   const { places: v, error, retry, busy, run } = usePlaces(trip)
   const [editing, setEditing] = useState<VillagePlace | 'new' | null>(null)
   const heading = (title: string, sub?: ReactNode, actions?: ReactNode) => <><div className="meals-heading"><div><h2 className="page-title">{title}</h2></div>{actions}</div>{sub}</>
@@ -131,12 +132,12 @@ export function PlacesPage({ t_: { trip }, placeId }: { t_: TripApi; placeId: st
   if (!v) return <>{heading(t('Pick a place together'))}<p className="state-card">{t('This trip isn’t shared with other families.')}</p></>
   const place = placeId ? v.places.find(p => p.id === placeId) : null
   const sheet = editing && <SuggestSheet trip={trip} place={editing === 'new' ? null : editing} run={run} onClose={() => setEditing(null)} />
-  if (placeId) return place ? <><PlacePage key={place.id} trip={trip} p={place} v={v} busy={busy} run={run} onEdit={() => setEditing(place)} />{sheet}</>
-    : <>{heading(t('Pick a place together'))}<p className="state-card">{t('This place isn’t on the list anymore.')} <a className="text-link" href={tripHref(trip.id, 'places')}>{t('See all places')}</a></p></>
+  if (place) return <><PlacePage key={place.id} trip={trip} p={place} v={v} busy={busy} run={run} onEdit={() => setEditing(place)} />{sheet}</>
   return <>
     {heading(t('Pick a place together'),
       <p className="place-dim places-sub">{v.places.length ? <>{tn(v.places.length, '{n} place', '{n} places')} · {t('{n} of {of} families have rated', { n: familiesRated(v), of: v.families.length })}</> : t('Every family on this trip can suggest places and rate them.')}</p>,
       v.canAdd && <div className="meal-actions"><button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={() => setEditing('new')}><PlusIcon /> {t('Add a place')}</button></div>)}
+    {(removed || placeId) && <p className="state-card" role="status">{t('This place isn’t on the list anymore.')}</p>}
     <PlacesList trip={trip} v={v} busy={busy} run={run} />
     {sheet}
   </>
@@ -229,6 +230,7 @@ function PlacePage({ trip, p, v, busy, run, onEdit }: { trip: Trip; p: VillagePl
       <span className="chip chip-static">{p.addedBy.mine ? t('Added by your family') : t('Added by {family}', { family: mine(p.addedBy) })}</span>
     </p>
     <div className="trip-stay-btns">
+      <StayShare trip={trip.id} place={p.id} kind="place" />
       {p.url && <OpenListing url={p.url} name={p.name} />}
       {v.canManage && (chosen ? <button type="button" className="btn btn-secondary trip-fit" disabled={busy} onClick={() => void run(() => api.decideTripPlaces(trip.id, { chosen: null }), t('Choice cleared'))}>{t('Undo choice')}</button>
         : <button type="button" className="btn btn-primary trip-fit" disabled={busy} onClick={() => void run(() => api.decideTripPlaces(trip.id, { chosen: p.id }), t('Chosen: {name}', { name: p.name }))}>{t('Choose this one')}</button>)}

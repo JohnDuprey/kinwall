@@ -378,7 +378,7 @@ async function sendRequest<T>(path: string, opts: RequestInit & { useAdmin?: boo
     const { mockInboxRequest } = await import('./mock-inbox.ts')
     return mockInboxRequest(path, opts) as Promise<T>
   }
-  if (MOCK && /^api\/(trips|away|polls\/trip-)/.test(path)) {
+  if (MOCK && /^api\/(trips|away|stay-links|polls\/trip-)/.test(path)) {
     const { mockTripRequest } = await import('./mock-trips.ts')
     return mockTripRequest(path, opts) as Promise<T>
   }
@@ -555,6 +555,8 @@ export const api = {
   stopSharingTrip: (tripId: string) => del<{ ok: true }>('api/trips/' + U(tripId) + '/village'),
   answerVillageTrip: (tripId: string, answer: VillageAnswer) => put<TripVillage>('api/trips/' + U(tripId) + '/village/rsvp', { answer }),
   commentOnVillageTrip: (tripId: string, body: string) => post<TripVillage>('api/trips/' + U(tripId) + '/village/comments', { body }),
+  makeStayLink: (trip: string, kind: 'place' | 'stay', id: string) => req<{ url: string; shared: boolean }>('api/trips/' + U(trip) + '/stay-links', { method: 'POST', body: JSON.stringify({ kind, id }), quiet: true }),
+  openStayLink: (link: string, signal: AbortSignal) => req<{ destination: import('./stayLink.ts').StayDestination | null }>('api/stay-links/open', { method: 'POST', body: JSON.stringify({ link }), quiet: true, signal }),
   getTripPlaces: (tripId: string) => req<VillagePlaces>('api/trips/' + U(tripId) + '/village/places', {}), // never from the offline cache: other families' ratings change from outside
   addTripPlace: (tripId: string, body: VillagePlaceInput) => post<VillagePlaces>('api/trips/' + U(tripId) + '/village/places', body),
   updateTripPlace: (tripId: string, placeId: string, body: VillagePlaceInput) => put<VillagePlaces>('api/trips/' + U(tripId) + '/village/places/' + U(placeId), body),

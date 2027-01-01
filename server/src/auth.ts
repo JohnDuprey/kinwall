@@ -213,11 +213,12 @@ export async function ownerBlock(c: Context<{ Bindings: Env }>, ...memberIds: (s
 // recovery-code login (the code in the body is the credential), and the village's server-to-server
 // routes (village.ts: an invite code, or the village token we issued that family; our public key).
 const PUBLIC_PATH =
-  /^\/api\/health$|^\/api\/appearance$|^\/api\/oauth\/[^/]+\/callback$|^\/api\/pair$|^\/api\/pair\/poll$|^\/api\/setup$|^\/api\/setup\/claim$|^\/api\/passkeys\/register\/options$|^\/api\/passkeys\/register\/verify$|^\/api\/passkeys\/login\/options$|^\/api\/passkeys\/login\/verify$|^\/api\/recovery\/login$|^\/api\/village\/(redeem|inbox|key)$/;
+  /^\/api\/health$|^\/api\/appearance$|^\/api\/oauth\/[^/]+\/callback$|^\/api\/pair$|^\/api\/pair\/poll$|^\/api\/setup$|^\/api\/setup\/claim$|^\/api\/passkeys\/register\/options$|^\/api\/passkeys\/register\/verify$|^\/api\/passkeys\/login\/options$|^\/api\/passkeys\/login\/verify$|^\/api\/recovery\/login$|^\/api\/village\/(redeem|inbox|key)$|^\/api\/stay-links\/open$/;
 
 // Central allow-list of what a 'display' scoped key may do (the wall iPad). Anything not
 // listed here is denied for display keys - deny by default, not scattered checks.
 const DISPLAY_ALLOWED: { method: string; pattern: RegExp }[] = [
+  { method: 'POST', pattern: /^\/api\/trips\/[^/]+\/stay-links$/ },
   { method: 'GET', pattern: /^\/api\/meal-kits$/ },
   { method: 'GET', pattern: /^\/api\/announcements$/ },
   { method: 'PUT', pattern: /^\/api\/push\/(native|android)$/ },

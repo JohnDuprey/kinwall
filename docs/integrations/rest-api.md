@@ -880,6 +880,12 @@ at `/docs` (tags **Trips** and **Away**).
   departTz, arriveDate, arriveTime, arriveTz, carrier, number, booking, notes }` (optional; older
   servers leave it out). Trips the caller can't see are left out, leg included. No booking details.
 
+### Links to places to stay
+
+- `POST /api/trips/{id}/stay-links` takes `{ kind: "stay" | "place", id }` with the local stay option or suggested place ID. It returns `{ url, shared }` for a device that can see it. `shared` means the families on the trip can also open it.
+- `POST /api/stay-links/open` takes `{ link }`. With an eligible family device key it returns `{ destination: { trip, part, place, removed } }` with that Kinwall's IDs. If a place was removed, `place` is `null` and `removed` is `true`. All unavailable links return `{ destination: null }`.
+- `GET /stay-link` is the neutral browser entry. The identifier is in the fragment. Village peers resolve shared links through the signed inbox.
+
 ### Away days
 
 - `GET /api/away` (`?from=&to=` for a date range) and `GET /api/away/{id}` read away days. Each

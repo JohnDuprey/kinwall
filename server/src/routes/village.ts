@@ -15,6 +15,7 @@ import { emit } from '../bus.ts';
 import { actorOf, ownerBlock, requestKey } from '../auth.ts';
 import { TripSchema } from '../travel-schemas.ts';
 import { readTrip } from './travel.ts';
+import { StayLinkReply } from '../stay-links.ts';
 import { stayPricesAllowed, tripVisible } from '../trip-audience.ts';
 import { people } from '../pets.ts';
 import { SharedPlaceSchema } from '../village-trip-schemas.ts';
@@ -25,7 +26,7 @@ import { checkRate, clientIp } from '../ratelimit.ts';
 import { stored } from '../i18n.ts';
 import {
   addToGroup, asSent, commentMessage, confirm, createGroup, createInvite, distribute, dropFromGroup, eventMessage, villageName, confirmedName, nameDraft, setVillageName, MAX_NAME, groupPending, INVITE_HOURS, join,
-  publicKey, receive, redeem, relayedBy, resolveGroupBlock, wireId, removeGroupHere, rsvpMessage, selfUrl, unlink, type GroupRow, type LinkRow, type VillageEventRow,
+  publicKey, receive, receiveStayLink, redeem, relayedBy, resolveGroupBlock, wireId, removeGroupHere, rsvpMessage, selfUrl, unlink, type GroupRow, type LinkRow, type VillageEventRow,
 } from '../village.ts';
 
 export const villageRoutes = createRouter();
@@ -112,10 +113,16 @@ villageRoutes.openapi(
 );
 
 villageRoutes.openapi(
-  createRoute({ method: 'post', path: '/api/village/inbox', tags: ['Village'], summary: "A message from a linked family's server, with the village token we issued it", security: [{ Bearer: [] }], request: body(z.object({ type: z.string() }).passthrough()), responses: { 200: ok, 400: err('not a village message'), 401: err('unknown or revoked token'), 403: err('not linked, not in that group, or not signed by the family it names'), 404: err('village off'), 429: err('too many messages'), 503: err('the sending family key is not available yet: send it again later') } }),
+  createRoute({ method: 'post', path: '/api/village/inbox', tags: ['Village'], summary: "A message from a linked family's server, with the village token we issued it", security: [{ Bearer: [] }], request: body(z.object({ type: z.string() }).passthrough()), responses: { 200: json(z.union([z.object({ ok: z.literal(true) }), StayLinkReply, z.object({ result: z.null() })])), 400: err('not a village message'), 401: err('unknown or revoked token'), 403: err('not linked, not in that group, or not signed by the family it names'), 404: err('village off'), 429: err('too many messages'), 503: err('the sending family key is not available yet: send it again later') } }),
   async (c) => {
     if ((await off(c)) || !selfUrl(c.env)) return c.json(OFF, 404);
-    const res = await receive(c.env, execCtx(c), c.req.valid('json'), c.req.header('Authorization') ?? null);
+    const message = c.req.valid('json');
+    const auth = c.req.header('Authorization') ?? null;
+    if (message.type === 'trip.stay-link') {
+      c.header('Cache-Control', 'no-store');
+      return c.json(await receiveStayLink(c.env, message, auth) ?? { result: null }, 200);
+    }
+    const res = await receive(c.env, execCtx(c), message, auth);
     return res.status === 200 ? c.json({ ok: true as const }, 200) : c.json({ error: res.error! }, res.status);
   },
 );

@@ -10,7 +10,7 @@ const { WhosComing } = loadComponent('../../src/TripPlaces.tsx', {
   './AppContext.tsx': { useApp: () => ({ members: [{ id: 'alex', name: 'Alex' }] }) },
   './i18n.ts': { t: (s: string) => s },
   './PickField.tsx': { __esModule: true, default: () => h('button', null, 'Pick people') },
-  './places.ts': {}, './Village.tsx': {}, './Sheet.tsx': {}, './trips.ts': {}, './Trips.tsx': {}, './useFamilyLabel.ts': {},
+  './places.ts': {}, './Village.tsx': {}, './Sheet.tsx': {}, './StayShare.tsx': {}, './trips.ts': {}, './Trips.tsx': {}, './useFamilyLabel.ts': {},
   './tripShared.tsx': { Labeled: ({ label, children }: any) => h('label', null, label, children('people')) },
 })
 const render = (answer: string | null, memberIds: string[], overview = true) => renderToStaticMarkup(h(WhosComing, {

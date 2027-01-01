@@ -16,7 +16,7 @@ export function villageInvitePage(href: string) {
   return { invite: `${url.origin}/${PUBLIC_HASH}${fragment}`, name, address: url.origin }
 }
 
-function httpAddress(text: string, allowBare = false): URL | null {
+export function httpAddress(text: string, allowBare = false): URL | null {
   const raw = text.trim()
   if (!raw || /[\\\s\p{Cc}]/u.test(raw)) return null
   const explicit = /^https?:\/\//i.test(raw)

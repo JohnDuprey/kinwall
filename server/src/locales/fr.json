@@ -1332,5 +1332,6 @@
   "error|That’s a lot of invitations for one hour, so nobody was invited. Try again later.": "Cela fait beaucoup d’invitations en une heure, donc personne n’a été invité. Réessayez plus tard.",
   "error|There’s no room to share more with your village right now, so nobody was invited. Stop sharing an event or trip first.": "Il n’y a plus de place pour partager davantage avec votre village pour l’instant, donc personne n’a été invité. Arrêtez d’abord de partager un événement ou un voyage.",
   "error|Booking details can be saved by connected apps only after a parent turns it on in Kinwall: Settings, Access, Connected apps.": "Les applications connectées ne peuvent enregistrer des détails de réservation qu’après qu’un parent l’a activé dans Kinwall : Paramètres, Accès, Applications connectées.",
-  "error|These booking details already have a value: {fields}. Send replaceDetails: true to change or clear them.": "Ces détails de réservation ont déjà une valeur : {fields}. Envoyez replaceDetails: true pour les modifier ou les effacer."
+  "error|These booking details already have a value: {fields}. Send replaceDetails: true to change or clear them.": "Ces détails de réservation ont déjà une valeur : {fields}. Envoyez replaceDetails: true pour les modifier ou les effacer.",
+  "Open this link in your family’s Kinwall.": "Ouvre ce lien dans le Kinwall de ta famille."
 }

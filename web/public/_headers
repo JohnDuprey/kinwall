@@ -7,3 +7,6 @@
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+/stay-link
+  X-Robots-Tag: noindex, nofollow

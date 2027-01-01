@@ -8,6 +8,7 @@ import { hashPath } from './hashQuery.ts'
 import { healthAccess, healthHref, healthRedirect, isHealthLink, medicinesNavTab, type HealthAccess } from './healthNavigation.ts'
 import { encode } from 'uqr'
 import { inAppShareHash, shareCodeOfHash } from './shareLink.ts'
+import { isOpenStay, isStayLinkPage } from './stayLink.ts'
 import { incomingVillageInvite, isVillageInvitePage } from './villageInvite.ts'
 import { api, checkKey, clearKey, getKey, OFFLINE_MESSAGE, onSynced, setAdminKey, setKey, useOffline, usePoll, useSaveState, verifyAdminKey, ApiError, MOCK } from './api.ts'
 import { dayStartDue } from './medications.ts'
@@ -98,6 +99,7 @@ const Meals = lazy(screenLoaders.Meals)
 const Activities = lazy(screenLoaders.Activities)
 const Rewards = lazy(screenLoaders.Rewards)
 const SettingsView = lazy(screenLoaders.SettingsView)
+const StayLinkPage = lazy(() => import('./StayLinkPage.tsx'))
 const VillageInvitePage = lazy(() => import('./VillageInvitePage.tsx'))
 const AuthorizeScreen = lazy(screenLoaders.AuthorizeScreen)
 const Setup = lazy(screenLoaders.Setup)
@@ -253,7 +255,7 @@ function useHash() {
   useEffect(() => {
     const onHash = () => {
       setHash(location.hash)
-      if (!incomingVillageInvite(location.hash) && !isVillageInvitePage(location.hash)) tellAppHere()
+      if (!incomingVillageInvite(location.hash) && !isVillageInvitePage(location.hash) && !isStayLinkPage(location.hash) && !isOpenStay(location.hash)) tellAppHere()
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
@@ -554,7 +556,7 @@ function RecoveryCodeGate({ onKey, onBack }: { onKey: (banner?: string) => void;
     try {
       const res = await api.recoveryLogin(value.trim())
       setKey(res.key)
-      if (!incomingVillageInvite(location.hash)) location.hash = '#/settings?tab=access'
+      if (!incomingVillageInvite(location.hash) && !isOpenStay(location.hash)) location.hash = '#/settings?tab=access'
       onKey(res.remaining <= 2
         ? tn(res.remaining, 'Signed in with a recovery code — add a new passkey now ({n} recovery code left)', 'Signed in with a recovery code — add a new passkey now ({n} recovery codes left)')
         : t('Signed in with a recovery code — add a new passkey now'))
@@ -1244,7 +1246,7 @@ function ScreenLoading() {
 }
 
 export default function App() {
-  const inviteHref = () => isVillageInvitePage(location.hash) ? location.href : null
+  const inviteHref = () => isVillageInvitePage(location.hash) || isStayLinkPage(location.hash) ? location.href : null
   const [href, setHref] = useState(inviteHref)
   useEffect(() => {
     const onHash = () => setHref(inviteHref())
@@ -1253,7 +1255,7 @@ export default function App() {
   }, [])
   if (href) return (
     <Suspense fallback={<div className="gate-screen"><ScreenLoading /></div>}>
-      <VillageInvitePage key={href} href={href} />
+      {isStayLinkPage(new URL(href).hash) ? <StayLinkPage key={href} href={href} /> : <VillageInvitePage key={href} href={href} />}
     </Suspense>
   )
   return <FamilyApp />
@@ -1607,6 +1609,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // the pairing screen, so a signed-in phone never flashes "Pair this app".
   if (!hasKey && rejected && inNativeApp()) return <WaitForApp />
   if (!hasKey) return <PairingGate unfinished={unfinished} onKey={banner => { if (banner) setBannerMsg(banner); setHasKey(true) }} />
+  if (isOpenStay(hash)) return <StayLinkPage key={hash} href={location.href} />
   if (!settings || !membersLoaded || opening) {
     return (
       <div className={`gate-screen boot-screen${inNativeApp() ? ' native' : ''}`} style={bootMarkStyle()} role="main">
