@@ -307,6 +307,7 @@ export async function queueWrite(env: Env, linkId: string, message: Record<strin
 // One flush at a time per family database: two at once sent a message twice, and a group twice at once
 // raced its own insert on the other side. Each call queues behind the one running.
 const MAX_WAKE = 128;
+const MAX_SILENT = 8; // families that don't answer (10 s each) in one wake
 const flushing = new WeakMap<object, { promise: Promise<void>; again: boolean }>();
 export function flushVillage(env: Env): Promise<void> {
   const active = flushing.get(env.DB);
@@ -314,13 +315,17 @@ export function flushVillage(env: Env): Promise<void> {
   const state = { promise: Promise.resolve(), again: false };
   state.promise = (async () => {
     // One coalesced follow-up request, never a promise per queued message. A wake goes on while there's
-    // news, up to about MAX_WAKE messages: what's left then waits for the next one.
+    // news, up to about MAX_WAKE messages and MAX_SILENT families that don't answer: what's left then
+    // waits for the next one. A family that doesn't answer is left out of the rest of the wake.
+    const silent = new Set<string>();
     try {
-      for (let work = 0; work < MAX_WAKE;) {
+      for (let work = 0, notices = true; work < MAX_WAKE;) {
         state.again = false;
-        const { more, cost } = await flushOnce(env);
+        if (notices) await flushRevocations(env); // once a wake, and again when something new came in
+        const { more, cost } = await flushOnce(env, silent);
         if (!state.again && !more) break;
         work += Math.max(1, cost);
+        notices = state.again;
       }
     } finally { flushing.delete(env.DB); } // in the same step as the check above, so no request falls between
   })();
@@ -387,16 +392,16 @@ async function deliverable(env: Env, linkId: string, m: Record<string, any>): Pr
   return true;
 }
 
-/** At most 32 messages, at most 4 per peer: an offline peer cannot monopolize a tick. The least
- * recently served peers go first, and within a peer its groups take turns. Index probes only
+/** At most 32 messages, at most 4 per peer, none for the `silent`: an offline peer cannot monopolize a
+ * tick. The least recently served peers go first, and within a peer its groups take turns. Index probes only
  * (migration 0208): never a read of the whole queue. */
 type OutRow = { id: string; link_id: string; group_id: string | null; message: string; attempts: number; url: string; their_token: string | null };
-async function dueRows(env: Env): Promise<OutRow[]> {
+async function dueRows(env: Env, silent: ReadonlySet<string>): Promise<OutRow[]> {
   const at = now();
   await env.DB.prepare("DELETE FROM village_delivery_turns WHERE NOT EXISTS (SELECT 1 FROM village_counts WHERE scope = 'ob_lg:' || village_delivery_turns.link_id || ':' || village_delivery_turns.group_id AND n > 0)").run();
   const { results: links } = await env.DB.prepare(`SELECT l.id, l.url, l.their_token, coalesce((SELECT max(at) FROM village_delivery_turns t WHERE t.link_id = l.id), '') AS turn
-    FROM village_links l WHERE l.status = 'linked' AND EXISTS (SELECT 1 FROM village_outbox o WHERE o.link_id = l.id AND o.next_at <= ?) ORDER BY turn, l.id LIMIT 8`)
-    .bind(at).all<{ id: string; url: string; their_token: string | null }>();
+    FROM village_links l WHERE l.status = 'linked' AND l.id NOT IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM village_outbox o WHERE o.link_id = l.id AND o.next_at <= ?) ORDER BY turn, l.id LIMIT ?`)
+    .bind(JSON.stringify([...silent]), at, MAX_SILENT - silent.size).all<{ id: string; url: string; their_token: string | null }>();
   const out: OutRow[] = [];
   for (const l of links) {
     const prefix = `ob_lg:${l.id}:`;
@@ -414,15 +419,13 @@ async function dueRows(env: Env): Promise<OutRow[]> {
   return out;
 }
 
-/** Sends what's due. `more` when it sent some and every family answered: a big group's news then goes on in
- * the same wake, without a wake ever going on through families that don't answer (10 s each, so one of
- * those costs as much as a family's whole turn of 4). */
-async function flushOnce(env: Env): Promise<{ more: boolean; cost: number }> {
-  await flushRevocations(env);
-  const results = await dueRows(env);
-  const waiting = new Set<string>();
+/** Sends what's due, but nothing more to a family once it's `silent` (it didn't answer; added here). `more`
+ * when there was some: a big group's news then goes on in the same wake. One that doesn't answer costs as
+ * much as a family's whole turn of 4. */
+async function flushOnce(env: Env, silent: Set<string>): Promise<{ more: boolean; cost: number }> {
+  const before = silent.size, results = await dueRows(env, silent);
   for (const row of results) {
-    if (waiting.has(row.link_id)) continue;
+    if (silent.has(row.link_id)) continue;
     let status = 0;
     const message = JSON.parse(row.message);
     const token = await tokenFor(env, { id: row.link_id, their_token: row.their_token });
@@ -436,15 +439,16 @@ async function flushOnce(env: Env): Promise<{ more: boolean; cost: number }> {
       await res.body?.cancel();
     } catch { /* unreachable: retried */ }
     await env.DB.prepare('INSERT INTO village_delivery_turns (link_id, group_id, at) SELECT id, ?, ? FROM village_links WHERE id = ? ON CONFLICT(link_id, group_id) DO UPDATE SET at = excluded.at').bind(row.group_id ?? '', now(), row.link_id).run();
-    if ((status >= 200 && status < 300) || status === 400 || status === 401 || status === 403 || row.attempts >= 30) {
+    const answered = (status >= 200 && status < 300) || status === 400 || status === 401 || status === 403;
+    if (!answered) silent.add(row.link_id);
+    if (answered || row.attempts >= 30) {
       await env.DB.prepare('DELETE FROM village_outbox WHERE id = ?').bind(row.id).run();
       continue;
     }
-    waiting.add(row.link_id);
     const next = new Date(Date.now() + Math.min(60_000 * 2 ** row.attempts, 6 * 3600_000)).toISOString();
     await env.DB.prepare('UPDATE village_outbox SET attempts = attempts + 1, next_at = ? WHERE id = ?').bind(next, row.id).run();
   }
-  return { more: results.length > 0 && !waiting.size, cost: results.length + 3 * waiting.size };
+  return { more: results.length > 0, cost: results.length + 3 * (silent.size - before) };
 }
 
 async function flushRevocations(env: Env): Promise<void> {
