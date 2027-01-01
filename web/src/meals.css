@@ -643,6 +643,11 @@ span.menu-star { width: 44px; text-align: center; }
 }
 .use-it-up-items .use-it-up-item { display: block; max-width: 100%; white-space: normal; }
 .pantry-food-detail { display: inline-block; white-space: nowrap; }
+.pantry-food-date { display: block; margin: 0; }
+.pantry-food-label .pantry-food-date {
+  white-space: normal;
+  overflow: visible;
+}
 .pantry-review-sheet .sheet-link .list-overdue { color: var(--danger); }
 .use-it-up-sheet .sheet-actions, .use-it-up-undo { align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
 .use-it-up-undo { display: flex; gap: 10px; margin-top: 8px; }

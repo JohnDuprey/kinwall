@@ -13,10 +13,12 @@ export function PantryFoodLabel({ item }: { item: MealPantryFood }) {
   const { settings } = useApp()
   const today = todayKeyInTz(settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const expiry = expiryLabel({ dueDate: item.useBy, done: false }, today)
+  // Join a number and a single unit, while leaving free-text quantities free to wrap.
+  const quantity = item.quantity?.replace(/^(\d+(?:[.,]\d+)?)\s+(\p{L}+)$/u, '$1\u00a0$2')
   return <span className="pantry-food-label">
-    {item.title}{item.quantity && <> · <span className="pantry-food-detail">{item.quantity}</span></>}
-    {expiry && <small className={expiry.status === 'expired' ? 'pantry-food-detail list-overdue' : 'pantry-food-detail field-hint'}>
-      {' · '}{expiry.text}
+    {item.title}{quantity && <> · {quantity}</>}
+    {expiry && <small className={expiry.status === 'expired' ? 'pantry-food-date list-overdue' : 'pantry-food-date field-hint'}>
+      {expiry.text}
     </small>}
   </span>
 }
