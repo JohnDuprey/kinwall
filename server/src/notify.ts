@@ -1094,7 +1094,7 @@ async function runMedicationReminders(env: Env, db: KinwallDb, now: Date, tz: st
   const send = async (subs: PushSubRow[], text: (lang: Lang) => { title: string; generic: string }, named: Medication[], url: string, tag: string) => {
     for (const sub of subs) {
       const { title, generic } = text(sub.lang);
-      const payload = { messageId: crypto.randomUUID(), title, body: subPrefs(sub).medicationNames ? named.map(medicineLabel).join(', ') : generic, url, tag };
+      const payload = { ...(sub.phone_key != null ? { messageId: crypto.randomUUID() } : {}), title, body: subPrefs(sub).medicationNames ? named.map(medicineLabel).join(', ') : generic, url, tag };
       const result = await sendToSub(env, db, sub, payload);
       if (!result.ok && !result.gone && (sub.phone_key != null || !tag.startsWith('med-refill:'))) await enqueueMedicinePush(env, sub, payload, retryVersion, now.getTime());
     }

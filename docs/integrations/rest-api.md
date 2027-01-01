@@ -345,11 +345,12 @@ After a local decryption check, a signed-in device can include
 all start and update tokens on that sign-in). Use unpadded base64url for the random 8-byte
 key number, 65-byte uncompressed P-256 public key and 16-byte authentication secret.
 The server encrypts this block at rest and replies with `encryptionKeyId`. Send a new block to
-rotate, omit it to keep the previous choice or send `encryption: null` with the same token
-and sign-in to withdraw (reply ID null). A device with no stored key can also register with
-`null`. A request that would withdraw another token or sign-in's key returns 403.
-Reinstalling with a fresh sign-in and provider token can register without encryption.
-If both the sign-in and token are reused, omission still preserves the key.
+rotate, omit it to keep the previous choice or send `encryption: null` from the owning
+sign-in to withdraw (reply ID null), including when the provider token rotates. A device
+with no stored key can also register with `null`. An announced token is reserved for its
+sign-in. Registration from another sign-in returns 403 even with a valid announcement.
+The new sign-in can register a fresh provider token or retry after the previous sign-in
+is revoked. An omitted field preserves the current announcement.
 An old server can reject the field with 400. Retry once without it and treat missing
 confirmation as unconfirmed. No key means legacy delivery.
 
@@ -362,9 +363,16 @@ For APNs, a sealed alert includes `aps.alert` with the title “New notification
 body “Open Kinwall to read it.”, `sound: "default"` and `mutable-content: 1`. A sealed
 background wake includes only `content-available: 1` inside `aps`. Both put the envelope
 in top-level `sealed`. Sealed activities put neutral `aps` at the top level and their
-envelope in `aps["content-state"].sealed`.
+envelope in `aps["content-state"].sealed`. A phone with an alert key and no Live Activity
+key receives its regular medicine reminder without a server-started medicine card.
+Updates and ends for unannounced Live Activities use the legacy activity format.
+
 Return `{ok:false,gone:false,refused:true}` only for a definitive format refusal. A resulting
 generic host alert carries `generic: true`, which means to omit routing metadata.
+
+Subscription responses include an `encrypted` boolean. It is true for browser
+subscriptions and phones with a stored alert key. Subscription objects contain no
+encryption key material or key ID.
 
 Push subscription `prefs.choreNudgeAnyone` opts this device into Anyone chores in its daily chore nudge (`choreNudge`); it defaults to false, including for existing subscriptions. Set it through `POST /api/push/subscriptions` or `PATCH /api/push/subscriptions/{id}`. Omitting it from a patch preserves the saved choice. Personal chores still follow `memberIds`; the household notification feed is unchanged.
 
@@ -376,14 +384,15 @@ Push subscription `prefs.sharedRecipes` (default true) gets a push when someone 
 authenticated Kinwall app sign-in or paired device key. `token` is an opaque, case-sensitive FCM registration token
 (1–4096 printable non-space ASCII characters), never an APNs token or an Expo Push Service token.
 The response is `{push, delivery: 'direct' | 'gateway' | 'unavailable', gatewayAvailable,
-gatewayServer, gatewayExpiresAt?, encryptionKeyId?, subscription}` using the existing
-subscription shape (`id`, `deviceName`, `memberIds`, `prefs`, `createdAt`, `lastSuccessAt`).
+gatewayServer, gatewayExpiresAt?, encryptionKeyId?, subscription}` using the
+subscription shape (`id`, `deviceName`, `encrypted`, `memberIds`, `prefs`, `createdAt`, `lastSuccessAt`).
 `gatewayServer` is the canonical family origin (null without one). The app enrolls at the push
 gateway with it rather than the address it connects through, because the server only accepts a
 gateway credential bound to its canonical origin. Tokens
 are encrypted with the family key and identified by transport-specific SHA-256 fingerprints;
 they are never returned. Re-registration keeps the stable OAuth grant or paired-key subscription,
-preferences and followed members, and transfers a reused token away from its previous sign-in.
+preferences and followed members. A reused token can transfer from another sign-in if its
+previous registration has no alert key.
 Child-owned devices always follow only their owner. Revoking the key or grant removes its
 subscription; PATCH and DELETE use the same ownership rules as other push subscriptions.
 

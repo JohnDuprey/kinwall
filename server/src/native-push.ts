@@ -1,5 +1,5 @@
 import { alertContent, alertDestination, envelope, generic, neutralActivity, type Envelope } from './phone-seal.ts';
-import { decrypt } from './crypto.ts';
+import { decrypt, unseal } from './crypto.ts';
 import { sha256Hex } from './auth.ts';
 import { apnsConfigured, sendAlert, sendBackground, sendLiveActivity, type ApnsEnv } from './apns.ts';
 import { storedPublicUrl } from './providers/config.ts';
@@ -111,7 +111,7 @@ export async function sendNativeLiveActivity(
   try {
     // Pre-upgrade tokens have no fingerprint. Scheduled sends always supply their row ID.
     const dest = await env.DB?.prepare(
-      `SELECT l.device AS id,l.phone_hash,
+      `SELECT l.device AS id,l.token,l.phone_hash,
       (SELECT phone_key FROM live_activity_tokens WHERE device=l.device AND phone_key IS NOT NULL LIMIT 1) AS phone_key,
       p.id AS sub,p.auth,p.phone_key AS alert_key FROM live_activity_tokens l
       LEFT JOIN push_subscriptions p ON p.endpoint LIKE 'apns:%' AND (p.api_key_id=l.api_key_id OR p.oauth_grant_id=l.oauth_grant_id)
@@ -120,13 +120,21 @@ export async function sendNativeLiveActivity(
       .bind(rowId ?? (await sha256Hex(token)))
       .first<{
         id: string;
+        token: string;
         phone_hash: string | null;
         phone_key: string | null;
         sub: string;
         auth: string;
         alert_key: string | null;
       }>();
-    if (rowId && (!dest || (dest.phone_hash && dest.phone_hash !== (await sha256Hex(token))))) return failed;
+    if (rowId) {
+      if (!dest) return failed;
+      // A pre-sealing server can rotate a legacy token without updating its fingerprint.
+      // Use the stored token for legacy rows, including when a queued send has the old hash.
+      if (dest.phone_key != null && dest.phone_hash) {
+        if (dest.phone_hash !== await sha256Hex(token)) return failed;
+      } else if (token !== await unseal(env, dest.token, `live-activity-token:${rowId}`)) return failed;
+    }
     if (dest?.phone_key != null) {
       const sealed = await envelope(env, dest, { type: 'liveactivity', aps });
       if (sealed) {
@@ -134,25 +142,20 @@ export async function sendNativeLiveActivity(
         if (!result.refused) return result;
       }
       aps = neutralActivity(aps, null);
-    } else if (dest?.alert_key != null) {
-      if (aps.event === 'start') {
-        const alert = aps.alert as Partial<NativeAlert> | undefined;
-        const medication = (aps.attributes as { kind?: string })?.kind === 'medication';
-        const alertToken = await decrypt(env, dest.auth, dest.sub);
-        const sealed = await envelope(
-          env,
-          { id: dest.sub, phone_key: dest.alert_key },
-          alertContent({
-            tag: medication ? 'med:activity' : undefined,
-            title: alert?.title ?? generic.title,
-            body: alert?.body ?? generic.body,
-          }),
-        );
-        const result = await protectedPush(env, alertToken, 'sealed-alert', sealed);
-        // An outage may have already delivered the alert. Only a definitively unreachable
-        // alert destination falls back to a neutral message on the ActivityKit token.
-        if (!result.gone && !result.undeliverable) return result;
-      }
+    } else if (dest?.alert_key != null && aps.event === 'start') {
+      // The ordinary medicine reminder already goes to this phone's alert token.
+      if ((aps.attributes as { kind?: string })?.kind === 'medication') return { ok: true, gone: false };
+      const alert = aps.alert as Partial<NativeAlert> | undefined;
+      const alertToken = await decrypt(env, dest.auth, dest.sub);
+      const sealed = await envelope(
+        env,
+        { id: dest.sub, phone_key: dest.alert_key },
+        alertContent({ title: alert?.title ?? generic.title, body: alert?.body ?? generic.body }),
+      );
+      const result = await protectedPush(env, alertToken, 'sealed-alert', sealed);
+      // An outage may have already delivered the alert. Only a definitively unreachable
+      // alert destination falls back to a neutral message on the ActivityKit token.
+      if (!result.gone && !result.undeliverable) return result;
       aps = neutralActivity(aps, null);
     }
     return await deliver(env, { type: 'liveactivity', token, aps, priority });

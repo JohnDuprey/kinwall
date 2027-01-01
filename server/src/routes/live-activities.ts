@@ -57,7 +57,7 @@ liveActivitiesRoutes.openapi(
     request: { body: { content: { 'application/json': { schema: TokenSchema } } } },
     responses: {
       200: { description: 'ok; `push` reports native delivery readiness for this token; not confirmation of device delivery', content: { 'application/json': { schema: NativePushStatusSchema } } },
-      403: { description: 'not a parent device', content: { 'application/json': { schema: ErrorSchema } } },
+      403: { description: 'token belongs to another sign-in, or activity preferences are forbidden', content: { 'application/json': { schema: ErrorSchema } } },
       400: { description: 'invalid, or not a device key', content: { 'application/json': { schema: ErrorSchema } } },
     },
   }),
@@ -96,11 +96,9 @@ liveActivitiesRoutes.openapi(
     const write = db.prepare(
       `INSERT INTO live_activity_tokens (id, phone_key, phone_hash, device, api_key_id, oauth_grant_id, kind, activity, token, ends_at, created_at,gateway_credential,gateway_expires_at,gateway_token_hash,preferences,state_hash)
         SELECT ?,CASE WHEN ? THEN ? ELSE ${deviceKey} END,?,?,?,?,?,?,?,?,?,?,?,?,?,?
-        WHERE (? OR ${deviceKey} IS NULL OR EXISTS (
-          SELECT 1 FROM live_activity_tokens WHERE device=? AND kind=? AND activity=? AND phone_hash=?
-        )) AND (? OR NOT EXISTS (
+        WHERE NOT EXISTS (
           SELECT 1 FROM live_activity_tokens WHERE phone_hash=? AND device<>? AND phone_key IS NOT NULL
-        ))
+        )
         ON CONFLICT(device, kind, activity) DO UPDATE SET phone_key=excluded.phone_key,phone_hash=excluded.phone_hash,id=excluded.id,
         token=excluded.token,ends_at=excluded.ends_at,created_at=excluded.created_at,${gatewayUpdate},
         generation=generation+CASE WHEN COALESCE(json_extract(preferences,'$.medications'),0)<>COALESCE(json_extract(excluded.preferences,'$.medications'),0)
@@ -111,8 +109,7 @@ liveActivitiesRoutes.openapi(
     ).bind(id, Number(announced), phone.value, d.device, fingerprint, d.device, d.keyId, d.grantId,
       body.kind, activity, ciphertext, body.endsAt ?? null, new Date().toISOString(), gatewayCredential,
       gatewayExpiresAt, gatewayCredential ? fingerprint : null, JSON.stringify(body.preferences ?? {}), '',
-      Number(body.encryption !== null), d.device, d.device, body.kind, activity, fingerprint,
-      Number(!!body.encryption), fingerprint, d.device);
+      fingerprint, d.device);
     // Only a successful upsert may change sibling tokens. The freshly sealed token is unique
     // to this write, so a refused registration cannot match a row from a different request.
     const saved = 'EXISTS (SELECT 1 FROM live_activity_tokens WHERE id=? AND token=?)';
@@ -120,16 +117,16 @@ liveActivitiesRoutes.openapi(
     if (announced) cleanup.push(db.prepare(`UPDATE live_activity_tokens SET phone_key=? WHERE device=? AND id<>? AND ${saved}`)
       .bind(phone.value, d.device, id, id, ciphertext));
     if (body.kind === 'start' || body.encryption) {
-      cleanup.push(db.prepare(`DELETE FROM live_activity_tokens WHERE phone_hash=? AND device<>? AND kind=? AND ${saved}`)
+      cleanup.push(db.prepare(`DELETE FROM live_activity_tokens WHERE phone_hash=? AND device<>? AND kind=? AND phone_key IS NULL AND ${saved}`)
         .bind(fingerprint, d.device, body.kind, id, ciphertext));
     }
     if (body.kind === 'start') {
       // Rows from before the fingerprint migration still need a token comparison.
-      const { results: others } = await db.prepare("SELECT id,token FROM live_activity_tokens WHERE kind='start' AND device<>? AND phone_hash IS NULL")
+      const { results: others } = await db.prepare("SELECT id,token FROM live_activity_tokens WHERE kind='start' AND device<>? AND phone_hash IS NULL AND phone_key IS NULL")
         .bind(d.device).all<{ id: string; token: string }>();
       for (const row of others) {
         if (await unseal(c.env, row.token, aad(row.id)).catch(() => '') === token) {
-          cleanup.push(db.prepare(`DELETE FROM live_activity_tokens WHERE id=? AND token=? AND phone_hash IS NULL AND ${saved}`)
+          cleanup.push(db.prepare(`DELETE FROM live_activity_tokens WHERE id=? AND token=? AND phone_hash IS NULL AND phone_key IS NULL AND ${saved}`)
             .bind(row.id, row.token, id, ciphertext));
         }
       }

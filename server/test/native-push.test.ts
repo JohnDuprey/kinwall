@@ -273,22 +273,35 @@ test('a concurrent older registration cannot erase a new announcement', async (t
   assert.equal((await request('/api/push/native','PUT',{token:TOKEN,encryption:announcement})).status,200);
 });
 
-test('null registers an unannounced device, but cannot clear another token’s announcement', async () => {
-  const { request, sent, other, env } = await fixture();
+test('the same sign-in can withdraw after a token rotation or key loss', async () => {
+  const { request, sent, other, env, db } = await fixture();
   const { announcement } = await import('./phone-key.ts');
   const alert = (token: string, encryption: unknown, bearer?: string) =>
     request('/api/push/native', 'PUT', { token, encryption }, bearer);
   const live = (token: string, encryption: unknown) =>
     request('/api/live-activities/tokens', 'PUT', { kind: 'start', token, encryption });
-  for (const put of [alert, live]) {
+  const android = (token: string, encryption: unknown) =>
+    request('/api/push/android', 'PUT', { token, encryption });
+  for (const put of [alert, live, android]) {
     const initial = await put(TOKEN, null);
     assert.equal(initial.status, 200);
     assert.equal((await initial.json() as { encryptionKeyId: unknown }).encryptionKeyId, null);
     assert.equal((await put(TOKEN, announcement)).status, 200);
-    assert.equal((await put('cd'.repeat(32), null)).status, 403);
-    assert.equal((await put(TOKEN, null)).status, 200);
+    const withdrawn = await put('cd'.repeat(32), null);
+    assert.equal(withdrawn.status, 200);
+    assert.equal((await withdrawn.json() as { encryptionKeyId: unknown }).encryptionKeyId, null);
   }
   assert.equal((await alert(TOKEN, announcement)).status, 200);
+  const update = await request('/api/live-activities/tokens', 'PUT', {
+    kind: 'update', activity: 'event:demo', token: 'ef'.repeat(32), encryption: announcement,
+  });
+  assert.equal(update.status, 200);
+  const newUpdate = await request('/api/live-activities/tokens', 'PUT', {
+    kind: 'update', activity: 'event:demo', token: '01'.repeat(32), encryption: null,
+  });
+  assert.equal(newUpdate.status, 200);
+  assert.equal((await newUpdate.json() as { encryptionKeyId: unknown }).encryptionKeyId, null);
+  assert.equal(await db.prepare('SELECT id FROM live_activity_tokens WHERE phone_key IS NOT NULL').first(), null);
   // An older app reinstalled with a fresh sign-in and provider token registers as legacy.
   assert.equal((await alert('cd'.repeat(32), undefined, other.key)).status, 200);
   await pushToMembers(env, [], { title: 'Family reminder', body: 'Dinner is ready' });
@@ -347,4 +360,92 @@ test('host generic fallback tells the adapter to omit the registered address', a
     type: 'alert', token: TOKEN, generic: true,
     payload: { title: 'New notification', body: 'Open Kinwall to read it.' },
   });
+});
+
+test('a different sign-in cannot claim an announced token, even with a valid key', async () => {
+  const { request, phone, other, db } = await fixture();
+  const { announcement } = await import('./phone-key.ts');
+  for (const [path, body, freshToken, table] of [
+    ['/api/push/native', { token: TOKEN }, 'cd'.repeat(32), 'push_subscriptions'],
+    ['/api/push/android', { token: 'fake-fcm-original' }, 'fake-fcm-fresh', 'push_subscriptions'],
+    ['/api/live-activities/tokens', { token: TOKEN, kind: 'start' }, 'ef'.repeat(32), 'live_activity_tokens'],
+    ['/api/live-activities/tokens', { token: '01'.repeat(32), kind: 'update', activity: 'leaveBy:demo' }, '23'.repeat(32), 'live_activity_tokens'],
+  ] as const) {
+    const put = (encryption: unknown, bearer?: string, token: string = body.token) => request(path, 'PUT', { ...body, token, encryption }, bearer);
+    assert.equal((await put(announcement)).status, 200);
+    const read = () => db.prepare(`SELECT id,phone_key FROM ${table} WHERE phone_key IS NOT NULL ORDER BY id`).all();
+    const before = await read();
+    for (const key of [undefined, null, { ...announcement, k: 'BBBBBBBBBBA' }, announcement]) {
+      assert.equal((await put(key, other.key)).status, 403, path);
+      assert.deepEqual(await read(), before);
+    }
+    const recovered = await put(null, other.key, freshToken);
+    assert.equal(recovered.status, 200, path);
+    assert.equal((await recovered.json() as { encryptionKeyId: unknown }).encryptionKeyId, null);
+    assert.deepEqual(await read(), before);
+  }
+  // Revoking the previous device releases its registrations for the new sign-in.
+  assert.equal((await request(`/api/keys/${phone.id}`, 'DELETE', undefined, 'test-admin')).status, 200);
+  const reused = await request('/api/push/native', 'PUT', { token: TOKEN, encryption: null }, other.key);
+  assert.equal(reused.status, 200);
+  assert.equal((await reused.json() as { encryptionKeyId: unknown }).encryptionKeyId, null);
+});
+
+test('same-token re-registration repairs unreadable alert tokens after a family key change', async () => {
+  const { request, db, env } = await fixture();
+  for (const [path, token] of [['/api/push/native', TOKEN], ['/api/push/android', 'fake-fcm-token']]) {
+    const put = () => request(path, 'PUT', { token });
+    assert.equal((await put()).status, 200);
+    const prefix = path.endsWith('native') ? 'apns:%' : 'fcm:%';
+    const read = () => db.prepare('SELECT id,auth FROM push_subscriptions WHERE endpoint LIKE ?').bind(prefix).first<{ id: string; auth: string }>();
+    const before = (await read())!;
+    env.ENCRYPTION_KEY = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64');
+    assert.equal((await put()).status, 200);
+    const repaired = (await read())!;
+    assert.equal(repaired.id, before.id);
+    assert.equal(await decrypt(env, repaired.auth, repaired.id), token);
+    assert.equal((await put()).status, 200);
+    assert.deepEqual(await read(), repaired);
+  }
+});
+
+test('a legacy activity token rotated during rollback can send, but its old token cannot', async () => {
+  const { db, env, request, sent } = await fixture();
+  const { seal } = await import('../src/crypto.ts');
+  const { sendNativeLiveActivity } = await import('../src/native-push.ts');
+  const rotated = 'cd'.repeat(32);
+  assert.equal((await request('/api/live-activities/tokens', 'PUT', { token: TOKEN, kind: 'start' })).status, 200);
+  const row = (await db.prepare('SELECT id FROM live_activity_tokens').first<{ id: string }>())!;
+  const ciphertext = await seal(env, rotated, `live-activity-token:${row.id}`);
+  await db.prepare('UPDATE live_activity_tokens SET token=? WHERE id=?').bind(ciphertext, row.id).run();
+  const aps = { event: 'end', timestamp: 100, 'content-state': { title: 'Done', count: 0, done: true } };
+  assert.equal((await sendNativeLiveActivity(env, TOKEN, aps, 5, row.id)).ok, false);
+  assert.equal((await sendNativeLiveActivity(env, rotated, aps, 5, row.id)).ok, true);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(sent[0].body), { aps });
+});
+
+test('subscription replies add only the encrypted flag for browsers and phones', async () => {
+  const { request } = await fixture();
+  const { announcement } = await import('./phone-key.ts');
+  const path = '/api/push/subscriptions';
+  const browser = await request(path, 'POST', {
+    subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/demo', keys: { p256dh: 'fake-browser-key', auth: 'fake-browser-auth' } },
+    deviceName: 'Demo browser',
+  });
+  assert.equal(browser.status, 201);
+  const put = (encryption: unknown) => request('/api/push/native', 'PUT', { token: TOKEN, encryption });
+  const list = async () => await (await request(path)).json() as { deviceName: string; encrypted: boolean }[];
+  assert.equal((await put(null)).status, 200);
+  assert.deepEqual(Object.fromEntries((await list()).map(s => [s.deviceName, s.encrypted])), { 'Demo browser': true, iPhone: false });
+  assert.equal((await put(announcement)).status, 200);
+  for (const sub of await list()) {
+    assert.equal(sub.encrypted, true);
+    assert.deepEqual(Object.keys(sub).sort(), ['createdAt', 'deviceName', 'encrypted', 'id', 'lastSuccessAt', 'memberIds', 'prefs']);
+    for (const secret of [announcement.k, announcement.auth, announcement.p256dh, TOKEN, 'fake-browser-key', 'fake-browser-auth']) {
+      assert.ok(!JSON.stringify(sub).includes(secret));
+    }
+  }
+  assert.equal((await put(null)).status, 200);
+  assert.equal((await list()).find(s => s.deviceName === 'iPhone')?.encrypted, false);
 });

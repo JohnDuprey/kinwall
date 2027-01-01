@@ -28,6 +28,8 @@ Anyone chores stay visible in the app and the household bell regardless of this 
 
 In the [Kinwall app](../getting-started/apps.md), the daily chore reminder is a reminder on the phone itself. On iPhone it's called **Chore nudge** and is turned on in iPhone **Settings → Kinwall → Chore nudge**, at a time you pick there (7:00 AM, 8:00 AM, 3:30 PM, 5:00 PM or 7:00 PM). On Android, turning on the app's **Chores** notification channel turns it on, and it comes at 8:00 AM.
 
+**Encrypted** appears in **Notifications** when this browser or phone is set up to receive encrypted push alerts.
+
 **Send test** sends "Notifications are on 🎉" to this device. **Turn off** unsubscribes it. Times use the household timezone.
 
 ## New chores
