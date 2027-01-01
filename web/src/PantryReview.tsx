@@ -13,9 +13,9 @@ export function PantryFoodLabel({ item }: { item: MealPantryFood }) {
   const { settings } = useApp()
   const today = todayKeyInTz(settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const expiry = expiryLabel({ dueDate: item.useBy, done: false }, today)
-  return <span>
-    {item.title}{item.quantity && <> · {item.quantity}</>}
-    {expiry && <small className={expiry.status === 'expired' ? 'list-overdue' : 'field-hint'}>
+  return <span className="pantry-food-label">
+    {item.title}{item.quantity && <> · <span className="pantry-food-detail">{item.quantity}</span></>}
+    {expiry && <small className={expiry.status === 'expired' ? 'pantry-food-detail list-overdue' : 'pantry-food-detail field-hint'}>
       {' · '}{expiry.text}
     </small>}
   </span>
@@ -51,7 +51,7 @@ export function PantryReview({ review, kid, onClose, onGone, onChanged }: {
     setBusy(false)
   }
   const enabled = settings.features.lists && settings.features.meals
-  return <Sheet title={t('Used these?')} variant="dialog" onClose={onClose} dismissable={!busy} onGone={onGone}
+  return <Sheet title={t('Used these?')} className="pantry-review-sheet" variant="dialog" onClose={onClose} dismissable={!busy} onGone={onGone}
     actions={<>
       <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{t('Skip')}</button>
       <button type="button" className="btn btn-primary" disabled={busy || !enabled} onClick={() => void confirm()}>{t('Save')}</button>

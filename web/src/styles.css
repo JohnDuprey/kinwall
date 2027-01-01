@@ -1018,7 +1018,7 @@ button.month-cell .month-daynum { flex: none; }
 .day-toggles button.active { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--accent-ink); } /* filled: picked at a glance */
 .suggest-send { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .suggest-send .field-hint { margin: 0; text-align: center; }
-.field label { display: block; font-size: 0.8125rem; font-weight: 800; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.02em; }
+.field label, .meal-pantry-heading { display: block; font-size: 0.8125rem; font-weight: 800; color: var(--text-dim); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.02em; }
 .field input[type="text"], .field input[type="date"], .field input[type="time"], .field input[type="url"],
 .field input[type="password"], .field input[type="search"], .field textarea, .meds-ends-detail input[type="number"] {
   width: 100%;
@@ -4619,7 +4619,7 @@ button.tab-btn { font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: 
 :root[data-density="compact"] .sheet-actions .btn { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
 :root[data-density="compact"] .sheet-body .btn { min-height: 44px; padding: 8px 16px; }
 :root[data-density="compact"] .field, :root[data-density="compact"] .catalog-place { margin-bottom: 8px; }
-:root[data-density="compact"] .field label { font-size: 0.75rem; margin-bottom: 3px; }
+:root[data-density="compact"] :is(.field label, .meal-pantry-heading) { font-size: 0.75rem; margin-bottom: 3px; }
 :root[data-density="compact"] .field :is(input[type="text"], input[type="date"], input[type="time"], input[type="url"], input[type="password"], input[type="search"], input[type="number"]) { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
 :root[data-density="compact"] .field textarea { min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
 :root[data-density="compact"] .field-hint { margin-top: 3px; font-size: 0.75rem; }

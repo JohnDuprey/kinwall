@@ -6,7 +6,7 @@ test('strip fits a prefix, reserving room for the remaining count only when need
   assert.equal(chipsThatFit([60, 80, 70], 226, 40, 8), 3)
   assert.equal(chipsThatFit([60, 80, 70], 225, 40, 8), 2)
   assert.equal(chipsThatFit([60, 80, 70], 140, 40, 8), 1)
-  assert.equal(chipsThatFit([200], 100, 40, 8), 0)
+  assert.equal(chipsThatFit([200], 100, 40, 8), 1)
   assert.equal(chipsThatFit([], 100, 40, 8), 0)
 })
 

@@ -1,6 +1,6 @@
 // Meals' "Use it up" strip: food on pantry lists that expires soon, and the family's recipes that use
 // it (GET /api/pantry/suggestions). Meal kits on hand are in ReadyToCook.tsx.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useApp } from './AppContext.tsx'
 import Sheet from './Sheet.tsx'
 import { chipsThatFit, stripFood } from './pantry-strip.ts'
@@ -18,10 +18,13 @@ const POLL_EVERY = 5 * 60_000
 /** "Spinach (expired)", "Chicken breast (tomorrow)". */
 const itemWhen = (i: Pick<PantryItem, 'title' | 'useBy' | 'daysLeft' | 'status'>) => t('{item} ({when})', { item: i.title, when: expiryShort(i) })
 
-function PantryStrip({ items, count, onIdeas }: { items: PantryItem[]; count: number; onIdeas: () => void }) {
+function PantryStrip({ items, count, onIdeas, mayAct, onFood }: {
+  items: PantryItem[]; count: number; onIdeas: () => void
+  mayAct: (item: PantryItem) => boolean; onFood: (id: string) => void
+}) {
   const space = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(0)
+  const [visible, setVisible] = useState(1)
   const food = stripFood(items)
   useEffect(() => {
     const fit = () => {
@@ -36,21 +39,21 @@ function PantryStrip({ items, count, onIdeas }: { items: PantryItem[]; count: nu
     observer.observe(space.current!)
     observer.observe(measure.current!)
     return () => observer.disconnect()
-  }, [items])
+  }, [items, mayAct])
   return <div className="use-it-up-strip-scroll">
     <div className="use-it-up-strip">
       <h2 id="use-it-up-title">🥫 <span>{t('Use it up')}</span></h2>
       <div className="use-it-up-strip-food" ref={space}>
         <ul className="use-it-up-strip-items" aria-label={t('Food to use soon')}>
-          {food.slice(0, visible).map(i => <li key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></li>)}
+          {food.slice(0, visible).map(i => <li key={i.id}><FoodChip item={i} onOpen={mayAct(i) ? onFood : undefined} /></li>)}
         </ul>
         {visible < food.length && <button type="button" className="btn btn-secondary use-it-up-more" aria-label={tn(food.length - visible, '{n} more thing to use soon', '{n} more things to use soon')} onClick={onIdeas}>+{food.length - visible}</button>}
         <div className="use-it-up-measure" ref={measure} aria-hidden="true">
-          {food.map(i => <span key={i.id} className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></span>)}
+          {food.map(i => <FoodChip key={i.id} item={i} measureButton={mayAct(i)} />)}
           <span className="btn btn-secondary use-it-up-more">+{food.length}</span>
         </div>
       </div>
-      <button type="button" className="btn btn-secondary use-it-up-ideas" aria-haspopup="dialog" onClick={onIdeas}>{t('Ideas ({n})', { n: count })}</button>
+      <button type="button" className="btn btn-secondary use-it-up-ideas" aria-haspopup="dialog" onClick={onIdeas}>{count ? t('Ideas ({n})', { n: count }) : t('Ideas')}</button>
     </div>
   </div>
 }
@@ -63,8 +66,10 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
 }) {
   const { parentDevice, meMemberId, toast } = useApp()
   const kid = parentDevice ? null : meMemberId
+  const mayAct = useCallback((item: PantryItem) => canActOnPantryFood(item, kid) || canPlanPantryFood(item, admin), [kid, admin])
   const [change, setChange] = useState(0)
   const [selected, setSelected] = useState<string | null>(null)
+  const ideasList = useRef<HTMLUListElement>(null)
   const undoButton = useRef<HTMLButtonElement>(null)
   const focusUndo = useRef(false)
   const [undo, setUndo] = useState<{ item: PantryItem; id: string; message: string } | null>(null)
@@ -81,7 +86,8 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
     api.getPantrySuggestions(7).then(d => { if (!canceled) { setData(d); done() } }).catch(() => { if (!canceled) done() })
     return () => { canceled = true }
   }, [reload, poll, change, ideas])
-  if (!data || (!data.expiring.length && !ideas)) return null
+  if (!data || (!data.expiring.length && !ideas && !undo)) return null
+  const openFood = (id: string) => { focusUndo.current = false; setSelected(id) }
   const food = data.expiring.find(i => i.id === selected)
   const refresh = () => setChange(n => n + 1)
   const closeIdeas = () => {
@@ -101,28 +107,28 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
     } catch (e) { toast(e instanceof Error ? e.message : t('Could not save.'), true) }
     finally { refresh() }
   }
+  const undoControls = undo && <>
+    <span role="status">{undo.message}</span>
+    <button key={undo.id} ref={undoButton} type="button" className="btn btn-secondary" onClick={() => { ideasList.current?.focus({ preventScroll: true }); void act(undo.item, { action: 'undo', undoId: undo.id }) }}>{t('Undo')}</button>
+  </>
+  const actions = food && <FoodActions key={food.id} item={food} mayEdit={canActOnPantryFood(food, kid)} mayPlan={canPlanPantryFood(food, admin)}
+    returnFocus={() => focusUndo.current ? undoButton.current : null} onClose={() => setSelected(null)} onPlan={() => onPlan([food])} onAct={action => act(food, action)} />
   const expired = data.expiring.filter(i => i.status === 'expired').length
   const shown = data.suggestions
   return (
     <section className="use-it-up" aria-labelledby={data.expiring.length ? 'use-it-up-title' : undefined}>
-      {data.expiring.length > 0 && <PantryStrip items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} />}
-      {ideas && <Sheet title={t('Use it up')} onClose={closeIdeas} actions={undo && <>
-        <span role="status">{undo.message}</span>
-        <button key={undo.id} ref={undoButton} type="button" className="btn btn-secondary" onClick={() => void act(undo.item, { action: 'undo', undoId: undo.id })}>{t('Undo')}</button>
-      </>}>
+      {data.expiring.length > 0 && <PantryStrip items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} mayAct={mayAct} onFood={openFood} />}
+      {!ideas && undoControls && <div className="use-it-up-undo">{undoControls}</div>}
+      {ideas && <Sheet title={t('Use it up')} className="use-it-up-sheet" onClose={closeIdeas} actions={undoControls}>
         <div className="use-it-up-head">
           <p className="field-hint">
             {tn(data.expiring.length, '{n} thing in your pantry to use this week', '{n} things in your pantry to use this week')}
             {expired > 0 && <> · <span className="list-overdue">⚠ {tn(expired, '{n} past its date', '{n} past their date')}</span></>}
           </p>
         </div>
-        <ul className="use-it-up-items" aria-label={t('Food to use soon')}>
+        <ul className="use-it-up-items" ref={ideasList} tabIndex={-1} aria-label={t('Food to use soon')}>
           {data.expiring.map(i => (
-            <li key={i.id}>
-              {canActOnPantryFood(i, kid) || canPlanPantryFood(i, admin)
-                ? <button type="button" className={`chip use-it-up-item ${i.status ?? ''}`} aria-haspopup="dialog" onClick={() => { focusUndo.current = false; setSelected(i.id) }}><FoodChip item={i} /></button>
-                : <span className={`chip chip-static use-it-up-item ${i.status ?? ''}`}><FoodChip item={i} /></span>}
-            </li>
+            <li key={i.id}><FoodChip item={i} onOpen={mayAct(i) ? openFood : undefined} /></li>
           ))}
         </ul>
         {shown.length > 0 && (
@@ -142,17 +148,21 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
             })}
           </ul>
         )}
-        {food && <FoodActions key={food.id} item={food} mayEdit={canActOnPantryFood(food, kid)} mayPlan={canPlanPantryFood(food, admin)}
-          returnFocus={() => focusUndo.current ? undoButton.current : null} onClose={() => setSelected(null)} onPlan={() => onPlan([food])} onAct={action => act(food, action)} />}
+        {actions}
       </Sheet>}
+      {!ideas && actions}
     </section>
   )
 }
 
-function FoodChip({ item }: { item: PantryItem }) {
-  return <><span aria-hidden="true">{item.status === 'expired' ? '⚠ ' : item.status === 'later' ? '' : '⏳ '}</span>
-    {itemWhen(item)}{item.plannedFor && <> · {plannedForLabel(item.plannedFor)}</>}
+function FoodChip({ item, onOpen, measureButton }: { item: PantryItem; onOpen?: (id: string) => void; measureButton?: boolean }) {
+  const label = <><span aria-hidden="true">{item.status === 'expired' ? '⚠ ' : item.status === 'later' ? '' : '⏳ '}</span>
+    {itemWhen(item)}{item.plannedFor && <> · <span className="pantry-food-detail">{plannedForLabel(item.plannedFor)}</span></>}
   </>
+  const className = ['use-it-up-item', item.status].filter(Boolean).join(' ')
+  return onOpen
+    ? <button type="button" className={`chip ${className}`} aria-haspopup="dialog" onClick={() => onOpen(item.id)}>{label}</button>
+    : <span className={measureButton ? `chip ${className}` : className}>{label}</span>
 }
 
 function FoodActions({ item, mayEdit, mayPlan, onClose, onPlan, onAct, returnFocus }: {
@@ -169,18 +179,18 @@ function FoodActions({ item, mayEdit, mayPlan, onClose, onPlan, onAct, returnFoc
     setBusy(true)
     try { await onAct(action) } finally { setBusy(false) }
   }
-  return <Sheet title={<PantryFoodLabel item={item} />} variant="dialog" returnFocus={returnFocus} onClose={onClose} dismissable={!busy}
+  return <Sheet title={<PantryFoodLabel item={item} />} variant="dialog" className="menu-sheet" returnFocus={returnFocus} onClose={onClose} dismissable={!busy}
     onGone={() => { if (plan.current) onPlan() }}>
     {item.plannedFor && <p className="field-hint">{plannedForLabel(item.plannedFor)}</p>}
     {editing && mayEdit ? <form onSubmit={e => { e.preventDefault(); void act({ action: 'date', useBy: date || null }) }}>
       <div className="field">
         <label htmlFor={id}>{t('Use by')}</label>
-        <div className="pantry-date-input">
-          <input id={id} type="date" value={date} onChange={e => setDate(e.target.value)} disabled={busy} />
-          {!!date && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setDate('')}>{t('Clear')}</button>}
-        </div>
+        <input id={id} type="date" value={date} onChange={e => setDate(e.target.value)} disabled={busy} />
       </div>
-      <button type="submit" className="btn btn-primary" disabled={busy || date === (item.useBy ?? '')}>{t('Save')}</button>
+      <div className="pantry-date-actions">
+        {!!date && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setDate('')}>{t('Clear')}</button>}
+        <button type="submit" className="btn btn-primary" disabled={busy || date === (item.useBy ?? '')}>{t('Save')}</button>
+      </div>
     </form> : <div className="sheet-links">
       {mayEdit && <button type="button" className="sheet-link" disabled={busy} onClick={() => void act({ action: 'used' })}><span>{t('Used it up')}</span></button>}
       {mayEdit && <button type="button" className="sheet-link" disabled={busy} onClick={() => void act({ action: 'tossed' })}><span>{t('Threw it out')}</span></button>}

@@ -409,11 +409,11 @@ Some amounts don't scale, and Kinwall shows them as they are with **Check amount
 
 ![Use it up below the week: compact food chips and Ideas open recipe suggestions with Plan it](../screenshots/ipad-use-it-up.png)
 
-When food on a [Pantry list](lists.md#pantry) has a use-by date in the next seven days or is past its date, **🥫 Use it up** appears below the week planner. Tap **Ideas** to see the food and the recipes that use it. **+N** opens the same sheet when some food doesn't fit in the strip. Food past its date keeps its **⚠ expired** warning, including when you open it or plan it.
+When food on a [Pantry list](lists.md#pantry) has a use-by date in the next seven days or is past its date, **🥫 Use it up** appears below the week planner. Tap a food in the strip to open its actions, or tap **Ideas** to see all the food and the recipes that use it. **+N** opens the same sheet when some food doesn't fit in the strip. Food past its date keeps its **⚠ expired** warning, including when you open it or plan it.
 
 Tap a food to see what you can do:
 
-* **Used it up** checks it off. If the pantry list adds used-up food to Groceries, that happens here too. **Threw it out** checks it off without adding it to Groceries. Both have **Undo** in the Ideas sheet.
+* **Used it up** checks it off. If the pantry list adds used-up food to Groceries, that happens here too. **Threw it out** checks it off without adding it to Groceries. Both offer **Undo** where you checked off the food.
 * **Change the date** lets you edit or clear the use-by date.
 * **Plan it as a meal** opens a new dinner for today with the food's name. A grown-up can change the day, meal or name before saving.
 
