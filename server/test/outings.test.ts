@@ -16,6 +16,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(HERE, '..', 'migrations');
 const ADMIN_KEY = 'fc_test_admin_key';
 const year = new Date().getUTCFullYear();
+const born = (age: number) => new Date(Date.now() - (age + 0.5) * 365.25 * 86400_000).toISOString().slice(0, 10); // that age on any day the tests run
 
 async function setup() {
   const db = openDb(':memory:');
@@ -32,8 +33,8 @@ async function setup() {
     return k.key as string;
   };
   const alex = (await send('POST', '/api/members', { name: 'Alex', color: '#336699', grownUp: true })).body;
-  const maya = (await send('POST', '/api/members', { name: 'Maya', color: '#339966', birthday: `${year - 8}-01-15` })).body;
-  const leo = (await send('POST', '/api/members', { name: 'Leo', color: '#996633', birthday: `${year - 4}-01-15` })).body;
+  const maya = (await send('POST', '/api/members', { name: 'Maya', color: '#339966', birthday: born(8) })).body;
+  const leo = (await send('POST', '/api/members', { name: 'Leo', color: '#996633', birthday: born(4) })).body;
   const cal = (await send('POST', '/api/calendars', { kind: 'local', name: 'Family' })).body;
   return { env, db, send, alex, maya, leo, cal, mayaKey: await device("Maya's tablet", 'kid', maya.id), leoKey: await device("Leo's tablet", 'kid', leo.id), wallKey: await device('Kitchen wall', 'wall') };
 }
