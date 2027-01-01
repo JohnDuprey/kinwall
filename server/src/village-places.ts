@@ -25,7 +25,8 @@ const MAX_RATINGS = 2 * MAX_TRIP_PLACES; // one family's ratings kept on one tri
 const PLACES_PER_HOUR = 60; // new suggestions taken from one family, over all trips
 const RATINGS_PER_HOUR = 300;
 export const MAX_PLACE_IMAGE_BYTES = 1536 * 1024; // a hosted family's database keeps at most 2 MB in one value
-const MAX_PLACE_IMAGES = 200; // pictures kept in all; the oldest go first and are fetched again when looked at
+const MAX_PLACE_IMAGES = 200; // kept in all; the oldest go first and are fetched again when looked at
+export const MAX_PLACE_IMAGES_BYTES = 20 * 1024 * 1024; // and at most this together
 const IMAGE_RETRY_MS = 86400_000; // a picture that couldn't be had is asked for again after this
 
 type Family = { url: string; name: string };
@@ -114,7 +115,8 @@ export async function placeImage(env: Env, tripId: string, p: PlacePart): Promis
     await env.DB.batch([ // only while the place is still here with this picture
       env.DB.prepare(`INSERT INTO village_place_images (trip_id, place_id, url, type, data, at) SELECT trip_id, local_id, ?, ?, ?, ? FROM village_trip_parts WHERE trip_id = ? AND kind = 'place' AND local_id = ? AND json_extract(signed, '$.image') = ?
         ON CONFLICT(trip_id, place_id) DO UPDATE SET url = excluded.url, type = excluded.type, data = excluded.data, at = excluded.at`).bind(url, got.type, got.data, new Date().toISOString(), tripId, p.localId, url),
-      env.DB.prepare('DELETE FROM village_place_images WHERE at < (SELECT at FROM village_place_images ORDER BY at DESC LIMIT 1 OFFSET ?)').bind(MAX_PLACE_IMAGES - 1),
+      env.DB.prepare(`DELETE FROM village_place_images WHERE rowid IN (SELECT id FROM (SELECT rowid AS id, count(*) OVER newest AS n, sum(length(data)) OVER newest AS bytes
+        FROM village_place_images WINDOW newest AS (ORDER BY at DESC, rowid DESC ROWS UNBOUNDED PRECEDING)) WHERE n > ? OR bytes > ?)`).bind(MAX_PLACE_IMAGES, MAX_PLACE_IMAGES_BYTES),
     ]);
     return 'error' in res ? res : got;
   })().finally(() => running.delete(key));
