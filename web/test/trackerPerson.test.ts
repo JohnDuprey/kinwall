@@ -1,4 +1,4 @@
-// node --test test/ (npm test). Trackers → Health's person switcher: who it starts on, and whose entries show.
+// node --test test/ (npm test). Health's person switcher: who it starts on, and whose entries show.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { forPerson, personIn, startPerson } from '../src/trackerPerson.ts'

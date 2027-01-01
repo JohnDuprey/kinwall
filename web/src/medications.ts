@@ -1,4 +1,4 @@
-// Medication reminders (TakeNow.tsx, Medications.tsx, Trackers → Health → Medicines). Pure, so
+// Medication reminders (TakeNow.tsx, Medications.tsx, Health → Medicines). Pure, so
 // web/test/medications.test.ts covers it.
 import { format } from 'date-fns'
 import { formatTime } from './timeFormat.ts'

@@ -1,11 +1,8 @@
-// Trackers (server: routes/trackers.ts): the family's reading log, memories journal and health
-// visits. Reading and Memories work on the wall; Health is for phones and computers only - the
-// server refuses it to display keys, and this screen only offers it once GET /api/me says admin.
+// Reading, library and memories, plus the entry editor shared with Health.
 import { AddButton, EmptyState, useFabAdd } from './PageHeading.tsx'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { format } from 'date-fns'
-import { DAY, intlLocale, msg, shortDate, t, tc, tm, tn } from './i18n.ts'
-import { api, ApiError } from './api.ts'
+import { useEffect, useRef, useState } from 'react'
+import { intlLocale, msg, t, tc, tm, tn } from './i18n.ts'
+import { api } from './api.ts'
 import { useApp } from './AppContext.tsx'
 import { useDialog } from './dialog.tsx'
 import { Switch, announce, Segmented } from './a11y.tsx'
@@ -13,7 +10,6 @@ import BookLookup from './BookLookup.tsx'
 import Library, { AddBookSheet } from './Library.tsx'
 import { addDayKeys } from './library.ts'
 import { todayKeyInTz } from './date.ts'
-import { formatTime } from './timeFormat.ts'
 import { CheckIcon, ChevronDown, ChevronRight, PlusIcon } from './icons.tsx'
 import { useIsPhone } from './useIsPhone.ts'
 import Sheet from './Sheet.tsx'
@@ -21,45 +17,29 @@ import { preparePhoto, PhotoFormatError } from './photos.ts'
 import type { EventInstance, HealthData, HealthType, Member, MemoryData, Photo, ReadingData, ReadingFormat, ReadingStatus, TrackerEntry, TrackerInput, TrackerKind } from './types.ts'
 import { dayAmount, FINISHED_SHOWN, STATUS_EMOJI, STATUS_WORDS, hoursMinutes, shelfBooks, isAudiobook, left, recentDays, logReachesEnd, readingPercent, shelfLine, shelfTotals, splitMinutes, toMinutes } from './reading.ts'
 import { trackerKinds } from './types.ts'
-import { MedicineList } from './MedicationSettings.tsx'
 import PickField, { Choose } from './PickField.tsx'
-import { forPerson, HEALTH_PERSON_KEY, personIn, startPerson } from './trackerPerson.ts'
+import { forPerson } from './trackerPerson.ts'
+import { errMsg, eventHref, family, formerWho, HEALTH_TYPES, isFamily, niceDate, useWho, type Who } from './trackerEntries.ts'
 import { Face, ChipFace } from './Face'
-import { hashPath, hashQuery } from './hashQuery.ts'
-import { looksMedical, visitFromEvent, type VisitDraft } from './visit-from-event.ts'
+import { healthHref } from './healthNavigation.ts'
+import { visitFromEvent, type VisitDraft } from './visit-from-event.ts'
 import BookCover from './BookCover.tsx'
 
-// ponytail: TABS, SUB_TO_KIND and trackerKinds() (types.ts, for App's nav) list the kinds in the same order.
+// TABS and trackerKinds() (types.ts, for App's nav) list Reading before Memories.
 // The views, like the home page's: tabs where they fit, one button and a sheet on a phone (TrackerViewPicker).
 // The library comes with Reading: the family's books, apart from who's reading what (Library.tsx).
-type TrackerView = TrackerKind | 'library'
+type TrackerView = Exclude<TrackerKind, 'health'> | 'library'
 const TABS: { key: TrackerView; label: string; emoji: string; hint: string }[] = [
   { key: 'reading', label: msg('Reading'), emoji: '📖', hint: msg("Who's reading what, and how far along") },
   { key: 'library', label: msg('Library'), emoji: '📚', hint: msg('The books your family owns, and who has them') },
   { key: 'memory', label: msg('Memories'), emoji: '📝', hint: msg('A family journal, a moment a day') },
-  { key: 'health', label: msg('Health'), emoji: '🩺', hint: msg('Checkups, visits and medicines') },
 ]
-const SUB_TO_VIEW: Record<string, TrackerView> = { reading: 'reading', library: 'library', memories: 'memory', health: 'health' }
-const VIEW_TO_SUB: Record<TrackerView, string> = { reading: 'reading', library: 'library', memory: 'memories', health: 'health' }
+const SUB_TO_VIEW: Record<string, TrackerView> = { reading: 'reading', library: 'library', memories: 'memory' }
+const VIEW_TO_SUB: Record<TrackerView, string> = { reading: 'reading', library: 'library', memory: 'memories' }
 const STATUS = (['want', 'reading', 'finished'] as ReadingStatus[]).map(key => ({ key, label: STATUS_WORDS[key] })) // labels marked: tm()
-const HEALTH_TYPES: { key: HealthType; label: string; emoji: string }[] = [
-  { key: 'checkup', label: msg('Checkup'), emoji: '🩺' }, { key: 'dentist', label: msg('Dentist'), emoji: '🦷' }, { key: 'specialist', label: msg('Specialist'), emoji: '👩‍⚕️' },
-  { key: 'vaccine', label: msg('Vaccine'), emoji: '💉' }, { key: 'sick', label: msg('Sick visit'), emoji: '🤒' }, { key: 'other', label: msg('Other'), emoji: '📋' },
-]
 const MOODS = ['😊', '😂', '🥰', '🎉', '😴', '😢', '😮', '🌟']
-const FAMILY = { id: null as string | null, name: msg('Family'), color: '#C7B8A8', avatar: '🏠' }
-/** FAMILY with its name in the current language. */
-const family = () => ({ ...FAMILY, name: tm(FAMILY.name) })
 const FORMER = '__former' // the form's "who" for an entry that belonged to a removed member
 const ASK = '__ask' // the form's "who" for a visit from an event with no one, or several people, on it: pick one
-type Who = { id: string | null; name: string; color: string; avatar: string; former?: string }
-/** A removed member's entries keep their name: "Leo (removed)", in gray. */
-const formerWho = (name: string): Who => ({ id: null, name: t('{name} (removed)', { name }), color: '#B8B2AB', avatar: name[0] ?? '?', former: name })
-const isFamily = (e: TrackerEntry) => e.memberId === null && !e.formerMember
-
-// The year only when it isn't this year (i18n.ts shortDate), the same on every tracker.
-const niceDate = (d: string) => shortDate(new Date(`${d}T12:00:00`), new Date(), DAY)
-const errMsg = (e: unknown, fallback: string) => e instanceof ApiError ? e.message : fallback
 
 /** Phones: the views don't fit as tabs, so one button shows the view and opens a sheet of them (the
  * home page's ViewPicker, Calendar.tsx). Compact (emoji and ▾) when the row has the view's own tools
@@ -94,23 +74,12 @@ export default function Trackers({ sub }: { sub?: string }) {
   const canEdit = (e: TrackerEntry) => !kid || !e.memberId || e.memberId === kid
   const tz = settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = todayKeyInTz(tz)
-  // Fail closed: Health only once the key is known to be admin (never on a wall display).
-  const [adminKnown, setAdmin] = useState<boolean | null>(null) // null: still asking
-  useEffect(() => { api.meStrict().then(me => setAdmin(me.scope === 'admin')).catch(() => setAdmin(false)) }, [])
-  const admin = adminKnown === true
   const on = trackerKinds(settings)
-  const tabs = TABS.filter(tab => on.includes(VIEW_TO_SUB[tab.key === 'library' ? 'reading' : tab.key]) && (tab.key !== 'health' || admin))
+  const tabs = TABS.filter(tab => on.includes(VIEW_TO_SUB[tab.key === 'library' ? 'reading' : tab.key]))
   const view = tabs.find(tab => tab.key === SUB_TO_VIEW[sub ?? ''])?.key ?? tabs[0]?.key ?? 'reading'
   const library = view === 'library'
   const go = (v: TrackerView) => { location.hash = `#/trackers/${VIEW_TO_SUB[v]}` }
-  // A link to a tracker this device can't show (Health on a kid's device or the wall) opens the first
-  // one instead: the address follows, and the person is told why.
-  useEffect(() => {
-    if (adminKnown === null || !sub || !tabs.length || VIEW_TO_SUB[view] === sub) return
-    history.replaceState(history.state, '', `#/trackers/${VIEW_TO_SUB[view]}`)
-    if (sub === 'health' && !adminKnown) toast(t('Health is only on grown-ups’ phones and computers.'))
-  }, [adminKnown, sub, view]) // eslint-disable-line react-hooks/exhaustive-deps
-  const kind: TrackerKind = library ? 'reading' : view // the library's readers come from reading entries
+  const kind = library ? 'reading' : view // the library's readers come from reading entries
   const isPhone = useIsPhone()
   const [tools, setTools] = useState<HTMLDivElement | null>(null) // the library's search sits here, beside the view picker
 
@@ -125,45 +94,17 @@ export default function Trackers({ sub }: { sub?: string }) {
   useEffect(() => { if (entries) load() }, [refreshTick])
   useEffect(() => { if (kind === 'memory' && settings.features.photos) api.getPhotos().then(setPhotos).catch(() => {}) }, [kind, settings.features.photos, refreshTick])
 
-  // Health has its own person switcher, remembered on this device and starting from the header's
-  // member filter; it never changes that filter (the calendar's). Reading and Memories follow the header.
-  const [healthPick, setHealthPick] = useState<string | null>(() => {
-    let saved: string | null = null
-    try { saved = localStorage.getItem(HEALTH_PERSON_KEY) } catch { /* storage blocked: everyone */ }
-    return startPerson(selectedMemberId, saved)
-  })
-  const healthPerson = personIn(healthPick, members.map(m => m.id))
-  const pickHealthPerson = (id: string | null) => {
-    setHealthPick(id)
-    try { localStorage.setItem(HEALTH_PERSON_KEY, id ?? '') } catch { /* storage blocked: this visit only */ }
-  }
-  const personId = kind === 'health' ? healthPerson : selectedMemberId
-  // One "whose" row on every tracker: Health keeps its own pick; Reading and Memories show (and
-  // change) the header's member filter, so the same row works the same way everywhere.
-  const personSwitcher = (label: string, title: string, value: string | null, pick: (id: string | null) => void) => <div className="field trk-person">
-    <label htmlFor="trk-person">{label}</label>
-    <PickField id="trk-person" label={label} title={title} value={[value ?? '']} onChange={([v]) => pick(v || null)}
-      options={[{ value: '', label: t('Everyone'), lead: <Avatar m={family()} size={26} /> }, ...members.map(m => ({ value: m.id, label: m.name, lead: <Avatar m={m} size={26} /> }))]} />
-  </div>
-  const followSwitcher = members.length > 1 && !kid && (kind === 'reading' ? personSwitcher(t('Whose reading'), t('Whose reading?'), selectedMemberId, setSelectedMemberId)
-    : personSwitcher(t('Whose memories'), t('Whose memories?'), selectedMemberId, setSelectedMemberId))
+  const personId = selectedMemberId
+  const followSwitcher = members.length > 1 && !kid && <TrackerPersonSwitcher
+    label={kind === 'reading' ? t('Whose reading') : t('Whose memories')}
+    title={kind === 'reading' ? t('Whose reading?') : t('Whose memories?')}
+    value={personId} pick={setSelectedMemberId} />
   const fab = useFabAdd()
-  const add = { label: library ? t('Add a book to the library') : kind === 'reading' ? t('Add a book') : kind === 'memory' ? t('Add a memory') : t('Add a health visit'), onClick: () => (library ? setLibAdding(true) : setEditing({ new: true })) }
+  const add = { label: library ? t('Add a book to the library') : kind === 'reading' ? t('Add a book') : t('Add a memory'), onClick: () => (library ? setLibAdding(true) : setEditing({ new: true })) }
   // That member's entries (plus the family's, which are everyone's).
   const shown = forPerson(entries ?? [], personId)
   const formers = [...new Set(shown.filter(e => e.formerMember && !e.memberId).map(e => e.formerMember!))].map(formerWho)
   const people: Who[] = [...members.filter(m => !personId || m.id === personId), family(), ...formers]
-
-  // #/trackers/health?visit=<id> (an event sheet's "Open the health visit"): that visit's sheet once loaded.
-  useEffect(() => {
-    const id = hashQuery(location.hash).get('visit')
-    if (!entries || !id || kind !== 'health' || entries.some(e => e.kind !== 'health')) return // the Health list, not one still loading for another view
-    history.replaceState(history.state, '', hashPath(location.hash))
-    const e = entries.find(x => x.id === id)
-    if (e) setEditing(e)
-  }, [entries, kind])
-  const [fromCal, setFromCal] = useState(false) // Health's "Add from the calendar"
-  const [prefill, setPrefill] = useState<VisitPrefill | null>(null)
 
   const save = async (e: TrackerEntry, body: TrackerInput, msg?: string) => {
     setEntries(list => list && list.map(x => x.id === e.id ? { ...x, ...body, data: { ...x.data, ...body.data } as never } : x)) // optimistic
@@ -185,30 +126,29 @@ export default function Trackers({ sub }: { sub?: string }) {
         {entries === null ? <div className="state-card">{t('Loading…')}</div>
           : library ? <Library bar={tools} adding={libAdding} onAdded={() => setLibAdding(false)} onStarted={load} />
           : kind === 'reading' ? <>{followSwitcher}<Reading entries={shown} people={people} canEdit={canEdit} onEdit={setEditing} onSave={save} onAdd={add.onClick} /></>
-          : kind === 'memory' ? <>{followSwitcher}<Memories entries={shown} today={today} onEdit={setEditing} onAdd={() => setEditing({ new: true, date: today })} /></>
-          : <Health entries={shown} today={today} onEdit={setEditing} onSave={save} onFromCalendar={() => setFromCal(true)} meds={settings.medications} memberId={healthPerson} switcher={
-            personSwitcher(t('Whose health'), t('Whose health?'), healthPerson, pickHealthPerson)} onAdd={add.onClick} />}
+          : <>{followSwitcher}<Memories entries={shown} today={today} onEdit={setEditing} onAdd={() => setEditing({ new: true, date: today })} /></>}
       </div>
       {fab && <AddButton add={add} fab />}
       {editing && (
         <EntrySheet kind={kind} entry={'new' in editing ? null : editing} date={'new' in editing ? editing.date ?? today : undefined}
-          admin={admin} kid={kid} photos={photos} memberId={personId}
+          admin={parentDevice} kid={kid} photos={photos} memberId={personId}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />
       )}
-      {fromCal && <PickEventSheet linked={new Set((entries ?? []).map(e => (e.data as HealthData).eventId).filter((x): x is string => !!x))} tz={tz}
-        onClose={() => setFromCal(false)} onPick={ev => { setFromCal(false); setPrefill({ draft: visitFromEvent(ev, tz), eventId: ev.id }) }} />}
-      {prefill && <EntrySheet kind="health" entry={null} admin={admin} kid={null} photos={[]} memberId={null} prefill={prefill}
-        onClose={() => setPrefill(null)} onSaved={() => { setPrefill(null); load() }} />}
     </div>
   )
 }
 
-function Avatar({ m, size = 30 }: { m: Pick<Member, 'name' | 'color' | 'avatar'>; size?: number }) {
-  return <Face m={m} className="member-avatar-sm" aria-hidden="true" style={{width: size, height: size }} />
-}
-function useWho() {
+export function TrackerPersonSwitcher({ label, title, value, pick }: { label: string; title: string; value: string | null; pick: (id: string | null) => void }) {
   const { members } = useApp()
-  return (e: TrackerEntry): Who => members.find(m => m.id === e.memberId) ?? (e.formerMember ? formerWho(e.formerMember) : family())
+  return <div className="field trk-person">
+    <label htmlFor="trk-person">{label}</label>
+    <PickField id="trk-person" label={label} title={title} value={[value ?? '']} onChange={([v]) => pick(v || null)}
+      options={[{ value: '', label: t('Everyone'), lead: <Avatar m={family()} size={26} /> }, ...members.map(m => ({ value: m.id, label: m.name, lead: <Avatar m={m} size={26} /> }))]} />
+  </div>
+}
+
+export function Avatar({ m, size = 30 }: { m: Pick<Member, 'name' | 'color' | 'avatar'>; size?: number }) {
+  return <Face m={m} className="member-avatar-sm" aria-hidden="true" style={{width: size, height: size }} />
 }
 const belongs = (e: TrackerEntry, p: Who) => p.former ? !e.memberId && e.formerMember === p.former : p.id ? e.memberId === p.id : isFamily(e)
 
@@ -432,75 +372,6 @@ function Memories({ entries, today, onEdit, onAdd }: { entries: TrackerEntry[]; 
   )
 }
 
-// ---------- Health ----------
-function measureText(d: HealthData) {
-  return [d.height && `${d.height.value} ${d.height.unit}`, d.weight && `${d.weight.value} ${d.weight.unit}`, d.temperature && `${d.temperature.value} °${d.temperature.unit}`].filter(Boolean).join(' · ')
-}
-
-// Health visits and, when medication reminders are on, each person's medicines (parent devices only).
-function Health({ entries, today, onEdit, onSave, onFromCalendar, meds, memberId, switcher, onAdd }: { entries: TrackerEntry[]; today: string; onEdit: (e: TrackerEntry) => void; onSave: (e: TrackerEntry, body: TrackerInput, msg?: string) => void; onFromCalendar: () => void; meds: boolean; memberId: string | null; switcher: ReactNode; onAdd: () => void }) {
-  const who = useWho()
-  const { toast, settings } = useApp()
-  const upcoming = entries.filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))
-  const past = entries.filter(e => e.date < today)
-  const addToCalendar = async (e: TrackerEntry) => {
-    try { onSave(e, { data: { eventId: (await addVisitToCalendar(e, who(e), settings.defaultEventMinutes ?? 60)).id } }, t('Added to the calendar')) } catch (err) { toast(errMsg(err, t('Could not add it to the calendar')), true) }
-  }
-  const row = (e: TrackerEntry) => {
-    const d = e.data as HealthData
-    const ty = HEALTH_TYPES.find(x => x.key === d.type) ?? HEALTH_TYPES[5]
-    const m = who(e)
-    const measures = measureText(d)
-    const future = e.date >= today
-    return (
-      <li key={e.id} className="trk-visit">
-        <button className="trk-visit-main" onClick={() => onEdit(e)}>
-          <span className="trk-visit-emoji" aria-hidden="true">{ty.emoji}</span>
-          <span className="trk-memory-body">
-            <span className="trk-book-title">{e.title || tm(ty.label)}</span>
-            <span className="trk-sub">{niceDate(e.date)}{d.time ? ` · ${formatTime(d.time)}` : ''}{d.provider ? ` · ${d.provider}` : ''}</span>
-            {measures && <span className="trk-tag">{measures}</span>}
-            {d.followUp && <span className="trk-sub">{t('Follow-up {day}', { day: niceDate(d.followUp) })}</span>}
-          </span>
-          <Avatar m={m} />
-          <span className="sr-only">{t('{name}, {type}. Edit', { name: m.name, type: tm(ty.label) })}</span>
-        </button>
-        {d.eventId
-          ? <a className="btn btn-secondary trk-small-btn" href={eventHref(d.eventId, e.date)}>{t('📅 Open on the calendar')}</a>
-          : future && <button className="btn btn-secondary trk-small-btn" onClick={() => addToCalendar(e)}>{t('📅 Add to calendar')}</button>}
-      </li>
-    )
-  }
-  return (
-    <div className="trk-journal">
-      {switcher}
-      <p className="trk-privacy">{t('🔒 Health stays on phones and computers, never on the wall screen.')}</p>
-      <button className="btn btn-secondary trk-small-btn" style={{ alignSelf: 'flex-start' }} onClick={onFromCalendar}>{t('📅 Add from the calendar')}</button>
-      {meds && <MedicineList memberId={memberId} />}
-      {entries.length === 0 && <EmptyState emoji="🩺" actions={<button type="button" className="btn btn-secondary" onClick={onAdd}><PlusIcon /> {t('Add a health visit')}</button>}>{t('No visits yet. Log a checkup or a dentist visit.')}</EmptyState>}
-      {upcoming.length > 0 && <section aria-label={t('Upcoming')}><h3 className="trk-heading">{t('Upcoming')}</h3><ul className="trk-visits">{upcoming.map(row)}</ul></section>}
-      {past.length > 0 && <section aria-label={t('Past visits')}><h3 className="trk-heading">{t('Past visits')}</h3><ul className="trk-visits">{past.map(row)}</ul></section>}
-    </div>
-  )
-}
-
-/** A normal calendar event for a future visit: its type and who, never the reason, notes or measurements (the calendar is on the wall). */
-async function addVisitToCalendar(e: TrackerEntry, m: { id: string | null; name: string }, minutes: number) {
-  const d = e.data as HealthData
-  const cals = (await api.getCalendars()).filter(c => c.writable && c.enabled && c.canEditEvents !== false)
-  const cal = cals.find(c => c.default) ?? cals.find(c => c.kind === 'local') ?? cals[0]
-  if (!cal) throw new Error(t('There is no calendar to add it to. Add one in Settings → Calendars.'))
-  const ty = HEALTH_TYPES.find(x => x.key === d.type) ?? HEALTH_TYPES[5]
-  const title = `${ty.emoji} ${tm(ty.label)}${m.id ? ` · ${m.name}` : ''}`
-  const next = format(new Date(new Date(`${e.date}T12:00:00`).getTime() + 86_400_000), 'yyyy-MM-dd')
-  const start = d.time ? new Date(`${e.date}T${d.time}`) : null
-  return api.createEvent({
-    calendarId: cal.id, title, memberIds: m.id ? [m.id] : [],
-    ...(start ? { allDay: false, start: start.toISOString(), end: new Date(start.getTime() + minutes * 60000).toISOString() } : { allDay: true, start: e.date, end: next }),
-    location: d.provider ?? null,
-  })
-}
-
 // ---------- Add / edit ----------
 type Pending = { blob: Blob; width: number; height: number; url: string } // a photo picked for the memory, uploaded on save
 type Form = {
@@ -514,7 +385,7 @@ type Form = {
   height: string; heightUnit: 'in' | 'cm'; weight: string; weightUnit: 'lb' | 'kg'; temperature: string; temperatureUnit: 'F' | 'C'
 }
 
-function EntrySheet({ kind, entry, date, admin, kid, photos, memberId, prefill, onClose, onSaved }: {
+export function EntrySheet({ kind, entry, date, admin, kid, photos, memberId, prefill, onClose, onSaved }: {
   kind: TrackerKind; entry: TrackerEntry | null; date?: string; admin: boolean; photos: Photo[]; memberId: string | null; onClose: () => void; onSaved: () => void
   kid: string | null // a kid's own device: their entries (and the family's) only; someone else's opens read-only
   prefill?: VisitPrefill // a new health visit from a calendar event, linked to it
@@ -783,34 +654,7 @@ function PhotoField({ f, set, photos }: { f: Form; set: (patch: Partial<Form>) =
 // ---------- Visits from the calendar ----------
 // A visit made from a calendar event keeps the link on its own sealed data (data.eventId, the same
 // field "Add to calendar" sets); nothing about the visit is written to the event, which may sync back.
-type VisitPrefill = { draft: VisitDraft; eventId: string }
-const eventHref = (eventId: string, date: string) => `#/calendar?event=${encodeURIComponent(eventId)}&at=${date}`
-const eventWhen = (ev: EventInstance, tz: string) => ev.allDay ? niceDate(ev.start.slice(0, 10)) : `${niceDate(visitFromEvent(ev, tz).date)} · ${formatTime(ev.start, tz)}`
-
-/** Health's "Add from the calendar": the last month's and the next three months' events that look
- * like a doctor's or dentist's visit, not yet made into one. */
-function PickEventSheet({ linked, tz, onClose, onPick }: { linked: Set<string>; tz: string; onClose: () => void; onPick: (ev: EventInstance) => void }) {
-  const [events, setEvents] = useState<EventInstance[] | null>(null)
-  useEffect(() => {
-    const now = Date.now(), day = 86_400_000
-    api.getEvents(new Date(now - 31 * day).toISOString(), new Date(now + 92 * day).toISOString())
-      .then(list => setEvents(list.filter(e => looksMedical(e.title) && !linked.has(e.id)).sort((a, z) => a.start.localeCompare(z.start))))
-      .catch(() => setEvents([]))
-  }, [linked])
-  return (
-    <Sheet title={t('Add from the calendar')} onClose={onClose}>
-      <p className="field-hint">{t("Events from the last month and the next three that look like a doctor's or dentist's visit.")}</p>
-      {events === null ? <div className="state-card">{t('Loading…')}</div>
-        : events.length === 0 ? <div className="empty-card"><span className="emoji">📅</span>{t('No events look like a visit. Open one on the calendar to make it a health visit.')}</div>
-        : <div className="sheet-links">{events.map(ev => (
-          <button key={`${ev.id}:${ev.start}`} type="button" className="sheet-link" onClick={() => onPick(ev)}>
-            <span className="lib-emoji" aria-hidden="true">🩺</span><span>{ev.title}<small>{eventWhen(ev, tz)}{ev.location ? ` · ${ev.location}` : ''}</small></span>
-          </button>
-        ))}</div>}
-    </Sheet>
-  )
-}
-
+export type VisitPrefill = { draft: VisitDraft; eventId: string }
 /** Parents' and grown-ups' own devices, Health on: an event's health visit (on its sheet), or a quiet
  * "Make it a health visit" (in its edit sheet, or on the sheet of an event Kinwall can't change).
  * A repeating event's visit is the one on that day. */
@@ -830,7 +674,7 @@ export function EventHealthVisit({ event, show }: { event: EventInstance; show: 
     if (show === 'make') return null
     const ty = HEALTH_TYPES.find(x => x.key === (visit.data as HealthData).type) ?? HEALTH_TYPES[5]
     const who = members.find(m => m.id === visit.memberId)?.name ?? visit.formerMember ?? t('Family')
-    return <a className="sheet-link" href={`#/trackers/health?visit=${encodeURIComponent(visit.id)}`}><span className="lib-emoji" aria-hidden="true">{ty.emoji}</span>
+    return <a className="sheet-link" href={healthHref(visit.id)}><span className="lib-emoji" aria-hidden="true">{ty.emoji}</span>
       <span>{t('Health visit: {type}', { type: tm(ty.label) })} · {who}<small>{t('Open the health visit')}</small></span><ChevronRight /></a>
   }
   if (show === 'visit') return null

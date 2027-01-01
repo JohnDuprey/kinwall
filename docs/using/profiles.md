@@ -2,7 +2,7 @@
 
 Everyone in the family has a profile: a page about what they've been up to. Chores done, points earned and spent, their streak, books read, the sticker book, time in activities, milestone badges and their birthday. It's built from what Kinwall already keeps, so there's nothing new to fill in.
 
-A profile is about one person. It never ranks brothers and sisters or puts their numbers side by side; the only comparison is with their own earlier days ("▲ 4 more than last week"). Health entries from [Trackers](trackers.md) never show on it.
+A profile is about one person. It never ranks brothers and sisters or puts their numbers side by side; the only comparison is with their own earlier days ("▲ 4 more than last week"). Entries from [Health](health.md) never show on it.
 
 ## Opening a profile
 

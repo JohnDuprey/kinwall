@@ -1,8 +1,8 @@
 # Trackers
 
-The **Trackers** tab keeps the family's logs: the books and audiobooks everyone is reading, a journal of daily memories, and doctor and dentist visits. Each entry belongs to one person or to the whole family.
+The **Trackers** tab keeps the family's logs: the books and audiobooks everyone is reading, the family library, and a journal of daily memories. Each entry belongs to one person or to the whole family.
 
-In Reading and Memories, the header's member filter works too: pick a person and you see their entries plus the family's. Health has its own switcher (below).
+In Reading and Memories, the header's member filter works too: pick a person and you see their entries plus the family's. Doctor and dentist visits have their own [Health](health.md) page.
 
 ## Reading 📖
 
@@ -78,45 +78,11 @@ A memory's own photos count toward the family's [photo storage](photos.md#limits
 
 **On this day** shows memories from the same date in earlier years.
 
-## Health 🩺
-
-Doctor, dentist and other visits: the date and time, the type (checkup, dentist, specialist, vaccine, sick visit, other), the reason, the doctor or office, notes, measurements (height, weight, temperature, each in the unit you pick) and a follow-up date. Upcoming visits come first, then past ones.
-
-**Whose health** at the top of the tab shows **Everyone** or one person: their visits and their medicines, and a visit you add is theirs to start with. With **Everyone**, a new visit asks **Whose visit?** before **Add visit** works (pick a person, or **Family**). Notes are for next steps; keep medical detail out of them. This device remembers the choice, and it starts from the header's member filter when one is set. It doesn't change the header's filter, so the calendar stays as it was.
-
-**Add to calendar** on an upcoming visit adds a normal calendar event, like "🦷 Dentist · Maya", at the visit's time with the office as its location. Only the type and the person go on the calendar; the reason, notes and measurements stay in Trackers.
-
-**Make it a health visit** goes the other way: open a calendar event, tap **Edit**, and it's at the bottom (parents' devices and a grown-up's own device, with Health on). It opens the Health visit form filled in from the event. The event can come from Google, Outlook, an iCal link or a Kinwall calendar. An event Kinwall can't change has no **Edit**, so **Make it a health visit** is on its sheet instead, under the notes.
-
-* **Date and time**: the event's. An all-day event gives a visit with no time.
-* **Whose visit**: the event's person when it has exactly one; otherwise pick one (or Family).
-* **Type**: guessed from the title. "Dentist" or "dental" is Dentist; "vaccine", "shot" or "flu" is Vaccine; "checkup", "physical" or "well visit" is Checkup; "sick" or "urgent care" is Sick visit; "Dr." or a specialist ("dermatologist", "allergy", "therapy"…) is Specialist; anything else is Other. Change it before you save.
-* **Reason**: the event's title. **Doctor or office**: its location. **Notes**: its notes.
-
-The visit and the event stay linked. The event's sheet then shows **Health visit: Checkup · Maya**, which opens the visit, and the visit shows **Open on the calendar**. The link is kept with the visit, encrypted like the rest of it; nothing about the visit is written to the event, so nothing syncs back to Google or Outlook. If the event moves later, the visit keeps its own date.
-
-**Add from the calendar**, near the top of the Health tab, lists the last month's and the next three months' events that look like a visit (the same words as above) and aren't one yet. Pick one to open the same filled-in form. For an event with any other title, open it on the calendar and use **Make it a health visit**.
-
-When [medication reminders](medications.md) are on, the Health tab also has **💊 Medicines**: each person's medicines, where parents add and change them, **Show medicine names on shared screens**, and **Delete all medication data**.
-
-### Health stays off the wall
-
-Health stays on phones and computers, never on the wall screen:
-
-* A paired wall display (a display key) doesn't show the Health tab.
-* The server refuses health entries to display keys: listing them, opening one, adding one or editing one answers **403**, and a list without a kind leaves health out. This holds for the REST API and the MCP tools, whatever app is asking.
-* Webhooks (`tracker.changed`) carry only the entry's id and kind, never its fields.
-* Connected apps don't see health entries unless a parent allows it in **Settings → Access → Connected apps**. See [MCP server](../integrations/mcp.md#health-entries).
-* Health entries are encrypted in the database (the reason, the office, notes and measurements), and never written to the server logs. See [Privacy](../your-data/privacy.md#health-entries).
-
-Keep in mind that a visit you add to the calendar is a normal event, and the calendar is on the wall.
-
 ## Who can do what
 
 | | Admin (phones, computers) | Kid's own device | Wall display |
 |---|---|---|---|
 | Reading and Memories | See, add, edit, delete | See all; add, edit and delete their own; add and edit the family's | See, add, edit (no delete) |
-| Health | See, add, edit, delete | Nothing | Nothing |
 
 On a kid's own device, **Whose book?** (or memory) offers only the kid and **Family**, and someone else's entry opens read-only.
 
@@ -124,7 +90,7 @@ Removing a family member keeps their tracker entries under their name, for examp
 
 ## Turning it off
 
-A parent can turn off **Reading**, **Memories** and **Health** one at a time under **Trackers** in **Settings → General** (tap **Change** under **Features**). A tracker that's off has no tab (a link to it opens the first one that's on), and Reading off also drops the reading line from a person's day. The **Trackers** tab goes when all three are off. The entries are kept and the API keeps answering. See [Features](../settings/general.md#features).
+A parent can turn off **Reading** and **Memories** under **Trackers** in **Settings → General → Features**. Turning off Reading also removes Library and the reading line from a person’s day. A link to a tab that’s off opens the first one that’s on. The **Trackers** menu entry goes away when both switches are off. The entries are kept and the API keeps answering. See [Features](../settings/general.md#features).
 
 ## API and MCP
 

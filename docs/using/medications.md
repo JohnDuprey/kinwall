@@ -4,11 +4,11 @@ Medication reminders help the family remember each person's medicines: a reminde
 
 ## Turn it on
 
-Medication reminders are part of the Health tracker. On a parent's device: **Settings → General → Features → Change**, then under **Health**, turn on **Medication reminders**. The first time, Kinwall says what it keeps and who sees it, and you tap **Turn on**. Turning it off, or turning off the Health tracker, hides everything again and stops reminders; what you saved is kept. See [Features](../settings/general.md#features).
+Medication reminders are part of [Health](health.md). On a parent's device: **Settings → General → Features → Change**, then under **Health**, turn on **Medication reminders**. The first time, Kinwall says what it keeps and who sees it, and you tap **Turn on**. Turning it off, or turning off Health, hides everything again and stops reminders; what you saved is kept. See [Features](../settings/general.md#features).
 
 ## Add a medicine
 
-On a parent's device, open **Trackers → Health → Medicines**, then **Open medicines** for the person. Health shows counts without medicine names. On their medicines page, choose **Medicines → + Add medicine** (or use **+ Add medicine** in the empty state). The Health tab shows while medication reminders are on, even if the Health tracker itself is off.
+On a parent's device, open **Health → Medicines**, then **Open medicines** for the person. Health shows counts without medicine names. On their medicines page, choose **Medicines → + Add medicine** (or use **+ Add medicine** in the empty state). Turn on both Health and medication reminders in **Settings → General → Features** to see Medicines in Health.
 
 * **Medicine**: a name the family knows it by, like "Allergy medicine". There's no place for what it's for, and no need for one.
 * **Dose** (optional): free text, like "1 tablet" or "5 mg".
@@ -48,7 +48,7 @@ The card stays until the dose is marked, or until its late window closes: 3 hour
 
 In the phone app, a successful **Taken**, **Skip** or **Snooze** immediately updates the dose's Lock Screen activity, even while the card shows its short confirmation. Taken or Skip also clears that dose's scheduled and displayed local alerts in app builds that support this update. A failed save keeps the dose and its reminder. With working Apple push, marking a dose Taken or Skip on any device also clears that dose’s Live Activities on every device subscribed to it, including foreground-started iPhone activities. Without push, changes from another device depend on a refresh.
 
-On a shared wall screen the card says **Meds** instead of the medicine's name, unless the family turns on **Show medicine names on shared screens** (in **Trackers → Health → Medicines → Medicine privacy and settings**). Anyone at the wall can mark a dose, since many families give medicines in the kitchen.
+On a shared wall screen the card says **Meds** instead of the medicine's name, unless the family turns on **Show medicine names on shared screens** (in **Health → Medicines → Medicine privacy and settings**). Anyone at the wall can mark a dose, since many families give medicines in the kitchen.
 
 ### On the Lock Screen
 
@@ -79,7 +79,7 @@ Each reminder is sent once per dose (and once per snooze and follow-up), even if
 
 ## A person's medicines page
 
-Open it with **Open medicines** on their [profile](profiles.md) or in **Trackers → Health**. The **‹** button at the top goes back to Health (on a person's own device, to their profile). Parents can switch people with **Whose medicines**. A person's own device shows only their own medicines.
+Open it with **Open medicines** on their [profile](profiles.md) or in [**Health**](health.md). The **‹** button at the top goes back to Health (on a person's own device, to their profile). Parents can switch people with **Whose medicines**. A person's own device shows only their own medicines.
 
 The page has three views:
 
@@ -104,7 +104,7 @@ It opens on the person's own device and on parents' devices, and both can catch 
 
 ## Refills
 
-Each medicine can say where and how to ask for a refill. Set it up from a parent's device: **Trackers → Health → Open medicines → Medicines → Edit schedule**, then expand **Refill details (optional)**.
+Each medicine can say where and how to ask for a refill. Set it up from a parent's device: **Health → Open medicines → Medicines → Edit schedule**, then expand **Refill details (optional)**.
 
 * **Ask for refills at**: who to ask, picked from your [contacts](contacts.md): doctors' offices and pharmacies first (contacts in the **Medical** category, or with a doctor or pharmacy as their relationship), then **Other contacts**. Or **Add a contact…** to make one right there, and **Edit contact** to change the one picked. Several medicines can share a contact, so you set up an office once. On the refill card it shows with:
   * its **phone numbers**, each with its [phone menu](contacts.md#phone-menus) if it has one, so **Call** gets you through "press 2 for prescriptions" for you,

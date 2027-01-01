@@ -7,7 +7,7 @@ import { useApp } from './AppContext.tsx'
 import { api, ApiError, MOCK, stripHtmlToText } from './api.ts'
 import { linkAnswer } from './mealLink.ts'
 import type { CalendarEntry, Category, EventInstance, List, ListItem } from './types.ts'
-import { REMINDER_OPTIONS, reminderLabel, trackerKinds } from './types.ts'
+import { REMINDER_OPTIONS, reminderLabel } from './types.ts'
 import { allDayLastDay, dateKey, minutesSinceMidnight, zonedDayKey } from './date.ts'
 import { formatTime } from './timeFormat.ts'
 import { inkFor } from './color.ts'
@@ -670,7 +670,6 @@ export default function CalendarView({ place }: { place: 'home' | 'calendar' }) 
           categories={categories}
           onClose={() => setEditState(null)}
           onSave={saveEvent}
-          parent={parentDevice}
         />
       )}
       {checkInMember && <SnapshotSheet member={checkInMember} toCheckIn={morningCheckIn ? 'morning' : true} onClose={() => setCheckIn(null)} />}
@@ -1150,7 +1149,8 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
   onSaveTravel: (travelMinutes: number | null, remindBeforeLeave: boolean) => void
   parent: boolean; onHide: (scope: 'occurrence' | 'series') => void; onUnhide: () => void; onHideLike: (filter: CalendarFilter) => void
 }) {
-  const { settings } = useApp()
+  const { settings, healthDevice } = useApp()
+  const healthAvailable = healthDevice && settings.features.trackersHealth
   const [hiding, setHiding] = useState(false) // Hide…'s choices are open
   // Recurring synced events don't save a member-chip change immediately - the chips stay
   // "pending" until the user picks This event / All events in the series (see the scope-choice
@@ -1276,7 +1276,7 @@ function EventDetailSheet({ event, members, categories, calendars, canEdit, tz, 
         {settings.features.outings !== false && <EventOuting eventId={event.id} />}
         {/* Health never on a wall or a kid's device: parents' and grown-ups' own devices only (the server refuses the rest).
             Its linked visit shows here; "Make it a health visit" is in the edit sheet, or here when there's none. */}
-        {parent && trackerKinds(settings).includes('health') && calendarEntry?.kind !== 'village' && <EventHealthVisit event={event} show={canEdit && !event.readOnly ? 'visit' : 'both'} />}
+        {healthAvailable && calendarEntry?.kind !== 'village' && <EventHealthVisit event={event} show={canEdit && !event.readOnly ? 'visit' : 'both'} />}
         {/* "+ Add to-do" and "+ Add note" share a row while both are empty; each with something in it
             takes the full width with its heading. */}
         {/* Other families' answers and comments: parents' devices only (the server refuses the rest). */}
@@ -1474,10 +1474,8 @@ function TravelFields({ minutes, savedMinutes, remind, onChange }: { minutes: nu
   )
 }
 
-export function EventEditSheet({ event, prefill, shared, calendars, offerNewLocal, members, categories, onClose, onSave, parent }: {
+export function EventEditSheet({ event, prefill, shared, calendars, offerNewLocal, members, categories, onClose, onSave }: {
   event: EventInstance | null; prefill?: Partial<EventInstance>; calendars: CalendarEntry[]; offerNewLocal: boolean
-  /** A parent's or grown-up's own device: a saved event can be made a health visit (with Health on). */
-  parent?: boolean
   /** Opened from a share (a flyer or invite): Save to Outings sits beside Add event, with what the flyer said. */
   shared?: OutingExtras
   members: { id: string; name: string; color: string; avatar: string; helper?: boolean }[]; categories: Category[]
@@ -1551,7 +1549,8 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
   const toggleMember = (id: string) => setMemberIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
 
   // Save to Outings (a shared flyer): the sheet's fields plus what the flyer said about cost, tickets and ages.
-  const { settings: appSettings, toast } = useApp()
+  const { settings: appSettings, healthDevice, toast } = useApp()
+  const healthAvailable = healthDevice && appSettings.features.trackersHealth
   const outingsOn = appSettings.features.outings !== false
   const [savingOuting, setSavingOuting] = useState(false)
   const saveToOutings = async () => {
@@ -1730,7 +1729,7 @@ export function EventEditSheet({ event, prefill, shared, calendars, offerNewLoca
         )}
       </div>
       </details>
-      {event && parent && trackerKinds(appSettings).includes('health') && <EventHealthVisit event={event} show="make" />}
+      {event && healthAvailable && <EventHealthVisit event={event} show="make" />}
     </Sheet>
   )
 }

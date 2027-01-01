@@ -5,6 +5,7 @@ import { holdAwake } from './wakeLock.ts'
 import { Suspense, lazy, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { navRailFit } from './navRailFit.ts'
 import { hashPath } from './hashQuery.ts'
+import { healthAccess, healthHref, healthRedirect, isHealthLink, medicinesNavTab, type HealthAccess } from './healthNavigation.ts'
 import { encode } from 'uqr'
 import { inAppShareHash, shareCodeOfHash } from './shareLink.ts'
 import { incomingVillageInvite, isVillageInvitePage } from './villageInvite.ts'
@@ -13,7 +14,7 @@ import { dayStartDue } from './medications.ts'
 import { AppContext, useApp, type ToastAction } from './AppContext.tsx'
 import type { Category, Member, Settings } from './types.ts'
 import { rewardsOn, trackerKinds } from './types.ts'
-import { BookIcon, CalendarIcon, MoreIcon, BrushIcon, HomeIcon, ChoreIcon, CloudOffIcon, GiftIcon, ListIcon, MealIcon, MoonIcon, PersonIcon, SettingsIcon, TicketIcon, WrenchIcon, SchoolIcon, LuggageIcon } from './icons.tsx'
+import { BookIcon, HeartIcon, CalendarIcon, MoreIcon, BrushIcon, HomeIcon, ChoreIcon, CloudOffIcon, GiftIcon, ListIcon, MealIcon, MoonIcon, PersonIcon, SettingsIcon, TicketIcon, WrenchIcon, SchoolIcon, LuggageIcon } from './icons.tsx'
 import CalendarView from './Calendar.tsx'
 import Chores from './Chores.tsx'
 import Contacts from './Contacts.tsx'
@@ -84,6 +85,7 @@ const screenLoaders = {
   Journal: () => import('./Journal.tsx'),
   Insights: () => import('./Insights.tsx'),
   Medications: () => import('./Medications.tsx'),
+  Health: () => import('./Health.tsx'),
   Trips: () => import('./Trips.tsx'),
   Away: () => import('./Away.tsx'),
 }
@@ -103,6 +105,7 @@ const Profile = lazy(screenLoaders.Profile)
 const Journal = lazy(screenLoaders.Journal)
 const Insights = lazy(screenLoaders.Insights)
 const Medications = lazy(screenLoaders.Medications)
+const Health = lazy(screenLoaders.Health)
 
 /** A translated sentence with React nodes (bold names) for its {placeholders}. */
 
@@ -118,6 +121,7 @@ const NAV_ITEMS = [
   { key: 'trips', href: '#/trips', label: msg('Trips'), Icon: LuggageIcon },
   { key: 'school', href: '#/school', label: msg('School'), Icon: SchoolIcon },
   { key: 'trackers', href: '#/trackers', label: msg('Trackers'), Icon: BookIcon },
+  { key: 'health', href: healthHref(), label: msg('Health'), Icon: HeartIcon },
   { key: 'activities', href: '#/activities', label: msg('Activities'), Icon: BrushIcon },
   // After the everyday views, so a phone's bottom bar keeps its four and Rewards sits under More.
   { key: 'rewards', href: '#/rewards', label: msg('Rewards'), Icon: GiftIcon },
@@ -125,7 +129,7 @@ const NAV_ITEMS = [
 ] as const
 
 /** The nav's "nooks": areas of their own with several parts inside. Only a heading in the phone's More list. */
-const NOOKS = new Set(['meals', 'outings', 'upkeep', 'trips', 'school', 'trackers', 'activities'])
+const NOOKS = new Set(['meals', 'outings', 'upkeep', 'trips', 'school', 'trackers', 'health', 'activities'])
 
 type NavItem = { key: string; href: string; label: string; Icon: (p: object) => ReactNode }
 
@@ -134,8 +138,8 @@ type NavItem = { key: string; href: string; label: string; Icon: (p: object) => 
  * and points. A display with Lock view loses Home or Calendar (calendarViews.ts lockedOut). A
  * member's own device gets "Me" (their profile): after Chores on a kid's device (`kid`), so it stays
  * on a phone's bottom bar, after Lists on a grown-up's (meSlot), and "Journal" while check-ins are on. */
-function navItems(s: Settings, me?: Member | null, plugins = false, lock?: LockedView, kid = false): NavItem[] {
-  const items: NavItem[] = NAV_ITEMS.filter(i => !lockedOut(i.key, lock)).filter(i => i.key === 'chores' ? s.features.chores : i.key === 'rewards' ? rewardsOn(s) : i.key === 'lists' ? s.features.lists : i.key === 'contacts' ? s.features.contacts : i.key === 'meals' ? s.features.meals : i.key === 'outings' ? s.features.outings !== false : i.key === 'upkeep' ? s.features.upkeep !== false : i.key === 'trips' ? !!s.features.trips : i.key === 'school' ? !!s.features.school : i.key === 'trackers' ? trackerKinds(s).length > 0 : i.key === 'activities' ? shownActivities(s).length > 0 || plugins : true)
+function navItems(s: Settings, me?: Member | null, plugins = false, lock?: LockedView, kid = false, health: HealthAccess = 'unavailable'): NavItem[] {
+  const items: NavItem[] = NAV_ITEMS.filter(i => !lockedOut(i.key, lock)).filter(i => i.key === 'chores' ? s.features.chores : i.key === 'rewards' ? rewardsOn(s) : i.key === 'lists' ? s.features.lists : i.key === 'contacts' ? s.features.contacts : i.key === 'meals' ? s.features.meals : i.key === 'outings' ? s.features.outings !== false : i.key === 'upkeep' ? s.features.upkeep !== false : i.key === 'trips' ? !!s.features.trips : i.key === 'school' ? !!s.features.school : i.key === 'trackers' ? trackerKinds(s).length > 0 : i.key === 'health' ? health === 'available' : i.key === 'activities' ? shownActivities(s).length > 0 || plugins : true)
   if (me) items.splice(meSlot(items.map(i => i.key), kid), 0, { key: 'profile', href: `#/profile/${me.id}`, label: msg('Me'), Icon: () => me.picture ? <Face m={me} className="nav-me nav-me-pic" aria-hidden="true" /> : <span className="nav-me" aria-hidden="true">{me.avatar || me.name[0]}</span> })
   // Their journal, just before Settings: on a phone it sits under More, so the everyday tabs keep their place.
   if (me && s.features.checkIns) items.splice(items.findIndex(i => i.key === 'settings'), 0, { key: 'journal', href: `#/journal/${me.id}`, label: msg('Journal'), Icon: () => <span className="nav-me" aria-hidden="true">📓</span> })
@@ -244,17 +248,17 @@ function Nav({ tab, mode, items, toApprove = 0, rewardRequests = 0 }: { tab: str
 const IDLE_MS = 2 * 60 * 1000
 export const IDLE_RESET_EVENT = 'kinwall:idle-reset'
 
-function useHashTab() {
-  const [tab, setTab] = useState(() => (location.hash.replace('#/', '').split('?')[0] || 'home'))
+function useHash() {
+  const [hash, setHash] = useState(() => location.hash)
   useEffect(() => {
     const onHash = () => {
-      setTab(location.hash.replace('#/', '').split('?')[0] || 'home')
+      setHash(location.hash)
       if (!incomingVillageInvite(location.hash) && !isVillageInvitePage(location.hash)) tellAppHere()
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  return tab
+  return hash
 }
 
 /** Recipe links in the app (shareLink.ts): #/r/{code} opens that recipe when it's one of the family's,
@@ -1318,7 +1322,8 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // The key stopped working (revoked, or the app's sign-in lapsed while it slept). Inside the app,
   // the app takes it from here: it refreshes and reloads, or shows its own sign-in screen.
   const [rejected, setRejected] = useState(false)
-  const tab = useHashTab()
+  const hash = useHash()
+  const tab = hashPath(hash).replace('#/', '') || 'home'
   // The Settings panel can remount when the signed-in family’s language loads.
   const [inviteDraft, setInviteDraft] = useState<string | null>(null)
   useEffect(() => { if (tab !== 'settings' || !hasKey) setInviteDraft(null) }, [tab, hasKey])
@@ -1331,6 +1336,9 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   useShareLinks(hasKey)
   const device = useDeviceAppearance()
   const wall = isWallScreen(scope, device)
+  const healthDevice = healthAccess(true, scope, wall)
+  const health = settings?.features.trackersHealth ? healthDevice : 'unavailable'
+  const healthRoute = isHealthLink(hash)
   // A parent's own phone (not a wall screen or a kid's device) runs compact by default (density.ts).
   const shortLandscape = useMediaQuery(SHORT_LANDSCAPE)
   const parentPhone = parentDevice && !wall && (isPhone || shortLandscape)
@@ -1531,13 +1539,18 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
     if (!hasKey || builtInActivities) return
     api.getPlugins().then(l => setPluginsOn(l.some(p => p.enabled))).catch(() => { /* keep what we knew */ })
   }, [hasKey, builtInActivities, pollTick, manualTick])
-  const redirect = settings && featureRedirect(settings, section, sub, pluginsOn, lockView)
+  const redirect = settings && (
+    healthRoute ? healthRedirect(hash, health, restingHash(lockView))
+      : section === 'medications' && wall && sharedWall ? restingHash(lockView)
+      : featureRedirect(settings, section, sub, pluginsOn, lockView)
+  )
   useEffect(() => {
     if (!redirect) return
+    if (healthRoute && health === 'unavailable' && settings?.features.trackersHealth) setToastMsg({ msg: t('Health is only on grown-ups’ phones and computers.'), persist: false })
     if (incomingVillageInvite(location.hash)) setToastMsg({ msg: t('Open this invite on a parent’s device.'), persist: true })
     location.replace(redirect)
-  }, [redirect])
-  const nav = settings ? navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId) : []
+  }, [redirect, health, healthRoute, settings?.features.trackersHealth])
+  const nav = settings ? navItems(settings, members.find(m => m.id === meMemberId), !!pluginsOn, lockView, !parentDevice && !!meMemberId, health) : []
   // Where this screen opens and rests (This screen → Open Kinwall to; Lock view wins), else Home.
   const startTo = settings ? startHash(device.startPage, lockView, nav, settings.features.newscast !== false) : restingHash(lockView)
   useEffect(() => { startRef.current = startTo }, [startTo])
@@ -1547,14 +1560,14 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
   // screen stays up until then, so Home doesn't flash first.
   const [opening, setOpening] = useState(() => namesNoPage(location.hash) && !!device.startPage)
   useEffect(() => { const done = () => setOpening(false); window.addEventListener('hashchange', done); return () => window.removeEventListener('hashchange', done) }, [])
-  // Me waits for whose device this is, and Activities for whether an added one is on; if either
-  // doesn't answer within a few seconds (offline), Home.
+  // Wait for identity for Me and Health, and for added activities if needed. Fall back to Home if they don't answer.
   const loaded = opening && !!settings && membersLoaded
-  const known = (device.startPage !== 'profile' || !!identity) && (device.startPage !== 'activities' || builtInActivities || pluginsOn !== null)
+  const waitsForHealth = health === 'pending' && (device.startPage === 'health' || (device.startPage === 'trackers' && !!settings && trackerKinds(settings).length === 0))
+  const known = !waitsForHealth && (device.startPage !== 'profile' || !!identity) && (device.startPage !== 'activities' || builtInActivities || pluginsOn !== null)
   const opensTo = loaded && known ? startTo : null
   useEffect(() => { if (!opensTo) return; if (opensTo === '#/home') setOpening(false); else location.replace(opensTo) }, [opensTo])
   useEffect(() => { if (!loaded) return; const id = setTimeout(() => setOpening(false), 4000); return () => clearTimeout(id) }, [loaded])
-  const tabLabel = tm(section === 'routine' ? msg('Free time') : section === 'profile' ? msg('Profile') : section === 'journal' ? msg('Journal') : section === 'insights' ? msg('Insights') : section === 'medications' ? msg('Medicines') : section === 'away' ? msg('Away days') : section === 'wrapped' ? msg('Kinwall Wrapped') : section === 'activities' && sub === 'paint' ? msg('Paint') : section === 'activities' && sub === 'stickers' ? msg('Sticker book') : section === 'activities' && sub === 'photos' ? msg('Photos') : NAV_ITEMS.find(i => i.key === section)?.label ?? msg('Home'))
+  const tabLabel = tm(section === 'routine' ? msg('Free time') : section === 'profile' ? msg('Profile') : section === 'journal' ? msg('Journal') : section === 'insights' ? msg('Insights') : section === 'health' && health !== 'available' ? msg('Home') : section === 'medications' ? msg('Medicines') : section === 'away' ? msg('Away days') : section === 'wrapped' ? msg('Kinwall Wrapped') : section === 'activities' && sub === 'paint' ? msg('Paint') : section === 'activities' && sub === 'stickers' ? msg('Sticker book') : section === 'activities' && sub === 'photos' ? msg('Photos') : NAV_ITEMS.find(i => i.key === section)?.label ?? msg('Home'))
   const inApp = hasKey && !!settings && !wizardActive && (section === 'routine' || section === 'profile' || section === 'journal' || section === 'insights' || section === 'medications' || section === 'away' || section === 'wrapped' || NAV_ITEMS.some(i => i.key === section))
   // "Chores · Our Family": the family, not the product, is what tells tabs and home-screen icons apart.
   const familyName = settings?.familyName?.trim()
@@ -1605,11 +1618,11 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
 
   // "Me" is lit on their own profile only, not while looking at someone else's. Pages with no nav
   // item of their own light the one their back button goes to: Away days → Chores, someone's
-  // insights → their profile (Me when it's theirs), medicines → Health (Trackers) on a grown-up's device.
+  // insights → their profile (Me when it's theirs), medicines → Health on a grown-up's device.
   const navTab = (section === 'profile' || section === 'journal' || section === 'insights') && sub !== meMemberId ? ''
     : section === 'insights' ? 'profile'
     : section === 'away' ? 'chores'
-    : section === 'medications' ? (parentDevice ? 'trackers' : sub === meMemberId ? 'profile' : '')
+    : section === 'medications' ? medicinesNavTab(health, sub, meMemberId)
     : section
   return (
     <AppContext.Provider value={{
@@ -1618,7 +1631,8 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
       // A helper's own device: them and the kids they look after, never things for everyone (family.ts).
       focusMemberId: focusMember?.id ?? null, focusShowsShared: !device.focusHideShared && !helperView, focusLocked: ownerLocks, meMemberId, parentDevice, parentPhone,
       shownMemberIds, helperDevice,
-      wallScreen: wall && (device.wallScreen || device.cast || !owner || owner === 'shared'),
+      wallScreen: wall && sharedWall,
+      healthDevice: healthDevice === 'available',
       nav,
       refreshTick: pollTick + manualTick,
       reloadCore: () => setManualTick(t => t + 1),
@@ -1634,7 +1648,7 @@ function AppRoutes({ urlKey }: { urlKey: string | null }) {
             <h1 className="sr-only">{tabLabel}</h1>
             {section === 'home' && <WrappedBanner />}
             <Suspense key={section} fallback={<ScreenLoading />}>
-              {redirect ? null : section === 'wrapped' ? <WrappedPage memberId={sub} /> : section === 'routine' ? <RoutineMode /> : section === 'profile' ? <Profile memberId={sub} /> : section === 'journal' ? <Journal memberId={sub} /> : section === 'insights' ? <Insights memberId={sub} /> : section === 'medications' ? <Medications memberId={sub} /> : section === 'activities' ? <Activities sub={sub} rest={rest} /> : section === 'rewards' ? <Rewards memberId={sub} /> : section === 'meals' ? <Meals /> : section === 'outings' ? <Outings /> : section === 'upkeep' ? <Upkeep /> : section === 'trips' ? <Trips /> : section === 'away' ? <Away /> : section === 'school' ? <School /> : tab === 'chores' ? <Chores /> : section === 'lists' ? <Lists /> : section === 'contacts' ? <Contacts /> : section === 'trackers' ? <Trackers sub={sub} /> : tab === 'settings' ? <SettingsView inviteDraft={inviteDraft} setInviteDraft={setInviteDraft} /> : section === 'calendar' ? <CalendarView key="calendar" place="calendar" /> : <CalendarView key="home" place="home" />}
+              {redirect ? null : healthRoute ? (health === 'available' ? <Health /> : <ScreenLoading />) : section === 'wrapped' ? <WrappedPage memberId={sub} /> : section === 'routine' ? <RoutineMode /> : section === 'profile' ? <Profile memberId={sub} /> : section === 'journal' ? <Journal memberId={sub} /> : section === 'insights' ? <Insights memberId={sub} /> : section === 'medications' ? (identity ? <Medications memberId={sub} /> : <ScreenLoading />) : section === 'activities' ? <Activities sub={sub} rest={rest} /> : section === 'rewards' ? <Rewards memberId={sub} /> : section === 'meals' ? <Meals /> : section === 'outings' ? <Outings /> : section === 'upkeep' ? <Upkeep /> : section === 'trips' ? <Trips /> : section === 'away' ? <Away /> : section === 'school' ? <School /> : tab === 'chores' ? <Chores /> : section === 'lists' ? <Lists /> : section === 'contacts' ? <Contacts /> : section === 'trackers' ? <Trackers sub={sub} /> : tab === 'settings' ? <SettingsView inviteDraft={inviteDraft} setInviteDraft={setInviteDraft} /> : section === 'calendar' ? <CalendarView key="calendar" place="calendar" /> : <CalendarView key="home" place="home" />}
             </Suspense>
           </main>
           {navMode === 'bottom' && <Nav tab={navTab} mode={navMode} items={nav} toApprove={toApprove} rewardRequests={rewardRequests} />}

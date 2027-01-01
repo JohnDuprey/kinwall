@@ -1,9 +1,9 @@
 // Whose entries a tracker shows (Trackers.tsx). Pure, so web/test/trackerPerson.test.ts covers it.
 
-/** Trackers → Health's own person switcher, per device: '' is everyone. */
+/** Health's own person switcher, per device: '' is everyone. */
 export const HEALTH_PERSON_KEY = 'kinwall.healthPerson'
 
-/** Who the Health tab starts on: the header's member filter when it's set, else this device's last pick. */
+/** Who the Health page starts on: the header's member filter when it's set, else this device's last pick. */
 export const startPerson = (header: string | null, saved: string | null): string | null => header || saved || null
 
 /** The pick while that person is still in the family, else everyone (null). */
