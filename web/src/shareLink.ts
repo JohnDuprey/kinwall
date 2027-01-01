@@ -3,7 +3,7 @@
 
 /** The routes this web app has beyond its tabs, space-separated. The Kinwall phone app reads
  * <html data-routes> before handing off an invite or opening #/r/ on an older web app. */
-export const ROUTES = 'r village-invite'
+export const ROUTES = 'r village-invite stay-link'
 
 /** What follows #/r/ (decoded), or null. */
 export function shareCodeOfHash(hash: string): string | null {

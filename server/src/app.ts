@@ -98,6 +98,7 @@ import { outingFeedsRoutes } from './routes/outing-feeds.ts';
 import { mediaRoutes } from './routes/media.ts';
 import { shareRoutes } from './routes/share.ts';
 import { villageRoutes } from './routes/village.ts';
+import { stayLinkRoutes } from './routes/stay-links.ts';
 import { handleMcp } from './mcp.ts';
 
 // Keep in sync with web/public/_headers (Workers serves the UI with that file; Node/Docker with this).
@@ -274,6 +275,7 @@ export function createApp() {
   app.route('/', ourWeekRoutes);
   app.route('/', questionsRoutes);
   app.route('/', pollsRoutes);
+  app.route('/', stayLinkRoutes);
   app.route('/', travelRoutes);
   app.route('/', awayRoutes);
   app.route('/', announcementsRoutes);

@@ -30,6 +30,7 @@
 // repeats in) and place (never its notes,
 // people or anything else), each family's answer, and comments; for a shared trip, what village-trips.ts
 // lists. Never members, kids, calendars or health data.
+import { replyToStayLink, stayLinkWithin, StayLinkReply, StayLinkRequest } from './stay-links.ts';
 import { encodeVillageInviteName, okName } from './village-invite-link.ts';
 export { MAX_NAME, okName } from './village-invite-link.ts';
 import { z } from '@hono/zod-openapi';
@@ -173,13 +174,13 @@ async function linkOfToken(env: Env, auth: string | null): Promise<LinkRow | nul
 }
 
 /** POSTs JSON to another family's server, with our token for it when we have one. */
-async function post(env: Env, url: string, path: string, body: Record<string, unknown>, token?: string): Promise<Response> {
+async function post(env: Env, url: string, path: string, body: Record<string, unknown>, token?: string, timeout = TIMEOUT_MS): Promise<Response> {
   return outboundFetch(env, privatePeers(env))(url + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: JSON.stringify(body),
     redirect: 'manual',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   });
 }
 const tokenFor = (env: Env, link: Pick<LinkRow, 'id' | 'their_token'>) => (link.their_token ? decrypt(env, link.their_token, `village:${link.id}`) : Promise.resolve(null));
@@ -1221,3 +1222,58 @@ export async function ownEventChanged(env: Env, ctx: WaitCtx | undefined, eventI
 }
 
 export { rsvpMessage, commentMessage, asSent };
+
+// Stay links use request/reply on the same inbox and credentials. The hub can relay without a
+// copy of the trip. Both relay legs use current links, and the final reply must come from its signer.
+export async function onVillageGroupLink(env: Env, groupId: string, family: string) {
+  if (!isPeerUrl(env, family) || await originHidden(env, groupId, family) || await groupPending(env, groupId)) return null;
+  const group = await env.DB.prepare('SELECT * FROM village_groups WHERE id = ?').bind(groupId).first<GroupRow>();
+  if (!group || !(JSON.parse(group.families) as Family[]).some(f => f.url === family)) return null;
+  return group.hub
+    ? env.DB.prepare("SELECT * FROM village_links WHERE id = ? AND status = 'linked'").bind(group.hub).first<LinkRow>()
+    : env.DB.prepare("SELECT l.* FROM village_links l JOIN village_group_links g ON g.link_id = l.id WHERE g.group_id = ? AND l.url = ? AND l.status = 'linked'").bind(groupId, family).first<LinkRow>();
+}
+
+async function askStayPeer(env: Env, via: LinkRow, m: StayLinkRequest) {
+  const token = await tokenFor(env, via);
+  if (!token) return null;
+  try {
+    const res = await post(env, via.url, '/api/village/inbox', m, token, 2500);
+    const bytes = await readCapped(res, 4096);
+    if (!res.ok || !bytes) return null;
+    const parsed = StayLinkReply.safeParse(JSON.parse(new TextDecoder().decode(bytes)));
+    const r = parsed.data;
+    return r && r.nonce === m.nonce && r.from === m.toFamily && r.toFamily === m.from &&
+      await signedBy(env, r, r.from, via.id) === true ? r : null;
+  } catch { return null; }
+}
+
+export async function stayLinkExchange(env: Env, groupId: string, toFamily: string, query: StayLinkRequest['query']) {
+  const from = selfUrl(env);
+  const via = from && await onVillageGroupLink(env, groupId, toFamily);
+  if (!from || !via) return null;
+  const message = await signMessage(env, { type: 'trip.stay-link' as const, groupId, from, toFamily, nonce: crypto.randomUUID(), expires: Date.now() + 30_000, query });
+  return (await askStayPeer(env, via, message))?.result ?? null;
+}
+
+export async function receiveStayLink(env: Env, body: unknown, auth: string | null) {
+  const link = await linkOfToken(env, auth);
+  if (!link || link.status !== 'linked' || !(await checkRate(env.DB, `village-stay-link:${link.id}`, 240, 3600_000))) return null;
+  const { data: m } = StayLinkRequest.safeParse(body);
+  const me = selfUrl(env), now = Date.now();
+  if (!m || !me || m.from === me || m.from === m.toFamily || m.expires < now || m.expires > now + 60_000) return null;
+  // The request must come directly from its signer, or via the hub for that signer.
+  const via = await onVillageGroupLink(env, m.groupId, m.from);
+  if (via?.id !== link.id || await signedBy(env, m, m.from, link.id) !== true ||
+      (await onVillageGroupLink(env, m.groupId, m.from))?.id !== link.id) return null;
+  return stayLinkWithin(async () => {
+    if (m.toFamily !== me) {
+      const group = await env.DB.prepare('SELECT hub FROM village_groups WHERE id = ?').bind(m.groupId).first<{ hub: string | null }>();
+      if (group?.hub !== null) return null;
+      const next = await onVillageGroupLink(env, m.groupId, m.toFamily);
+      return next ? askStayPeer(env, next, m) : null;
+    }
+    const result = await replyToStayLink(env, m);
+    return result && signMessage(env, { type: 'trip.stay-link.reply' as const, from: me, toFamily: m.from, nonce: m.nonce, result });
+  }, 2000);
+}

@@ -5483,7 +5483,6 @@
   "Security key": "Clé de sécurité",
   "See {name}'s rewards": "Voir les récompenses de {name}",
   "See all outings": "Voir toutes les sorties",
-  "See all places": "Voir tous les lieux",
   "See it as {name}": "Voir comme {name}",
   "See the photos in albums you choose": "Voir les photos des albums choisis",
   "See your name and email": "Voir ton nom et ton e-mail",
@@ -7532,5 +7531,11 @@
   "Village invite · Kinwall": "Invitation au Village · Kinwall",
   "You can also copy the invite and paste it into Village on your Kinwall.": "Vous pouvez aussi copier l’invitation et la coller dans le Village sur votre Kinwall.",
   "You’ve been invited to link families on Kinwall.": "Vous avez reçu une invitation à relier vos familles sur Kinwall.",
-  "Your Kinwall address": "Votre adresse Kinwall"
+  "Your Kinwall address": "Votre adresse Kinwall",
+  "Only your family can open this link.": "Seule ta famille peut ouvrir ce lien.",
+  "Place to stay": "Hébergement",
+  "Share a place to stay": "Partager un hébergement",
+  "Sign in here": "Se connecter ici",
+  "This link can’t be opened here.": "Ce lien ne peut pas être ouvert ici.",
+  "Your family and families on this shared trip can open this link.": "Ta famille et les familles de ce voyage partagé peuvent ouvrir ce lien."
 }

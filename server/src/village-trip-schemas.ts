@@ -22,7 +22,7 @@ const days = (from: string | null, to: string | null) => !from || !to || (to >= 
 
 export const SharedStopSchema = z.object({ id, label: z.string().trim().min(1).max(200), town: short, timezone: zone, arriveDate: day, leaveDate: day });
 // "Where we're staying": the chosen stay's name, its area and the nights.
-export const SharedStaySchema = z.object({ id, name: z.string().trim().min(1).max(200), area: short, checkIn: day, checkOut: day }).refine((s) => days(s.checkIn, s.checkOut));
+export const SharedStaySchema = z.object({ id, optionId: id.optional(), name: z.string().trim().min(1).max(200), area: short, checkIn: day, checkOut: day }).refine((s) => days(s.checkIn, s.checkOut));
 // "Our travel times": the kind, from and to, the times, and the carrier and number.
 export const SharedLegSchema = z.object({
   id, mode: z.enum(['flight', 'drive', 'train', 'bus', 'ferry', 'rental', 'other']), from: short, to: short,

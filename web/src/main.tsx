@@ -14,6 +14,7 @@ import { watchKeyboard } from './keyboard.ts'
 import { watchIsland } from './safeArea.ts'
 import { isLang, setLang, startLang, t } from './i18n.ts'
 import { ROUTES } from './shareLink.ts'
+import { isOpenStay, isStayLinkPage } from './stayLink.ts'
 import { incomingVillageInvite, isVillageInvitePage } from './villageInvite.ts'
 // The phone app reads this before opening a shared recipe or handing off a Village invite.
 document.documentElement.dataset.routes = ROUTES
@@ -109,15 +110,16 @@ applyScreenScale(firstPrefs.screenScale, false, castNow)
 if (import.meta.env.DEV) import('./skins.ts').then(({ assertSkinsAA }) => assertSkinsAA())
 
 const publicVillageInvite = isVillageInvitePage(location.hash)
-const villageLink = publicVillageInvite || incomingVillageInvite(location.hash) !== null
+const publicStayLink = isStayLinkPage(location.hash)
+const handoffLink = publicStayLink || isOpenStay(location.hash) || publicVillageInvite || incomingVillageInvite(location.hash) !== null
 
 // Reloaded in cooking mode started from a meal on Home: only Meals opens a recipe from a link, so
 // the recipe (and cooking mode, its cook param) comes back there.
-const cook = villageLink ? null : hashQuery(location.hash).get('cook')
+const cook = handoffLink ? null : hashQuery(location.hash).get('cook')
 if (cook && !location.hash.startsWith('#/meals')) history.replaceState(null, '', withHashParam('#/meals', 'cook', cook))
 
 // Relaunched mid-shop (the app or tab was closed in the store): straight back into shopping mode.
-const shopHash = villageLink ? null : resumeShoppingHash(location.hash)
+const shopHash = handoffLink ? null : resumeShoppingHash(location.hash)
 if (shopHash) history.replaceState(null, '', shopHash)
 
 // Keeping the screen awake: see wakeLock.ts (held only for wall screens, the device switch,
@@ -158,7 +160,7 @@ const root = createRoot(document.getElementById('root')!)
 // .then(), not top-level await: the legacy (SystemJS) build for old Safari can't do top-level await.
 // The last language shown here loads with the App chunk, so the first paint is already in it (i18n.ts).
 const browserLang = navigator.language?.split('-')[0]?.toLowerCase()
-const firstLang = startLang(publicVillageInvite && isLang(browserLang) ? browserLang : undefined)
+const firstLang = startLang((publicVillageInvite || publicStayLink) && isLang(browserLang) ? browserLang : undefined)
 Promise.all([import('./App.tsx'), setLang(firstLang).catch(() => {})]).then(([{ default: App }]) => root.render(
   <StrictMode>
     <BootBoundary>

@@ -3,12 +3,14 @@
 // booked lodge), a weekend at Grandma's (a family home, nothing to book), Alex's work trip (a ride,
 // then a flight), two ideas and last summer's lake weekend. Places, listings and codes are invented. A kid's device
 // (kinwall.demoKid) gets what the server gives it: no booking details unless a trip allows them.
+import { readStayLink, stayLinkUrl } from '../../server/src/stay-link-address.ts'
+import type { StayDestination } from './stayLink.ts'
 import { mock } from './mock.ts'
 import { dateKey } from './date.ts'
 import { addDays } from './upkeep-rules.ts'
 import { awayDays } from './away.ts'
 import { planChecks, tripClock } from './travelContext.ts'
-import type { CareArrangement, AwayChoreLine, AwayInput, AwayPeriod, AwayReview, LinkPreview, StayGroup, StayOption, Trip, TripCounts, TripItem, TripLeg, TripStop, TripSummary } from './trip-types.ts'
+import type { CareArrangement, AwayChoreLine, AwayInput, AwayPeriod, AwayReview, LinkPreview, StayGroup, StayOption, Trip, TripCounts, TripItem, TripLeg, TripStop, TripSummary, VillagePlaces } from './trip-types.ts'
 
 /** Demo only: make the calendar fail ('failed') or not answer ('pending') for these leg or stay ids. */
 export const demoCalendarFailures = new Map<string, 'failed' | 'pending'>()
@@ -206,12 +208,43 @@ function review(draft: AwayInput): AwayReview {
   }
 }
 
+const demoPlace = 'demo-cedar-cabin'
+const demoTrip = 'trip-road'
+const demoGroup = '89b40dbb-ccb6-4e9a-bba0-25ecdfa93db7'
+const demoLinks = new Map<string, { trip: string; kind: 'stay' | 'place'; id: string }>([
+  ['4cd301c1-1453-4a40-99a4-94c1f83acf59', { trip: demoTrip, kind: 'stay', id: 'st-sea' }],
+  ['607511e5-b723-4ca3-921c-54b0b8ae2953', { trip: demoTrip, kind: 'place', id: demoPlace }],
+])
+const demoFamily = { url: 'https://demo.invalid', name: 'Our Family', mine: true }
+const demoPlaces: VillagePlaces = {
+  canAdd: false, canManage: false, closed: true, chosen: null, raters: [], families: [demoFamily], split: null,
+  places: [{ id: demoPlace, kind: 'rental', name: 'Cedar Cabin', town: 'Pine Ridge', url: null, image: null,
+    sleeps: 6, addedBy: demoFamily, overall: null, ratings: [], stars: [] }],
+}
+const demoSees = (x: Stored) => {
+  const who = kid()
+  return !who || x.audience === 'everyone' || (x.audience === 'people' && x.audienceMemberIds.includes(who))
+}
+const demoHasPlace = (x: Stored, kind: 'stay' | 'place', id: string) =>
+  kind === 'place' ? x.id === demoTrip && id === demoPlace : x.stayGroups.some(g => g.options.some(o => o.id === id))
+
 export async function mockTripRequest(path: string, options: RequestInit): Promise<unknown> {
   const url = new URL(path, 'https://demo.invalid/')
   const [, area, a, b, c] = url.pathname.slice(1).split('/').map(decodeURIComponent)
   const method = options.method ?? 'GET'
   const body = options.body ? JSON.parse(String(options.body)) : {}
 
+  if (area === 'stay-links') {
+    const link = readStayLink(body.link)
+    const row = link?.origin === location.origin ? demoLinks.get(link.code) : null
+    const x = row && trips.find(t => t.id === row.trip && demoSees(t))
+    let destination: StayDestination | null = null
+    if (x && row && link?.group === (row.kind === 'place' ? demoGroup : null)) {
+      const present = demoHasPlace(x, row.kind, row.id)
+      destination = { trip: x.id, part: row.kind === 'stay' ? 'stays' : 'places', place: present ? row.id : null, removed: !present }
+    }
+    return { destination }
+  }
   if (area === 'polls') { // a stay vote: the existing poll routes, for trip polls
     const g = trips.flatMap(x => x.stayGroups.map(gr => ({ x, gr }))).find(({ gr }) => gr.poll?.id === a)
     if (!g || !g.gr.poll) throw fail(404, 'Poll not found')
@@ -276,6 +309,15 @@ export async function mockTripRequest(path: string, options: RequestInit): Promi
   if (a === 'link-preview') { grownUp(); return linkPreview(body.url) }
   if (a === 'stays' && c === 'image') throw fail(404, 'No picture in the demo')
   const x = find(a)
+  if (b === 'village' && c === 'places' && a === demoTrip && demoSees(x)) return copy(demoPlaces)
+  if (b === 'stay-links') {
+    const { kind, id } = body as { kind: 'stay' | 'place'; id: string }
+    if (!demoSees(x) || !demoHasPlace(x, kind, id)) throw fail(404, 'Place not found')
+    const existing = [...demoLinks].find(([, row]) => row.trip === a && row.kind === kind && row.id === id)?.[0]
+    const code = existing ?? uid()
+    demoLinks.set(code, { trip: a, kind, id })
+    return { url: stayLinkUrl(location.origin, code, kind === 'place' ? demoGroup : undefined), shared: kind === 'place' }
+  }
   if (!b) {
     if (method === 'GET') return project(x)
     grownUp()

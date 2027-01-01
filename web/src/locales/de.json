@@ -3153,7 +3153,6 @@
   "Security activity": "Sicherheitsaktivität",
   "Security key": "Sicherheitsschlüssel",
   "See all outings": "Alle Ausflüge ansehen",
-  "See all places": "Alle Unterkünfte ansehen",
   "See the photos in albums you choose": "Die Fotos in den gewählten Alben sehen",
   "See your name and email": "Deinen Namen und deine E-Mail-Adresse sehen",
   "See {name}'s rewards": "Belohnungen von {name} ansehen",
@@ -7390,5 +7389,11 @@
   "Village invite · Kinwall": "Einladung zum Dorf · Kinwall",
   "You can also copy the invite and paste it into Village on your Kinwall.": "Du kannst die Einladung auch kopieren und in das Dorf auf deinem Kinwall einfügen.",
   "You’ve been invited to link families on Kinwall.": "Du hast eine Einladung erhalten, eure Familien auf Kinwall zu verbinden.",
-  "Your Kinwall address": "Deine Kinwall-Adresse"
+  "Your Kinwall address": "Deine Kinwall-Adresse",
+  "Only your family can open this link.": "Nur deine Familie kann diesen Link öffnen.",
+  "Place to stay": "Unterkunft",
+  "Share a place to stay": "Unterkunft teilen",
+  "Sign in here": "Hier anmelden",
+  "This link can’t be opened here.": "Dieser Link kann hier nicht geöffnet werden.",
+  "Your family and families on this shared trip can open this link.": "Deine Familie und die Familien auf dieser gemeinsamen Reise können diesen Link öffnen."
 }

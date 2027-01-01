@@ -47,13 +47,13 @@ export type TripPart = 'stops' | 'stays' | 'travel' | 'plan' | 'care' | 'lists' 
 const PARTS: TripPart[] = ['stops', 'stays', 'travel', 'plan', 'care', 'lists', 'packing', 'calendar', 'details', 'families', 'places']
 
 /** Where the address points: the list, a trip (#/trips?trip=<id>) or one of its parts (&part=stays). */
-function readRoute(): { trip: string | null; part: TripPart | null; place: string | null } {
-  if (!location.hash.startsWith('#/trips')) return { trip: null, part: null, place: null }
+function readRoute(): { trip: string | null; part: TripPart | null; place: string | null; removed: boolean } {
+  if (!location.hash.startsWith('#/trips')) return { trip: null, part: null, place: null, removed: false }
   const q = hashQuery(location.hash)
   const part = q.get('part') as TripPart | null
   // A message notice (&messages=1) opens the trip with its messages, once.
   if (q.get('messages') && q.get('trip')) { messagesLink.pending = q.get('trip'); history.replaceState(null, '', withHashParam(location.hash, 'messages', null)) }
-  return { trip: q.get('trip'), part: part && PARTS.includes(part) ? part : null, place: q.get('place') }
+  return { trip: q.get('trip'), part: part && PARTS.includes(part) ? part : null, place: q.get('place'), removed: q.get('removed') === '1' }
 }
 /** Goes to the list, a trip or a part: a real address, so Back steps out again. */
 export const tripHref = (trip?: string | null, part?: TripPart | null, place?: string) =>
@@ -82,7 +82,7 @@ export default function Trips() {
     window.addEventListener('hashchange', read)
     return () => window.removeEventListener('hashchange', read)
   }, [])
-  return route.trip ? <TripPage key={route.trip} id={route.trip} part={route.part} place={route.place} /> : <TripList />
+  return route.trip ? <TripPage key={route.trip} id={route.trip} part={route.part} place={route.place} removed={route.removed} /> : <TripList />
 }
 
 /** The trips, kept fresh: on a change, on the app's refresh, never while Trips is off. */
@@ -237,7 +237,7 @@ function useTrip(id: string) {
   return { trip, missing: error, stale, retry, save, busy }
 }
 
-function TripPage({ id, part, place }: { id: string; part: TripPart | null; place: string | null }) {
+function TripPage({ id, part, place, removed }: { id: string; part: TripPart | null; place: string | null; removed: boolean }) {
   const { trip, missing, stale, retry, save, busy } = useTrip(id)
   const who = useTripWho()
   const { settings } = useApp()
@@ -258,8 +258,8 @@ function TripPage({ id, part, place }: { id: string; part: TripPart | null; plac
     {back}
     {staleNote}
     {part === 'stops' ? <StopsPage t_={api_} canEdit={can.edit} />
-      : part === 'stays' ? <StaysPage t_={api_} can={can} />
-      : part === 'places' ? <PlacesPage t_={api_} placeId={place} />
+      : part === 'stays' ? <StaysPage t_={api_} can={can} place={place} removed={removed} />
+      : part === 'places' ? <PlacesPage t_={api_} placeId={place} removed={removed} />
       : part === 'travel' ? <TravelPage t_={api_} can={can} />
       : part === 'plan' ? <PlanPage t_={api_} can={can} />
       : part === 'care' ? <CarePage t_={api_} />

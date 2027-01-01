@@ -114,6 +114,12 @@ Costs and price sorting appear on grown-ups’ own devices and devices with full
 
 **Cost** is one of **Not set yet**, **Free**, **We'll offer to chip in** or **A price**. "Not set yet" shows as **Cost not set yet** and never counts as free. A price keeps its amount in its own currency (no conversions), what it's for (**a night**, **the whole stay**, **a week**, **a person**), whether fees and taxes are included, and the date you saw it ("as listed Mon, Nov 2"). The **Added order | Lowest price** picker appears only when every place has a price in the same currency for the same thing.
 
+### Share a place
+
+Tap **Share** on a place to stay, then share it from your device or tap **Copy link**. Kids and wall screens can share the places they can already see. Open the link while signed in, or choose **Sign in here** to sign in and continue to the place. Trip visibility and booking details work the same way as when you open the place from Trips.
+
+Private choices and places on trips your family hasn't shared have family-only links. A suggestion under **Pick a place together**, or a chosen stay already shared with the trip, can also be opened by families who have accepted the trip invitation. If a place is taken off and you can still see the trip, the link takes you to its list of places.
+
 ### Pictures
 
 When a page shares a picture, the place shows it with the site's name on it. Before saving, the sheet says where the picture comes from ("Picture from stays.example.com. It appears after saving.") with **Remove picture** and **Use a different picture** (paste another `https://` picture link).

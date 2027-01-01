@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
-import { flushVillage, signMessage } from '../src/village.ts';
+import { flushVillage, signMessage, stayLinkExchange } from '../src/village.ts';
 import { createApiKey } from '../src/auth.ts';
 import { decrypt } from '../src/crypto.ts';
 import { overallScore, placeTotal, splitPlace } from '../src/village-places.ts';
@@ -482,4 +482,139 @@ for (const mode of ['family', 'person'] as const) test(`places: ${mode} split ex
   await flush(b, s, a); await check([s, a, b]);
   await s.send('PUT', `/api/trips/${ts}/village/rsvp`, { answer: 'yes' });
   await flush(s, a, b); await check([a, b]);
+});
+
+const mintStay = (f: F, trip: string, kind: 'stay' | 'place', id: string, key = KEY) =>
+  f.send('POST', `/api/trips/${trip}/stay-links`, { kind, id }, key);
+const findStay = (f: F, link: string, key = KEY) =>
+  f.send('POST', '/api/stay-links/open', { link }, key);
+
+test('stay links: public previews are constant and authenticated refusals agree', async () => {
+  const f = await family('Alex and Sam');
+  await addPeople(f, ['Maya', false]);
+  const t = (await f.send('POST', '/api/trips', { title: 'Surprise trip', audience: 'grownups' })).body;
+  const g = (await f.send('POST', `/api/trips/${t.id}/stay-groups`, { revision: t.revision, label: 'The lake' })).body;
+  const updated = (await f.send('POST', `/api/trips/${t.id}/stays`, { revision: g.revision, groupId: g.stayGroups[0].id, name: 'Cedar cabin', kind: 'rental' })).body;
+  const id = updated.stayGroups[0].options[0].id;
+  const made = await mintStay(f, t.id, 'stay', id);
+  assert.equal(made.status, 200, made.text);
+  assert.equal(made.body.shared, false);
+  const { url } = made.body;
+  const preview = await f.app.request('/stay-link', {}, f.env);
+  const otherPreview = await f.app.request('/stay-link?ignored=Surprise', {}, f.env);
+  assert.equal(preview.status, 200);
+  assert.match(preview.headers.get('X-Robots-Tag') ?? '', /noindex/);
+  assert.equal(await preview.text(), await otherPreview.text());
+  const unknown = new URL(url);
+  unknown.hash = '#/stay-link?code=ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const denied = await findStay(f, unknown.href);
+  assert.equal(denied.status, 200);
+  assert.deepEqual(denied.body, { destination: null });
+  unknown.hash = '#/stay-link?code=abc';
+  assert.equal((await findStay(f, unknown.href)).text, denied.text);
+  const child = await kid(f, 0);
+  assert.equal((await findStay(f, url, child)).text, denied.text);
+  assert.equal((await findStay(f, url, '')).text, denied.text);
+  assert.equal((await mintStay(f, t.id, 'stay', id, child)).status, 404);
+  assert.deepEqual((await findStay(f, url)).body.destination, { trip: t.id, part: 'stays', place: id, removed: false });
+  const without = await f.send('DELETE', `/api/trips/${t.id}/stays/${id}?revision=${updated.revision}`);
+  assert.equal(without.status, 200);
+  assert.deepEqual((await findStay(f, url)).body.destination, { trip: t.id, part: 'stays', place: null, removed: true });
+  assert.equal((await f.send('DELETE', `/api/trips/${t.id}?revision=${without.body.revision}`)).status, 200);
+  assert.equal((await findStay(f, url)).text, denied.text);
+});
+
+test('stay links: a relayed suggestion resolves the exact copy and current accepted membership', async () => {
+  const { s, a, b, g, ts, ta, tb } = await setup();
+  const p = await add(a, ta);
+  await flush(s, a, b);
+  const made = await mintStay(a, ta, 'place', p.id, await wall(a));
+  assert.equal(made.status, 200, made.text);
+  assert.equal(made.body.shared, true);
+  const url = made.body.url;
+  const peer = await named(b, tb, 'Birch Point Lodge');
+  assert.notEqual(peer.id, p.id);
+  assert.deepEqual((await findStay(b, url)).body.destination, { trip: tb, part: 'places', place: peer.id, removed: false });
+  assert.equal((await findStay(s, url)).body.destination.trip, ts);
+
+  const invited = await family('Maya and Leo');
+  const li = await link(s, invited);
+  await s.send('PUT', `/api/village/groups/${g.id}/families/${li.onA}`);
+  await flush(s, invited);
+  await s.send('POST', `/api/trips/${ts}/village/invites`, { families: [invited.origin] });
+  await flush(s, invited);
+  assert.equal((await invited.send('GET', '/api/village/trip-invites')).body.length, 1);
+  const denied = (await findStay(invited, url)).text;
+  assert.equal(denied, JSON.stringify({ destination: null }));
+  const outsider = await family('Alex and Maya');
+  assert.equal((await findStay(outsider, url)).text, denied);
+
+  await a.send('DELETE', `/api/trips/${ta}/village/places/${p.id}`);
+  await flush(s, a, b);
+  assert.deepEqual((await findStay(b, url)).body.destination, { trip: tb, part: 'places', place: null, removed: true });
+  const kept = await add(s, ts, { name: 'Maple Cottage' });
+  await flush(s, a, b);
+  const keptUrl = (await mintStay(s, ts, 'place', kept.id)).body.url;
+  offline.add(b.origin);
+  try {
+    assert.equal((await s.send('DELETE', `/api/trips/${ts}/village/invites?family=${encodeURIComponent(b.origin)}`)).status, 200);
+    assert.equal((await b.send('GET', `/api/trips/${tb}`)).status, 200, 'this Kinwall has not received the removal');
+    assert.equal((await findStay(b, keptUrl)).text, denied);
+    // The creator also has an old roster. A linked server speaking directly to it still gets no
+    // routing IDs for a place after the owner takes its family off.
+    const m = new URLSearchParams(new URL(url).hash.split('?')[1]);
+    a.db.prepare("UPDATE village_events SET audience = ? WHERE event_id = ?").bind(JSON.stringify([{ url: b.origin }]), ta).run();
+    assert.equal(await stayLinkExchange(b.env, g.id, a.origin, { action: 'lookup', code: m.get('code')! }), null);
+  } finally { offline.delete(b.origin); }
+  await a.send('POST', `/api/trips/${ta}/village/leave`, { keep: true });
+  assert.equal((await findStay(a, keptUrl)).text, denied);
+  await s.send('DELETE', `/api/trips/${ts}/village`);
+  assert.equal((await findStay(s, keptUrl)).text, denied);
+});
+
+test('stay links: a chosen shared stay maps to the exact option even when its copy is stale', async () => {
+  const { s, a, b, g, ts, ta } = await setup();
+  let t = (await s.send('GET', `/api/trips/${ts}`)).body;
+  t = (await s.send('POST', `/api/trips/${ts}/stay-groups`, { revision: t.revision, label: 'The lake' })).body;
+  const gid = t.stayGroups[0].id;
+  for (const name of ['Cedar Cabin', 'Maple Cottage']) {
+    t = (await s.send('POST', `/api/trips/${ts}/stays`, { revision: t.revision, groupId: gid, name, kind: 'rental' })).body;
+  }
+  const [first, second] = t.stayGroups[0].options;
+  const choose = async (id: string) => {
+    const answer = await s.send('POST', `/api/trips/${ts}/stay-groups/${gid}/choose`, { revision: t.revision, optionId: id });
+    assert.equal(answer.status, 200, answer.text);
+    t = answer.body;
+  };
+  await choose(first.id);
+  assert.equal((await s.send('PUT', `/api/trips/${ts}/village`, { groupId: g.id, stays: true })).status, 200);
+  await flush(s, a, b);
+  const privateLink = await mintStay(s, ts, 'stay', second.id);
+  assert.equal(privateLink.body.shared, false);
+  const sharedLink = await mintStay(s, ts, 'stay', first.id);
+  assert.equal(sharedLink.status, 200, sharedLink.text);
+  assert.equal(sharedLink.body.shared, true);
+  const copy = (await a.send('GET', `/api/trips/${ta}`)).body.stayGroups[0].options[0];
+  assert.notEqual(copy.id, first.id);
+  assert.deepEqual((await findStay(a, sharedLink.body.url, await kid(a, 1))).body.destination, { trip: ta, part: 'stays', place: copy.id, removed: false });
+  const fromCopy = await mintStay(a, ta, 'stay', copy.id);
+  assert.equal(fromCopy.body.shared, true);
+  assert.deepEqual((await findStay(s, fromCopy.body.url)).body.destination, { trip: ts, part: 'stays', place: first.id, removed: false });
+  // A plan written by the previous version carried the stay group, but lacked an option ID.
+  s.db.prepare("UPDATE village_events SET signed = json_remove(signed, '$.stays[0].optionId') WHERE event_id = ?").bind(ts).run();
+  a.db.prepare("UPDATE village_events SET signed = json_remove(signed, '$.trip.stays[0].optionId') WHERE event_id = ?").bind(ta).run();
+  assert.deepEqual((await findStay(a, sharedLink.body.url)).body.destination, { trip: ta, part: 'stays', place: copy.id, removed: false });
+  const denied = await findStay(a, privateLink.body.url);
+  assert.deepEqual(denied.body, { destination: null });
+
+  offline.add(a.origin);
+  try {
+    t = (await s.send('GET', `/api/trips/${ts}`)).body;
+    await choose(second.id);
+    assert.equal((await a.send('GET', `/api/trips/${ta}`)).body.stayGroups[0].options[0].name, first.name);
+    assert.deepEqual((await findStay(a, sharedLink.body.url)).body.destination, { trip: ta, part: 'stays', place: null, removed: true });
+    assert.equal((await s.send('DELETE', `/api/trips/${ts}/village`)).status, 200);
+    assert.equal((await a.send('GET', `/api/trips/${ta}`)).status, 200, 'this Kinwall has not heard that sharing stopped');
+    assert.equal((await findStay(a, sharedLink.body.url)).text, denied.text);
+  } finally { offline.delete(a.origin); }
 });

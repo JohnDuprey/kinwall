@@ -112,7 +112,7 @@ const bySort = (a: Record<string, any>, b: Record<string, any>) => (a.sort ?? 0)
 // ---- what we send ----
 
 /** Our trip as the group sees it, field by field. Null when it can't be sent (gone, or too much). */
-async function tripPayload(env: Env, ve: TripShareRow): Promise<SharedTrip | null> {
+export async function tripPayload(env: Env, ve: TripShareRow): Promise<SharedTrip | null> {
   const row = await env.DB.prepare('SELECT data FROM trips WHERE id = ?').bind(ve.event_id).first<{ data: string }>();
   if (!row) return null;
   const d = JSON.parse(row.data) as Record<string, any>;
@@ -126,7 +126,7 @@ async function tripPayload(env: Env, ve: TripShareRow): Promise<SharedTrip | nul
       if (!stay) continue;
       const s = JSON.parse(stay.data) as Record<string, any>;
       const stop = stops.find((x) => x.id === g.stopId);
-      stays.push({ id: g.id, name: s.name, area: s.town ?? stop?.town ?? null, checkIn: g.checkIn ?? null, checkOut: g.checkOut ?? null });
+      stays.push({ id: g.id, optionId: g.chosenOptionId, name: s.name, area: s.town ?? stop?.town ?? null, checkIn: g.checkIn ?? null, checkOut: g.checkOut ?? null });
     }
   }
   const legs = ve.share_legs

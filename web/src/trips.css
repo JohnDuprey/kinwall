@@ -101,7 +101,7 @@ a.outing-row { text-decoration: none; }
 .trip-vote-status { margin: 0 0 6px; }
 .trip-choice-hint { margin: 0 0 10px; font-weight: 700; }
 .trip-stay-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
-.trip-stay-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow); }
+.trip-stay-card { scroll-margin-block: 12px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow); }
 .trip-stay-card.is-chosen { border: 2px solid var(--accent); }
 /* A fixed 16:9 frame whatever the picture's shape: the image fills it absolutely, so a tall or square
    listing photo never stretches the card. */
