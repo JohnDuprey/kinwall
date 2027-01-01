@@ -71,7 +71,7 @@ API: `boardPresets` in `GET` / `PATCH /api/settings`, the whole list, each `{ id
 *Only on a parent's device.* The card shows how many are on ("All 20 on", or "18 of 20 on" with the ones that are off); tap **Change** under **Features** for the switches, in two groups:
 
 * **Everyday**, the small things used daily: Chores & points, Lists, Notes, Family messages, Family announcements, Inbox, Family polls, and Check-ins & journal.
-* **Nooks**, areas of their own with several parts inside: Meals, Outings, Trackers (Reading, Memories, Health), Activities (Paint, Photos), Contacts, Home upkeep, School, Trips and Newscast. "Nooks" is only a heading, here and in the phone's **More** list; each tab keeps its own name.
+* **Nooks**, areas of their own with several parts inside: Meals, Outings, Trackers (Reading, Library and Memories), Health, Activities (Paint, Photos), Contacts, Home upkeep, School, Trips and Newscast. "Nooks" is only a heading, here and in the phone's **More** list; each tab keeps its own name.
 
 Turn off what your family doesn't use. It's hidden on every screen and phone; nothing is deleted, and turning it back on brings everything back as it was. Every feature is on by default except School and Trips; the setup wizard's **What do you want Kinwall for?** step lets a new family pick them first.
 
@@ -84,10 +84,10 @@ Turn off what your family doesn't use. It's hidden on every screen and phone; no
 | **Photos** | No **Photos** in Activities, and no family photos in Newscast or on memories. The Board's picture card stays, with Google Photos (if it's connected) or nature pictures, and a display whose night screen shows **Family photos** shows nature pictures instead. |
 | **Notes** | No notes on events and no **Discussion** on list items, and no note counts (💬) on events or list items. A list item's own **Notes** field still shows. |
 | **Meals** | No **Meals** tab (so no recipes, restaurant binder or order nights) and no **Today's meals** card on the Board, no meals in a member's day, and the daily summary leaves meals out. |
-| **Trackers: Reading** | No **Reading** in Trackers and no reading line in a member's day. |
+| **Trackers: Reading** | No **Reading** or **Library** in Trackers and no reading line in a member's day. |
 | **Trackers: Memories** | No **Memories** in Trackers. |
-| **Trackers: Health** | No **Health** in Trackers, and no [medication reminders](../using/medications.md) (they're part of it). (Health is never on a wall display anyway.) |
-| **Medication reminders** (under Health, off by default) | Medicines in Trackers → Health, their reminders and Take now cards. Turning it on first shows what Kinwall keeps and who sees it. Off hides them everywhere; what's saved is kept. |
+| **[Health](../using/health.md)** | Hides Health from grown-ups’ menus and turns off [medication reminders](../using/medications.md). Health is always hidden on wall screens and kids’ devices. |
+| **Medication reminders** (under Health, off by default) | Medicines in Health, their reminders and Take now cards. Turning it on first shows what Kinwall keeps and who sees it. Off hides them everywhere; what's saved is kept. |
 | **Newscast** | No **Board | Newscast** switch on Home (a screen locked to Newscast shows the Board), and `/api/newscast` answers 404. Posts and reactions are kept until they're 30 days old. See [Newscast](../using/newscast.md). With Newscast on, **Question of the day** and **Family trivia** (both on) turn off the [daily question](../using/newscast.md#question-of-the-day) and the trivia about your family's week (`questionOfTheDay`, `familyTrivia` in `GET` / `PATCH /api/settings`). |
 | **Family polls** | No poll card on the Board, no **🗳 Polls** button on Home, no polls in the Meals planner, and no poll notifications (earlier ones leave the bell). `/api/polls` and its routes answer 404, so the MCP poll tools answer that polls are off. Polls are kept. See [Family polls](../using/polls.md). |
 | **Outings** | No **Outings** tab, no **🎟 Outings** button on Home, and no **From Outings** link on events. `/api/outings` and its routes answer 404, so the MCP outing tools answer that outings are off. Outings, places and their categories are kept. See [Outings](../using/outings.md). |
@@ -100,7 +100,7 @@ Turn off what your family doesn't use. It's hidden on every screen and phone; no
 
 Under **Once a year**, **Kinwall Wrapped** turns off the [year in review](../using/wrapped.md): no Board banner from December 20, no Newscast item, no links on profiles, and `/api/wrapped/{year}` answers 404. It's on by default. API: `wrappedEnabled` (boolean) in `GET` / `PATCH /api/settings`, on its own rather than in `features`.
 
-When every activity is off (Paint, Photos, and the Sticker book, which is off when Chores or the sticker shop is) and no [added activity](../using/activities.md) is on, the **Activities** tab goes too (a chore's **Play** link still opens its activity), and the **Trackers** tab goes when Reading, Memories and Health are all off. A link to a screen that's off, such as a bookmark or an old notification, opens the calendar instead. The Board rearranges its cards so a hidden one leaves no gap.
+When every activity is off (Paint, Photos, and the Sticker book, which is off when Chores or the sticker shop is) and no [added activity](../using/activities.md) is on, the **Activities** tab goes too (a chore's **Play** link still opens its activity), and the **Trackers** menu entry goes away when Reading and Memories are both off. Health has its own switch. A link to a screen that's off, such as a bookmark or an old notification, opens the calendar instead. The Board rearranges its cards so a hidden one leaves no gap.
 
 Apart from sending messages, the API keeps answering for features that are off (like the leaderboard switch), so nothing is lost and integrations keep working. The Board and a member's day (`GET /api/board`, `GET /api/snapshot`, and the MCP tools `get_board` and `get_snapshot`) are the exception: they answer in the same shape with what's off left empty, so `chores` is `[]` while **Chores & points** is off and `items` is `[]` while **Lists** is off (and `meals` while **Meals** is off, `booksDue` while **Reading** is off).
 

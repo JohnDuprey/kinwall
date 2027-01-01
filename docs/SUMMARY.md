@@ -46,6 +46,7 @@
   * [Trips](using/trips.md)
   * [School](using/school.md)
   * [Trackers](using/trackers.md)
+  * [Health](using/health.md)
   * [Activities](using/activities.md)
 * [Add to Kinwall from your phone](using/share-to-kinwall.md)
 * [Widgets, Apple Watch and Siri](using/widgets-watch-siri.md)

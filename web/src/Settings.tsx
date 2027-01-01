@@ -30,7 +30,7 @@ import { BellIcon, ChevronDown, ChevronRight, KeyIcon, LinkIcon, LockIcon, Monit
 import { CustomColorSwatch } from './ColorSwatch.tsx'
 import { ColorClashHint, ColorClashNote } from './ColorClash.tsx'
 import { useIsPhone } from './useIsPhone.ts'
-import { CALENDAR_VIEWS, startPages, viewLabel } from './calendarViews.ts'
+import { CALENDAR_VIEWS, availableStartPage, startPages, viewLabel } from './calendarViews.ts'
 import { useNavMode, setNavPref, type NavPref } from './useNavMode.ts'
 import { familyNightFields, nightFieldsFor, ownsNight, toNightLook, type NightFields } from './saverSources.ts'
 import { DEFAULT_ACCENT, effectiveDensity, resolveColors, setDeviceAppearance, useDeviceAppearance, type DeviceAppearance, type LockedView, type SaverSource } from './useTheme.ts'
@@ -377,7 +377,7 @@ function SettingsSearch({ query, onChange }: { query: string; onChange: (q: stri
 
 /** A settings card. On General it folds: the title is a button, and `summary` (chips or a line)
  * stays in view while it's folded. `keywords` name settings kept in a sheet, so search finds them. */
-function Section({ id, title, icon, summary, keywords, children }: { id?: string; title: string; icon?: React.ReactNode; summary?: ReactNode; keywords?: string[]; children: React.ReactNode }) {
+function Section({ id, title, icon, summary, keywords, aliases, children }: { id?: string; title: string; icon?: React.ReactNode; summary?: ReactNode; keywords?: string[]; aliases?: string[]; children: React.ReactNode }) {
   const headingId = (id ?? title).toLowerCase().replace(/[^a-z0-9]+/g, '-') // an IDREF can't contain spaces
   const H = useContext(HeadingLevel) === 3 ? 'h3' : 'h2'
   const acc = useContext(AccordionCtx)
@@ -403,7 +403,7 @@ function Section({ id, title, icon, summary, keywords, children }: { id?: string
     const inside = searching ? (keywords ?? []).filter(k => matchesAll(acc.words, k)) : []
     return (
       <section className={folds ? `settings-section settings-acc${open ? ' open' : ''}` : 'settings-section'} id={id} aria-labelledby={`${headingId}-title`}
-        data-acc={headingId} data-title={title} data-keywords={[...(keywords ?? []), ...(SEARCH_ALIASES[headingId] ?? [])].join(' · ')}>
+        data-acc={headingId} data-title={title} data-keywords={[...(keywords ?? []), ...(aliases ?? SEARCH_ALIASES[headingId] ?? [])].join(' · ')}>
         <H className="settings-section-title" id={`${headingId}-title`} tabIndex={-1}>
           {folds
             ? <button type="button" className="settings-acc-btn" aria-expanded={open} aria-controls={`${headingId}-body`} onClick={() => acc.toggle(headingId)}>
@@ -513,14 +513,16 @@ function FeaturesSection({ settings, onSaved, toast }: { settings: Settings; onS
   const set = async (key: keyof Features) => {
     try { await api.updateSettings({ features: { ...settings.features, [key]: !settings.features[key] } }); onSaved() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
+  const { healthDevice } = useApp()
+  const rows = FEATURE_ROWS.filter(f => f.key !== 'trackersHealth' || healthDevice)
   const featureName = (f: typeof FEATURE_ROWS[number]) => f.group === 'Trackers' ? t('{name} tracker', { name: tm(f.label) }) : tm(f.label)
-  const { summary, detail } = featuresSummary(FEATURE_ROWS.map(f => ({ label: featureName(f), on: settings.features[f.key] })))
+  const { summary, detail } = featuresSummary(rows.map(f => ({ label: featureName(f), on: settings.features[f.key] })))
   return (
-    <SummarySection title={t('Features')} summary={summary} detail={detail ?? t("Turn off what your family doesn't use.")} keywords={FEATURE_ROWS.map(featureName)}>
+    <SummarySection title={t('Features')} summary={summary} detail={detail ?? t("Turn off what your family doesn't use.")} keywords={rows.map(featureName)} aliases={healthDevice ? undefined : []}>
       <p className="settings-row-sub">{t("Turn off what your family doesn't use. It's hidden on every screen; nothing is deleted.")}</p>
-      {FEATURE_ROWS.map((f, i) => (<Fragment key={f.key}>
-        {FEATURE_ROWS[i - 1]?.section !== f.section && <h3 className="features-section">{f.section === 'Everyday' ? t('Everyday') : t('Nooks')}</h3>}
-        {f.group && FEATURE_ROWS[i - 1]?.group !== f.group && <h4 className="features-group">{tm(f.group)}</h4>}
+      {rows.map((f, i) => (<Fragment key={f.key}>
+        {rows[i - 1]?.section !== f.section && <h3 className="features-section">{f.section === 'Everyday' ? t('Everyday') : t('Nooks')}</h3>}
+        {f.group && rows[i - 1]?.group !== f.group && <h4 className="features-group">{tm(f.group)}</h4>}
         <div className={f.group ? 'features-grouped' : undefined}><Switch checked={settings.features[f.key]} onChange={() => set(f.key)} label={<>{f.group && <span className="sr-only">{tm(f.group)}: </span>}{tm(f.label)}</>} id={`feature-${f.key}-label`} hint={tm(f.sub)} /></div>
         {f.key === 'trackersHealth' && settings.features.trackersHealth && <MedicationsToggle />}
         {f.key === 'newscast' && settings.features.newscast && <div className="features-grouped">
@@ -556,11 +558,11 @@ function SummaryChips({ chips }: { chips: Chip[] }) {
   )
 }
 
-function SummarySection({ id, title, icon, summary, detail, keywords, children, startOpen = false }: { id?: string; title: string; icon?: ReactNode; summary: string | Chip[]; detail?: string; keywords?: string[]; children: ReactNode | ((close: () => void) => ReactNode); startOpen?: boolean }) {
+function SummarySection({ id, title, icon, summary, detail, keywords, aliases, children, startOpen = false }: { id?: string; title: string; icon?: ReactNode; summary: string | Chip[]; detail?: string; keywords?: string[]; aliases?: string[]; children: ReactNode | ((close: () => void) => ReactNode); startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen)
   const brief = typeof summary === 'string' ? <div className="settings-row-label">{summary}</div> : <SummaryChips chips={summary} />
   return (
-    <Section id={id} title={title} icon={icon} summary={brief} keywords={keywords}>
+    <Section id={id} title={title} icon={icon} summary={brief} keywords={keywords} aliases={aliases}>
       <div className="settings-row">
         <div className="summary-body">
           {brief}
@@ -1624,7 +1626,7 @@ function useStartPage() {
   const { settings, nav } = useApp()
   const device = useDeviceAppearance()
   const starts = startPages(nav.map(i => i.key), settings.features.newscast !== false)
-  const start = !device.lockView && device.startPage && starts.includes(device.startPage) ? device.startPage : 'home'
+  const start = device.lockView ? 'home' : availableStartPage(device.startPage, nav.map(i => i.key), settings.features.newscast !== false)
   const startLabel = (key: string) => key === 'newscast' ? t('Newscast') : tm(nav.find(i => i.key === key)?.label ?? msg('Home'))
   return { starts, start, startLabel }
 }
@@ -3365,7 +3367,7 @@ function WidgetKeys({ keys, onChanged, toast }: { keys: ApiKey[]; onChanged: () 
 
 function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean) => void }) {
   const dialog = useDialog()
-  const { reloadCore, members, settings } = useApp()
+  const { reloadCore, members, settings, healthDevice } = useApp()
   const setHealth = async (on: boolean) => {
     try { await api.updateSettings({ aiHealthAccess: on }); reloadCore() } catch (e) { toast(e instanceof ApiError ? e.message : t('Could not save settings'), true) }
   }
@@ -3413,7 +3415,7 @@ function ConnectedAppsSection({ toast }: { toast: (m: string, persist?: boolean)
           <WidgetKeys keys={widgetsUnder(keys, { grantId: a.id })} onChanged={load} toast={toast} />
         </Fragment>
       ))}
-      <Switch checked={settings.aiHealthAccess} onChange={() => setHealth(!settings.aiHealthAccess)} label={t('Let connected apps see health entries')} id="ai-health-label" hint={t("Off: connected apps can't read or change the Health tracker.")} />
+      {healthDevice && <Switch checked={settings.aiHealthAccess} onChange={() => setHealth(!settings.aiHealthAccess)} label={t('Let connected apps see health entries')} id="ai-health-label" hint={t("Off: connected apps can't read or change the Health tracker.")} />}
       <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
         <div className="settings-row-label" id="app-trip-details-label">{t('Let connected apps manage trip booking details')}</div>
         <Segmented aria-labelledby="app-trip-details-label" aria-describedby="app-trip-details-hint" label={t('Let connected apps manage trip booking details')} value={settings.appTripDetails ?? 'off'} onChange={setTripDetails}

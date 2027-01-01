@@ -68,7 +68,7 @@ The widgets and Apple Watch key the app makes from that sign-in follow it on a k
 
 ### Let connected apps see health entries
 
-Off by default. While it's off, connected apps can't read or change the [Health](../using/trackers.md#health-) tracker: over MCP, whatever key it uses, and with a connected app's sign-in on the REST API, health entries are left out of lists and exports, and asking for one, adding, editing or deleting one is refused. Turn it on to let them work with health entries the way a parent's device does. Only a parent's own device can change it, never a connected app. Kinwall's own phone app and API keys you created below count as the family's own devices on the REST API and aren't affected. See [MCP server](../integrations/mcp.md#health-entries).
+Off by default. While it's off, connected apps can't read or change the [Health](../using/health.md) tracker: over MCP, whatever key it uses, and with a connected app's sign-in on the REST API, health entries are left out of lists and exports, and asking for one, adding, editing or deleting one is refused. Turn it on to let them work with health entries the way a parent's device does. Only a parent's own device can change it, never a connected app. Kinwall's own phone app and API keys you created below count as the family's own devices on the REST API and aren't affected. See [MCP server](../integrations/mcp.md#health-entries).
 
 ### Let connected apps manage trip booking details
 

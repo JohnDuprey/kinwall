@@ -1,4 +1,4 @@
-// A health visit started from a calendar event ("Make it a health visit", docs/using/trackers.md):
+// A health visit started from a calendar event ("Make it a health visit", docs/using/health.md):
 // the visit's fields guessed from the event. Pure, no dependencies.
 //
 // Two copies, kept identical (a test checks): server/src/visit-from-event.ts (MCP add_tracker_entry

@@ -1,7 +1,7 @@
 // Medication reminders, part of the Health tracker (off unless both are on, server-side too):
 // - MedicationsToggle: the switch under Health in Settings → Features, with a one-time notice about
 //   what's kept and who sees it;
-// - MedicineList: Trackers → Health (parent devices only): each person's medicines, names on shared
+// - MedicineList: Health (parent devices only): each person's medicines, names on shared
 //   screens, and "Delete all medication data" behind More….
 import { useEffect, useState } from 'react'
 import { Switch } from './a11y.tsx'

@@ -20,7 +20,7 @@ None of these is ever returned by the API. Error messages have secrets redacted.
 
 ### Health entries
 
-[Health](../using/trackers.md#health-) entries are always encrypted at rest, on every host, with no setting to turn it off. Each entry's **title** and **fields** (type, time, provider, notes, height, weight, temperature, follow-up and its calendar event link) are encrypted with `ENCRYPTION_KEY`, bound to the entry and the column, and stored as `enc:v1:…`. The database, its backups and anyone reading them see only ciphertext. The app and the API show them to the people allowed to see them, exactly as before.
+[Health](../using/health.md) entries are always encrypted at rest, on every host, with no setting to turn it off. Each entry's **title** and **fields** (type, time, provider, notes, height, weight, temperature, follow-up and its calendar event link) are encrypted with `ENCRYPTION_KEY`, bound to the entry and the column, and stored as `enc:v1:…`. The database, its backups and anyone reading them see only ciphertext. The app and the API show them to the people allowed to see them, exactly as before.
 
 What stays readable in the database, so the list can be filtered and sorted: the entry's ID, that it's a health entry, whose it is (the member, or a removed member's name), its date, and when it was created and changed.
 
@@ -102,7 +102,7 @@ The [energy battery](../using/battery.md) is worked out from sleep and feelings,
 * **Webhooks and Home Assistant** get no medication events at all.
 * **Connected apps** get nothing (403; the refill MCP tools are refused too) until a parent turns on **Let connected apps see health entries**. They can't turn medications on or change its settings either.
 * **Snapshots, profiles and share links** never include medicines. A profile only links to the medicines page, on the person's own device and parents' devices.
-* The [export](export-import.md) holds medicines and their log in plain form (it's your backup); importing encrypts them again. **Delete all medication data** (Trackers → Health → Medicines → Medicine privacy and settings) removes every medicine, its log and its notifications. Deleting one medicine removes its log.
+* The [export](export-import.md) holds medicines and their log in plain form (it's your backup); importing encrypts them again. **Delete all medication data** (Health → Medicines → Medicine privacy and settings) removes every medicine, its log and its notifications. Deleting one medicine removes its log.
 
 ## Stored as one-way hashes (SHA-256)
 

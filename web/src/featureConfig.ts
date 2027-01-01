@@ -19,7 +19,7 @@ export const FEATURE_ROWS: readonly FeatureRow[] = [
   { key: 'outings', section: 'Spaces', label: msg('Outings'), sub: msg('Things to do and places to go, who wants to go, and ticket dates. The Outings tab and its button on the Board.') },
   { key: 'trackersReading', section: 'Spaces', group: msg('Trackers'), label: msg('Reading'), sub: msg('Books and audiobooks with progress and ratings, the library and its due dates, and the reading line in someone’s day.') },
   { key: 'trackersMemories', section: 'Spaces', group: msg('Trackers'), label: msg('Memories'), sub: msg('Moments and photos for each person or the family.') },
-  { key: 'trackersHealth', section: 'Spaces', group: msg('Trackers'), label: msg('Health'), sub: msg('Doctor and dentist visits, and medicine reminders. Health stays on phones and computers, never on the wall screen.') },
+  { key: 'trackersHealth', section: 'Spaces', label: msg('Health'), sub: msg('Doctor and dentist visits, and medicine reminders. Health stays on phones and computers, never on the wall screen.') },
   { key: 'paint', section: 'Spaces', group: msg('Activities'), label: msg('Paint'), sub: msg('Drawing and coloring in Activities.') },
   { key: 'photos', section: 'Spaces', group: msg('Activities'), label: msg('Photos'), sub: msg('Family photos in Activities, Newscast and memories, and on the Board and Night screen. Google Photos and nature pictures still show.') },
   { key: 'contacts', section: 'Spaces', label: msg('Contacts'), sub: msg('The household contacts directory.') },

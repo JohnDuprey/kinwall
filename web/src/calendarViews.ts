@@ -71,11 +71,19 @@ export const startPages = (navKeys: string[], newscastOn: boolean) =>
 /** The address names no page (Kinwall opened bare), so the chosen start page applies. */
 export const namesNoPage = (hash: string) => !hash.split('?')[0].replace(/^#\/?/, '')
 
+/** Keep a saved Trackers start when it still exists. Health may have been its only tab. */
+export const availableStartPage = (start: string | undefined, navKeys: string[], newscastOn: boolean) => {
+  if (start && startPages(navKeys, newscastOn).includes(start)) return start
+  if (start === 'trackers' && navKeys.includes('health')) return 'health'
+  return 'home'
+}
+
 /** Where a screen opens with no page in the address, and rests (idle reset, the Night screen): its
  * chosen page while this device's nav still has it, else Home. Lock view wins (restingHash). */
 export const startHash = (start: string | undefined, lock: ViewMode | undefined, nav: { key: string; href: string }[], newscastOn: boolean) => {
-  if (lock || !start || !startPages(nav.map(i => i.key), newscastOn).includes(start)) return restingHash(lock)
-  return start === 'newscast' ? '#/home?view=newscast' : nav.find(i => i.key === start)?.href ?? '#/home'
+  if (lock) return restingHash(lock)
+  const page = availableStartPage(start, nav.map(i => i.key), newscastOn)
+  return page === 'newscast' ? '#/home?view=newscast' : nav.find(i => i.key === page)?.href ?? '#/home'
 }
 
 /** A display with Lock view can't be bumped into another view: locked to Board or Newscast it has

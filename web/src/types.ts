@@ -219,8 +219,8 @@ export interface TrackerEntry<D = ReadingData | MemoryData | HealthData> {
   updatedAt: string
 }
 /** The Trackers kinds this family has on, as #/trackers/<sub> keys, in tab order (App's nav, Trackers' tabs). */
-export function trackerKinds(s: Settings): string[] {
-  return ([['reading', s.features.trackersReading], ['memories', s.features.trackersMemories], ['health', s.features.trackersHealth]] as const).filter(([, on]) => on).map(([k]) => k)
+export function trackerKinds(s: { features: Pick<Features, 'trackersReading' | 'trackersMemories'> }): string[] {
+  return ([['reading', s.features.trackersReading], ['memories', s.features.trackersMemories]] as const).filter(([, on]) => on).map(([k]) => k)
 }
 /** Rewards are on: their own switch (Family → Chores), and chores and points. */
 export const rewardsOn = (s: Pick<Settings, 'features' | 'rewardsEnabled'>) => s.features.chores && s.rewardsEnabled

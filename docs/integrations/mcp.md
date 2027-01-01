@@ -10,7 +10,7 @@ Kinwall has a built-in [Model Context Protocol](https://modelcontextprotocol.io)
 
 ## Health entries
 
-[Health](../using/trackers.md#health-) entries stay private to the family's own devices until a parent turns on **Let connected apps see health entries** under **Settings → Access → Connected apps**. It's off by default, for every family. While it's off:
+[Health](../using/health.md) entries stay private to the family's own devices until a parent turns on **Let connected apps see health entries** under **Settings → Access → Connected apps**. It's off by default, for every family. While it's off:
 
 * `list_tracker_entries` leaves health out, including from its search and its count. Asking for `kind: "health"` returns an error: "Health entries are private to the family's own devices. A parent can allow connected apps to see them in Settings → Connected apps."
 * `add_tracker_entry`, `update_tracker_entry` and `delete_tracker_entry` refuse health entries with the same message.

@@ -8,12 +8,12 @@ const calendar = readFileSync(new URL('../src/Calendar.tsx', import.meta.url), '
 const trackers = readFileSync(new URL('../src/Trackers.tsx', import.meta.url), 'utf8')
 
 test('the edit sheet offers to make a health visit, on parents\' devices with Health on, for a saved event', () => {
-  assert.match(calendar, /event && parent && trackerKinds\(appSettings\)\.includes\('health'\) && <EventHealthVisit event=\{event\} show="make" \/>/)
-  assert.match(calendar, /<EventEditSheet[\s\S]*?parent=\{parentDevice\}/)
+  assert.match(calendar, /event && healthAvailable && <EventHealthVisit event=\{event\} show="make" \/>/)
+  assert.match(calendar, /const healthAvailable = healthDevice && appSettings\.features\.trackersHealth/)
 })
 
 test('the event sheet shows the linked visit, and the make option only for events with no edit sheet (never another family\'s village event)', () => {
-  assert.match(calendar, /parent && trackerKinds\(settings\)\.includes\('health'\) && calendarEntry\?\.kind !== 'village' && <EventHealthVisit event=\{event\} show=\{canEdit && !event\.readOnly \? 'visit' : 'both'\} \/>/)
+  assert.match(calendar, /healthAvailable && calendarEntry\?\.kind !== 'village' && <EventHealthVisit event=\{event\} show=\{canEdit && !event\.readOnly \? 'visit' : 'both'\} \/>/)
 })
 
 test('the make option is a quiet text button, not a filled one', () => {
@@ -23,3 +23,7 @@ test('the make option is a quiet text button, not a filled one', () => {
 })
 
 // Nested-sheet editing is exercised through real React portals in sheet-edits.test.ts.
+
+test('linked event visits use the standalone Health page', () => {
+  assert.match(trackers, /href=\{healthHref\(visit\.id\)\}/)
+})
