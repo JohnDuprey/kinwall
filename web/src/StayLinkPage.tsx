@@ -44,7 +44,7 @@ export default function StayLinkPage({ href }: { href: string }) {
       <Brand />
       <h1 id="stay-link-title">{t('Place to stay')}</h1>
       {loading ? <p role="status">{t('Loading…')}</p> : <>
-        <p>{t('This link can’t be opened here.')}</p>
+        <p>{t('Open this link in your family’s Kinwall.')}</p>
         {phone && !MOCK && <a className="btn btn-primary" href={appUrl}>{t('Open in the Kinwall app')}</a>}
         <form className="field village-invite-form" onSubmit={open}>
           <label htmlFor={field}>{t('Your Kinwall address')}</label>

@@ -5531,7 +5531,7 @@ a.pet-care-row { cursor: pointer; text-decoration: none; min-height: 44px; }
 .village-invite-form { margin: 20px 0 0; text-align: start; }
 .village-invite-card .field input { width: 100%; min-width: 0; }
 .village-invite-form[hidden] { display: none; }
-.village-invite-form p { margin: 0 0 6px; font-size: 0.8125rem; }
+.village-invite-form p { margin: 6px 0; font-size: 0.8125rem; }
 .village-invite-form p[role="alert"] { color: var(--danger); }
 .village-invite-footer { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 16px; }
 .village-invite-footer [role="status"]:not(:empty) { margin-top: 8px; }

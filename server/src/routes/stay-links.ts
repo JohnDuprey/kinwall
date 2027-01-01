@@ -23,7 +23,7 @@ stayLinkRoutes.openapi(createRoute({
 <html lang="${lang}" style="color-scheme: light dark;"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>Kinwall</title>
 <script src="/stay-link.js" defer></script></head>
-<body><main><h1>Kinwall</h1><p>${t('This link can’t be opened here.')}</p></main></body></html>`);
+<body><main><h1>Kinwall</h1><p>${t('Open this link in your family’s Kinwall.')}</p></main></body></html>`);
 });
 
 stayLinkRoutes.openapi(createRoute({
