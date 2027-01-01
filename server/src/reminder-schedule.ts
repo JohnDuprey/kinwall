@@ -24,8 +24,13 @@ async function nextMedicineReminderAt(env: Env, now: Date, before: Date): Promis
   const candidates: { at: number; key: string }[] = [];
   const { results: liveTokens } = await env.DB.prepare("SELECT preferences FROM live_activity_tokens WHERE kind='start'").all<{ preferences: string }>();
   const medicineActivities = liveTokens.some(t => activityPreferences(t.preferences).medications);
-  let activityDeadline: number | null = null;
   const horizon = Math.min(before.getTime(), now.getTime() + 86400000);
+  const grace = liveTokens.some(t => activityPreferences(t.preferences).medicationPerPerson)
+    ? await env.DB.prepare(`SELECT gone_until FROM medicine_activity_starts
+      WHERE gone_until>? AND gone_until<=? ORDER BY gone_until LIMIT 1`)
+      .bind(now.getTime(),horizon).first<{gone_until:number}>()
+    : null;
+  let activityDeadline = grace?.gone_until ?? null;
   for (const med of meds) {
     const member = members.find(m => m.id === med.memberId);
     if (!member) continue;

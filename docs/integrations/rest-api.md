@@ -641,8 +641,11 @@ An update token’s opaque `activity` identifies the dose/window and name-privac
 medicine names, member IDs, dose dates or times in the token table. The native app uses the same
 SHA-256 identifier as the server. Existing registrations remain opted out until an updated app
 registers its medicine choices. Tokens remain encrypted. Failed sends are retried by subsequent
-reminder ticks. Per-person starts with unknown delivery are held for the update token to arrive
-or the reservation to expire. Unchanged updates are deduplicated. Successful medicine,
+reminder ticks. A start that never reports an update token frees its slot once the dose is
+marked, snoozed, or no longer due. A retired update token holds the slot for up to ten minutes
+to allow rotation. When the app unregisters a dismissed card, the slot frees immediately.
+These releases do not resend the same due dose. A snooze can start a new card when it ends.
+Unchanged updates are deduplicated. Successful medicine,
 settings, ownership and token changes also reconcile activities, independently of the app being open.
 
 ### Personal event countdowns

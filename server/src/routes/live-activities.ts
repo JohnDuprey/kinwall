@@ -158,7 +158,14 @@ liveActivitiesRoutes.openapi(
     const d = await device(c);
     if (!d) return c.json({ error: 'register from a device key' }, 400);
     if (!activity) await c.env.DB.prepare("UPDATE live_activity_tokens SET preferences=json_set(preferences,'$.endRequested',json('true')) WHERE device=? AND kind='update' AND (activity LIKE 'medication:%' OR activity LIKE 'event:%')").bind(d.device).run();
-    await c.env.DB.prepare('DELETE FROM live_activity_tokens WHERE device = ? AND kind = ? AND activity = ?').bind(d.device, activity ? 'update' : 'start', activity ?? '').run();
+    const remove = c.env.DB.prepare('DELETE FROM live_activity_tokens WHERE device = ? AND kind = ? AND activity = ?')
+      .bind(d.device, activity ? 'update' : 'start', activity ?? '');
+    if (activity?.startsWith('medication:')) {
+      await c.env.DB.batch([remove, c.env.DB.prepare('DELETE FROM medicine_activity_starts WHERE device=? AND activity=?')
+        .bind(d.device,activity)]);
+    } else {
+      await remove.run();
+    }
     return c.json({ ok: true }, 200);
   },
 );

@@ -25,6 +25,7 @@ import m0215 from '../migrations/0215_village_one_trip_share.sql';
 import m0216 from '../migrations/0216_village_places.sql';
 import m0217 from '../migrations/0217_village_place_images_cleared.sql';
 import m0218 from '../migrations/0218_medicine_activity_starts.sql';
+import m0219 from '../migrations/0219_medicine_activity_gone_grace.sql';
 import m0191 from '../migrations/0191_pair_unpair_proof.sql';
 import m0172 from '../migrations/0172_routine_device_platform.sql';
 import m0179 from '../migrations/0179_list_item_got_on.sql';
@@ -440,4 +441,5 @@ export const MIGRATIONS: Migration[] = [
   { name: '0216_village_places.sql', sql: m0216 },
   { name: '0217_village_place_images_cleared.sql', sql: m0217 },
   { name: '0218_medicine_activity_starts.sql', sql: m0218 },
+  { name: '0219_medicine_activity_gone_grace.sql', sql: m0219 },
 ];

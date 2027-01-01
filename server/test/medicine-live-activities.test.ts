@@ -289,7 +289,7 @@ test('a failed end holds only that person; when it succeeds the next dose starts
  assert.equal(f.sent.at(-1)?.aps.attributes.person,f.sent[0].aps.attributes.person);
 });
 
-test('a start awaiting its token holds that person across a dose mark, even on concurrent ticks', async t => {
+test('a dose mark frees an unregistered start on concurrent ticks and a late token still ends it', async t => {
  const f = await stackedFixture(t);
  const second = await f.add(f.sam.id,'08:01');
  const leo = await f.add(f.leo.id,'08:01');
@@ -297,10 +297,9 @@ test('a start awaiting its token holds that person across a dose mark, even on c
  await f.mark(f.med.id,'08:00','taken');
  mock.timers.setTime(at('08:01').getTime());
  await Promise.all([runMedicineLiveActivities(f.env,at('08:01')),runMedicineLiveActivities(f.env,at('08:01'))]);
- assert.deepEqual(f.sent.map(s=>s.aps.attributes.dose.medicationId),[f.med.id,leo.id]);
+ assert.deepEqual(f.sent.map(s=>s.aps.attributes.dose.medicationId).sort(),[f.med.id,leo.id,second.id].sort());
  await f.track(f.med.id,UPDATE);
- assert.deepEqual(f.sent.slice(2).map(s=>s.event),['end','start']);
- assert.equal(f.sent.at(-1)?.aps.attributes.dose.medicationId,second.id);
+ assert.deepEqual(f.sent.slice(3).map(s=>s.event),['end']);
 });
 
 test('stacked starts are capped at three earliest people and the next person joins when a slot frees', async t => {
@@ -443,4 +442,69 @@ test('a dose marked elsewhere ends that person’s cards on both phones', async 
  assert.deepEqual(f.sent.map(s=>[s.token,s.event]).sort(),[['34'.repeat(32),'end'],['ef'.repeat(32),'end']]);
  const remaining = await f.db.prepare("SELECT COUNT(*) AS count FROM live_activity_tokens WHERE kind='update'").first<{count:number}>();
  assert.equal(remaining?.count,1);
+});
+
+test('410 after Taken on the phone frees the slot before the next dose later that day', async t => {
+ const f = await stackedFixture(t);
+ const second = await f.add(f.sam.id,'11:00');
+ await f.tick('08:00');
+ await f.track(f.med.id,UPDATE);
+ f.setResult((token,event) => ({ok:token!==UPDATE||event!=='end',gone:token===UPDATE&&event==='end'}));
+ await f.mark(f.med.id,'08:00','taken',f.phone.key);
+ await f.tick('11:00');
+ assert.deepEqual(f.sent.filter(s=>s.event==='start').map(s=>s.aps.attributes.dose.medicationId),[f.med.id,second.id]);
+});
+
+for (const dismissal of ['gone', 'unregister', 'expired']) test(`frees capacity for the fourth person without restarting the same dose (${dismissal})`, async t => {
+ const f = await stackedFixture(t);
+ const maya = await f.json('/api/members','POST',{name:'Maya',color:'#FF8FA3'});
+ const alex = await f.json('/api/members','POST',{name:'Alex',color:'#FF8FA3'});
+ if (dismissal === 'expired') await f.json(`/api/medications/${f.med.id}`,'PATCH',{lateWindow:'none'});
+ const leo = await f.add(f.leo.id,'08:01');
+ const mayaMed = await f.add(maya.id,'08:02');
+ const alexMed = await f.add(alex.id,'08:03');
+ const started = () => f.sent.filter(s=>s.event==='start').map(s=>s.aps.attributes.dose.medicationId);
+ await f.tick('08:03');
+ assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id]);
+ if (dismissal === 'gone') {
+   await f.track(f.med.id,UPDATE);
+   f.setResult((token,event) => ({ok:token!==UPDATE||event!=='update',gone:token===UPDATE&&event==='update'}));
+   await f.tick('14:00');
+   await f.tick('14:09');
+   const { runMedicineReminders } = await import('../src/notify.ts');
+   await runMedicineReminders(f.env,at('14:09'));
+   assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id]);
+   const { nextReminderAt } = await import('../src/reminder-schedule.ts');
+   assert.equal(await nextReminderAt(f.env,at('14:09'),at('14:30')),at('14:10').getTime());
+   await f.tick('14:10');
+ } else if (dismissal === 'unregister') {
+   await f.track(f.med.id,UPDATE);
+   const activity = f.sent[0].aps.attributes.activity;
+   await f.json('/api/live-activities/tokens','DELETE',{activity},f.phone.key);
+ } else {
+   await f.tick('08:59');
+   assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id]);
+   await f.tick('09:00');
+ }
+ assert.deepEqual(started(),[f.med.id,leo.id,mayaMed.id,alexMed.id]);
+});
+
+for (const tokenState of ['missing', 'gone']) test(`snooze restarts on time with a ${tokenState} update token`, async t => {
+ const f = await stackedFixture(t);
+ await f.tick('08:00');
+ if (tokenState === 'gone') {
+   await f.track(f.med.id,UPDATE);
+   f.setResult((token,event) => ({ok:token!==UPDATE||event!=='end',gone:token===UPDATE&&event==='end'}));
+ }
+ await f.mark(f.med.id,'08:00','snooze',f.phone.key);
+ if (tokenState === 'gone') {
+   // The server can see the retired token just after the snooze was saved.
+   await f.db.prepare('UPDATE medicine_activity_starts SET gone_until=? WHERE gone_until IS NOT NULL')
+     .bind(at('08:11').getTime()).run();
+ }
+ await f.tick('08:09');
+ assert.equal(f.sent.filter(s=>s.event==='start').length,1);
+ await f.tick('08:10');
+ await f.tick('08:11');
+ assert.equal(f.sent.filter(s=>s.event==='start').length,2);
 });
