@@ -1,3 +1,10 @@
+/** An ingredient included in a meal-kit box. */
+export const KIT_QUALIFIER = 'in the kit';
+
+export function hasArrivedRecipeKit(kits: readonly { kind?: string; left: number; receivedOn: string }[] | undefined, today: string) {
+  return kits?.some(kit => (kit.kind ?? 'kit') === 'kit' && kit.left > 0 && kit.receivedOn <= today);
+}
+
 /** Explicit links use their own item first. Other cooked recipes use the oldest arrived item. */
 export function kitBalances<T extends { id: string; received_on: string; quantity: number; done: number; servings?: number | null; recipe_id?: string | null; kind?: string; cook_by?: string | null }>(kits: T[], meals: { date: string; status: string; servings?: number | null; meal_kind?: string; recipe_id?: string | null; ready_id?: string | null }[], days = 7) {
   const balances = [...kits].sort((a, b) => a.received_on.localeCompare(b.received_on) || a.id.localeCompare(b.id))

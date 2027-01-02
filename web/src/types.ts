@@ -958,6 +958,7 @@ export interface PantrySuggestions {
   expiring: PantryItem[]
   suggestions: { recipe: { id: string; name: string; imageUrl: string | null; totalMinutes: number | null; rating: number | null }; score: number; uses: PantryUse[]; alsoHave: PantryUse[]; missing: string[] }[]
   unmatched: PantryItem[] // expiring items no suggested recipe uses
+  similar?: { recipe: { id: string; name: string }; item: PantryItem; ingredient: string }[]
 }
 
 /** Who did something on a list: a family member, or a device or app that is nobody's ("Kitchen wall", "Assistant"). */

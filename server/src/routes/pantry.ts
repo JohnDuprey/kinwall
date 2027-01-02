@@ -51,7 +51,7 @@ pantryRoutes.openapi(
     method: 'get',
     path: '/api/pantry/suggestions',
     tags: ['Lists'],
-    summary: "What to eat to use up what's expiring: the family's meal recipes ranked by the expiring pantry items they use (soonest counts most), with what they use, what else they need, and the expiring items no suggested recipe uses",
+    summary: "What to eat to use up what's expiring: the family's meal recipes ranked by the expiring pantry items they use (soonest counts most), with what they use, what else they need, the expiring items no suggested recipe uses, and optional recipes with similar food",
     security: [{ Bearer: [] }],
     request: { query: PantrySuggestionsQuerySchema },
     responses: { 200: { description: 'suggestions', content: { 'application/json': { schema: PantrySuggestionsSchema } } }, ...errors },

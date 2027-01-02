@@ -103,7 +103,7 @@ export const RecipeFavoriteInputSchema = z.object({
   memberId: z.string(), favorite: z.boolean().describe('true marks it a favorite, false takes the heart off.'),
 }).strict().openapi('RecipeFavoriteInput');
 /** An ingredient on a meal-kit recipe that ships in the box: grocery lists skip it unless asked. */
-export const KIT_QUALIFIER = 'in the kit';
+export { KIT_QUALIFIER } from './kit-balances.ts';
 /** A meal's calendar event starts at the meal time, or when cooking starts (ending at the meal time). */
 export const MealEventStartSchema = z.enum(['meal', 'cooking']);
 export const RecipeImportSchema = z.object({
