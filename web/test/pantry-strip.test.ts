@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { chipsThatFit, stripFood } from '../src/pantry-strip.ts'
 
 test('strip fits a prefix, reserving room for the remaining count only when needed', () => {
-  assert.equal(chipsThatFit([60, 80, 70], 226, 40, 8), 3)
-  assert.equal(chipsThatFit([60, 80, 70], 225, 40, 8), 2)
-  assert.equal(chipsThatFit([60, 80, 70], 140, 40, 8), 1)
-  assert.equal(chipsThatFit([200], 100, 40, 8), 1)
-  assert.equal(chipsThatFit([], 100, 40, 8), 0)
+  assert.equal(chipsThatFit([60, 80, 70], 226, [40, 40, 40], 8), 3)
+  assert.equal(chipsThatFit([60, 80, 70], 225, [40, 40, 40], 8), 2)
+  assert.equal(chipsThatFit([60, 80, 70], 140, [40, 40, 40], 8), 1)
+  assert.equal(chipsThatFit([200], 100, [40], 8), 1)
+  assert.equal(chipsThatFit([60, 60, 150], 180, [44, 55, 55], 8), 2)
+  assert.equal(chipsThatFit([], 100, [], 8), 0)
 })
 
 test('strip food is soonest first and food past its date stays expired', () => {

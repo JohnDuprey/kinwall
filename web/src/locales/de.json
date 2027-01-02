@@ -5653,8 +5653,6 @@
   "Several": "Mehrere",
   "Ready to cook saved": "Vorbereitetes Essen gespeichert",
   "Ideas ({n})": "Ideen ({n})",
-  "{n} more thing to use soon": "{n} weiteres Lebensmittel bald aufbrauchen",
-  "{n} more things to use soon": "{n} weitere Lebensmittel bald aufbrauchen",
   "In the name, description or page details": "Im Namen, in der Beschreibung oder auf der Rezeptseite",
   "Like your other “{name}” recipes": "Ähnlich wie deine anderen Rezepte mit „{name}“",
   "30 minutes or less": "30 Minuten oder weniger",
@@ -7397,5 +7395,10 @@
   "Open this link in your family’s Kinwall.": "Öffne diesen Link im Kinwall deiner Familie.",
   "Your family and families on this shared trip can open this link.": "Deine Familie und die Familien auf dieser gemeinsamen Reise können diesen Link öffnen.",
   "Similar food": "Ähnliche Lebensmittel",
-  "Uses {ingredient}, like your {item}": "Verwendet {ingredient}, ähnlich wie „{item}“ aus deinem Vorrat"
+  "Uses {ingredient}, like your {item}": "Verwendet {ingredient}, ähnlich wie „{item}“ aus deinem Vorrat",
+  "{expired}, {soon}": "{expired}, {soon}",
+  "{n} expired item": "{n} Lebensmittel abgelaufen",
+  "{n} to use soon": "{n} bald aufbrauchen",
+  "Show {n} more pantry item": "{n} weiteres Lebensmittel aus dem Vorrat anzeigen",
+  "Show {n} more pantry items": "{n} weitere Lebensmittel aus dem Vorrat anzeigen"
 }

@@ -18,8 +18,10 @@ const POLL_EVERY = 5 * 60_000
 /** "Spinach (expired)", "Chicken breast (tomorrow)". */
 const itemWhen = (i: Pick<PantryItem, 'title' | 'useBy' | 'daysLeft' | 'status'>) => t('{item} ({when})', { item: i.title, when: expiryShort(i) })
 
-function PantryStrip({ items, count, onIdeas, mayAct, onFood, restoreFocus }: {
-  items: PantryItem[]; count: number; onIdeas: () => void
+const moreLabel = (n: number) => tn(n, '+{n} more', '+{n} more')
+
+function PantryStrip({ items, expired, count, onIdeas, mayAct, onFood, restoreFocus }: {
+  items: PantryItem[]; expired: number; count: number; onIdeas: () => void
   restoreFocus: { id: string } | null
   mayAct: (item: PantryItem) => boolean; onFood: (id: string) => void
 }) {
@@ -31,14 +33,19 @@ function PantryStrip({ items, count, onIdeas, mayAct, onFood, restoreFocus }: {
   const [layout, setLayout] = useState<{ items: PantryItem[]; visible: number }>()
   const visible = layout?.visible ?? 1
   const food = stripFood(items)
+  const hidden = food.length - visible
+  const soon = food.length - expired
+  const pastLabel = expired ? tn(expired, '{n} expired item', '{n} expired') : ''
+  const soonLabel = soon ? tn(soon, '{n} to use soon', '{n} to use soon') : ''
+  const summary = pastLabel && soonLabel ? t('{expired}, {soon}', { expired: pastLabel, soon: soonLabel }) : pastLabel || soonLabel
   useEffect(() => {
     const fit = () => {
       // A last resize can arrive after the strip has left the page.
       const box = measure.current, row = space.current
       if (!box || !row) return
       const widths = [...box.querySelectorAll<HTMLElement>('.use-it-up-item')].map(el => el.getBoundingClientRect().width)
-      const more = box.querySelector<HTMLElement>('.use-it-up-more')?.getBoundingClientRect().width ?? 0
-      const visible = chipsThatFit(widths, row.clientWidth, more, 8)
+      const moreWidths = [...box.querySelectorAll<HTMLElement>('.use-it-up-more')].map(el => el.getBoundingClientRect().width)
+      const visible = chipsThatFit(widths, row.getBoundingClientRect().width, moreWidths, 8)
       setLayout(previous => previous?.items === items && previous.visible === visible ? previous : { items, visible })
     }
     fit()
@@ -56,20 +63,21 @@ function PantryStrip({ items, count, onIdeas, mayAct, onFood, restoreFocus }: {
     const target = rowButtons.current?.children[restoreIndex]?.querySelector('button') ?? ideasButton.current
     target?.focus({ preventScroll: true })
   }, [restoreFocus, items, layout, restoreIndex])
-  return <div className="use-it-up-strip-scroll">
-    <div className="use-it-up-strip">
-      <h2 id="use-it-up-title">🥫 <span>{t('Use it up')}</span></h2>
-      <div className="use-it-up-strip-food" ref={space}>
-        <ul ref={rowButtons} className="use-it-up-strip-items" aria-label={t('Food to use soon')}>
-          {food.slice(0, visible).map(i => <li key={i.id}><FoodChip item={i} onOpen={mayAct(i) ? onFood : undefined} /></li>)}
-        </ul>
-        {visible < food.length && <button type="button" className="btn btn-secondary use-it-up-more" aria-label={tn(food.length - visible, '{n} more thing to use soon', '{n} more things to use soon')} onClick={onIdeas}>+{food.length - visible}</button>}
-        <div className="use-it-up-measure" ref={measure} aria-hidden="true">
-          {food.map(i => <FoodChip key={i.id} item={i} measureButton={mayAct(i)} />)}
-          <span className="btn btn-secondary use-it-up-more">+{food.length}</span>
-        </div>
+  return <div className="use-it-up-strip">
+    <div className="use-it-up-strip-heading">
+      <h2 id="use-it-up-title"><span aria-hidden="true">🥫 </span>{t('Use it up')}</h2>
+      {summary && <p className="use-it-up-summary">{summary}</p>}
+    </div>
+    <button type="button" ref={ideasButton} className="btn btn-secondary use-it-up-ideas" aria-haspopup="dialog" onClick={onIdeas}>{count ? t('Ideas ({n})', { n: count }) : t('Ideas')}</button>
+    <div className="use-it-up-strip-food" ref={space}>
+      <ul ref={rowButtons} className="use-it-up-strip-items" aria-label={t('Food to use soon')}>
+        {food.slice(0, visible).map(i => <li key={i.id}><FoodChip item={i} onOpen={mayAct(i) ? onFood : undefined} /></li>)}
+      </ul>
+      {hidden > 0 && <button type="button" className="btn btn-secondary use-it-up-more" aria-haspopup="dialog" aria-label={tn(hidden, 'Show {n} more pantry item', 'Show {n} more pantry items')} onClick={onIdeas}>{moreLabel(hidden)}</button>}
+      <div className="use-it-up-measure" ref={measure} aria-hidden="true">
+        {food.map(i => <FoodChip key={i.id} item={i} measureButton={mayAct(i)} />)}
+        {food.slice(1).map((i, index) => <span key={i.id} className="btn btn-secondary use-it-up-more">{moreLabel(index + 1)}</span>)}
       </div>
-      <button type="button" ref={ideasButton} className="btn btn-secondary use-it-up-ideas" aria-haspopup="dialog" onClick={onIdeas}>{count ? t('Ideas ({n})', { n: count }) : t('Ideas')}</button>
     </div>
   </div>
 }
@@ -136,7 +144,7 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
   const shown = data.suggestions
   return (
     <section className="use-it-up" aria-labelledby={data.expiring.length || restoreFocus ? 'use-it-up-title' : undefined}>
-      {(data.expiring.length > 0 || restoreFocus) && <PantryStrip restoreFocus={ideas ? null : restoreFocus} items={data.expiring} count={data.suggestions.length} onIdeas={() => setIdeas(true)} mayAct={mayAct} onFood={openFood} />}
+      {(data.expiring.length > 0 || restoreFocus) && <PantryStrip restoreFocus={ideas ? null : restoreFocus} items={data.expiring} expired={expired} count={shown.length + (data.similar?.length ?? 0)} onIdeas={() => setIdeas(true)} mayAct={mayAct} onFood={openFood} />}
       {!ideas && undoControls && <div className="use-it-up-undo">{undoControls}</div>}
       {ideas && <Sheet title={t('Use it up')} className="use-it-up-sheet" onClose={closeIdeas} actions={undoControls}>
         <div className="use-it-up-head">
@@ -193,9 +201,9 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
 }
 
 function FoodChip({ item, onOpen, measureButton }: { item: PantryItem; onOpen?: (id: string) => void; measureButton?: boolean }) {
-  const label = <><span aria-hidden="true">{item.status === 'expired' ? '⚠ ' : item.status === 'later' ? '' : '⏳ '}</span>
+  const label = <span className="use-it-up-item-label"><span aria-hidden="true">{item.status === 'expired' ? '⚠ ' : item.status === 'later' ? '' : '⏳ '}</span>
     {itemWhen(item)}{item.plannedFor && <> · <span className="pantry-food-detail">{plannedForLabel(item.plannedFor)}</span></>}
-  </>
+  </span>
   const className = ['use-it-up-item', item.status].filter(Boolean).join(' ')
   return onOpen
     ? <button type="button" className={`chip ${className}`} aria-haspopup="dialog" onClick={() => onOpen(item.id)}>{label}</button>

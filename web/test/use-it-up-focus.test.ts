@@ -20,6 +20,10 @@ for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas'
   }).default
   Object.defineProperty(globalThis, 'ResizeObserver', { value: class { observe() {} disconnect() {} }, configurable: true })
   const food = { id: 'oats', listId: 'pantry', title: 'Oats', status: 'soon' }
+  const recipes = fromIdeas ? {
+    suggestions: [{ recipe: { id: 'oats', name: 'Overnight oats' }, uses: [food], missing: [] }],
+    similar: [{ recipe: { id: 'porridge', name: 'Porridge' }, ingredient: 'Oats', item: food }],
+  } : { suggestions: [] }
   let available = true
   let undoCount = 0
   const UseItUp = loadComponent('../../src/UseItUp.tsx', {
@@ -29,7 +33,10 @@ for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas'
     './pantry-meal-flow.ts': { canActOnPantryFood: () => true, canPlanPantryFood: () => false },
     './pantry.ts': { expiryShort: () => 'tomorrow' },
     './api.ts': { api: {
-      getPantrySuggestions: async () => ({ expiring: [...(earlier && undoCount ? [{ ...food, id: 'spinach', title: 'Spinach' }] : []), ...(available ? [food] : [])], suggestions: [] }),
+      getPantrySuggestions: async () => ({
+        expiring: [...(earlier && undoCount ? [{ ...food, id: 'spinach', title: 'Spinach' }] : []), ...(available ? [food] : [])],
+        ...(available ? recipes : { suggestions: [] }),
+      }),
       updateListItem: async (_list, _id, { pantryAction }) => {
         available = pantryAction.action === 'undo'
         if (available) undoCount++
@@ -46,7 +53,7 @@ for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas'
   })
   try {
     await act(async () => root.render(h(UseItUp, { recipes: [], admin: true, reload: 0, poll: 0 })))
-    await press(/Oats \(tomorrow\)/)
+    await press(/^(⏳ )?Oats \(tomorrow\)$/)
     if (!fromIdeas) {
       await press(action)
       assert.equal(document.activeElement?.textContent, 'Undo')
@@ -62,9 +69,10 @@ for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas'
     assert.equal(document.querySelectorAll('[role="dialog"]').length, 1, 'the strip opens the food directly')
     await act(async () => document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     assert.equal(document.querySelector('[role="dialog"]'), null)
-    await press('Ideas')
-    assert.match(document.querySelector('[role="dialog"]')?.textContent ?? '', /None of your saved recipes use this food yet\./)
-    await press(/Oats \(tomorrow\)/)
+    await press('Ideas (2)')
+    assert.match(document.querySelector('.use-it-up-summary')?.textContent ?? '', /^1 to use soon$/)
+    assert.match(document.querySelector('[role="dialog"]')?.textContent ?? '', /Overnight oats.*Similar foodPorridge/)
+    await press(/^(⏳ )?Oats \(tomorrow\)$/)
     await press(action)
     assert.equal(document.activeElement?.textContent, 'Undo')
     // jsdom does not synthesize native button activation for Enter.
@@ -72,8 +80,8 @@ for (const action of ['Used it up', 'Threw it out']) for (const view of ['Ideas'
     assert.equal(undoCount, 1)
     await act(async () => document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     assert.equal(document.querySelector('[role="dialog"]'), null)
-    await press('Ideas')
-    await press(/Oats \(tomorrow\)/)
+    await press('Ideas (2)')
+    await press(/^(⏳ )?Oats \(tomorrow\)$/)
     await press(action)
     await act(async () => document.activeElement!.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     assert.equal(document.querySelector('[role="dialog"]'), null)

@@ -6076,5 +6076,14 @@
   "Open this link in your family’s Kinwall.": "Abre este enlace en el Kinwall de tu familia.",
   "Your family and families on this shared trip can open this link.": "Tu familia y las familias de este viaje compartido pueden abrir este enlace.",
   "Similar food": "Alimentos parecidos",
-  "Uses {ingredient}, like your {item}": "Lleva {ingredient}, como «{item}» de tu despensa"
+  "Uses {ingredient}, like your {item}": "Lleva {ingredient}, como «{item}» de tu despensa",
+  "{expired}, {soon}": "{expired}, {soon}",
+  "{n} expired": "{n} caducados",
+  "{n} expired item": "{n} alimento caducado",
+  "{n} to use soon": "{n} por usar pronto",
+  "Show {n} more pantry item": "Mostrar {n} alimento más de la despensa",
+  "Show {n} more pantry items": "Mostrar {n} alimentos más de la despensa",
+  "Food to use soon": "Alimentos para usar pronto",
+  "Use it up": "Úsalo pronto",
+  "Ideas ({n})": "Ideas ({n})"
 }

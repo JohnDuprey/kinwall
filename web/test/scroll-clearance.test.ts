@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
-const mealsCss = readFileSync(new URL('../src/meals.css', import.meta.url), 'utf8')
 
 test('nested list scrollers keep clearance when overlay bars ignore gutters', () => {
   for (const selector of [':where(.scroll-y)', '.lists-col']) {
@@ -25,7 +24,6 @@ test('a secondary fine pointer gets clearance while pure touch keeps its spacing
   assert.match(css, /--scroll-clearance: 0px/)
   assert.match(css, /@media \(any-pointer: fine\)\s*\{\s*:root \{ --scroll-clearance: 20px;/)
   assert.match(css, /@media \(pointer: coarse\) and \(not \(any-pointer: fine\)\) \{ ::-webkit-scrollbar \{ width: 0; height: 0;/)
-  assert.match(mealsCss, /@media \(pointer: coarse\) and \(not \(any-pointer: fine\)\) \{ \.use-it-up-strip-scroll \{ scrollbar-width: none;/)
 })
 
 test('rail clearance preserves the safe inset on its logical end in both directions', () => {
