@@ -167,6 +167,24 @@ export default function UseItUp({ recipes, admin, reload, poll, onOpen, onPlan }
             })}
           </ul>
         ) : data.expiring.some(item => !item.plannedFor) && <p className="field-hint">{t('None of your saved recipes use this food yet.')}</p>}
+        {!!data.similar?.length && <section className="use-it-up-similar" aria-labelledby="use-it-up-similar-title">
+          <h3 id="use-it-up-similar-title">{t('Similar food')}</h3>
+          <ul className="use-it-up-recipes">
+            {data.similar.map(s => {
+              const recipe = recipes.find(r => r.id === s.recipe.id)
+              return (
+                <li key={s.recipe.id} className="use-it-up-recipe">
+                  <button type="button" className="use-it-up-open" disabled={!recipe} onClick={() => { if (recipe) { closeIdeas(); onOpen(recipe) } }}>
+                    <strong>{s.recipe.name}</strong>
+                    <span>{t('Uses {ingredient}, like your {item}', { ingredient: s.ingredient, item: s.item.title })}</span>
+                    {s.item.status === 'expired' && <span className="list-overdue">⚠ {expiryShort(s.item)}</span>}
+                  </button>
+                  {admin && recipe && <button type="button" className="btn btn-secondary" aria-haspopup="dialog" onClick={() => onPlan([], recipe)}>{t('Plan it')}</button>}
+                </li>
+              )
+            })}
+          </ul>
+        </section>}
         {actions}
       </Sheet>}
       {!ideas && actions}

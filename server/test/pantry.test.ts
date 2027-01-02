@@ -1,9 +1,11 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import similarFood from './fixtures/similar-food.json' with { type: 'json' };
 import { createApp } from '../src/app.ts';
 import { openDb, applyMigrations } from '../src/d1-sqlite.ts';
 import { foodMatches, expiryStatus, rankRecipes } from '../src/pantry.ts';
+import { similarRecipes } from '../src/pantry-similar.ts';
 import { todayIn } from '../src/routes/lists.ts';
 import { runNotifications } from '../src/notify.ts';
 import type { PantryItem } from '../src/pantry.ts';
@@ -676,4 +678,158 @@ test('pantry ideas suggest occasion food and can plan the recipe without claimin
   const plan = await json('/api/meals', 'POST', { date: today, slot: 'dinner', recipeId: recipe.id, pantryItemIds: [cheese.id] });
   assert.equal(plan.recipeId, recipe.id);
   assert.equal(plan.pantryItems, undefined);
+});
+
+test('pantry Ideas keep similar recipes separate from exact matches, even below the exact limit', async () => {
+  const { json, request } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  const [carrots, trout, potatoes] = await json(`/api/lists/${list.id}/items`, 'POST', [
+    { title: 'Maple-Roasted Carrots', dueDate: inDays(-1) },
+    { title: 'Steelhead Trout', dueDate: today },
+    { title: 'Truffle Mashed Potatoes', dueDate: inDays(2) },
+  ]);
+  const save = (name: string, foods: string[]) => json('/api/recipes', 'POST', { name, ingredients: foods.map(name => ({ name })) });
+  const first = await save('Dill trout', ['Steelhead Trout']);
+  const exact = await save('Trout and carrots', ['Steelhead trout', 'Carrots', 'Dill']);
+  const side = await save('Carrot and potato hash', ['Potatoes', 'Carrot']);
+  const fish = await save('Rainbow trout bake', ['Rainbow trout fillets']);
+  const roast = await save('Roast chicken and potatoes', ['Russet Potato']);
+  const archived = await save('Archived carrot soup', ['Carrots']);
+  await json(`/api/recipes/${archived.id}`, 'PATCH', { archived: true });
+  const { recipeId: kit } = await json('/api/recipes/import', 'POST', {
+    source: 'kit', externalId: 'carrots', name: 'Boxed carrot soup', servings: 2,
+    ingredients: [{ text: 'Carrots', pantry: false }, { text: 'Onion', pantry: false }],
+  });
+  await json('/api/meal-kits', 'POST', { kind: 'kit', recipeId: kit, receivedOn: today, quantity: 1 });
+  const path = '/api/pantry/suggestions?limit=1';
+  const ideas = await json(path);
+  assert.deepEqual(ideas.suggestions.map((s: any) => s.recipe.id), [first.id]);
+  assert.deepEqual(ideas.unmatched.map((i: PantryItem) => i.id), [carrots.id, potatoes.id]);
+  assert.deepEqual(ideas.similar.map((s: any) => [s.recipe.id, s.item.id, s.ingredient]), [
+    [side.id, carrots.id, 'Carrot'], [fish.id, trout.id, 'Rainbow trout fillets'], [roast.id, potatoes.id, 'Russet Potato'],
+  ]);
+  assert.equal(ideas.similar[0].item.status, 'expired');
+  assert.ok(ideas.similar.every((s: any) => !('uses' in s) && !('missing' in s) && !('alsoHave' in s)));
+  assert.ok((await json('/api/pantry/suggestions')).suggestions.some((s: any) => s.recipe.id === exact.id));
+
+  const mcp = await request('/mcp', 'POST', {
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'suggest_meals_from_pantry', arguments: { limit: 1 } },
+  });
+  const { result } = await mcp.json() as any;
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent.similar, ideas.similar);
+  assert.match(result.content[0].text, /Similar food:[\s\S]*Uses Carrot, like your Maple-Roasted Carrots \(expired\)/);
+
+  const meal = await json('/api/meals', 'POST', { date: today, slot: 'dinner', recipeId: side.id });
+  assert.equal(meal.recipeId, side.id);
+  assert.equal(meal.pantryItems, undefined);
+  assert.equal((await json(path)).similar[0].item.id, carrots.id);
+  await json('/api/meals', 'POST', { date: today, slot: 'lunch', title: carrots.title, pantryItemIds: [carrots.id] });
+  assert.equal((await json(path)).similar.some((s: any) => s.item.id === carrots.id), false);
+
+  const { features } = await json('/api/settings');
+  for (const feature of ['lists', 'meals']) {
+    await json('/api/settings', 'PATCH', { features: { ...features, [feature]: false } });
+    assert.equal((await json(path)).similar, undefined);
+  }
+});
+
+test('pantry Ideas exercise a ten-item pantry against forty saved meal-kit dinners', async () => {
+  const { json } = fixture();
+  const expected: [string[], string[]][] = [
+    [[], ['Balsamic Chicken with Asparagus', 'Lemon Pesto Pasta with Asparagus', 'Sheet Pan Flank Steak and Asparagus']],
+    [[], ['Apricot Pork Tenderloin with Roasted Carrots', 'Creamy Dijon Chicken with Carrots', 'Ginger Beef Lettuce Cups', 'Italian Wedding Soup', 'Moroccan-Spiced Carrot and Lentil Stew']],
+    [[], []],
+    [[], []],
+    [[], ['Chimichurri Steak with Crispy Potatoes', 'Greek Lemon Chicken and Potatoes', 'Honey Mustard Sausage with Red Potatoes', 'Rosemary Chicken with Smashed Potatoes', 'Sheet Pan Flank Steak and Asparagus']],
+    [[], []],
+    [[], []],
+    [['Panko Trout with Dill Rice'], ['Brown Butter Trout with Couscous']],
+    [[], []],
+    [[], []],
+  ];
+  const recipeIds = new Map<string, string>();
+  for (const { name, ingredients } of similarFood.recipes) {
+    const { recipeId } = await json('/api/recipes/import', 'POST', {
+      source: 'kit', externalId: name, name, kind: 'meal', servings: 2,
+      ingredients: ingredients.map(text => ({ text, pantry: false })),
+    });
+    recipeIds.set(name, recipeId);
+  }
+  const lists = [];
+  for (const { title, useByOffset } of similarFood.pantry) {
+    const list = await json('/api/lists', 'POST', { name: title, kind: 'todo', purpose: 'pantry' });
+    lists.push(list.id);
+    await json(`/api/lists/${list.id}/items`, 'POST', [{ title, dueDate: inDays(useByOffset) }]);
+  }
+  for (const [index, listId] of lists.entries()) {
+    const data = await json(`/api/pantry/suggestions?listId=${listId}`);
+    const names = (rows: { recipe: { name: string } }[] = []) => rows.map(row => row.recipe.name);
+    assert.deepEqual([names(data.suggestions), names(data.similar)], expected[index], similarFood.pantry[index].title);
+  }
+  const all = await json('/api/pantry/suggestions');
+  assert.deepEqual(all.similar.map((s: any) => [s.recipe.name, s.item.title]), [
+    ['Apricot Pork Tenderloin with Roasted Carrots', 'Maple-Roasted Carrots'],
+    ['Balsamic Chicken with Asparagus', 'Lemony Herb-Roasted Asparagus'],
+    ['Chimichurri Steak with Crispy Potatoes', 'Truffle Mashed Potatoes'],
+    ['Brown Butter Trout with Couscous', 'Steelhead Trout'],
+    ['Creamy Dijon Chicken with Carrots', 'Maple-Roasted Carrots'],
+  ]);
+  for (const name of expected[1][1]) {
+    await json(`/api/recipes/${recipeIds.get(name)}`, 'PATCH', { archived: true });
+  }
+  const rest = await json(`/api/pantry/suggestions?listId=${lists[1]}`);
+  assert.deepEqual(rest.similar.map((s: any) => s.recipe.name), ['Sesame Noodles with Peanut Sauce', 'Za’atar Chicken with Carrot Couscous']);
+});
+
+test('similar food matches whole singular and plural ingredient names', () => {
+  for (const [singular, plural] of [
+    ['Russet Potato', 'Russet Potatoes'], ['Yukon Gold Potato', 'Yukon Gold Potatoes'],
+    ['Red Potato', 'Red Potatoes'], ['Baby Potato', 'Baby Potatoes'], ['Sweet Potato', 'Sweet Potatoes'],
+    ['Baby Carrot', 'Baby Carrots'], ['Asparagus Spear', 'Asparagus Spears'],
+    ['Broccoli Floret', 'Broccoli Florets'], ['Cauliflower Floret', 'Cauliflower Florets'],
+    ['Steelhead Trout Fillet', 'Steelhead Trout Fillets'], ['Rainbow Trout Fillet', 'Rainbow Trout Fillets'],
+  ]) {
+    for (const [ingredient, title] of [[singular, plural], [plural, singular]]) {
+      const recipe = { id: 'dinner', name: 'Dinner', ingredients: [{ name: ingredient }] };
+      assert.equal(similarRecipes([recipe], [{ title, daysLeft: 0 }], new Set(), today)[0]?.ingredient, ingredient);
+    }
+  }
+  const recipes = ['Potato Starch', 'Potato Chips', 'Carrot Cake'].map(name => ({ id: name, name, ingredients: [{ name }] }));
+  const foods = ['Truffle Mashed Potatoes', 'Maple-Roasted Carrots'].map(title => ({ title, daysLeft: 0 }));
+  assert.deepEqual(similarRecipes(recipes, foods, new Set(), today), []);
+});
+
+test('similar food assigns a shared recipe to the food with fewer ideas', () => {
+  const dinners: [string, string[]][] = [
+    ['A carrot dinner', ['Carrot']],
+    ['B carrot and asparagus dinner', ['Carrot', 'Asparagus']],
+    ['C carrot and asparagus dinner', ['Asparagus', 'Carrot']],
+  ];
+  const recipes = dinners.map(([name, ingredients]) => ({ id: name, name, ingredients: ingredients.map(name => ({ name })) }));
+  const foods = [{ title: 'Maple-Roasted Carrots', daysLeft: -1 }, { title: 'Lemony Herb-Roasted Asparagus', daysLeft: 0 }];
+  const expected = [
+    ['A carrot dinner', 'Carrot'],
+    ['B carrot and asparagus dinner', 'Asparagus'],
+    ['C carrot and asparagus dinner', 'Carrot'],
+  ];
+  for (const candidates of [recipes, [...recipes].reverse()]) {
+    assert.deepEqual(similarRecipes(candidates, foods, new Set(), today).map(row => [row.recipe.name, row.ingredient]), expected);
+  }
+});
+
+test('similar food stays quiet for ambiguous products, staples and unsupported food names', async () => {
+  const { json } = fixture();
+  const list = await json('/api/lists', 'POST', { name: 'Kitchen', kind: 'todo', purpose: 'pantry' });
+  await json(`/api/lists/${list.id}/items`, 'POST', [
+    'Coconut milk', 'Peanut butter', 'Garlic powder', 'Green beans', 'Sweet potatoes', 'Dessert cups',
+    'Mini potato combo', 'Heritage carrot pack', 'Breakfast potato toasts', 'Salmon board', 'Herb-Roasted Carrot & Potato Combo',
+    'Herb roasted salt', 'Lemony olive oil', 'Gebratene Karotten', 'Zanahorias asadas', 'Carottes rôties',
+  ].map(title => ({ title, dueDate: today })));
+  for (const name of ['Milk', 'Butter', 'Garlic', 'Beans', 'Potatoes', 'Carrots', 'Salmon', 'Water', 'Salt', 'Olive oil', 'Karotten', 'Zanahorias', 'Carottes']) {
+    await json('/api/recipes', 'POST', { name, ingredients: [{ name }] });
+  }
+  const data = await json('/api/pantry/suggestions');
+  assert.deepEqual(data.suggestions, []);
+  assert.equal(data.similar, undefined);
 });

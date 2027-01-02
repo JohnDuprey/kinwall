@@ -543,6 +543,9 @@ span.menu-star { width: 44px; text-align: center; }
 .use-it-up-open { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; gap: 4px; padding: 4px; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: 8px; overflow-wrap: anywhere; font: inherit; }
 .use-it-up-open strong { font-size: 0.9375rem; }
 .use-it-up-open span { font-size: 0.8125rem; color: var(--text-dim); }
+.use-it-up-similar { margin-top: 20px; }
+.use-it-up-similar h3 { margin: 0; font-size: 1rem; }
+.use-it-up-similar .list-overdue { color: var(--danger); }
 .use-it-up-recipe .btn { flex: none; width: auto; align-self: center; }
 .use-it-up > .link-btn { margin-top: 8px; min-height: 44px; }
 .use-it-up > .field-hint:last-child { margin: 10px 0 0; }

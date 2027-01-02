@@ -6,7 +6,9 @@ import { OPEN_PANTRY, PLANNED_FOR } from './meal-pantry.ts';
 // web/src/pantry.ts also calculates use-by status for display; the demo uses simple ingredient matches.
 import type { KinwallDb } from './db.ts';
 import { itemKey } from './item-memory.ts';
-import { KIT_QUALIFIER, type Recipe } from './meal-schemas.ts';
+import type { Recipe } from './meal-schemas.ts';
+import { hasArrivedRecipeKit, KIT_QUALIFIER } from './kit-balances.ts';
+import { similarRecipes } from './pantry-similar.ts';
 import { readRecipes } from './meals.ts';
 
 export type UseByStatus = 'expired' | 'today' | 'soon' | 'later';
@@ -102,7 +104,7 @@ export function rankRecipes(recipes: Recipe[], pantry: PantryItem[], expiring: P
   const ordered = [...pantry].sort((a, b) => (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity));
   for (const recipe of recipes) {
     if (recipe.archived || recipe.kind !== 'meal') continue;
-    const kitOnHand = recipe.kits?.some(kit => (kit.kind ?? 'kit') === 'kit' && kit.left > 0 && kit.receivedOn <= today);
+    const kitOnHand = hasArrivedRecipeKit(recipe.kits, today);
     const uses: PantryUse[] = [], alsoHave: PantryUse[] = [], missing: string[] = [];
     const seen = new Set<string>();
     for (const ing of recipe.ingredients) {
@@ -135,9 +137,12 @@ export async function pantrySuggestions(db: KinwallDb, today: string, opts: { da
   const expiring = expiringWithin(pantry, opts.days);
   const available = pantry.filter(i => !i.plannedFor);
   const eligible = expiringWithin(available, opts.days);
-  const suggestions = opts.limit > 0 && eligible.length ? rankRecipes(await readRecipes(db, { kind: 'meal' }), available, eligible, today).slice(0, opts.limit) : [];
+  const recipes = opts.limit > 0 && eligible.length ? await readRecipes(db, { kind: 'meal' }) : [];
+  const ranked = recipes.length ? rankRecipes(recipes, available, eligible, today) : [];
+  const suggestions = ranked.slice(0, opts.limit);
+  const similar = similarRecipes(recipes, eligible, new Set(ranked.map(s => s.recipe.id)), today);
   const used = new Set(suggestions.flatMap((s) => s.uses.map((u) => u.id)));
-  return { today, days: opts.days, expiring, suggestions, unmatched: eligible.filter((i) => !used.has(i.id)) };
+  return { today, days: opts.days, expiring, suggestions, unmatched: eligible.filter((i) => !used.has(i.id)), ...(similar.length ? { similar } : {}) };
 }
 
 // Occasions (docs/using/lists.md "Set aside for an occasion"): a pantry list with a rough date range

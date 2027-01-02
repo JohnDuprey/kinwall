@@ -20,8 +20,10 @@ import { byListOrder, reorderWithin } from './listSections.ts'
 import { dateKey } from './date.ts'
 import { dayStyles, starterDays, type CountdownGate, type CountdownLock, type HolidayShop, type StyleOrder, type WrapStyle, type Countdown, type CountdownDayInput, type CountdownOpened, type CountdownWaiting } from './countdown.ts'
 import { expiryStatus } from './pantry.ts'
+import { similarRecipes } from '../../server/src/pantry-similar.ts'
+import { hasArrivedRecipeKit, KIT_QUALIFIER } from '../../server/src/kit-balances.ts'
 import type { PantryItem, PantryReceipt, PantrySuggestions, PendingApproval } from './types.ts'
-import { KIT_QUALIFIER, type Recipe } from './meal-types.ts'
+import type { Recipe } from './meal-types.ts'
 import { mealWeek, moveMealDate } from './meal-date.ts'
 import { setLogDay } from './reading.ts'
 import { DEMO_DRAWINGS, drawingPhoto } from './mock-drawings.ts'
@@ -731,6 +733,7 @@ let listItems: ListItem[] = ([
   { id: 'lp6', listId: 'l7', title: 'Milk', notes: null, quantity: '½ gal', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(6), eventId: null, done: false, doneAt: null, doneBy: null, sort: 5, createdAt: iso(), updatedAt: iso() },
   { id: 'lp7', listId: 'l7', title: 'Rice', notes: null, quantity: '2 lb', store: null, category: 'Pantry', memberId: null, gotOn: inDays(-3), dueDate: null, eventId: null, done: false, doneAt: null, doneBy: null, sort: 6, createdAt: iso(), updatedAt: iso() },
   { id: 'lp8', listId: 'l7', title: 'Frozen peas', notes: null, quantity: '1 bag', store: null, category: 'Freezer', memberId: null, gotOn: inDays(-3), dueDate: inDays(60), eventId: null, done: false, doneAt: null, doneBy: null, sort: 7, createdAt: iso(), updatedAt: iso() },
+  { id: 'lp9', listId: 'l7', title: 'Truffle Mashed Potatoes', notes: null, quantity: '1 container', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-3), dueDate: inDays(-1), eventId: null, done: false, doneAt: null, doneBy: null, sort: 8, createdAt: iso(), updatedAt: iso() },
   // The grocery order five days ago (the store sync added it): some still in Kitchen, the treats set aside.
   { id: 'lr1', listId: 'l7', title: 'Butter', notes: null, quantity: '2', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(40), eventId: null, done: false, doneAt: null, doneBy: null, sort: 9, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
   { id: 'lr2', listId: 'l7', title: 'Eggs', notes: null, quantity: '12', store: null, category: 'Fridge', memberId: null, gotOn: inDays(-1), dueDate: inDays(18), eventId: null, done: false, doneAt: null, doneBy: null, sort: 10, createdAt: iso(), updatedAt: iso(), addedBy: { label: 'Grocery sync' } },
@@ -2179,16 +2182,18 @@ export const mock = {
     const expiring = pantry.filter(i => i.daysLeft !== null && i.daysLeft <= days)
     const available = expiring.filter(i => !i.plannedFor)
     const recipes = settings.features.meals ? await mockMealRequest('api/recipes', {}) as Recipe[] : []
-    const suggestions = recipes.filter(r => !r.archived && (r.kind ?? 'meal') === 'meal').flatMap(recipe => {
-      const kitOnHand = recipe.kits?.some(kit => (kit.kind ?? 'kit') === 'kit' && kit.left > 0 && kit.receivedOn <= today)
+    const exact = recipes.filter(r => !r.archived && (r.kind ?? 'meal') === 'meal').flatMap(recipe => {
+      const kitOnHand = hasArrivedRecipeKit(recipe.kits, today)
       const uses = available.flatMap(item => {
         const ingredient = recipe.ingredients.find(i => (!kitOnHand || i.qualifier !== KIT_QUALIFIER) && i.name.toLowerCase().includes(item.title.toLowerCase()))
         return ingredient ? [{ ...item, ingredient: ingredient.name }] : []
       })
       return uses.length ? [{ recipe: { id: recipe.id, name: recipe.name, imageUrl: recipe.imageUrl ?? null, totalMinutes: recipe.totalMinutes ?? null, rating: recipe.rating?.average ?? null }, score: 1, uses, alsoHave: [], missing: [] }] : []
-    }).slice(0, 10)
+    })
+    const suggestions = exact.slice(0, 10)
+    const similar = similarRecipes(recipes, available, new Set(exact.map(s => s.recipe.id)), today)
     const used = new Set(suggestions.flatMap(s => s.uses.map(u => u.id)))
-    return { today, days, expiring, suggestions, unmatched: available.filter(i => !used.has(i.id)) }
+    return { today, days, expiring, suggestions, unmatched: available.filter(i => !used.has(i.id)), ...(similar.length ? { similar } : {}) }
   },
   reorderLists: async (ids: string[]) => {
     reorderWithin(lists, ids).forEach((id, i) => { lists.find(l => l.id === id)!.sort = i })

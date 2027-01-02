@@ -2811,7 +2811,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
     'suggest_meals_from_pantry',
     {
       title: 'Suggest meals from the pantry',
-      description: 'What to eat to use up food before it expires. Ranks the family\'s own meal recipes by the expiring pantry items they use (sooner counts more), with which items each uses, what else it uses from the pantry, and what\'s missing (salt, pepper, oil and water are assumed). `unmatched` lists expiring items no suggested recipe uses: suggest new ideas for those yourself (simple, family-friendly, using what the pantry has), and if the family likes one, save it with create_recipe. To put a meal on the plan use create_meal (recipeId, date, slot, pantryItemIds from the suggestion’s uses, excluding food set aside for an occasion); to buy what\'s missing use add_list_items on the Groceries list. Expired items are listed too: say so plainly and let the family decide whether they are still good.',
+      description: 'What to eat to use up food before it expires. Ranks the family\'s own meal recipes by the expiring pantry items they use (sooner counts more), with which items each uses, what else it uses from the pantry, and what\'s missing (salt, pepper, oil and water are assumed). Optional `similar` lists other recipes that use the same main food as an expiring item. Present them separately as ideas. When planning one, omit pantryItemIds and do not claim the pantry item replaces the recipe ingredient. `unmatched` lists expiring items no suggested recipe uses: suggest new ideas for those yourself (simple, family-friendly, using what the pantry has), and if the family likes one, save it with create_recipe. To put a meal on the plan use create_meal (recipeId, date, slot, pantryItemIds from the suggestion’s uses, excluding food set aside for an occasion); to buy what\'s missing use add_list_items on the Groceries list. Expired items are listed too: say so plainly and let the family decide whether they are still good.',
       inputSchema: { days: pantryDays, limit: z.number().int().min(1).max(50).optional().describe('How many recipes. Default 10.'), list: pantryList },
     },
     async ({ days, limit, list }) => {
@@ -2819,11 +2819,12 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
       try { query = await pantryQuery(days, list, limit !== undefined ? { limit: String(limit) } : {}); } catch (err) { return errorResult(null, err instanceof Error ? err.message : 'list lookup failed'); }
       const res = await call(app, env, auth, 'GET', `/api/pantry/suggestions?${query}`);
       if (res.status >= 400) return errorResult(res.json, 'failed to suggest meals');
-      const data = res.json as { days: number; expiring: unknown[]; suggestions: { recipe: { name: string }; uses: { title: string; daysLeft: number | null }[]; missing: string[] }[]; unmatched: Parameters<typeof useByText>[0][] };
+      const data = res.json as { days: number; expiring: unknown[]; similar?: { recipe: { name: string }; item: { title: string; status: string | null }; ingredient: string }[]; suggestions: { recipe: { name: string }; uses: { title: string; daysLeft: number | null }[]; missing: string[] }[]; unmatched: Parameters<typeof useByText>[0][] };
       if (!data.expiring.length) return okResult(`Nothing in the pantry expires within ${plural(data.days, 'day')}.`, data as unknown as Record<string, unknown>);
       const lines = data.suggestions.map((s, n) => `${n + 1}. ${s.recipe.name}: uses ${s.uses.map((u) => u.title).join(', ')}${s.missing.length ? `; needs ${s.missing.join(', ')}` : '; nothing to buy'}`);
+      const similar = data.similar?.map(s => `- ${s.recipe.name}: Uses ${s.ingredient}, like your ${s.item.title}${s.item.status === 'expired' ? ' (expired)' : ''}`);
       const rest = data.unmatched.length ? `No saved recipe uses: ${data.unmatched.map(useByText).join('; ')}.` : '';
-      return okResult([lines.length ? `Recipes that use up what's expiring:\n${lines.join('\n')}` : 'None of the saved recipes use what\'s expiring.', rest].filter(Boolean).join('\n'), data as unknown as Record<string, unknown>);
+      return okResult([lines.length ? `Recipes that use up what's expiring:\n${lines.join('\n')}` : 'None of the saved recipes use what\'s expiring.', similar?.length ? `Similar food:\n${similar.join('\n')}` : '', rest].filter(Boolean).join('\n'), data as unknown as Record<string, unknown>);
     },
   );
 
@@ -2843,7 +2844,7 @@ function registerTools(server: McpServer, app: App, env: Env, auth: string) {
         role: 'user',
         content: {
           type: 'text',
-          text: `Help our family use up food before it goes bad. Call suggest_meals_from_pantry${days ? ` with days ${days}` : ''}. Then suggest what to eat over the next few days: start with whatever expires first, prefer our own recipes, and for expiring food none of them use, suggest a few simple, kid-friendly ideas. Say plainly if something has already expired so we can check it. Keep it short. Ask before planning a meal (create_meal), saving a new recipe (create_recipe) or adding missing ingredients to the grocery list (add_list_items).`,
+          text: `Help our family use up food before it goes bad. Call suggest_meals_from_pantry${days ? ` with days ${days}` : ''}. Then suggest what to eat over the next few days: start with whatever expires first, prefer our own recipes, and for expiring food none of them use, suggest a few simple, kid-friendly ideas. If the tool returns similar food, show those recipes separately as ideas and plan them without pantry links. Say plainly if something has already expired so we can check it. Keep it short. Ask before planning a meal (create_meal), saving a new recipe (create_recipe) or adding missing ingredients to the grocery list (add_list_items).`,
         },
       }],
     }),

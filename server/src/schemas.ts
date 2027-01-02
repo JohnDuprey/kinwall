@@ -1067,6 +1067,11 @@ export const PantrySuggestionsSchema = z
       missing: z.array(z.string()).openapi({ description: "Its ingredients the pantry doesn't have (salt, pepper, oil and water are assumed)." }),
     })).openapi({ description: "The family's meal recipes (not basics or archived ones) that use at least one expiring item, best first." }),
     unmatched: z.array(PantryItemSchema).openapi({ description: 'Expiring items none of the suggested recipes use: ideas wanted.' }),
+    similar: z.array(z.object({
+      recipe: z.object({ id: z.string(), name: z.string() }),
+      item: PantryItemSchema,
+      ingredient: z.string().openapi({ description: 'The recipe ingredient with the same main food as the pantry item.' }),
+    })).optional().openapi({ description: 'Up to five other saved meal recipes with a similar main food, soonest use-by first. These are ideas only. Do not count or link the pantry item as an ingredient used by the recipe.' }),
   })
   .openapi('PantrySuggestions');
 
