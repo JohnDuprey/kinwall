@@ -305,8 +305,6 @@
   "{n} more point to go.": "Encore {n} point nécessaire.",
   "{n} more points": "Encore {n} points",
   "{n} more points to go.": "Encore {n} points nécessaires.",
-  "{n} more thing to use soon": "{n} autre chose à utiliser bientôt",
-  "{n} more things to use soon": "{n} autres choses à utiliser bientôt",
   "{n} need tickets ahead": "{n} nécessitent des billets à l’avance",
   "{n} needs tickets ahead": "{n} nécessite des billets à l’avance",
   "{n} new": "{n} nouveautés",
@@ -7539,5 +7537,10 @@
   "Open this link in your family’s Kinwall.": "Ouvre ce lien dans le Kinwall de ta famille.",
   "Your family and families on this shared trip can open this link.": "Ta famille et les familles de ce voyage partagé peuvent ouvrir ce lien.",
   "Similar food": "Aliments similaires",
-  "Uses {ingredient}, like your {item}": "Contient « {ingredient} », comme « {item} » dans tes réserves"
+  "Uses {ingredient}, like your {item}": "Contient « {ingredient} », comme « {item} » dans tes réserves",
+  "{expired}, {soon}": "{expired}, {soon}",
+  "{n} expired item": "{n} aliment périmé",
+  "{n} to use soon": "{n} à utiliser bientôt",
+  "Show {n} more pantry item": "Afficher {n} autre aliment du garde-manger",
+  "Show {n} more pantry items": "Afficher {n} autres aliments du garde-manger"
 }

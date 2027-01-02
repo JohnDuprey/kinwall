@@ -1,17 +1,14 @@
 import type { PantryItem } from './types.ts'
 
-/** Keep the soonest food visible and leave space for +N when some chips are hidden. */
-export function chipsThatFit(widths: number[], available: number, more: number, gap: number): number {
-  const total = widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1) * gap
-  if (total <= available) return widths.length
-  let used = 0
-  let count = 0
-  for (const width of widths) {
-    if (used + width + gap + more > available) break
-    used += width + gap
-    count++
+/** Fit the longest prefix with its own "+N more" button. The first chip can wrap if needed. */
+export function chipsThatFit(widths: number[], available: number, moreWidths: number[], gap: number): number {
+  let used = widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1) * gap
+  if (used <= available) return widths.length
+  for (let count = widths.length - 1; count > 1; count--) {
+    used -= widths[count] + gap
+    if (used + gap + moreWidths[widths.length - count - 1] <= available) return count
   }
-  return Math.max(count, 1)
+  return 1
 }
 
 /** Soonest first; food past its date stays marked as expired, as in the sheet. */
